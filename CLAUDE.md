@@ -1,11 +1,11 @@
-# Investment Research Platform
+# Agentic Investment Research
 
 Self-hosted, single-user research assistant. Research only, never trade execution.
 
 ## Run
 
 - `uv sync`
-- `uv run investment-platform health`
+- `uv run agentic-investment-research health`
 - Checks: `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy src`, `uv run pytest`. Phase 1 slice 1 sets these up; until then, report them as not run.
 
 ## Rules

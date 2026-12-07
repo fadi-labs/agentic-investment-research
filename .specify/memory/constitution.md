@@ -1,4 +1,4 @@
-# Investment Research Platform Constitution
+# Agentic Investment Research Constitution
 
 Short gates for specs, plans and reviews. The linked documents hold the detail. If this file differs from the BRD or an accepted ADR, they win and this file gets fixed.
 

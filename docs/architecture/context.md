@@ -45,13 +45,13 @@ Each step persists its state so a retried or catch-up run resumes and never dupl
 ## Package layout (clean architecture, one repo)
 
 ```text
-investment-platform/
+agentic-investment-research/
 ├── CLAUDE.md                      # repo-wide rules for the coding assistant
 ├── .claude/                       # rules, skills and agents for the coding assistant
 ├── .specify/                      # spec-kit templates, scripts and constitution
 ├── docs/                          # this documentation
 ├── specs/                         # spec, plan and tasks per slice
-├── src/investment_platform/
+├── src/agentic_investment_research/
 │   ├── domain/                    # pure Python: instruments, portfolio, policy, recommendations
 │   ├── application/               # use cases: import, run_daily, allocate_cash, report, analytics, score_track_record
 │   ├── agents/

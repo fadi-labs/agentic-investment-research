@@ -1,6 +1,6 @@
 # Architecture: domain model (outline)
 
-Pure Python in `src/investment_platform/domain/`. Money is `Decimal` with an explicit currency; the reporting currency is the configured base currency; timestamps are timezone-aware UTC, displayed in Europe/Copenhagen.
+Pure Python in `src/agentic_investment_research/domain/`. Money is `Decimal` with an explicit currency; the reporting currency is the configured base currency; timestamps are timezone-aware UTC, displayed in Europe/Copenhagen.
 
 | Entity / value | Key fields | Notes |
 | --- | --- | --- |

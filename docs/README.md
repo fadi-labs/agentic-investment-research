@@ -1,4 +1,4 @@
-# Investment Research Platform: documentation
+# Agentic Investment Research: documentation
 
 This is the **single product BRD** for the whole agreed scope: core Phases 1 to 5 in detail and optional extensions at outline level. It was produced in Phase 0 (product definition) and agreed on 2026-12-04.
 

@@ -4,7 +4,7 @@ import argparse
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(prog="investment-platform")
+    parser = argparse.ArgumentParser(prog="agentic-investment-research")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("health", help="check that the app starts")
     parser.parse_args()

@@ -21,7 +21,7 @@ description: "Test-first task list template"
 
 ## Path Conventions
 
-- Code: `src/investment_platform/<layer>/`, following `docs/architecture/context.md`
+- Code: `src/agentic_investment_research/<layer>/`, following `docs/architecture/context.md`
 - Tests: `tests/{unit,contract,integration,evaluations}/`; synthetic data only in `tests/fixtures/`
 
 <!--
@@ -45,7 +45,7 @@ description: "Test-first task list template"
 **Purpose**: Shared code that every story in this slice needs. Leave empty if there is none.
 
 - [ ] T002 RED: test [behaviour] (REQ-001) in tests/unit/test_[name].py
-- [ ] T003 GREEN: implement [behaviour] in src/investment_platform/[layer]/[file].py
+- [ ] T003 GREEN: implement [behaviour] in src/agentic_investment_research/[layer]/[file].py
 
 **Checkpoint**: All tests pass
 
@@ -58,9 +58,9 @@ description: "Test-first task list template"
 **Independent Test**: [How to verify this story on its own]
 
 - [ ] T004 [US1] RED: test [scenario] (US1-AS1) in tests/unit/test_[name].py
-- [ ] T005 [US1] GREEN: implement [behaviour] in src/investment_platform/[layer]/[file].py
+- [ ] T005 [US1] GREEN: implement [behaviour] in src/agentic_investment_research/[layer]/[file].py
 - [ ] T006 [US1] RED: test [scenario] (US1-AS2) in tests/integration/test_[name].py
-- [ ] T007 [US1] GREEN: implement [behaviour] in src/investment_platform/[layer]/[file].py
+- [ ] T007 [US1] GREEN: implement [behaviour] in src/agentic_investment_research/[layer]/[file].py
 
 **Checkpoint**: User Story 1 works on its own and all tests pass
 
