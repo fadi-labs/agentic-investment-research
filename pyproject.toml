@@ -1,0 +1,13 @@
+[project]
+name = "investment-platform"
+version = "0.1.0"
+description = "Self-hosted research assistant for self-directed investors"
+requires-python = "==3.13.*"
+dependencies = []
+
+[project.scripts]
+investment-platform = "investment_platform.interfaces.cli.main:main"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14"]
+build-backend = "uv_build"
