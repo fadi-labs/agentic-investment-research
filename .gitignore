@@ -1,0 +1,29 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.pfx
+*.key
+
+# Personal data and local overrides (NFR-013, brd/08)
+/data/
+/config/local/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+/dist/
+/build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+
+# Claude Code personal files
+.claude/settings.local.json
+.claude/worktrees/
+CLAUDE.local.md
