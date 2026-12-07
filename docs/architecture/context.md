@@ -82,7 +82,7 @@ Dependency rule: `domain` imports nothing from other layers; `application` depen
 
 | Concern | Choice |
 | --- | --- |
-| Language | Python 3.12+, `uv` for dependencies |
+| Language | Python 3.13, `uv` for dependencies (ADR-0016) |
 | Agents | Microsoft Agent Framework (Python, 1.0 GA since April 2026; orchestration patterns 1.0 since July 2026) |
 | Models | Microsoft Foundry deployments (see 06-model-selection); Responses API with strict structured outputs (ADR-0014); Entra ID sign-in, key access off (ADR-0015) |
 | Database | PostgreSQL 16 in Docker; pgvector only when RAG arrives |
