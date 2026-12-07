@@ -47,12 +47,15 @@ Each step persists its state so a retried or catch-up run resumes and never dupl
 ```text
 investment-platform/
 ├── CLAUDE.md                      # repo-wide rules for the coding assistant
+├── .claude/                       # rules, skills and agents for the coding assistant
+├── .specify/                      # spec-kit templates, scripts and constitution
 ├── docs/                          # this documentation
+├── specs/                         # spec, plan and tasks per slice
 ├── src/investment_platform/
 │   ├── domain/                    # pure Python: instruments, portfolio, policy, recommendations
 │   ├── application/               # use cases: import, run_daily, allocate_cash, report, analytics, score_track_record
 │   ├── agents/
-│   │   ├── triage/                # agent.py, instructions.md, schema.py, CLAUDE.md
+│   │   ├── triage/                # agent.py, instructions.md, schema.py (CLAUDE.md only where needed, from Phase 3)
 │   │   ├── research/
 │   │   ├── critic/
 │   │   └── portfolio_assessor/

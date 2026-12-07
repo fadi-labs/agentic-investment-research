@@ -9,7 +9,7 @@ Relative size: S = a few days, M = about a week, L = more than a week of focused
 | Phase | Name | Delivers | FRs | Size |
 | --- | --- | --- | --- | --- |
 | 0 | Product definition | These documents | | Done |
-| 1 | Foundation | Repo skeleton, uv, typed settings with defaults and profiles, Docker Compose with Postgres, Alembic baseline, logging/tracing, CI, CLAUDE.md files, import-linter | FR-081, FR-090 to FR-097 | S |
+| 1 | Foundation | Repo skeleton, uv, typed settings with defaults and profiles, Docker Compose with Postgres, Alembic baseline, logging/tracing, CI, root CLAUDE.md, import-linter | FR-081, FR-090 to FR-097 | S |
 | 2 | Data foundation | Generic broker import through mapping files, Nordnet as the first mapping (holdings + transactions), instruments, EOD prices and benchmarks with point-in-time timestamps, FX, portfolio calculations and analytics from transactions (positions, lots and average cost, concentration, currency), policy checks, synthetic fixtures | FR-001 to FR-026, FR-052 to FR-054 | L |
 | 3 | First agents | Foundry Responses client with Entra sign-in and cost tracking, strict structured outputs, guardrail on every deployment, research agent + critic loop with tools, schemas, recorded-response evaluations, Foundry evaluators for live runs, model comparison | FR-041, FR-042, FR-044, FR-046 to FR-049, FR-098, FR-099 | M |
 | 4 | Portfolio-aware assessment | Assessor agent, recommendation categories, journey B (`allocate`), triage agent, returns and risk analytics (volatility, drawdown, beta, correlation) as assessor tools | FR-040, FR-043, FR-045, FR-050, FR-051, FR-055 to FR-057 | M |
@@ -30,14 +30,14 @@ Extensions are independent of each other unless stated. Suggested order: E7 and 
 
 Upgrades that can happen independently: paid data provider (ADR-0006), more brokers (one mapping file each, FR-007, ADR-0011), real allocation for the opportunity sleeve once paper results justify it.
 
-## Phase briefs (input for each phase spec)
+## Phase briefs (input for each phase file)
 
-Each brief lists what the phase spec must cover. The coding assistant expands it into `docs/phases/phase-XX-<name>.md`; it does not add scope from later phases.
+Each brief lists what the phase must cover. The coding assistant splits it into slices in `docs/phases/phase-XX-<name>.md`, and each slice gets its own spec under `specs/`. It does not add scope from later phases.
 
 ### Phase 1: Foundation
 
 - **Goal:** a runnable, tested skeleton that later phases extend without restructuring.
-- **Scope:** repository layout (architecture/context.md); `uv` project; typed, validated settings layer with all config files, defaults and profiles from brd/08-configuration.md (`config show` command); Docker Compose with PostgreSQL; SQLAlchemy + Alembic baseline; structured logging with sensitive-field allow-list; OpenTelemetry setup; CLI skeleton (`import`, `run`, `report`, `allocate`, `status`, `health` as stubs); import-linter rules; GitHub Actions CI with a PostgreSQL service container; replay infrastructure (recorded-response clients for providers and models) and frozen-clock helper; test layout per architecture/test-strategy.md; root `CLAUDE.md` and one per agent folder; `.gitignore` for `data/` and `.env`.
+- **Scope:** repository layout (architecture/context.md); `uv` project; typed, validated settings layer with all config files, defaults and profiles from brd/08-configuration.md (`config show` command); Docker Compose with PostgreSQL; SQLAlchemy + Alembic baseline; structured logging with sensitive-field allow-list; OpenTelemetry setup; CLI skeleton (`import`, `run`, `report`, `allocate`, `status`, `health` as stubs); import-linter rules; GitHub Actions CI with a PostgreSQL service container; replay infrastructure (recorded-response clients for providers and models) and frozen-clock helper; test layout per architecture/test-strategy.md; root `CLAUDE.md` (agent folders get their own in Phases 3 and 4, only where they need specific rules); `.gitignore` for `data/` and `.env`.
 - **FRs:** FR-090 to FR-097, FR-081 (stubs).
 - **Acceptance:** clean clone to green tests and running `health` in under 15 minutes using the README; CI fails on lint, type, test or layering violations; no secrets in the repo (gitleaks passes); a log test proves sensitive fields are dropped; one integration test runs against the PostgreSQL container in CI; an invalid or unknown setting stops start-up with a clear message; a test proves no policy, budget, market, provider or model value is hard-coded outside `config/` (search for literals in `domain/` and `application/`).
 - **Non-goals:** any business logic, providers, agents.
@@ -76,7 +76,7 @@ Each brief lists what the phase spec must cover. The coding assistant expands it
 
 ## Extension outlines
 
-Each extension gets a full phase spec, its ADRs, settings and a threat-model update when it is started. Phases 0 to 5 do not depend on any extension.
+Each extension gets its own phase file and slice specs, its ADRs, settings and a threat-model update when it is started. Phases 0 to 5 do not depend on any extension.
 
 ### E1: Parallel specialist agents
 
@@ -134,7 +134,7 @@ Each extension gets a full phase spec, its ADRs, settings and a threat-model upd
 
 ## Per-phase protocol
 
-For each phase, the coding assistant writes `docs/phases/phase-XX-<name>.md` (requirements by FR id, non-goals, design, contracts, data changes, security, evaluations, acceptance criteria) before implementing, and a completion note after. It stops after each phase and waits for approval.
+For each phase, the coding assistant splits the brief into slices in `docs/phases/phase-XX-<name>.md` and waits for approval. Each slice then gets a spec, plan and tasks under `specs/` (requirements by FR id, non-goals, design, contracts, data changes, security, evaluations, acceptance criteria), approved before implementation. After the last slice it adds a completion note to the phase file, stops and waits for approval before the next phase.
 
 ## Out of scope: future options
 

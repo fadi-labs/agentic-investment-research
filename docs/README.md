@@ -5,8 +5,9 @@ This is the **single product BRD** for the whole agreed scope: core Phases 1 to 
 How it is used with the coding assistant:
 
 - **BRD (this folder)** says *what* and *why*: requirements with ids, policy, scope, decisions. It changes rarely and only by decision.
-- **Phase specs** (`docs/phases/phase-XX-<name>.md`) say *how* for one phase. The coding assistant writes each spec from the BRD before implementing, using the phase brief in [roadmap.md](roadmap.md), and the maintainer approves it.
-- **CLAUDE.md files** hold standing rules for the assistant (repo-wide and per agent).
+- **Phase files** (`docs/phases/phase-XX-<name>.md`) split one phase into slices. The coding assistant writes each file from the BRD and the phase brief in [roadmap.md](roadmap.md), and the maintainer approves it.
+- **Slice specs** (`specs/<number>-<name>/`) hold the spec, plan and tasks for one slice, written with spec-kit and approved by the maintainer before implementation.
+- **CLAUDE.md files** hold standing rules for the assistant (repo-wide now; agent folders get their own in Phases 3 and 4, only where they need specific rules).
 
 Read in this order.
 
@@ -30,5 +31,7 @@ Read in this order.
 | [decisions/](decisions/) | Architecture decision records (ADR-0001 to ADR-0016) |
 | [roadmap.md](roadmap.md) | Roadmap with a brief per phase (scope, FRs, acceptance criteria, non-goals) for Phases 1 to 5 and outlines for the optional extensions |
 | [phases/phase-00-product-definition.md](phases/phase-00-product-definition.md) | Phase 0 completion record |
+
+The step-by-step loop from phase to merged pull request is in [development-workflow.md](development-workflow.md).
 
 Engineering principles, the AI coding-assistant protocol, git conventions and the definition of done are in [engineering-principles.md](engineering-principles.md).

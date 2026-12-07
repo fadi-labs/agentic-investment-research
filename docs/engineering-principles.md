@@ -64,7 +64,7 @@ For each requested phase, the coding assistant should:
 
 1. Read the BRD, the phase brief and all relevant existing architecture decisions, specifications, code, tests, and phase completion notes.
 2. Confirm the selected phase and identify its dependencies. Do not re-ask questions already answered in the repository or conversation.
-3. Create or update a focused specification under `docs/phases/phase-XX-<name>.md` before implementation. The specification should include requirements, non-goals, design, contracts, data changes, security considerations, evaluations, acceptance criteria, and rollout considerations.
+3. Split the phase into slices in `docs/phases/phase-XX-<name>.md` (`/slice-phase`) and get them approved. Before implementing a slice, write its specification, plan and tasks under `specs/` with spec-kit and get those approved (steps in [development-workflow.md](development-workflow.md)). Together they cover requirements, non-goals, design, contracts, data changes, security considerations, evaluations, acceptance criteria, and rollout considerations.
 4. Inspect the existing codebase and reuse established conventions. Do not restructure unrelated modules or introduce infrastructure without a demonstrated need.
 5. Break the phase into meaningful implementation steps and commits. Commits should show functional progress and should not bundle unrelated future-phase capabilities.
 6. Implement only the selected phase and its necessary foundations. Do not silently pull in later-phase features. If a later-phase dependency is unavoidable, document the minimum enabling abstraction and defer the feature itself.
@@ -78,6 +78,8 @@ For each requested phase, the coding assistant should:
 If a requirement is ambiguous but does not block safe progress, state a reasonable assumption and document it. Ask a focused question only when a decision materially affects correctness, cost, security, or an irreversible architectural choice.
 
 ## 3. Git history and progress conventions
+
+Nothing is committed or pushed without the maintainer's request or approval. That rule, and the branch, commit and PR formats, are in `.claude/rules/git-policy.md`.
 
 Prefer meaningful, phase-aligned commits. The commit history should tell the story of the product evolving from a reliable foundation into a multi-agent platform.
 
@@ -110,6 +112,6 @@ A phase is complete only when:
 - Contracts and versioning are documented where components communicate.
 - Developer and operational documentation has been updated.
 - Known limitations and deferred decisions are recorded.
-- The work is committed and the phase completion note is available.
+- The maintainer has approved and committed the work, and the phase completion note is available.
 
 A phase should not be marked complete merely because the happy-path demonstration works.
