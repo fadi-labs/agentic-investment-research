@@ -1,0 +1,33 @@
+# Architecture: domain model (outline)
+
+Pure Python in `src/investment_platform/domain/`. Money is `Decimal` with an explicit currency; the reporting currency is the configured base currency; timestamps are timezone-aware UTC, displayed in Europe/Copenhagen.
+
+| Entity / value | Key fields | Notes |
+| --- | --- | --- |
+| `Money` | amount: Decimal, currency: ISO 4217 | Arithmetic only within one currency; conversion via `FxRate` |
+| `Instrument` | id, isin, ticker, exchange (MIC), currency, type (stock, etf), name, sector?, country? | Identity = ISIN + exchange |
+| `InstrumentOverride` | match (name/ticker), isin, exchange | Manual mapping for gaps |
+| `PricePoint` | instrument_id, date, close, volume, currency, source, retrieved_at, adjusted | Freshness derived |
+| `EvidenceItem` | id, kind (filing, announcement, news), instrument_id?, source, url, title, published_at, retrieved_at, content_hash | Point-in-time: `published_at` is when it became public (FR-012, ADR-0013) |
+| `IndicatorValue` | instrument_id, date, name, parameters, value, price_series_ref, status (ok, unavailable) | Computed in code from `PricePoint`s; parameters from `technicals.yaml` |
+| `FxRate` | base, quote, date, rate, source, retrieved_at | |
+| `Account` | id, broker, account_ref_hash, type (from `portfolio.accounts`, e.g. regular, tax-advantaged, pension) | Account number stored hashed |
+| `Transaction` | broker_txn_id?, dedup_key, account_id, type, trade_date, settle_date?, instrument_id?, quantity?, price?, amount, fees?, fx_rate?, cost_basis?, realised_result?, cancelled_on?, import_file_id | Append-only. `type` is canonical: buy, sell, dividend, interest, fee, tax_withheld, deposit, withdrawal, transfer_in, transfer_out, split, corporate_action, unclassified. `dedup_key` = broker + broker_txn_id, or a row fingerprint when the broker has none (brd/07) |
+| `BrokerMapping` | broker, version, kinds (holdings, transactions), header signatures | Built from `config/brokers/<broker>.yaml`, validated at start-up, passed in as a value; version recorded on each `ImportFile` |
+| `ImportFile` | id, broker, kind, mapping_version, file_hash, received_at, status (imported, duplicate, failed), rows_new, rows_duplicate, warnings | One per file; file name and contents are not stored, only the hash |
+| `PortfolioSnapshot` | id, account_id, as_of, import_file_id, holdings[] | Immutable |
+| `Lot` | id, account_id, instrument_id, trade_date, quantity, price, fees, fx_rate, remaining_quantity | One per purchase; rebuilt from the ledger (FR-053) |
+| `DailyPosition` | account_id, instrument_id, date, quantity, cost_basis, market_value_base | Rebuilt from the ledger and prices (FR-052) |
+| `RiskMetrics` | scope (portfolio or instrument), as_of, window_days, volatility, max_drawdown, beta, correlations, status (ok, unavailable) | Computed in code (FR-056) |
+| `Holding` | instrument_id, quantity, avg_cost, last_price, value_base, sleeve (core, core_stock, opportunity) | Sleeve from `portfolio.sleeve_rules` |
+| `Watchlist` | instruments[], tags | From `config/watchlist.yaml` (user list in `config/local/`) |
+| `InvestmentPolicy` | limits, review thresholds, sleeve caps | Built from `config/policy.yaml`, passed into the domain as a value, versioned |
+| `Settings` | effective settings hash and version | Recorded on each `ResearchRun` |
+| `PolicyResult` | rule, instrument_id?, value, limit, status (ok, warn, breach, over_limit_existing); over_limit_existing = an existing holding above a cap under `limit_scope: new_positions`, info only | |
+| `Trigger` | id, instrument_id, rule, values, evidence_ref?, detected_at, level (big, normal) | Output of event detection |
+| `ResearchRun` | id, run_date, status, started_at, finished_at, cost, tokens | Idempotency key = run_date + profile |
+| `AgentCall` | run_id, agent, version, model, schema_version, input_hash, tokens, cost, latency, outcome, safety_outcome (passed, annotated, blocked_input, filtered_output), safety_categories[] | Safety fields come from the deployment guardrail's response (ADR-0012); no content is stored |
+| `Recommendation` | run_id, instrument_id, category, alert_level, assessment_json, trigger_rule, agent_versions, models, as_of, price_at, benchmark_id, benchmark_level_at, rules_only_category | Immutable; never deleted (FR-074) |
+| `RecommendationScore` | recommendation_id, horizon_days, scored_on, price_return_pct, benchmark_return_pct, excess_return_pct, hit (true, false, not_scored) | Computed in code at each horizon (FR-075) |
+| `PaperTrade` | id, instrument_id, opened_on, entry, target, stop, horizon_days, status, closed_on?, exit, return_pct | Opportunity sleeve |
+| `Notification` | id, run_id, kind (digest, alert), idempotency_key, sent_at, status | |

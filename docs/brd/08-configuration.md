@@ -1,0 +1,273 @@
+# 08 Configuration and settings
+
+**Rule: nothing business-relevant is hard-coded.** Limits, budgets, markets, currencies, brokers, providers, models, schedules and notification rules are settings with documented defaults. Code reads them through a typed settings layer; the domain receives them as values (for example an `InvestmentPolicy` object), never by reading files itself.
+
+## How settings work
+
+- **Files:** `config/*.yaml`, one file per area (below), checked into the repository with the defaults shown here.
+- **Profiles:** `dev`, `test`, `demo`, `prod`. A profile file (`config/profiles/<name>.yaml`) overrides only what differs. The `demo` profile uses the synthetic portfolio, a separate database and recorded responses.
+- **Local overrides:** `config/local/*.yaml` (git-ignored) for the user's own values, for example their watchlist and policy limits.
+- **Secrets:** environment variables or a `.env` file (git-ignored) only: data-provider API keys and SMTP credentials. Never in YAML. There is no Foundry key: the app signs in with Entra ID (ADR-0015). The Foundry endpoint and the service principal's client id, tenant id and certificate path are environment variables; the certificate file itself is mounted read-only from outside the repository.
+- **Precedence:** defaults < profile < local overrides < environment variables.
+- **Validation:** all settings are Pydantic models, validated at start-up; an invalid value stops the app with a clear message. Unknown keys are errors.
+- **Traceability:** each run records a hash and version of the effective settings (secrets excluded), so results can be reproduced.
+- **Visibility:** `config show` prints the effective settings with secrets masked.
+
+## Settings catalogue (defaults)
+
+### `portfolio.yaml`
+
+| Setting | Default |
+| --- | --- |
+| `base_currency` | DKK |
+| `currencies` | [DKK, USD, EUR] |
+| `accounts` | list of {id, broker, type, label}; type examples: regular, tax-advantaged, pension |
+| `sleeve_rules` | map of instrument or tag to sleeve (core, core_stock, opportunity); default by instrument type: broad ETF = core, stock = core_stock |
+
+### `policy.yaml`
+
+| Setting | Default |
+| --- | --- |
+| `max_single_stock_weight` | 0.07 |
+| `max_broad_etf_weight` | null (no cap) |
+| `max_narrow_etf_weight` | 0.15 |
+| `opportunity_sleeve_cap` | 0.15 |
+| `opportunity_sleeve_mode` | paper (paper or live) |
+| `review_drop_threshold` | 0.10 |
+| `review_drop_basis` | {core: purchase_price, core_stock: purchase_price, opportunity: recent_high} |
+| `max_data_age_trading_days` | 1 |
+| `min_sources_per_material_claim` | 1 |
+| `max_critic_rounds` | 1 |
+| `limit_scope` | new_positions (caps block only new positions that would start above them; top-ups allowed with an info note; existing holdings above a cap are info only, no alert). Option: all_positions (see brd/02) |
+
+### `markets.yaml`
+
+| Setting | Default |
+| --- | --- |
+| `research_markets` | [XCSE (Nasdaq Copenhagen), XNYS, XNAS] |
+| `tracked_only_markets` | [XETR] |
+| `instrument_types` | [stock, etf] |
+| `exchange_calendars` | per market, from a calendar library |
+| `timezone` | Europe/Copenhagen (display and scheduling) |
+| `benchmark_per_market` | {XCSE: user-set index ETF, XNYS: user-set index ETF, XNAS: user-set index ETF}; used by relative strength, analytics and the track record; prices fetched daily like holdings |
+
+### `watchlist.yaml`
+
+| Setting | Default |
+| --- | --- |
+| `instruments` | example list for demo; user list in `config/local/` |
+| `max_size` | 40 |
+| `tags` | free-form, for example sector or theme |
+
+### `brokers.yaml`
+
+| Setting | Default |
+| --- | --- |
+| `enabled` | [nordnet] |
+| `mappings_folder` | config/brokers (one mapping file per broker, below) |
+| `import_folder` | data/imports |
+| `processed_folder` | data/imports/processed |
+| `failed_folder` | data/imports/failed |
+| `check_on_run` | true (check the import folder at the start of every scheduled run) |
+| `watch_folder` | false (optional file watcher while the app runs) |
+| `watch_settle_seconds` | 5 (wait until a new file stops growing before importing it) |
+| `max_file_mb` | 20 (larger files go to `failed/` unread) |
+| `stale_after_days` | 7 (stale-portfolio warning in digest and `status`) |
+
+#### Broker mapping files (`config/brokers/<broker>.yaml`)
+
+One file per broker; it describes how that broker's exports map to the canonical model in brd/07-broker-import.md. Shipped default: `nordnet.yaml`. A user can add their own in `config/local/brokers/`. Validated at start-up like all settings.
+
+| Key | Meaning |
+| --- | --- |
+| `broker`, `version` | Identity and version, stored with every import |
+| `<kind>.detect` | Header signature (required header names) and optional file-name pattern; `<kind>` is `holdings` or `transactions` |
+| `<kind>.encoding`, `<kind>.separator` | `auto`, `utf-8` or `utf-16`; separator such as tab, `;` or `,` |
+| `<kind>.decimal`, `<kind>.thousands`, `<kind>.date_format` | Number and date style |
+| `<kind>.header_row` | Header row number; rows before it are skipped |
+| `<kind>.columns` | Canonical field to source column, by name or by position |
+| `<kind>.currency_of` | Which currency column belongs to which amount column |
+| `<kind>.types` | Broker transaction type to canonical type; unlisted types become `unclassified` |
+| `<kind>.signs`, `<kind>.fx_direction` | Sign rules and FX rate direction |
+| `<kind>.dedup` | `broker_txn_id`, or fingerprint fields when the broker has no id |
+| `<kind>.cancellation` | Column that marks a cancelled row |
+| `<kind>.sensitive` | Columns to hash (account numbers) or drop on read |
+
+### `providers.yaml`
+
+| Setting | Default |
+| --- | --- |
+| `prices.routing` | {XNYS: twelvedata, XNAS: twelvedata, XCSE: eodhd, fallback: holdings_export} |
+| `fx` | frankfurter |
+| `filings.us` | sec_edgar |
+| `announcements.dk` | nasdaq_nordic_rss |
+| `news` | finnhub |
+| `<provider>.rate_limit` | per provider (for example eodhd: 20/day, twelvedata: 800/day) |
+| `<provider>.timeout_seconds` | 15 |
+| `<provider>.max_retries` | 3 |
+| `cache_ttl` | prices 12 h, reference data 7 d |
+
+### `models.yaml`
+
+| Setting | Default |
+| --- | --- |
+| `endpoint` | user-supplied Foundry v1 endpoint, `https://<resource>.openai.azure.com/openai/v1/` (environment) |
+| `endpoint_region` | EU (Data Zone) |
+| `resource_region` | swedencentral (see brd/06, Region) |
+| `agents.triage.model` | gpt-5-nano |
+| `agents.research.model` | gpt-5-mini |
+| `agents.critic.model` | gpt-5-mini |
+| `agents.portfolio_assessor.model` | gpt-5-mini |
+| `agents.<name>.max_output_tokens` | per agent |
+| `agents.<name>.reasoning_effort` | low for triage, medium for others |
+| `agents.<name>.timeout_seconds` | 60 |
+| `agents.<name>.max_tool_calls` | 8 |
+| `run.max_research_items` | 8 |
+| `prices_per_million_tokens` | per model, used for cost tracking |
+| `api` | responses (chat_completions only as a fallback for a model without Responses support; ADR-0014) |
+| `store_responses` | false (responses not stored on the service) |
+| `structured_output.strict` | true (strict JSON-schema output and `strict: true` tool definitions) |
+| `auth.mode` | entra (api_key only as a troubleshooting fallback; refused while `disable_local_auth` is true; ADR-0015) |
+| `auth.credential_chain` | [environment, azure_cli] (tried in this order) |
+| `auth.token_scope` | https://ai.azure.com/.default |
+| `auth.role` | Cognitive Services User on the Foundry resource (assigned by the `infra/foundry/` setup script) |
+| `auth.disable_local_auth` | true (setup script turns key access off and regenerates both keys) |
+
+### `budget.yaml`
+
+| Setting | Default |
+| --- | --- |
+| `currency` | DKK |
+| `model_monthly_cap` | 50 |
+| `model_monthly_warn_at` | 40 |
+| `data_monthly_cap` | 50 |
+| `live_eval_monthly_runs` | 3 |
+| `on_cap_reached` | rules_only_digest |
+
+### `schedule.yaml`
+
+| Setting | Default |
+| --- | --- |
+| `daily_run_time` | "22:30" (after US close, in `markets.timezone`) |
+| `run_on` | trading days of any research market |
+| `catch_up_missed_runs` | true |
+| `max_catch_up_days` | 5 |
+| `backup_time` | "03:00" |
+| `backup_retention_days` | 14 |
+
+### `notifications.yaml`
+
+| Setting | Default |
+| --- | --- |
+| `channel` | email |
+| `email.smtp_host`, `email.smtp_port`, `email.from`, `email.to` | user-supplied (credentials via environment) |
+| `digest.enabled` | true |
+| `digest.send_when_nothing_found` | true (short "no action today" digest) |
+| `alerts.enabled` | true |
+| `alerts.max_per_week` | 5 |
+| `alerts.big_event_rules` | holding price move >= 5% in a day, new 8-K or company announcement on a holding, policy breach (only with `policy.limit_scope: all_positions`) |
+| `quiet_hours` | null |
+
+### `technicals.yaml`
+
+| Setting | Default |
+| --- | --- |
+| `history_days` | 260 trading days |
+| `use_adjusted_prices` | true |
+| `indicators.sma` | [20, 50, 200] |
+| `indicators.ema` | [12, 26] |
+| `indicators.macd` | {fast: 12, slow: 26, signal: 9} |
+| `indicators.rsi` | {period: 14} |
+| `indicators.atr` | {period: 14} |
+| `indicators.range_52w` | distance from 52-week high and low |
+| `indicators.volume_ratio` | {period: 20} |
+| `indicators.relative_strength` | {lookback_days: 63} against `markets.benchmark_per_market` |
+| `triggers.close_below_sma` | {enabled: true, period: 200, applies_to: holdings} |
+| `triggers.rsi_extreme` | {enabled: true, overbought: 70, oversold: 30, applies_to: watchlist} |
+| `paper_trade.stop_atr_multiple` | 2.0 |
+| `paper_trade.target_atr_multiple` | 3.0 |
+
+### `analytics.yaml`
+
+| Setting | Default |
+| --- | --- |
+| `cost_basis_method` | average (Danish method for shares; options: average, fifo) |
+| `reconcile_tolerance` | {quantity: 0, value_pct: 0.5} |
+| `risk_window_days` | 252 trading days |
+| `min_history_days` | 60 (below this, risk measures are "unavailable") |
+| `return_periods` | [1m, 3m, ytd, 1y, since_start] |
+| `concentration.top_n` | 5 |
+
+### `track_record.yaml`
+
+| Setting | Default |
+| --- | --- |
+| `horizons` | [5, 20, 60] trading days |
+| `large_move_pct` | 5 (absolute excess return that counts as a large move) |
+| `min_cases` | 20 (below this, a figure is shown as "too few cases") |
+| `confidence_interval` | {method: bootstrap, level: 0.9, resamples: 1000} |
+| `scorecard.frequency` | monthly |
+| `digest_summary` | true |
+
+### `rules.yaml` (event detection)
+
+| Setting | Default |
+| --- | --- |
+| `price_move_day_threshold` | 0.05 |
+| `price_move_from_basis_threshold` | uses `policy.review_drop_threshold` |
+| `filing_types_us` | [8-K, 10-Q, 10-K] |
+| `news_lookback_hours` | 36 |
+
+### `evaluation.yaml`
+
+| Setting | Default |
+| --- | --- |
+| `judge.model` | gpt-4.1-mini |
+| `evaluators` | [groundedness, relevance, coherence, rubric] (Foundry built-ins plus the custom rubric evaluator) |
+| `agent_evaluators` | {research: [intent_resolution, task_adherence, tool_call_accuracy], portfolio_assessor: [], triage: [], critic: []}; options per agent: intent_resolution, task_adherence, tool_call_accuracy |
+| `thresholds` | {groundedness: 3, relevance: 3, coherence: 3, intent_resolution: 3, tool_call_accuracy: 3} on the 1 to 5 scale (task_adherence is pass/fail); tuned during calibration |
+| `rubric_path` | evaluation_datasets/rubric |
+| `log_to_foundry` | true (golden-set results only, NFR-017) |
+| `golden_set_path` | evaluation_datasets/golden |
+| `smoke_subset_size` | 8 |
+| `regression_tolerance_pp` | 10 |
+| `judge_min_agreement` | 0.8 |
+
+### `guardrails.yaml`
+
+The guardrail itself lives in Azure on each Foundry deployment (ADR-0012); these settings describe the expected configuration, which the setup script in `infra/foundry/` applies, and how the app handles a block.
+
+| Setting | Default |
+| --- | --- |
+| `guardrail_name` | research-guardrail (based on Microsoft.DefaultV2) |
+| `content_filters.severity` | medium (hate, sexual, violence, self-harm; input and output) |
+| `prompt_shields.user_prompt_attack` | block |
+| `prompt_shields.document_attack` | block (off in Microsoft's default; turned on here) |
+| `prompt_shields.spotlighting` | false (preview; adds tokens) |
+| `evidence_as_documents` | true (news, filings and announcements are passed as marked documents, FR-047) |
+| `on_input_blocked` | skip_item (shown as "Blocked by safety filter" with facts and links, FR-048) |
+| `on_output_filtered` | insufficient_evidence |
+| `retry_on_block` | false |
+
+### `privacy.yaml`
+
+| Setting | Default |
+| --- | --- |
+| `share_with_models.purchase_price_per_share` | true |
+| `share_with_models.unrealised_gain_pct` | true |
+| `share_with_models.days_held` | true |
+| `share_with_models.weights` | true |
+
+These settings can only narrow what is sent; fields outside the allowlist in brd/09-data-sent-to-models.md cannot be enabled.
+
+### `reports.yaml` and `logging.yaml`
+
+| Setting | Default |
+| --- | --- |
+| `reports.folder` | data/reports |
+| `reports.format` | [markdown, html] |
+| `reports.disclaimer` | standard text |
+| `logging.level` | INFO |
+| `logging.allowed_fields` | explicit allow-list (sensitive fields never logged regardless of level) |
+| `retention.reports_days` | 365 |
+| `retention.imports_days` | 365 |

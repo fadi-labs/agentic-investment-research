@@ -1,0 +1,64 @@
+# 06 Model selection and cost
+
+Prices: Azure Foundry Global Standard, USD per 1M tokens, from [AzureSpeed's Foundry price list](https://www.azurespeed.com/AzureAiModelPricing), checked 2026-12-04. EU Data Zone deployments usually cost somewhat more; confirm on the [official Azure OpenAI pricing page](https://azure.microsoft.com/en-us/pricing/details/azure-openai/) before deploying.
+
+## Candidates
+
+| Model | Input | Output | Fit |
+| --- | --- | --- | --- |
+| gpt-5-nano | 0.05 | 0.40 | Triage, classification |
+| gpt-4.1-nano | 0.10 | 0.40 | Triage without reasoning tokens |
+| gpt-5-mini | 0.25 | 2.00 | Research, critic, assessor |
+| gpt-4.1-mini | 0.40 | 1.60 | Alternative without reasoning tokens |
+| DeepSeek V4 Flash | 0.19 | 0.51 | Cheap alternative to benchmark |
+| gpt-5.4-mini | 0.75 | 4.50 | Upgrade if quality is lacking |
+| gpt-5 / gpt-5.1 | 1.25 | 10.00 | Too expensive for daily use |
+
+## Recommendation
+
+| Agent | Model | Why |
+| --- | --- | --- |
+| Triage | gpt-5-nano (low reasoning effort) | High volume, simple decisions |
+| Research | gpt-5-mini | Needs reasoning and tool use |
+| Critic | gpt-5-mini | Needs to find gaps; can be swapped for a different model family to diversify errors |
+| Portfolio assessor | gpt-5-mini | Explains deterministic results; low token use |
+
+| Evaluation judge | gpt-4.1-mini | Different model generation from the agents, which reduces self-preference bias; no reasoning tokens, so cheap and predictable |
+
+Model names, reasoning effort, token limits and prices are settings per agent in `config/models.yaml`; the recommendation below is the default. The Phase 3 golden set compares gpt-5-mini, gpt-4.1-mini and DeepSeek V4 Flash on judge scores and cost before locking the choice (if gpt-4.1-mini wins as an agent model, switch the judge to another family).
+
+## Cost estimate
+
+Assumptions: 22 trading days/month; 5 researched events/day on average; per event about 30k input and 10k output tokens across the 4 agents (output includes reasoning tokens); daily triage of 60 instruments about 20k input and 3k output; digest about 10k input and 2k output.
+
+| Item | Tokens/month (in / out) | Cost (USD) |
+| --- | --- | --- |
+| Research pipeline (110 events, gpt-5-mini) | 3.3M / 1.1M | 0.83 + 2.20 = 3.03 |
+| Triage (gpt-5-nano) | 0.44M / 0.07M | 0.02 + 0.03 = 0.05 |
+| Digest (gpt-5-mini) | 0.22M / 0.04M | 0.06 + 0.09 = 0.15 |
+| **Total production** | | **about 3.2 USD (about 21 DKK)** |
+
+## Evaluation budget (ADR-0010)
+
+| Item | Monthly |
+| --- | --- |
+| Production (above) | about 21 DKK |
+| Live evaluations with Foundry evaluators, including agent evaluators on the research agent: up to 3 full runs at about 9 DKK | about 27 DKK |
+| Headroom for ad-hoc development calls | about 2 DKK |
+| **Total** | **50 DKK cap** |
+
+CI (layer 1) replays recorded responses and costs nothing. Built-in Foundry quality evaluators cost only judge-model tokens; turning off Relevance and Coherence saves about 0.5 DKK per run.
+
+## Region
+
+Recommended Foundry resource region: **Sweden Central** (setting `models.resource_region`). It supports EU Data Zone deployments, every Foundry evaluator type and AI red teaming (needed for E7) in the EU ([evaluation regions](https://learn.microsoft.com/en-us/azure/foundry/concepts/evaluation-regions-limits-virtual-network), checked 2026-12-04). France Central is the fallback; it supports the quality and safety evaluators and red teaming, but not Groundedness Pro. Confirm model availability for the chosen region before deploying.
+
+## Data handling
+
+What the models may see, and how Microsoft handles prompts in the user's own Foundry resource, is defined in [09-data-sent-to-models.md](09-data-sent-to-models.md).
+
+## Controls
+
+- Monthly hard cap (default 50 DKK) tracked from token usage; runs degrade to rules-only digest when reached.
+- Per-run caps: max researched events (default 8), max tokens per agent call, max critic rounds (1).
+- Prompt caching friendly: stable system prompts first, variable data last.
