@@ -1,0 +1,10 @@
+# Defaults. Put your own values in config/local/portfolio.yaml.
+currencies: [DKK, USD, EUR]
+base_currency: DKK
+# Each account has an id, broker, type and label. The id is a short name you
+# choose, never the broker's account number.
+accounts: []
+# Instrument, tag or instrument type to sleeve: core, core_stock or opportunity
+sleeve_rules:
+  broad_etf: core
+  stock: core_stock

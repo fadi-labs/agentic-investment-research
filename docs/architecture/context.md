@@ -130,7 +130,7 @@ flowchart TD
 | Models | Microsoft Foundry deployments (see 06-model-selection); Responses API with strict structured outputs (ADR-0014); Entra ID sign-in, key access off (ADR-0015) |
 | Database | PostgreSQL 16 in Docker; pgvector only when RAG arrives |
 | Scheduling | APScheduler inside the app container, with catch-up on start; times from `config/schedule.yaml` |
-| Settings | Pydantic Settings over `config/*.yaml` + environment variables; profiles dev, test, demo, prod |
+| Settings | Pydantic models and a small loader over `config/*.yaml`, `.env` and environment variables; profiles dev, test, demo, prod |
 | Email | SMTP with any user-supplied provider, behind a `Notifier` port |
 | Tracing | OpenTelemetry; local collector or console exporter |
 | Indicators | pandas/numpy behind an interface (own code or a maintained library) |

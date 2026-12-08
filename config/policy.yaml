@@ -1,0 +1,17 @@
+# Defaults. Put your own values in config/local/policy.yaml.
+# Weights and thresholds are fractions: 0.07 is 7%.
+max_single_stock_weight: 0.07
+max_broad_etf_weight: null # no cap
+max_narrow_etf_weight: 0.15
+opportunity_sleeve_cap: 0.15
+opportunity_sleeve_mode: paper # or live
+review_drop_threshold: 0.10
+# purchase_price or recent_high
+review_drop_basis:
+  core: purchase_price
+  core_stock: purchase_price
+  opportunity: recent_high
+max_data_age_trading_days: 1
+min_sources_per_material_claim: 1
+max_critic_rounds: 1
+limit_scope: new_positions # or all_positions
