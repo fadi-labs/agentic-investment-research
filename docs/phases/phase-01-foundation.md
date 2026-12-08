@@ -23,7 +23,7 @@ Business logic, providers and agents. This also leaves out:
 | 2 | Typed settings | FR-091, FR-096, FR-097 (part) | 1 | done |
 | 3 | Settings catalogue | FR-091, FR-096 (rest) | 2 | done |
 | 4 | CLI stubs, logging and tracing | FR-081 (stubs), FR-094, FR-097 (part) | 3 | done |
-| 5 | Database and migrations | FR-092 | 4 | planned |
+| 5 | Database and migrations | FR-092 | 4 | in progress |
 | 6 | Health and one-command stack | FR-090, FR-093 | 5 | planned |
 | 7 | Replay clients and frozen clock | none (prepares FR-082) | 4 | planned |
 
@@ -163,6 +163,7 @@ Builds the loading mechanism with three files: `portfolio.yaml`, `policy.yaml` a
 5. The image runs as a non-root user and contains no `.env`, `data/` or `config/local/`. CI builds it.
 6. Following the README, a clean clone reaches green tests and a working `health` in under 15 minutes. The measured time is recorded in the completion record.
 7. The Aspire Dashboard is an optional Compose service with a pinned image, reachable only from the local host. A plain `docker compose up` does not start it. The README shows how to start it and send it traces, from the host and from the app container.
+8. The app container uses the `prod` profile unless `AIR_PROFILE` says otherwise, and reads the user's own settings from `config/local/` on the host, mounted read-only. It also starts without that folder. Compose sets its database host and port.
 
 **Non-goals:** token acquisition, calls to providers, a long-running app process, publishing the image.
 
