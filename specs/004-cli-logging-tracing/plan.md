@@ -70,7 +70,7 @@ Fields, events and settings are in [data-model.md](data-model.md). Output format
 2. Create the run id. Silence logging and warnings, install the hooks for uncaught errors, and remove `OTEL_*` variables from the process environment.
 3. Load the settings. A settings error is printed as before and ends here.
 4. Start logging, write `command_started` straight to the handler, so the level does not matter, and open the span.
-5. Run the command. An unexpected error is logged as `unexpected_error`, and one plain line is printed.
+5. Run the command, and flush standard output, so that output that cannot be written counts as an error of the command. After a failed flush, standard output is pointed at `os.devnull`, because Python flushes again at exit. An unexpected error is logged as `unexpected_error`, and one plain line is printed.
 6. End the span, which exports it. A failed export is logged as `trace_export_failed`.
 7. Write `command_finished`. `duration_ms` covers step 5 only, and is measured by the telemetry adapter.
 
@@ -155,7 +155,7 @@ docs/phases/phase-01-foundation.md                     # change: open question 2
 
 - **Slice 5**: SQLAlchemy and Alembic log through standard `logging`, so their text is left out. Alembic's default `fileConfig` call replaces the log handlers and must be removed.
 - **Slice 7**: the guard against external connections must allow `127.0.0.1`, which the OTLP tests use.
-- **Phase 3**: register the provider globally so that Agent Framework spans are exported, and add the span names and fields agent calls need.
+- **Phase 3**: register the provider globally so that Agent Framework spans are exported, and add the span names and fields agent calls need. First check the start and end times and parent ids of library spans, which a library can choose itself and which are copied.
 - **Phase 5**: a long-running scheduler needs a run id per run instead of per process, and an export that does not wait after each span.
 
 ## Complexity Tracking

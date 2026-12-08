@@ -116,11 +116,11 @@ Do these before T012. The numbers in square brackets are the findings of the fir
 
 Do these before T018.
 
-- [ ] T032 [US2] RED: test in `tests/unit/test_cli.py` that an unexpected error whose class name is not an identifier, with a fake value and a line break in it, gives one plain line with `Exception` as the type and no fake value (REQ-007). Also close these test gaps, where the code is already right, and show that each test can fail by breaking the code briefly:
+- [X] T032 [US2] RED: test in `tests/unit/test_cli.py` that an unexpected error whose class name is not an identifier, with a fake value and a line break in it, gives one plain line with `Exception` as the type and no fake value (REQ-007). Also close these test gaps, where the code is already right, and show that each test can fail by breaking the code briefly:
   - In `tests/unit/test_logs.py`: `extra={"own_fields": {"duration_ms": ...}}` from an app logger and a library logger is not written (REQ-003)
   - In the same file: the hooks for uncaught errors and for thread errors print nothing and raise nothing when logging the error fails (REQ-007)
   - In the same file: the shutdown test of T028 also searches the output for the fake values
-- [ ] T033 [US2] GREEN: use the same identifier rule for the plain error line in `interfaces/cli/main.py` as for `error_type` in the logs
+- [X] T033 [US2] GREEN: use the same identifier rule for the plain error line in `interfaces/cli/main.py` as for `error_type` in the logs
 
 ---
 
@@ -130,14 +130,14 @@ Do these before T018.
 
 **Independent Test**: step 4 of `quickstart.md`.
 
-- [ ] T018 [US4] RED: test span contents in `tests/unit/test_traces.py`, with the console exporter. The fake values in attributes, events, links, trace state, status description, tracer name and a recorded exception do not appear, from an app tracer and a library tracer (US4-AS4). This includes a token as the attribute `error_type` and a number as `duration_ms`. A library span is named `library_span` and has only the ids as attributes. A field missing from `allowed_fields` is missing from the span. The resource has exactly the four entries in data-model.md "Span". The three variables in US4-AS6, and `OTEL_SDK_DISABLED=true` and `OTEL_TRACES_SAMPLER=always_off`, change nothing
-- [ ] T019 [US4] GREEN: implement the provider, the rebuilding of spans and the console exporter in `infrastructure/telemetry/traces.py`, importing OpenTelemetry only inside functions (REQ-009, REQ-010; data-model.md `Span.name`, `Span.attributes`, `Span.resource`)
-- [ ] T020 [US4] RED: test `otlp` in `tests/unit/test_traces.py`, with a receiver on `127.0.0.1` (REQ-011):
+- [X] T018 [US4] RED: test span contents in `tests/unit/test_traces.py`, with the console exporter. The fake values in attributes, events, links, trace state, status description, tracer name and a recorded exception do not appear, from an app tracer and a library tracer (US4-AS4). This includes a token as the attribute `error_type` and a number as `duration_ms`. A library span is named `library_span` and has only the ids as attributes. A field missing from `allowed_fields` is missing from the span. The resource has exactly the four entries in data-model.md "Span". The three variables in US4-AS6, and `OTEL_SDK_DISABLED=true` and `OTEL_TRACES_SAMPLER=always_off`, change nothing
+- [X] T019 [US4] GREEN: implement the provider, the rebuilding of spans and the console exporter in `infrastructure/telemetry/traces.py`, importing OpenTelemetry only inside functions (REQ-009, REQ-010; data-model.md `Span.name`, `Span.attributes`, `Span.resource`)
+- [X] T020 [US4] RED: test `otlp` in `tests/unit/test_traces.py`, with a receiver on `127.0.0.1` (REQ-011):
   - The span arrives at the exact path, decodes, and holds none of the fake values (US4-AS3, US4-AS4). With `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS` and `HTTP_PROXY` set, the request is the same (US4-AS6)
   - A closed port, a receiver that never answers, status 500 and a redirect each give one `trace_export_failed` warning. With a one-second timeout, each ends within two seconds (US4-AS5). A timeout of 10**10 seconds still exports normally
-- [ ] T021 [US4] GREEN: implement the OTLP exporter in `infrastructure/telemetry/traces.py`, as described in `plan.md`, "Tracing" (REQ-010). An export that is given up on writes nothing afterwards and does not keep the process running
-- [ ] T022 [US4] RED: test in `tests/unit/test_cli.py` that every command gives exactly one console span, named after it, on one line, with the run id and outcome from its log lines (US4-AS1). The span status is `OK` for `ok` and `ERROR` for `failed` and `not_implemented`. A failing command's span has `error_type` and no message. The default `none` writes no span and opens no connection (US4-AS2). With `otlp` and a closed port, `health` still prints `ok`, exits 0 and ends with `command_finished` (US4-AS5). With a receiver that never answers, `duration_ms` does not include the wait, the process ends in time and writes nothing after `command_finished`. Ctrl+C during the wait gives 130, and `command_finished` is still written. Arguments of a stub are not in the span (US3-AS3). In a subprocess, `health` with `OTEL_PYTHON_CONTEXT=nonsense` prints no stack trace (REQ-007)
-- [ ] T023 [US4] GREEN: open and end the span in `interfaces/cli/main.py`, through `interfaces/composition.py` (REQ-008; data-model.md `Span.status`). Stop the clock for `duration_ms` before the span ends. `silence()` stays the first step, because an error before it would print its text
+- [X] T021 [US4] GREEN: implement the OTLP exporter in `infrastructure/telemetry/traces.py`, as described in `plan.md`, "Tracing" (REQ-010). An export that is given up on writes nothing afterwards and does not keep the process running
+- [X] T022 [US4] RED: test in `tests/unit/test_cli.py` that every command gives exactly one console span, named after it, on one line, with the run id and outcome from its log lines (US4-AS1). The span status is `OK` for `ok` and `ERROR` for `failed` and `not_implemented`. A failing command's span has `error_type` and no message. The default `none` writes no span and opens no connection (US4-AS2). With `otlp` and a closed port, `health` still prints `ok`, exits 0 and ends with `command_finished` (US4-AS5). With a receiver that never answers, `duration_ms` does not include the wait, the process ends in time and writes nothing after `command_finished`. Ctrl+C during the wait gives 130, and `command_finished` is still written. Arguments of a stub are not in the span (US3-AS3). In a subprocess, `health` with `OTEL_PYTHON_CONTEXT=nonsense` prints no stack trace (REQ-007)
+- [X] T023 [US4] GREEN: open and end the span in `interfaces/cli/main.py`, through `interfaces/composition.py` (REQ-008; data-model.md `Span.status`). Stop the clock for `duration_ms` before the span ends. `silence()` stays the first step, because an error before it would print its text
 
 **Checkpoint**: spans follow the same rules as log lines
 
@@ -145,13 +145,27 @@ Do these before T018.
 
 ## Phase 7: Polish
 
-- [ ] T024 Update the documentation (REQ-012; verify: the README's commands work as described, and brd/08 matches the spec):
+- [X] T024 Update the documentation (REQ-012; verify: the README's commands work as described, and brd/08 matches the spec):
   - `docs/brd/08-configuration.md`: the tracing settings, the field table and the rule that `allowed_fields` can only narrow it
   - `README.md`: the stubs, where logs go, how to hide them and how to turn on tracing. Correct what `health` prints
   - `config/README.md`: `error_location`, the tracing settings and the rule for `allowed_fields`
   - `docs/architecture/context.md`: `infrastructure/telemetry/`
   - `docs/phases/phase-01-foundation.md`: open question 2 resolved for the trace exporter, still open for `database.yaml`
-- [ ] T025 Run every check listed in `CLAUDE.md`, then `quickstart.md` in a temporary copy of the repository without `.venv`, `.env` and `config/local/` (verify: every step gives its expected result). Run `uv run --offline pytest` once with the network turned off, for example in a container with `--network none`, or report it as not run (SC-007). Remind the maintainer to run the README's secret scan after committing and before pushing
+- [X] T025 Run every check listed in `CLAUDE.md`, then `quickstart.md` in a temporary copy of the repository without `.venv`, `.env` and `config/local/` (verify: every step gives its expected result). Run `uv run --offline pytest` once with the network turned off, for example in a container with `--network none`, or report it as not run (SC-007). Remind the maintainer to run the README's secret scan after committing and before pushing
+
+---
+
+## Phase 8: Review fixes
+
+**Goal**: fix the findings of the review of the whole slice. The numbers in square brackets are its findings.
+
+- [X] T034 [US2] RED: test in `tests/unit/test_cli.py`, in subprocesses, that `health` and `config show` with a closed standard output pipe exit 1, print the plain error line and no stack trace, log `unexpected_error` and the outcome `failed`, and write nothing after `command_finished` (US2-AS4, REQ-007) [1]
+- [X] T035 [US2] GREEN: flush standard output as part of the command in `interfaces/cli/main.py`, following step 5 in `plan.md`, "Steps of a command" [1]
+- [X] T036 [US4] RED: test in `tests/unit/test_traces.py` that a status code that is not a real `StatusCode`, with the fake token as its `name`, does not appear in a console span and does not stop an `otlp` export (REQ-009) [2]. Also test that endpoints without a port or a path use the default port and `/`, without contacting another machine. The code for this is already right, so show that the test can fail by breaking it briefly [3]
+- [X] T037 [US4] GREEN: check the type of the status code in `infrastructure/telemetry/traces.py`, as for the kind [2]
+- [X] T038 Correct "Log fields" in `docs/brd/08-configuration.md`: the settings hash and version are on the first log line of a command, and in its span (verify: it matches data-model.md "Span") [4]. Then run every check listed in `CLAUDE.md` (verify: all pass)
+
+**Checkpoint**: the whole slice is ready to ship
 
 ---
 
@@ -171,19 +185,20 @@ Do these before T018.
 | US1-AS3 (REQ-004, REQ-007) | T008, T014 | T009, T015 |
 | US1-AS5 (REQ-005) | T004 | T005 |
 | US1-AS6 (REQ-003, REQ-005) | T004, T008, T012 | T005, T009, T013 |
-| US2-AS1, US2-AS2, US2-AS4, US2-AS5, US2-AS6 (REQ-002) | T012 | T009, T013 |
+| US2-AS1, US2-AS2, US2-AS4, US2-AS5, US2-AS6 (REQ-002) | T012, T034 | T009, T013, T035 |
 | US2-AS3 (REQ-006) | T012 | T013 |
 | US3-AS1, US3-AS2, US3-AS4 (REQ-001) | T016 | T017 |
 | US3-AS3 (REQ-001, REQ-004) | T016, T022 | T017, T023 |
 | US4-AS1, US4-AS2 (REQ-008) | T022 | T019, T023 |
 | US4-AS3 (REQ-010, REQ-011) | T020 | T021 |
-| US4-AS4 (REQ-009) | T018, T020 | T019, T021 |
+| US4-AS4 (REQ-009) | T018, T020, T036 | T019, T021, T037 |
 | US4-AS5 (REQ-010) | T020, T022 | T021, T023 |
 | US4-AS6 (REQ-010) | T018, T020 | T019, T021 |
 | REQ-012 | verify: T024 | T024 |
 | OpenTelemetry only outside `domain` and `application` (ADR-0001) | T002 | T003 |
 | Edge case: settings that do not load | T010, T012 | T011, T013 |
 | Edge case: wrong usage | T012, T016 | T013, T017 |
+| Edge case: output that cannot be written | T034 | T035 |
 | Edge cases: unexpected error, Ctrl+C | T014, T022, T032 | T015, T023, T033 |
 | Edge case: errors outside the normal flow, warnings | T010, T028, T032 | T011, T029 |
 | Edge cases: a log call that fails, line breaks | T008 | T009 |

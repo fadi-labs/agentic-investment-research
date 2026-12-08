@@ -93,6 +93,7 @@ For the maintainer: each command opens an OpenTelemetry span that can be matched
 - **Settings that do not load**: the error is shown as plain text, as in slice 2. There are no log lines or spans, because the level and fields are not known. Library messages from before that point are not shown either.
 - **Wrong usage**, such as an unknown command: the usage message and exit code 2, as before, with no log lines or spans.
 - **Unexpected error**: the investor sees one plain line with the error type and run id, and exit code 1. The outcome is `failed`. The same holds for code that ends the program with a text, such as `sys.exit("text")`.
+- **Output that cannot be written**, such as a closed pipe (`config show | true`) or a full disk: an unexpected error like any other. `command_finished` is still the last line.
 - **Ctrl+C**: exit code 130, no stack trace, and the outcome is `failed`.
 - **Errors outside the normal flow**, such as in a background thread, and Python warnings: logged under the same rules, never printed as a stack trace.
 - **A log call that itself fails**, for example because its text and values do not match: the command continues, and neither the text nor the values are printed. One exception: an extra field with a name Python reserves, such as `message`, is a programming mistake that Python refuses before the log code runs. It counts as an unexpected error.
