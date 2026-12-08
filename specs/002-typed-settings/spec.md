@@ -94,7 +94,7 @@ A typo or impossible value stops the app before it does anything, with a message
 
 **Independent Test**: Plant one mistake at a time and run `config show` and `health`.
 
-Every message names the source (file or environment variable) and the setting, and says what is expected. It never repeats the rejected value or shows a stack trace.
+Every message names the source (file or environment variable) and the setting, and says what is expected. It never repeats the rejected value or shows a stack trace. Names that could contain a value or a held instrument are left out (REQ-007).
 
 **Acceptance Scenarios**:
 
@@ -104,6 +104,12 @@ Every message names the source (file or environment variable) and the setting, a
 4. **Given** mistakes in two files, **When** a command runs, **Then** one message lists both.
 5. **Given** a test settings model with a secret that has an invalid value, **When** it loads, **Then** the message names the variable and the secret's value appears nowhere in the output.
 6. **Given** `model_monthly_cap: 30` as the only override, **When** a command runs, **Then** it exits non-zero and the message names `model_monthly_cap` and `model_monthly_warn_at`.
+7. **Given** the `.env` line `AIR_POLICY__MAX_SINGLE_STOCK_WEIGHT:0.04`, `AIR_PROFILE:demo` or `AIR_MAIL__PASSWORD:ZmFrZQ==`, **When** a command runs, **Then** it exits non-zero and the message gives `.env` and the line number, and nothing from the line.
+8. **Given** `review_drop_basis: {core:recent_high}` (missing space) in a YAML file, **When** a command runs, **Then** it exits non-zero and the message names the file and `review_drop_basis`, but not `core:recent_high`.
+9. **Given** a `sleeve_rules` entry with an invalid sleeve, **When** a command runs, **Then** it exits non-zero and the message names the source, `sleeve_rules` and the accepted sleeves, but not the entry.
+10. **Given** `sleeve_rules:` with nothing under it in the profile file and `sleeve_rules: {x: core}` in `config/local/portfolio.yaml`, **When** a command runs, **Then** it exits non-zero and the message names the profile file and `portfolio.sleeve_rules`. An empty `policy:` in the profile file is reported the same way, whatever the local files contain.
+11. **Given** `max_broad_etf_weight: # 0.3` in `config/local/policy.yaml`, **When** a command runs, **Then** it exits non-zero and the message names that file and `max_broad_etf_weight`. With `null` or `~` as the value, it loads with no cap.
+12. **Given** `air_policy__max_single_stock_weight=0.04` or `air_profile=demo` in `.env`, **When** a command runs, **Then** it exits non-zero and the message names the variable and says that names must be in capitals.
 
 ---
 
@@ -139,13 +145,16 @@ For the maintainer: `interfaces/composition.py` connects the settings loader to 
 ### Edge Cases
 
 - **Empty files**: an empty or comment-only profile or local file changes nothing.
+- **Empty maps**: an area in a profile file, or a setting that is a map (`sleeve_rules`, `review_drop_basis`), must be a map with at least one entry in every source that sets it. Nothing, `null`, `{}` or a single value is an error, even if a later source overrides it.
+- **Empty values**: a key with nothing after it, or only a comment, is an error in every YAML file and in maps inside variables, even if a later source overrides it. Only a written `null` or `~` sets null.
 - **Missing files**: a missing `config/` folder, default file or selected profile file is an error that names it. A missing `config/local/` or `.env` is fine.
 - **Misnamed files**: a YAML file in `config/` or `config/local/` that is not a known area, such as `polcy.yaml` or `policy.yml`, is an error. Subfolders are not searched.
 - **Malformed YAML**: the message gives the file and line, without quoting the content.
 - **Duplicate keys in one YAML file**: an error, because YAML would silently keep the last one.
 - **Non-finite numbers** (`.nan`, `.inf`), and `true` or `false` for a number: an error.
-- **Environment values**: read like YAML values, so `null`, `[DKK, EUR]` and `{core: recent_high}` work. An empty variable counts as not set.
-- **Other variables**: those without the `AIR_` prefix are ignored.
+- **Environment values**: read like YAML values, so `null`, `[DKK, EUR]` and `{core: recent_high}` work. A variable that is empty or holds only a comment counts as not set, so the next lower source applies. Any other variable without a value, such as `---` or `&a`, is an error. Only a written `null` or `~` sets null. Secrets are plain text, so a secret may start with `#`.
+- **`.env` lines**: every line that is not blank or a comment must be `NAME=value`, with only letters, digits and underscores in the name. `export` may come first. Any other line is an error, with or without the `AIR_` prefix.
+- **Other variables**: correctly written ones without the `AIR_` prefix are ignored. The prefix is recognised in any mix of capitals and small letters, but a name that is not all capitals is an error.
 - **`--help`**: works even when the settings are invalid.
 
 ## Requirements *(mandatory)*
@@ -153,12 +162,12 @@ For the maintainer: `interfaces/composition.py` connects the settings loader to 
 ### Functional Requirements
 
 - **REQ-001** (FR-091, FR-096): Every command MUST get its settings from one typed settings layer that covers `portfolio`, `policy` and `budget`, with the settings in User Story 1.
-- **REQ-002** (FR-096): Settings MUST combine in the order defaults < profile < local overrides < environment. Maps merge key by key. Lists and single values are replaced.
+- **REQ-002** (FR-096): Settings MUST combine in the order defaults < profile < local overrides < environment. Maps merge key by key. Lists and single values are replaced. A map cannot be emptied or replaced by another kind of value.
 - **REQ-003** (FR-091): `AIR_PROFILE` MUST select `dev`, `test`, `demo` or `prod`, with `dev` when unset. Any other value is an error.
 - **REQ-004** (FR-091): `demo` and `test` MUST ignore `config/local/`.
 - **REQ-005** (NFR-080): Default values MUST exist only in `config/`. A setting with no value from any source is an error.
-- **REQ-006** (NFR-081): Every command MUST validate all settings before doing anything else. An invalid value, unknown key, or missing or malformed file MUST stop it with a non-zero exit code.
-- **REQ-007** (NFR-081): One error message MUST list every invalid, unknown or missing setting, with its source and key. A file that cannot be parsed may be reported on its own. Messages MUST NOT contain setting values or stack traces.
+- **REQ-006** (NFR-081): Every command MUST validate all settings before doing anything else. An invalid value, unknown key, or missing or malformed file MUST stop it with a non-zero exit code. Apart from empty maps and empty values (Edge Cases), a value that a later source replaces is not validated.
+- **REQ-007** (NFR-081): One error message MUST list every invalid, unknown or missing setting, with its source and key. A file that cannot be parsed may be reported on its own. Settings missing from an area or map that is already reported as empty may be listed only once that is fixed. Messages MUST NOT contain setting values or stack traces. An unknown name with characters other than letters, digits and underscores MUST NOT be shown, because a typo can make a value part of it. `sleeve_rules` entries MUST NOT be named, because they can be held instruments. The message then gives the source and the closest setting or area that can be named, or for `.env` the line number.
 - **REQ-008** (NFR-080): Weights, thresholds and money MUST load as exact `Decimal` values and never pass through `float`.
 - **REQ-009** (FR-097): `config show` MUST print the effective settings, profile, settings version and settings hash, without a database or network. Secrets MUST appear only as a fixed mask.
 - **REQ-010** (FR-097, NFR-082): The settings layer MUST provide a hash that depends only on the effective non-secret settings, and a settings version, ready for slice 4 to log and later phases to store.
@@ -195,9 +204,9 @@ For the maintainer: `interfaces/composition.py` connects the settings loader to 
 
 - **SC-001**: In a clean clone, `config show` exits 0 and shows all 21 settings with their documented defaults.
 - **SC-002**: Each precedence step has a passing test, and all four profiles can be selected.
-- **SC-003**: Every planted invalid value, unknown key and missing setting stops the app with a non-zero exit code and a message naming its source and key.
+- **SC-003**: Every planted invalid value, unknown key and missing setting stops the app with a non-zero exit code and a message naming its source and key, except for names that REQ-007 hides.
 - **SC-004**: Removing any of the 21 defaults from `config/` causes an error, which shows that no default is hidden in code.
-- **SC-005**: A planted secret appears 0 times in `config show` output and error messages.
+- **SC-005**: A planted secret appears 0 times in `config show` output and error messages, also when its `.env` line uses `:` in place of `=`.
 - **SC-006**: Changing any of the 21 settings changes the hash. Changing a secret, the key order or the source of a value does not.
 - **SC-007**: All weights, thresholds and money amounts equal their written decimal value exactly.
 - **SC-008**: The layering check passes on the delivered code and fails on a planted `infrastructure` import in another `interfaces` module.

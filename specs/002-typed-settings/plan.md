@@ -66,12 +66,16 @@ No ADR is contradicted or needed. `docs/architecture/context.md` names "Pydantic
 
 `load(model, root, environ)` takes the model as a parameter, so tests can pass one with a secret.
 
-1. Read `.env`, then put the non-empty process variables on top. Nothing is written to `os.environ`.
+1. Read `.env`, then put the process variables on top, leaving out those that count as not set. A `.env` line without `=`, or with a name that is not only letters, digits and underscores, is malformed. Nothing is written to `os.environ`.
 2. Choose the profile from `AIR_PROFILE`. An unknown profile stops here.
 3. Read the default files, the selected profile file and, for `dev` and `prod`, `config/local/`. Report unknown file names.
-4. Turn `AIR_` variables into settings. The valid names are built from the model's areas and keys. Any other `AIR_` name is an error.
+4. Turn `AIR_` variables into settings. The valid names are built from the model's areas and keys. Any other name that starts with `AIR_`, in any mix of capitals and small letters, is an error.
 5. If any file or variable could not be read or parsed, stop and report every problem found so far. Validating now would only add false "missing" errors.
 6. Merge, validate once, and report all problems together.
+
+While merging, each source's areas and map settings, known from the model, must be maps with at least one entry. One that is not is reported against that source and left out of the merge. Nothing at or below it is then also reported as missing.
+
+The YAML parser returns a marker of its own for an empty value, so it differs from a written `null`. The merge reports the marker in the same way, against its source, and leaves it out. An empty or comment-only file still changes nothing.
 
 All files are read as UTF-8, with or without a byte order mark.
 
@@ -88,7 +92,7 @@ When two settings conflict, the message names both keys and both sources.
 
 ### Error text
 
-The message uses Pydantic's path and text but never its input value. Ranges have their own text, such as "must be a number from 0 to 1". The format is in [contracts/cli.md](contracts/cli.md).
+The message uses Pydantic's path and text but never its input value. The path is cut before a `sleeve_rules` entry, and before an unknown key with characters other than letters, digits and underscores. Ranges have their own text, such as "must be a number from 0 to 1". The format is in [contracts/cli.md](contracts/cli.md).
 
 ### Hash
 
