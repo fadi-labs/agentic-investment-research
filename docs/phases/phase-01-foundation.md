@@ -162,6 +162,7 @@ Builds the loading mechanism with three files: `portfolio.yaml`, `policy.yaml` a
 4. The Foundry line says "not configured" or "configured, not checked".
 5. The image runs as a non-root user and contains no `.env`, `data/` or `config/local/`. CI builds it.
 6. Following the README, a clean clone reaches green tests and a working `health` in under 15 minutes. The measured time is recorded in the completion record.
+7. The Aspire Dashboard is an optional Compose service with a pinned image, reachable only from the local host. A plain `docker compose up` does not start it. The README shows how to start it and send it traces, from the host and from the app container.
 
 **Non-goals:** token acquisition, calls to providers, a long-running app process, publishing the image.
 
@@ -171,7 +172,7 @@ Builds the loading mechanism with three files: `portfolio.yaml`, `policy.yaml` a
 - The app container exits after `health`, because nothing runs in the background (ADR-0018). Other commands use `docker compose run`.
 
 ```text
-/speckit-specify Phase 1, slice 6 "Health and one-command stack" from docs/phases/phase-01-foundation.md. Make the health command report database, configuration, provider-key and Foundry configuration status without printing secrets. Add the app image and Docker Compose service so one command starts the stack, build the image in CI, and complete the README setup guide. Do not acquire a Foundry token yet. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-090, FR-093, NFR-060, ADR-0002, ADR-0009.
+/speckit-specify Phase 1, slice 6 "Health and one-command stack" from docs/phases/phase-01-foundation.md. Make the health command report database, configuration, provider-key and Foundry configuration status without printing secrets. Add the app image and Docker Compose service so one command starts the stack, build the image in CI, add the Aspire Dashboard as an optional service for viewing traces, and complete the README setup guide. Do not acquire a Foundry token yet. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-090, FR-093, NFR-060, ADR-0002, ADR-0009.
 ```
 
 ## Slice 7: Replay clients and frozen clock
