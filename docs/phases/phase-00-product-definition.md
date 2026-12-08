@@ -29,7 +29,7 @@
 1. Read terms of use and test Copenhagen coverage for EODHD, Twelve Data, Finnhub and the Nasdaq Nordic RSS feeds.
 2. Confirm the default narrow-ETF cap (15%).
 3. Get a full Nordnet transactions export to see all transaction types, dividend withholding tax and cancellations.
-4. Confirm EU Data Zone pricing for the chosen Foundry models.
+4. Confirm EU Data Zone pricing for the chosen Foundry models. Only needed when switching to `eu_data_zone` (ADR-0017).
 5. Provide a default example watchlist for the demo profile.
 
 ## Key risks still live

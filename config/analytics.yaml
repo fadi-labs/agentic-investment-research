@@ -1,0 +1,10 @@
+# Defaults. Put your own values in config/local/analytics.yaml.
+cost_basis_method: average # or fifo
+reconcile_tolerance:
+  quantity: 0
+  value_pct: 0.5 # a percentage: 0.5 is 0.5%
+risk_window_days: 252 # trading days
+min_history_days: 60 # below this, risk measures are unavailable
+return_periods: [1m, 3m, ytd, 1y, since_start]
+concentration:
+  top_n: 5

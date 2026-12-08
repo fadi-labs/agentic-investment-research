@@ -1,0 +1,8 @@
+# Defaults. Put your own values in config/local/privacy.yaml.
+# Set a field to false to stop sending it to models. Nothing else can be added
+# (docs/brd/09-data-sent-to-models.md).
+share_with_models:
+  purchase_price_per_share: true
+  unrealised_gain_pct: true
+  days_held: true
+  weights: true

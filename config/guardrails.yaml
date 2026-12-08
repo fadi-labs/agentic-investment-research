@@ -1,0 +1,13 @@
+# Defaults. Put your own values in config/local/guardrails.yaml.
+# Only guardrail_name, severity and spotlighting can be changed.
+guardrail_name: research-guardrail
+content_filters:
+  severity: medium # or low, which is stricter
+prompt_shields:
+  user_prompt_attack: block
+  document_attack: block
+  spotlighting: false
+evidence_as_documents: true
+on_input_blocked: skip_item
+on_output_filtered: insufficient_evidence
+retry_on_block: false

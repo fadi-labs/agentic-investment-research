@@ -1,18 +1,46 @@
+import hashlib
 from decimal import Decimal
-from typing import Any
+from typing import Annotated, Any
 
 import pytest
-from pydantic import SecretStr, ValidationError
+from pydantic import Field, SecretStr, ValidationError
 
-from agentic_investment_research.application.settings import (
+from agentic_investment_research.application.settings import masked, settings_hash
+from agentic_investment_research.application.settings_models import (
     Settings,
     SettingsModel,
-    masked,
-    settings_hash,
 )
 
 type Values = dict[str, dict[str, Any]]
 
+SECRETS = [
+    "providers.twelvedata_api_key",
+    "providers.eodhd_api_key",
+    "providers.finnhub_api_key",
+    "notifications.smtp_username",
+    "notifications.smtp_password",
+    "models.endpoint",
+    "models.client_id",
+    "models.tenant_id",
+    "models.certificate_path",
+]
+FREE_MAPS = [
+    "portfolio.sleeve_rules",
+    "markets.exchange_calendars",
+    "markets.benchmark_per_market",
+    "providers.prices.routing",
+    "models.prices_per_million_tokens",
+]
+AGENTS = ["triage", "research", "critic", "portfolio_assessor"]
+PRICES = "models.prices_per_million_tokens."
+PROVIDERS = [
+    "twelvedata",
+    "eodhd",
+    "frankfurter",
+    "sec_edgar",
+    "nasdaq_nordic_rss",
+    "finnhub",
+]
 WEIGHTS = [
     "policy.max_single_stock_weight",
     "policy.max_broad_etf_weight",
@@ -45,12 +73,13 @@ BASIS = {
 
 
 def changed(values: Values, setting: str, value: object) -> Values:
-    area, key = setting.split(".")
-    return {**values, area: {**values[area], key: value}}
+    """Return a copy with one setting changed, at any depth."""
+    first, *rest = setting.split(".", 1)
+    return {**values, first: changed(values[first], rest[0], value) if rest else value}
 
 
 def test_documented_values_are_accepted(documented: Values) -> None:
-    assert Settings.model_validate(documented).model_dump() == documented
+    assert Settings.model_validate(documented).model_dump(by_alias=True) == documented
 
 
 @pytest.mark.parametrize(
@@ -94,7 +123,7 @@ def test_whole_number_becomes_decimal(
 def test_accepted_value(documented: Values, setting: str, value: object) -> None:
     settings = Settings.model_validate(changed(documented, setting, value))
 
-    assert settings.model_dump() == changed(documented, setting, value)
+    assert settings.model_dump(by_alias=True) == changed(documented, setting, value)
 
 
 BELOW_ZERO = Decimal("-0.01")
@@ -155,10 +184,528 @@ def test_value_outside_the_accepted_ones_is_rejected(
     assert ".".join(map(str, error.value.errors()[0]["loc"])).startswith(setting)
 
 
-@pytest.mark.parametrize("area", ["portfolio", "policy", "budget"])
-def test_unknown_key_is_rejected(documented: Values, area: str) -> None:
-    with pytest.raises(ValidationError, match="extra_forbidden"):
-        Settings.model_validate(changed(documented, f"{area}.unknown", 1))
+POSITIVE = [
+    "watchlist.max_size",
+    "brokers.watch_settle_seconds",
+    "brokers.max_file_mb",
+    "brokers.stale_after_days",
+    *[f"providers.{name}.rate_limit.requests" for name in PROVIDERS],
+    *[f"providers.{name}.timeout_seconds" for name in PROVIDERS],
+    "providers.cache_ttl.prices_hours",
+    "providers.cache_ttl.reference_data_days",
+    "schedule.max_catch_up_days",
+    "schedule.backup_retention_days",
+    *[f"models.agents.{name}.max_output_tokens" for name in AGENTS],
+    *[f"models.agents.{name}.timeout_seconds" for name in AGENTS],
+    "models.run.max_research_items",
+    "evaluation.smoke_subset_size",
+    "technicals.history_days",
+    "technicals.indicators.macd.signal",
+    "technicals.indicators.rsi.period",
+    "technicals.indicators.atr.period",
+    "technicals.indicators.volume_ratio.period",
+    "technicals.indicators.relative_strength.lookback_days",
+    "analytics.concentration.top_n",
+    "track_record.min_cases",
+    "track_record.confidence_interval.resamples",
+    "rules.news_lookback_hours",
+    "retention.reports_days",
+    "retention.imports_days",
+]
+# Whole numbers with a rule of their own, with the lowest accepted value
+LOWEST = {
+    "technicals.indicators.macd.fast": 1,
+    "technicals.indicators.macd.slow": 13,
+    "technicals.triggers.close_below_sma.period": 20,
+    "analytics.risk_window_days": 60,
+    "analytics.min_history_days": 2,
+}
+PERIODS = [
+    "technicals.indicators.sma",
+    "technicals.indicators.ema",
+    "track_record.horizons",
+]
+COUNTS = [
+    "notifications.alerts.max_per_week",
+    *[f"models.agents.{name}.max_tool_calls" for name in AGENTS],
+]
+BOOLEANS = [
+    "brokers.check_on_run",
+    "brokers.watch_folder",
+    "schedule.catch_up_missed_runs",
+    "notifications.digest.enabled",
+    "notifications.digest.send_when_nothing_found",
+    "notifications.alerts.enabled",
+    "notifications.alerts.big_event_rules.holding_announcement",
+    "notifications.alerts.big_event_rules.policy_breach",
+    "models.structured_output.strict",
+    "models.auth.disable_local_auth",
+    "evaluation.log_to_foundry",
+    "guardrails.prompt_shields.spotlighting",
+    "privacy.share_with_models.purchase_price_per_share",
+    "privacy.share_with_models.unrealised_gain_pct",
+    "privacy.share_with_models.days_held",
+    "privacy.share_with_models.weights",
+    "technicals.use_adjusted_prices",
+    "technicals.indicators.range_52w",
+    "technicals.triggers.close_below_sma.enabled",
+    "technicals.triggers.rsi_extreme.enabled",
+    "track_record.digest_summary",
+]
+TEXTS = [
+    "brokers.mappings_folder",
+    "brokers.import_folder",
+    "brokers.processed_folder",
+    "brokers.failed_folder",
+    "evaluation.judge.model",
+    "evaluation.rubric_path",
+    "evaluation.golden_set_path",
+    "guardrails.guardrail_name",
+    "reports.folder",
+    "reports.disclaimer",
+]
+OPTIONS = {
+    "providers.fx": ["frankfurter"],
+    "providers.filings.us": ["sec_edgar"],
+    "providers.announcements.dk": ["nasdaq_nordic_rss"],
+    "providers.news": ["finnhub"],
+    **{
+        f"providers.{name}.rate_limit.per": ["second", "minute", "day"]
+        for name in PROVIDERS
+    },
+    "schedule.run_on": ["any_research_market_open"],
+    "notifications.channel": ["email"],
+    "models.deployment_type": ["global_standard", "eu_data_zone"],
+    "models.resource_region": ["swedencentral", "francecentral"],
+    "models.api": ["responses", "chat_completions"],
+    "models.auth.mode": ["entra"],  # api_key has a rule of its own
+    "models.auth.token_scope": ["https://ai.azure.com/.default"],
+    "models.auth.role": ["Cognitive Services User"],
+    "guardrails.content_filters.severity": ["medium", "low"],
+    "guardrails.prompt_shields.user_prompt_attack": ["block"],
+    "guardrails.prompt_shields.document_attack": ["block"],
+    "guardrails.on_input_blocked": ["skip_item"],
+    "guardrails.on_output_filtered": ["insufficient_evidence"],
+    **{
+        f"technicals.triggers.{name}.applies_to": ["holdings", "watchlist", "all"]
+        for name in ("close_below_sma", "rsi_extreme")
+    },
+    "analytics.cost_basis_method": ["average", "fifo"],
+    "track_record.confidence_interval.method": ["bootstrap"],
+    "track_record.scorecard.frequency": ["monthly"],
+    "logging.level": ["DEBUG", "INFO", "WARNING", "ERROR"],
+}
+# Numbers that become a `Decimal`: both ends of the range, then values outside it
+RANGES: dict[str, tuple[list[str], list[str]]] = {
+    **{
+        f"evaluation.thresholds.{name}": (["1", "4.5", "5"], ["0.99", "5.01"])
+        for name in (
+            "groundedness",
+            "relevance",
+            "coherence",
+            "intent_resolution",
+            "tool_call_accuracy",
+        )
+    },
+    "evaluation.regression_tolerance_pp": (["0", "0.5", "100"], ["-0.01", "100.01"]),
+    "evaluation.judge_min_agreement": (["0", "1"], ["-0.01", "1.01"]),
+    "technicals.triggers.rsi_extreme.oversold": (["0", "69.9"], ["-0.01", "100.01"]),
+    "technicals.triggers.rsi_extreme.overbought": (
+        ["30.1", "100"],
+        ["-0.01", "100.01"],
+    ),
+    "technicals.paper_trade.stop_atr_multiple": (["0.01", "1000"], ["0", "-1"]),
+    "technicals.paper_trade.target_atr_multiple": (["0.01", "1000"], ["0", "-1"]),
+    "analytics.reconcile_tolerance.quantity": (["0", "1000"], ["-0.01"]),
+    "analytics.reconcile_tolerance.value_pct": (["0", "100"], ["-0.01", "100.01"]),
+    "track_record.large_move_pct": (["0.01", "100"], ["0", "100.01"]),
+    "track_record.confidence_interval.level": (["0.01", "0.99"], ["0", "1"]),
+    "rules.price_move_day_threshold": (["0.01", "1"], ["0", "1.01"]),
+}
+TIMES = ["schedule.daily_run_time", "schedule.backup_time"]
+ADDRESSES = ["notifications.email.from", "notifications.email.to"]
+# Lists of text, with an accepted value other than the default
+LISTS = {
+    "markets.instrument_types": ["etf"],
+    "brokers.enabled": ["synthetic", "nordnet"],
+    "models.auth.credential_chain": ["azure_cli", "environment"],
+    "evaluation.evaluators": ["rubric", "coherence"],
+    "analytics.return_periods": ["since_start", "1m"],
+    "rules.filing_types_us": ["10-K"],
+    "reports.format": ["html"],
+    "logging.allowed_fields": ["run_id", "field_2"],
+}
+LISTS_THAT_MAY_BE_EMPTY = {
+    "markets.tracked_only_markets": [],
+    "notifications.alerts.big_event_rules.holding_filing_types_us": ["10-K", "8-K"],
+    **{f"evaluation.agent_evaluators.{n}": ["task_adherence"] for n in AGENTS},
+}
+INSTRUMENT = {
+    "name": "Synthetic A",
+    "isin": "XX0000000001",
+    "exchange": "XCSE",
+    "currency": "DKK",
+    "tags": ["synthetic"],
+}
+ROUTING = {"XCSE": "eodhd", "fallback": "holdings_export"}
+MOVE = "notifications.alerts.big_event_rules.holding_price_move"
+
+
+@pytest.mark.parametrize(
+    ("setting", "value"),
+    [
+        *[(setting, value) for setting in POSITIVE for value in (1, 1000)],
+        *[(setting, 0) for setting in COUNTS],
+        *[(setting, value) for setting in BOOLEANS for value in (True, False)],
+        *[(setting, "other") for setting in TEXTS],
+        *[(setting, value) for setting, values in OPTIONS.items() for value in values],
+        *[(setting, value) for setting in TIMES for value in ("00:00", "23:59")],
+        *[(setting, "a@example.com") for setting in ADDRESSES],
+        *LISTS.items(),
+        *LISTS_THAT_MAY_BE_EMPTY.items(),
+        *[(setting, []) for setting in LISTS_THAT_MAY_BE_EMPTY],
+        *[
+            (setting, Decimal(value))
+            for setting, (accepted, _) in RANGES.items()
+            for value in accepted
+        ],
+        *[
+            (f"models.agents.{name}.reasoning_effort", value)
+            for name in AGENTS
+            for value in ("minimal", "low", "medium", "high", None)
+        ],
+        *[(f"models.agents.{name}.model", "gpt-4.1-mini") for name in AGENTS],
+        ("models.prices_per_million_tokens.other", {"input": 0, "output": 1}),
+        ("models.price_currency", "EUR"),
+        *LOWEST.items(),
+        *[(setting, [200, 1]) for setting in PERIODS],
+        ("rules.price_move_from_basis_threshold", Decimal("0.01")),
+        ("rules.price_move_from_basis_threshold", Decimal(1)),
+        ("markets.research_markets", ["XNAS"]),
+        ("markets.exchange_calendars.XCSE", "other"),
+        ("markets.exchange_calendars.X0N1", "other"),
+        ("markets.timezone", "America/New_York"),
+        ("markets.benchmark_per_market.XCSE", "Synthetic ETF"),
+        ("watchlist.instruments", [INSTRUMENT, {**INSTRUMENT, "currency": "EUR"}]),
+        ("watchlist.instruments", [{**INSTRUMENT, "tags": []}]),
+        ("providers.prices.routing", ROUTING),
+        *[
+            (f"providers.prices.routing.{key}", provider)
+            for key in ("XETR", "fallback")
+            for provider in ("twelvedata", "eodhd", "holdings_export")
+        ],
+        *[
+            (f"providers.{name}.max_retries", value)
+            for name in PROVIDERS
+            for value in (0, 10)
+        ],
+        ("notifications.email.smtp_host", "localhost"),
+        ("notifications.email.smtp_port", 1),
+        ("notifications.email.smtp_port", 65535),
+        (MOVE, Decimal("0.0001")),
+        (MOVE, Decimal(1)),
+        ("notifications.quiet_hours", {"from": "22:00", "to": "07:00"}),
+    ],
+)
+def test_catalogue_accepts(documented: Values, setting: str, value: object) -> None:
+    values = changed(documented, setting, value)
+
+    assert Settings.model_validate(values).model_dump(by_alias=True) == values
+
+
+@pytest.mark.parametrize(
+    ("setting", "value"),
+    [
+        *[
+            (setting, value)
+            for setting in POSITIVE
+            for value in (*NOT_NUMBERS, None, Decimal("1.0"), 0, -1)
+        ],
+        *[
+            (setting, value)
+            for setting in COUNTS
+            for value in (*NOT_NUMBERS, None, Decimal("1.0"), -1)
+        ],
+        *[(setting, value) for setting in BOOLEANS for value in (0, 1, "true", None)],
+        *[(setting, value) for setting in TEXTS for value in ("", 1, None)],
+        *[(setting, value) for setting in OPTIONS for value in ("other", None, True)],
+        *[
+            (setting, value)
+            for setting in TIMES
+            for value in ("24:00", "7:00", "12:60", "12:00\n", "", 1200, None)
+        ],
+        *[
+            (setting, value)
+            for setting in ADDRESSES
+            for value in ("", "a", "@b", "a@", "a@b@c", "a b@c", "a@b\n", ["a@b"], 1)
+        ],
+        *[
+            (setting, value)
+            for setting, values in LISTS.items()
+            for value in ([], [*values, values[0]], [""], [1], "stock", None)
+        ],
+        *[
+            (setting, value)
+            for setting in LISTS_THAT_MAY_BE_EMPTY
+            for value in (["XETR", "XETR"], [""], [1], "XETR", None)
+        ],
+        *[
+            (setting, value)
+            for setting, (_, rejected) in RANGES.items()
+            for value in (*NOT_NUMBERS, None, *map(Decimal, rejected))
+        ],
+        *[
+            (f"models.agents.{name}.reasoning_effort", value)
+            for name in AGENTS
+            for value in ("other", 1)
+        ],
+        *[
+            (f"models.agents.{name}.model", value)
+            for name in AGENTS
+            for value in ("", 1, None)
+        ],
+        *[
+            (f"models.prices_per_million_tokens.{name}", value)
+            for name, value in [
+                ("", {"input": 1, "output": 1}),
+                ("other", {"input": 1}),
+                ("other", {"input": BELOW_ZERO, "output": 1}),
+                ("other", {"input": 1, "output": True}),
+                ("other", {"input": 1, "output": 1, "x": 1}),
+                ("other", None),
+            ]
+        ],
+        ("models.price_currency", "usd"),
+        *[
+            (setting, value)
+            for setting in LOWEST
+            for value in (*NOT_NUMBERS, None, Decimal("60.0"), 0)
+        ],
+        ("analytics.risk_window_days", 1),
+        ("analytics.min_history_days", 1),
+        *[
+            (setting, value)
+            for setting in PERIODS
+            for value in ([], [5, 5], [0], [True], [Decimal("5.0")], ["5"], 5, None)
+        ],
+        *[
+            ("rules.price_move_from_basis_threshold", value)
+            for value in (*NOT_NUMBERS, 0, ABOVE_ONE)
+        ],
+        ("analytics.return_periods", ["1m", "6m"]),
+        ("reports.format", ["pdf"]),
+        *[
+            ("logging.allowed_fields", [value])
+            for value in ("Run", "run-id", "run id", "run\n", "ø")
+        ],
+        ("models.auth.token_scope", "https://example.com/.default"),
+        ("models.auth.role", "Owner"),
+        ("models.deployment_type", "us_data_zone"),
+        ("models.auth.credential_chain", ["environment", "other"]),
+        *[("models.store_responses", value) for value in (True, 0, 1, "false", None)],
+        *[("guardrails.retry_on_block", value) for value in (True, 0, 1, None)],
+        *[("guardrails.evidence_as_documents", v) for v in (False, 0, 1, None)],
+        ("guardrails.prompt_shields.document_attack", "annotate"),
+        ("guardrails.content_filters.severity", "high"),
+        ("evaluation.evaluators", ["rubric", "task_adherence"]),
+        ("evaluation.agent_evaluators.critic", ["rubric"]),
+        ("evaluation.thresholds.task_adherence", 3),
+        ("privacy.share_with_models.quantity", True),
+        ("markets.research_markets", []),
+        ("markets.research_markets", ["XCSE", "XCSE"]),
+        *[
+            (setting, [value])
+            for setting in ("markets.research_markets", "markets.tracked_only_markets")
+            for value in ("xcse", "XCS", "XCSEE", "XCS\n", "XCSÆ", "XC E")
+        ],
+        ("markets.instrument_types", ["stock", "bond"]),
+        ("markets.exchange_calendars", {"xcse": "XCSE"}),
+        ("markets.exchange_calendars.XCSE", ""),
+        ("markets.exchange_calendars.XCSE", None),
+        *[
+            ("markets.timezone", value)
+            for value in ("Europe/Copenhagn", "Europe", "", "../x", 1, None)
+        ],
+        ("markets.benchmark_per_market.XCSE", ""),
+        ("markets.benchmark_per_market.XCSE", 1),
+        ("markets.benchmark_per_market.abc", None),
+        ("watchlist.instruments", None),
+        ("watchlist.instruments", [INSTRUMENT, {**INSTRUMENT, "name": "Other"}]),
+        *[
+            ("watchlist.instruments", [{**INSTRUMENT, key: value}])
+            for key, value in [
+                ("name", ""),
+                ("isin", "XX000000001"),
+                ("isin", "xx0000000001"),
+                ("isin", "XX00000000001"),
+                ("exchange", "CSE"),
+                ("currency", "dkk"),
+                ("tags", ["a", "a"]),
+                ("tags", [""]),
+                ("tags", None),
+                ("other", 1),
+            ]
+        ],
+        *[
+            (
+                "watchlist.instruments",
+                [{k: INSTRUMENT[k] for k in INSTRUMENT if k != x}],
+            )
+            for x in INSTRUMENT
+        ],
+        ("providers.prices.routing", {"XCSE": "eodhd"}),
+        ("providers.prices.routing.XCSE", "finnhub"),
+        ("providers.prices.routing.other", "eodhd"),
+        *[
+            (f"providers.{name}.max_retries", value)
+            for name in PROVIDERS
+            for value in (-1, 11, Decimal("1.0"), True, None)
+        ],
+        ("notifications.email.smtp_host", ""),
+        *[
+            ("notifications.email.smtp_port", value)
+            for value in (0, 65536, Decimal("25.0"), True, "25")
+        ],
+        *[(MOVE, value) for value in (*NOT_NUMBERS, None, 0, ABOVE_ONE)],
+        ("notifications.quiet_hours", {"from": "22:00"}),
+        ("notifications.quiet_hours", {"from": "22:00", "to": "7:00"}),
+        ("notifications.quiet_hours", {"from_": "22:00", "to": "07:00"}),
+    ],
+)
+def test_catalogue_rejects(documented: Values, setting: str, value: object) -> None:
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(changed(documented, setting, value))
+
+    # Only this setting, apart from settings that are checked against it
+    assert ".".join(map(str, error.value.errors()[0]["loc"])).startswith(setting)
+
+
+@pytest.mark.parametrize(
+    ("changes", "at", "message"),
+    [
+        (
+            {"markets.tracked_only_markets": ["XETR", "XNYS"]},
+            ["tracked_only_markets"],
+            "must not contain a market in research_markets",
+        ),
+        (
+            {
+                "markets.research_markets": ["XCSE", "XSTO"],
+                "markets.benchmark_per_market.XSTO": None,
+            },
+            ["exchange_calendars"],
+            "must have a calendar for every market in research_markets",
+        ),
+        (
+            {"markets.tracked_only_markets": ["XPAR"]},
+            ["exchange_calendars"],
+            "must have a calendar for every market in tracked_only_markets",
+        ),
+        (
+            {"markets.benchmark_per_market": {"XCSE": None, "XNYS": None}},
+            ["benchmark_per_market"],
+            "must have an entry for every market in research_markets",
+        ),
+        (
+            {
+                "watchlist.max_size": 1,
+                "watchlist.instruments": [
+                    INSTRUMENT,
+                    {**INSTRUMENT, "isin": "XX0000000002"},
+                ],
+            },
+            ["instruments"],
+            "must not be longer than max_size",
+        ),
+        (
+            {"models.agents.triage.model": "x", "models.agents.critic.model": "y"},
+            ["agents.triage.model", "agents.critic.model"],
+            "must have a price in prices_per_million_tokens",
+        ),
+        (
+            {"technicals.triggers.close_below_sma.period": 100},
+            ["triggers.close_below_sma.period"],
+            "must be one of indicators.sma",
+        ),
+        *[
+            (
+                {"technicals.indicators.macd.slow": slow},
+                ["indicators.macd.slow"],
+                "must be above indicators.macd.fast",
+            )
+            for slow in (11, 12)
+        ],
+        *[
+            (
+                {"technicals.triggers.rsi_extreme.overbought": overbought},
+                ["triggers.rsi_extreme.overbought"],
+                "must be above triggers.rsi_extreme.oversold",
+            )
+            for overbought in (29, 30)
+        ],
+        (
+            {"analytics.min_history_days": 253},
+            ["min_history_days"],
+            "must not be above risk_window_days",
+        ),
+    ],
+)
+def test_rule_between_settings(
+    documented: Values, changes: dict[str, object], at: list[str], message: str
+) -> None:
+    values = documented
+    for setting, value in changes.items():
+        values = changed(values, setting, value)
+
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(values)
+
+    (details,) = error.value.errors()
+    assert details["type"] == "conflict"
+    assert details["ctx"]["at"] == at
+    assert details["msg"] == message
+
+
+@pytest.mark.parametrize(
+    ("setting", "value", "message"),
+    [
+        ("models.store_responses", True, "must be false"),
+        ("guardrails.retry_on_block", True, "must be false"),
+        ("guardrails.evidence_as_documents", False, "must be true"),
+        ("providers.eodhd.max_retries", 11, "must be a whole number from 0 to 10"),
+        ("evaluation.thresholds.relevance", 6, "must be a number from 1 to 5"),
+    ],
+)
+def test_catalogue_error_says_what_is_expected(
+    documented: Values, setting: str, value: object, message: str
+) -> None:
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(changed(documented, setting, value))
+
+    assert [e["msg"] for e in error.value.errors()] == [message]
+
+
+def test_lists_may_reach_the_limit_of_a_rule(documented: Values) -> None:
+    values = changed(documented, "watchlist.max_size", 1)
+
+    Settings.model_validate(changed(values, "watchlist.instruments", [INSTRUMENT]))
+
+
+def test_unknown_key_is_rejected_at_every_level(documented: Values) -> None:
+    def maps(values: dict[str, Any], path: str) -> list[str]:
+        nested = [
+            found
+            for key, value in values.items()
+            if isinstance(value, dict)
+            for found in maps(value, f"{path}{key}.")
+        ]
+        return [path, *nested]
+
+    for path in maps(documented, ""):
+        if path.removesuffix(".") in FREE_MAPS or path.startswith(PRICES):
+            continue
+        with pytest.raises(ValidationError, match="extra_forbidden"):
+            Settings.model_validate(changed(documented, f"{path}unknown", 1))
 
 
 def test_unknown_area_is_rejected(documented: Values) -> None:
@@ -171,8 +718,13 @@ def test_every_setting_is_required(documented: Values) -> None:
         Settings.model_validate({area: {} for area in documented})
 
     missing = [e["loc"] for e in error.value.errors() if e["type"] == "missing"]
-    assert missing == [(area, key) for area in documented for key in documented[area]]
-    assert len(missing) == 21
+    assert missing == [
+        (area, key)
+        for area in documented
+        for key in documented[area]
+        if f"{area}.{key}" not in SECRETS
+    ]
+    assert len(missing) == 118
 
 
 @pytest.mark.parametrize(
@@ -291,10 +843,38 @@ def test_hash_changes_with_every_setting(documented: Values) -> None:
     variants["budget.on_cap_reached"] = defaults.model_copy(update={"budget": budget})
 
     assert set(variants) == {
-        f"{area}.{key}" for area in documented for key in documented[area]
+        f"{area}.{key}"
+        for area in ("portfolio", "policy", "budget")
+        for key in documented[area]
     }
     hashes = {settings_hash(settings) for settings in (defaults, *variants.values())}
     assert len(hashes) == 22
+
+
+def with_changed_leaf(value: Any, path: list[str]) -> Any:
+    """Return a copy with a value that need not be accepted at the path."""
+    if not path:
+        return [*value, "changed"] if isinstance(value, list) else "changed"
+    first, *rest = path
+    if isinstance(value, dict):
+        return {**value, first: with_changed_leaf(value[first], rest)}
+    name = "from_" if first == "from" else first
+    changed_value = with_changed_leaf(getattr(value, name), rest)
+    return value.model_copy(update={name: changed_value})
+
+
+def test_hash_changes_with_a_change_at_any_depth(documented: Values) -> None:
+    def leaves(value: object, path: list[str]) -> list[list[str]]:
+        if not isinstance(value, dict):
+            return [path]
+        return [leaf for k, v in value.items() for leaf in leaves(v, [*path, k])]
+
+    settings = Settings.model_validate(documented)
+    paths = [p for p in leaves(documented, []) if ".".join(p) not in SECRETS]
+    hashes = {settings_hash(with_changed_leaf(settings, path)) for path in paths}
+
+    assert len(paths) > 200
+    assert len(hashes | {settings_hash(settings)}) == len(paths) + 1
 
 
 def test_hash_sees_the_30th_digit(documented: Values) -> None:
@@ -349,3 +929,30 @@ def test_masked_hides_secrets(secret: dict[str, object], shown: str | None) -> N
 
 def test_masked_keeps_other_values(documented: Values) -> None:
     assert repr(masked(Settings.model_validate(documented))) == repr(documented)
+
+
+class AliasSettings(SettingsModel):
+    from_: Annotated[str, Field(alias="from")]
+
+
+def test_alias_is_used_in_masked_values_and_the_hash() -> None:
+    settings = AliasSettings.model_validate({"from": "x"})
+
+    assert masked(settings) == {"from": "x"}
+    expected = hashlib.sha256(b'{"from":"x"}').hexdigest()
+    assert settings_hash(settings) == expected
+
+
+def test_api_key_is_refused_while_local_auth_is_disabled(documented: Values) -> None:
+    values = changed(documented, "models.auth.mode", "api_key")
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(values)
+
+    (details,) = error.value.errors()
+    assert details["ctx"]["at"] == ["auth.mode"]
+    assert details["msg"] == (
+        "must not be api_key while auth.disable_local_auth is true"
+    )
+
+    values = changed(values, "models.auth.disable_local_auth", False)
+    assert Settings.model_validate(values).models.auth.mode == "api_key"

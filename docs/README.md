@@ -21,6 +21,7 @@ Read in this order.
 | [brd/06-model-selection.md](brd/06-model-selection.md) | Model per agent and the 50 DKK/month budget |
 | [brd/07-broker-import.md](brd/07-broker-import.md) | Canonical import model, broker mapping files, getting exports in, Nordnet as the first mapping |
 | [brd/08-configuration.md](brd/08-configuration.md) | Settings catalogue, defaults, profiles and precedence |
+| [../config/README.md](../config/README.md) | Practical reference for configuration files, settings and checked-in defaults |
 | [brd/09-data-sent-to-models.md](brd/09-data-sent-to-models.md) | What portfolio data the model may and may not see, and where it runs |
 | [brd/decision-log.md](brd/decision-log.md) | All Phase 0 decisions in one table |
 | [architecture/context.md](architecture/context.md) | Components, runtime, repository structure |
@@ -28,7 +29,7 @@ Read in this order.
 | [architecture/agents.md](architecture/agents.md) | The 4-agent pipeline and its contracts |
 | [architecture/test-strategy.md](architecture/test-strategy.md) | Test layers, CI vs manual, the end-to-end workflow test |
 | [architecture/threat-model.md](architecture/threat-model.md) | Threats and mitigations |
-| [decisions/](decisions/) | Architecture decision records (ADR-0001 to ADR-0016) |
+| [decisions/](decisions/) | Architecture decision records (ADR-0001 to ADR-0017) |
 | [roadmap.md](roadmap.md) | Roadmap with a brief per phase (scope, FRs, acceptance criteria, non-goals) for Phases 1 to 5 and outlines for the optional extensions |
 | [phases/phase-00-product-definition.md](phases/phase-00-product-definition.md) | Phase 0 completion record |
 

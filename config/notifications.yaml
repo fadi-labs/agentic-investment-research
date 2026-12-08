@@ -1,0 +1,20 @@
+# Defaults. Put your own values in config/local/notifications.yaml.
+# The SMTP user name and password belong in .env, never here. See .env.example.
+channel: email
+email:
+  smtp_host: null
+  smtp_port: null
+  from: null
+  to: null
+digest:
+  enabled: true
+  send_when_nothing_found: true
+alerts:
+  enabled: true
+  max_per_week: 5
+  big_event_rules:
+    holding_price_move: 0.05 # a fraction: 0.05 is 5% in a day
+    holding_filing_types_us: [8-K]
+    holding_announcement: true
+    policy_breach: true # only with policy.limit_scope: all_positions
+quiet_hours: null # or {from: "22:00", to: "07:00"}

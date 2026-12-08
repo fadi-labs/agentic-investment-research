@@ -1,0 +1,27 @@
+# Defaults. Put your own values in config/local/technicals.yaml.
+# Periods are in trading days.
+history_days: 260
+use_adjusted_prices: true
+indicators:
+  sma: [20, 50, 200]
+  ema: [12, 26]
+  macd: {fast: 12, slow: 26, signal: 9}
+  rsi: {period: 14}
+  atr: {period: 14}
+  range_52w: true # distance from the 52-week high and low
+  volume_ratio: {period: 20}
+  relative_strength: {lookback_days: 63} # against markets.benchmark_per_market
+# applies_to is holdings, watchlist or all
+triggers:
+  close_below_sma:
+    enabled: true
+    period: 200 # one of indicators.sma
+    applies_to: holdings
+  rsi_extreme:
+    enabled: true
+    oversold: 30
+    overbought: 70
+    applies_to: watchlist
+paper_trade:
+  stop_atr_multiple: 2.0
+  target_atr_multiple: 3.0

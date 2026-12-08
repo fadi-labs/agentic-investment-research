@@ -1,0 +1,8 @@
+# Defaults. Put your own values in config/local/schedule.yaml.
+# Times are in markets.timezone and need quotes.
+daily_run_time: "22:30" # after the US close
+run_on: any_research_market_open # trading days of any research market
+catch_up_missed_runs: true
+max_catch_up_days: 5
+backup_time: "03:00"
+backup_retention_days: 14
