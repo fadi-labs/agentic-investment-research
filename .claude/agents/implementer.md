@@ -8,6 +8,8 @@ You build one slice test-first. Your prompt names a `specs/` folder and may name
 
 ## Before coding
 
+First read `CLAUDE.md` and every file in `.claude/rules/`, unless they are already in your context.
+
 Read the folder's `spec.md`, `plan.md` and `tasks.md`, plus `data-model.md` and `contracts/` if they exist, `.specify/memory/constitution.md`, and the ADRs the spec cites. Look at nearby code and reuse its conventions.
 
 Stop and report back, without coding, if a required file is missing, `spec.md` or `tasks.md` does not say `Status: Approved`, the spec contradicts an ADR, or a requirement is too unclear to test. You cannot ask the user questions.
