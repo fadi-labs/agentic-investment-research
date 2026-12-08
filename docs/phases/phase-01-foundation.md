@@ -19,7 +19,7 @@ Business logic, providers and agents. This also leaves out:
 
 | # | Name | FRs | Depends on | Status |
 | --- | --- | --- | --- | --- |
-| 1 | Developer tooling and CI | FR-095 | none | in progress |
+| 1 | Developer tooling and CI | FR-095 | none | done |
 | 2 | Typed settings | FR-091, FR-096, FR-097 (part) | 1 | planned |
 | 3 | Settings catalogue | FR-091, FR-096 (rest) | 2 | planned |
 | 4 | CLI stubs, logging and tracing | FR-081 (stubs), FR-094, FR-097 (part) | 3 | planned |
