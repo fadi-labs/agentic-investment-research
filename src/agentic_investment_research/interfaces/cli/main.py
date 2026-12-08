@@ -1,12 +1,21 @@
 """Command-line entry point."""
 
 import argparse
+import logging
+import os
 import sys
+from contextlib import suppress
 from decimal import Decimal
+from uuid import uuid4
 
 import yaml
 from pydantic import BaseModel
 
+from agentic_investment_research.application.log_fields import (
+    Command,
+    Outcome,
+    error_type,
+)
 from agentic_investment_research.application.settings import (
     SETTINGS_VERSION,
     LoadedSettings,
@@ -14,7 +23,25 @@ from agentic_investment_research.application.settings import (
     masked,
     settings_hash,
 )
-from agentic_investment_research.interfaces.composition import load_settings
+from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.interfaces.composition import (
+    load_settings,
+    prepare_telemetry,
+    start_command_log,
+    start_command_span,
+)
+
+_logger = logging.getLogger(__name__)
+
+# Later phases build these (FR-081)
+_STUBS: dict[Command, str] = {
+    "import": "import broker files",
+    "run": "run the daily research",
+    "report": "show a research report",
+    "allocate": "suggest how to invest an amount",
+    "status": "show the latest runs and the age of the data",
+    "scorecard": "show how earlier research turned out",
+}
 
 
 class _Dumper(yaml.SafeDumper):
@@ -47,23 +74,105 @@ def _show_config(loaded: LoadedSettings[BaseModel]) -> None:
     print(text.encode(encoding, "backslashreplace").decode(encoding), end="")
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(prog="agentic-investment-research")
-    commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("health", help="check that the app starts")
-    config = commands.add_parser("config", help="work with the settings")
-    config_commands = config.add_subparsers(dest="config_command", required=True)
-    config_commands.add_parser("show", help="print the effective settings")
-    arguments = parser.parse_args()
+def _execute(command: Command, loaded: LoadedSettings[Settings]) -> Outcome:
+    if command in _STUBS:
+        print(f"{command} is not implemented yet", file=sys.stderr)
+        return "not_implemented"
+    if command == "config show":
+        _show_config(loaded)
+    else:
+        # Skeleton only: the real checks (FR-093) arrive in Phase 1.
+        print("ok")
+    # Otherwise Python writes the output at exit, too late to report an error
+    sys.stdout.flush()
+    return "ok"
 
+
+def _drop_unwritable_output() -> None:
+    """Keep Python from failing at exit, when it writes what is left of the output."""
+    try:
+        sys.stdout.flush()
+    except BaseException as error:
+        # Fails if there is no standard output, or a test has replaced it
+        with suppress(Exception):
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        # Ctrl+C
+        if not isinstance(error, Exception):
+            raise
+
+
+def _report(error: BaseException, run_id: str) -> int:
+    """Report what stopped the program without its text, and return the exit code."""
+    if isinstance(error, KeyboardInterrupt):
+        return 130
+    # With anything else, such as `sys.exit("text")`, Python would print it
+    if isinstance(error, SystemExit) and isinstance(error.code, int | None):
+        return error.code or 0
+    _logger.error("unexpected_error", exc_info=error)
+    name = error_type(error) or "Exception"
+    print(f"Unexpected error: {name} (run id {run_id})", file=sys.stderr)
+    return 1
+
+
+def _run(command: Command, run_id: str) -> int:
+    prepare_telemetry()
     try:
         loaded = load_settings()
     except SettingsError as error:
         print(error, file=sys.stderr)
         return 1
-    if arguments.command == "config":
-        _show_config(loaded)
-    else:
-        # Skeleton only: the real checks (FR-093) arrive in Phase 1.
-        print("ok")
-    return 0
+    log = start_command_log(loaded, run_id, _logger, command)
+    outcome: Outcome
+    span = failure = None
+    try:
+        span = start_command_span(loaded, run_id, command)
+        with log.timed():
+            try:
+                outcome = _execute(command, loaded)
+            except BaseException:
+                _drop_unwritable_output()
+                raise
+        code = 0 if outcome == "ok" else 1
+    except BaseException as error:
+        code = _report(error, run_id)
+        outcome = "failed" if code else "ok"
+        failure = error if code else None
+    try:
+        if span:
+            span.end(outcome, failure)
+    except BaseException as error:
+        # Ctrl+C while the export waits. A failed export raises nothing
+        code = _report(error, run_id)
+        outcome = "failed"
+    log.finish(outcome)
+    return code
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="agentic-investment-research")
+    commands = parser.add_subparsers(dest="command", required=True)
+    for stub, description in _STUBS.items():
+        # No options of its own: argparse would show the value of `--help=20000`
+        commands.add_parser(
+            stub, help=f"{description} (not implemented yet)", add_help=False
+        )
+    commands.add_parser("health", help="check that the app starts")
+    config = commands.add_parser("config", help="work with the settings")
+    config_commands = config.add_subparsers(dest="config_command", required=True)
+    config_commands.add_parser("show", help="print the effective settings")
+    arguments, others = parser.parse_known_args()
+    if arguments.command in _STUBS:
+        if "-h" in others or "--help" in others:
+            commands.choices[arguments.command].print_help()
+            parser.exit()
+    elif others:
+        parser.error(f"unrecognized arguments: {' '.join(others)}")
+    command: Command = (
+        "config show" if arguments.command == "config" else arguments.command
+    )
+
+    run_id = uuid4().hex
+    try:
+        return _run(command, run_id)
+    except BaseException as error:
+        return _report(error, run_id)

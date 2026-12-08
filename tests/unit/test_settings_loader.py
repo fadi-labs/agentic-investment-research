@@ -558,8 +558,8 @@ def test_every_removed_default_is_reported(
         }
         remove_each(area, whole, "")
         write(root, f"config/{area}.yaml", original)
-    # 118 top-level settings and 133 below them
-    assert removed == 251
+    # 119 top-level settings and 136 below them
+    assert removed == 255
 
 
 def test_empty_default_file_reports_each_setting(root: Path) -> None:
@@ -1443,6 +1443,59 @@ def test_privacy_can_be_narrowed(
 
     documented["privacy"]["share_with_models"][key] = False
     assert load(Settings, root, {}).settings.model_dump(by_alias=True) == documented
+
+
+LOG_FIELDS = (
+    "timestamp, level, logger, event, run_id, correlation_id, command, profile, "
+    "settings_hash, settings_version, duration_ms, outcome, error_type"
+)
+REQUIRED_LOG_FIELDS = [
+    "timestamp",
+    "event",
+    "run_id",
+    "correlation_id",
+    "settings_hash",
+    "settings_version",
+]
+
+
+@pytest.mark.parametrize("name", ["quantity", "account_number", "api_key", "qty"])
+def test_log_field_outside_the_table_is_refused_without_showing_it(
+    root: Path, name: str
+) -> None:
+    fields = f"[{', '.join(REQUIRED_LOG_FIELDS)}, {name}]"
+    reason = f"allowed_fields.6: must contain only {LOG_FIELDS} or error_location"
+    write(root, "config/local/logging.yaml", f"allowed_fields: {fields}")
+    (problem,) = problems(root)
+    assert problem == f"config/local/logging.yaml: {reason}"
+    assert name not in problem
+
+    (problem,) = problems(root, {"AIR_LOGGING__ALLOWED_FIELDS": fields})
+    reason = reason.removeprefix("allowed_fields.")
+    assert problem == f"AIR_LOGGING__ALLOWED_FIELDS: {reason}"
+    assert name not in problem
+
+
+@pytest.mark.parametrize(
+    "missing", [*[[field] for field in REQUIRED_LOG_FIELDS], ["event", "run_id"]]
+)
+def test_missing_required_log_fields_are_named(root: Path, missing: list[str]) -> None:
+    kept = [field for field in REQUIRED_LOG_FIELDS if field not in missing]
+    write(root, "config/local/logging.yaml", f"allowed_fields: [{', '.join(kept)}]")
+
+    assert problems(root) == [
+        "config/local/logging.yaml: allowed_fields: "
+        f"must contain {' and '.join(missing)}"
+    ]
+
+
+def test_invalid_otlp_endpoint_is_not_shown(root: Path) -> None:
+    value = "{otlp_endpoint: 'http://user:private@localhost'}"
+
+    assert problems(root, {"AIR_LOGGING__TRACING": value}) == [
+        "AIR_LOGGING__TRACING: otlp_endpoint: must be an http or https address "
+        "without user name, password, query or fragment"
+    ]
 
 
 @pytest.mark.parametrize(

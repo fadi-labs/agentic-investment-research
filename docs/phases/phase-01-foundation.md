@@ -22,7 +22,7 @@ Business logic, providers and agents. This also leaves out:
 | 1 | Developer tooling and CI | FR-095 | none | done |
 | 2 | Typed settings | FR-091, FR-096, FR-097 (part) | 1 | done |
 | 3 | Settings catalogue | FR-091, FR-096 (rest) | 2 | done |
-| 4 | CLI stubs, logging and tracing | FR-081 (stubs), FR-094, FR-097 (part) | 3 | planned |
+| 4 | CLI stubs, logging and tracing | FR-081 (stubs), FR-094, FR-097 (part) | 3 | done |
 | 5 | Database and migrations | FR-092 | 4 | planned |
 | 6 | Health and one-command stack | FR-090, FR-093 | 5 | planned |
 | 7 | Replay clients and frozen clock | none (prepares FR-082) | 4 | planned |
@@ -230,7 +230,7 @@ Builds the loading mechanism with three files: `portfolio.yaml`, `policy.yaml` a
 ## Open questions
 
 1. **GitHub repository.** Resolved: `fadi-labs/agentic-investment-research`, public.
-2. **Settings missing from brd/08 (blocks slices 4 and 5).** The catalogue has no database connection or trace exporter. Proposal: add `database.yaml` (host, port, name, connect timeout; user and password from the environment) and `tracing.exporter` (`none`, `console` or `otlp`, default `none`) to `logging.yaml`. Each slice updates brd/08 with its part.
+2. **Settings missing from brd/08 (blocks slice 5).** Resolved for the trace exporter: `logging.yaml` has `tracing.exporter`, `tracing.otlp_endpoint` and `tracing.otlp_timeout_seconds` (slice 4). Still open: the catalogue has no database connection. Proposal: add `database.yaml` (host, port, name, connect timeout; user and password from the environment). Slice 5 updates brd/08.
 
 ## Completion record
 

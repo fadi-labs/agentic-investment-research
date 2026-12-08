@@ -264,7 +264,14 @@ precedence, validation, and environment-variable syntax.
 | Setting | Description | Default |
 | --- | --- | --- |
 | `level` | Minimum log severity. | `INFO` |
-| `allowed_fields` | Explicit allow-list of structured log fields. | `timestamp`, `level`, `logger`, `event`, `run_id`, `correlation_id`, `command`, `profile`, `settings_hash`, `settings_version`, `duration_ms`, `outcome`, `error_type` |
+| `allowed_fields` | The only fields in logs and traces. | `timestamp`, `level`, `logger`, `event`, `run_id`, `correlation_id`, `command`, `profile`, `settings_hash`, `settings_version`, `duration_ms`, `outcome`, `error_type`, `error_location` |
+| `tracing.exporter` | Where traces go: `none`, `console` or `otlp`. | `none` |
+| `tracing.otlp_endpoint` | Address of the OTLP receiver. No user name, password, query or fragment. | `http://localhost:4318/v1/traces` |
+| `tracing.otlp_timeout_seconds` | Seconds that sending a trace may take. | `5` |
+
+`allowed_fields` can only be narrowed. Any other name stops every command, and so does
+leaving out `timestamp`, `event`, `run_id`, `correlation_id`, `settings_hash` or
+`settings_version`.
 
 ### `retention.yaml`
 

@@ -5,8 +5,9 @@ what is expected and never contain the rejected value.
 """
 
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from decimal import Decimal
+from ipaddress import AddressValueError, IPv4Address, IPv6Address
 from typing import Annotated, Literal, LiteralString, TypeVar, get_args
 from zoneinfo import available_timezones
 
@@ -786,17 +787,104 @@ class ReportsSettings(SettingsModel):
     disclaimer: Text
 
 
-LogField = Annotated[
-    str,
-    _text(
-        "[a-z0-9_]+", "log_field", "must be small letters, digits and underscores only"
-    ),
+# The only fields that logs and traces may contain, so that the setting can narrow the
+# list but never add a field with private data
+LogFieldName = Literal[
+    "timestamp",
+    "level",
+    "logger",
+    "event",
+    "run_id",
+    "correlation_id",
+    "command",
+    "profile",
+    "settings_hash",
+    "settings_version",
+    "duration_ms",
+    "outcome",
+    "error_type",
+    "error_location",
 ]
+LOG_FIELDS: tuple[LogFieldName, ...] = get_args(LogFieldName)
+_REQUIRED_LOG_FIELDS: tuple[LogFieldName, ...] = (
+    "timestamp",
+    "event",
+    "run_id",
+    "correlation_id",
+    "settings_hash",
+    "settings_version",
+)
+
+
+def _listed(names: Sequence[str], last: str) -> str:
+    return f" {last} ".join(filter(None, [", ".join(names[:-1]), names[-1]]))
+
+
+def _log_field(value: object) -> object:
+    if value not in LOG_FIELDS:
+        raise PydanticCustomError(
+            "log_field",
+            "must contain only {fields}",
+            {"fields": _listed(LOG_FIELDS, "or")},
+        )
+    return value
+
+
+LogField = Annotated[LogFieldName, BeforeValidator(_log_field)]
+
+
+def _otlp_endpoint(value: str) -> str:
+    """Refuse parts that could hold a secret, and addresses that cannot work."""
+    parts = re.fullmatch(
+        r"https?://(?:\[([0-9A-Fa-f:.]+)\]|([\w-]+(?:\.[\w-]+)*))(?::([0-9]{1,5}))?"
+        r"(?:/[!-~]*)?",
+        value,
+        re.ASCII,
+    )
+    if parts and not set("?#") & set(value):
+        ipv6, name, port = parts.groups()
+        try:
+            if ipv6:
+                IPv6Address(ipv6)
+            elif name.rpartition(".")[2].isdecimal():
+                IPv4Address(name)
+        except AddressValueError:
+            pass
+        else:
+            if port is None or 1 <= int(port) <= 65535:
+                return value
+    raise PydanticCustomError(
+        "otlp_endpoint",
+        "must be an http or https address without user name, password, query or "
+        "fragment",
+    )
+
+
+OtlpEndpoint = Annotated[str, AfterValidator(_otlp_endpoint)]
+
+
+class TracingSettings(SettingsModel):
+    exporter: Literal["none", "console", "otlp"]
+    otlp_endpoint: OtlpEndpoint
+    otlp_timeout_seconds: Positive
 
 
 class LoggingSettings(SettingsModel):
     level: Literal["DEBUG", "INFO", "WARNING", "ERROR"]
     allowed_fields: Unique[LogField]
+    tracing: TracingSettings
+
+    @field_validator("allowed_fields")
+    @classmethod
+    def _has_the_required_fields(cls, value: list[LogFieldName]) -> list[LogFieldName]:
+        missing = [field for field in _REQUIRED_LOG_FIELDS if field not in value]
+        if missing:
+            raise PydanticCustomError(
+                "log_fields",
+                "must contain {fields}",
+                {"fields": _listed(missing, "and")},
+            )
+        return value
 
 
 class RetentionSettings(SettingsModel):

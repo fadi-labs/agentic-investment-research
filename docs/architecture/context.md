@@ -69,6 +69,7 @@ agentic-investment-research/
 │   │   ├── fx/ filings/ announcements/ news/
 │   │   ├── database/              # SQLAlchemy models, Alembic migrations
 │   │   ├── models/                # Foundry Responses client, Entra credential chain, cost tracking
+│   │   ├── telemetry/             # JSON logs and OpenTelemetry traces, known fields only
 │   │   └── notifications/email/
 │   └── interfaces/cli/
 ├── tests/{unit,contract,integration,evaluations,fixtures}/

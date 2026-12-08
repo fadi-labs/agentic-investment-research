@@ -19,7 +19,9 @@ uv sync
 uv run agentic-investment-research health
 ```
 
-`health` prints `ok`.
+`health` prints `ok`, between two lines of [log output](#logs-and-traces).
+
+`import`, `run`, `report`, `allocate`, `status` and `scorecard` are planned. For now they only say that they are not implemented yet, and exit with code 1.
 
 ## Settings
 
@@ -72,6 +74,30 @@ How to write values, in YAML and in variables:
 - Write `AIR_` names in capitals. On Linux and in `.env`, a name such as `air_profile` is an error.
 
 Any mistake, including an unknown setting or `AIR_` variable, stops every command with a message that says what to fix. Messages leave out values, and names that could contain a secret or a held instrument. An unknown name in `portfolio`, `watchlist`, `providers`, `models` or `notifications`, or in place of an area, is therefore reported only by its file and parent setting, or its line in `.env`.
+
+## Logs and traces
+
+Every command writes its logs to standard error, one JSON object per line. They never contain amounts, holdings, account numbers, error messages or command arguments, so you can share them. All lines of one command have the same `run_id`.
+
+To see fewer lines, set `AIR_LOGGING__LEVEL=WARNING` in `.env`. The first line, with the settings hash and version, is always written. To hide everything on standard error, including error messages, add `2>$null` in PowerShell or `2>/dev/null` in bash:
+
+```powershell
+uv run agentic-investment-research config show 2>$null
+```
+
+Tracing is off by default. Turn it on in `.env`:
+
+```text
+AIR_LOGGING__TRACING={exporter: console}
+```
+
+| Exporter | Where the trace of a command goes |
+| --- | --- |
+| `none` | Nowhere |
+| `console` | Standard error, as one line of JSON |
+| `otlp` | The OpenTelemetry receiver at `otlp_endpoint`, by default `http://localhost:4318/v1/traces` |
+
+If the receiver does not answer within `otlp_timeout_seconds`, the command logs `trace_export_failed` and its result stays the same. `OTEL_*` variables have no effect.
 
 ## Checks
 

@@ -4,6 +4,8 @@ version = "0.1.0"
 description = "Self-hosted research assistant for self-directed investors"
 requires-python = "==3.13.*"
 dependencies = [
+    "opentelemetry-exporter-otlp-proto-common==1.46.1",
+    "opentelemetry-sdk==1.46.1",
     "pydantic==2.14.4",
     "python-dotenv==1.2.4",
     "pyyaml==6.0.4",
@@ -72,7 +74,14 @@ source_modules = [
     "agentic_investment_research.domain",
     "agentic_investment_research.application",
 ]
-forbidden_modules = ["agent_framework", "azure", "openai", "sqlalchemy", "httpx"]
+forbidden_modules = [
+    "agent_framework",
+    "azure",
+    "openai",
+    "sqlalchemy",
+    "httpx",
+    "opentelemetry",
+]
 
 [[tool.importlinter.contracts]]
 name = "Domain does not use Pydantic"
