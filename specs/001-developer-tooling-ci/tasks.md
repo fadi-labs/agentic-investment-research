@@ -123,7 +123,7 @@ Not a task, because it needs a push that only the maintainer can request. Run st
 | US1-AS6 (REQ-005) | T004 | existing code |
 | US2-AS1, US2-AS2 (REQ-001, REQ-003) | T013 | T014 |
 | US2-AS3, US2-AS4 (REQ-004) | T017 | T018 |
-| US2-AS5 (REQ-003) | T015; T007 for folders without `__init__.py` | T016; T008 |
+| US2-AS5 (REQ-003) | T015; T007 and `test_every_source_folder_has_init_file` for folders without `__init__.py` | T016; T008 |
 | US3-AS1 to US3-AS4 (REQ-006, REQ-007) | verify: read `ci.yml` in T020, then `quickstart.md` step 5 | T020, T021 |
 | US4-AS1, US4-AS2 (REQ-008) | verify: `quickstart.md` steps 3 and 4 | T021, T022 |
 | REQ-005 (test folders) | verify: all four folders exist | T002 |

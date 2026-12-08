@@ -73,7 +73,7 @@ No ADR is contradicted or needed: ADR-0001 and ADR-0009 already name these tools
 | Frameworks | `forbidden` | `domain` and `application` must not import `agent_framework`, `azure`, `openai`, `sqlalchemy` or `httpx` |
 | Pydantic | `forbidden` | `domain` must not import `pydantic` |
 
-A folder without `__init__.py` is invisible to import-linter, so ruff's `INP001` rejects it in the lint check.
+A folder without `__init__.py`, and everything below it, is invisible to import-linter. Ruff's `INP001` rejects it in the lint check if it directly contains a Python file. A test in `tests/unit/test_checks.py` rejects every such folder with Python code at any depth.
 
 ### Secret scan
 

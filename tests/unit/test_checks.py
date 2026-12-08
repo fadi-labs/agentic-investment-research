@@ -287,3 +287,42 @@ def test_layering_shows_chain_to_indirectly_imported_package(project: Project) -
         f"{PACKAGE}.domain.planted -> {PACKAGE} (l.1) {PACKAGE} -> httpx (l.1)"
         in output
     )
+
+
+def folders_without_init_file(package: Path) -> list[str]:
+    """Return the folders with Python code at any depth but no `__init__.py`."""
+    folders = {
+        folder
+        for file in package.rglob("*.py")
+        if "__pycache__" not in file.parts
+        for folder in file.relative_to(package).parents
+    }
+    return sorted(
+        folder.as_posix()
+        for folder in folders
+        if not (package / folder / "__init__.py").is_file()
+    )
+
+
+def test_every_source_folder_has_init_file() -> None:
+    # import-linter cannot see below such a folder, and INP001 misses it if it has only subfolders
+    assert folders_without_init_file(ROOT / "src" / PACKAGE) == []
+
+
+@pytest.mark.parametrize(
+    ("path", "folder"),
+    [("domain/a/b/__init__.py", "domain/a"), ("shared/sub/__init__.py", "shared")],
+    ids=["inside a layer", "beside the layers"],
+)
+def test_nested_package_below_folder_without_init_file_is_found(
+    project: Project, path: str, folder: str
+) -> None:
+    project.plant(path, f"import {PACKAGE}.infrastructure\n")
+
+    assert folders_without_init_file(project.root / "src" / PACKAGE) == [folder]
+
+
+def test_leftover_cache_folder_is_ignored(project: Project) -> None:
+    project.plant("domain/removed/__pycache__/old.cpython-313.pyc", "")
+
+    assert folders_without_init_file(project.root / "src" / PACKAGE) == []

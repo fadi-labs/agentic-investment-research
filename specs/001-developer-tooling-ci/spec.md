@@ -64,7 +64,7 @@ The check counts every `import` statement inside the package, including relative
 2. **Given** an import between layers that the table does not allow, such as `domain` importing `application` or `agents` importing `infrastructure`, **When** the check runs, **Then** it exits non-zero and names both modules.
 3. **Given** a `domain` or `application` module that imports `agent_framework`, `azure`, `openai`, `sqlalchemy` or `httpx`, or a `domain` module that imports `pydantic`, **When** the check runs, **Then** it exits non-zero, even if that package is not installed.
 4. **Given** a `domain` module that reaches a forbidden package through another module in this project, **When** the check runs, **Then** it exits non-zero and shows the import chain.
-5. **Given** a module beside the six layers, such as `common.py`, **When** the check runs, **Then** it exits non-zero and names the module.
+5. **Given** a module or package beside the six layers, such as `common.py`, **When** the check runs, **Then** it exits non-zero and names the module. A folder with Python code at any depth but no `__init__.py`, beside or inside the layers, is invisible to this check, so the lint check or the tests reject and name it instead.
 
 ---
 
@@ -114,7 +114,7 @@ gitleaks scans the full git history, locally with one command and in CI.
 
 - **REQ-001** (NFR-050): Lint, format, type, layering and test checks MUST each run with one command after `uv sync`, and exit non-zero on a violation.
 - **REQ-002** (NFR-050): The type check MUST reject functions in `src` that lack type hints.
-- **REQ-003** (NFR-051): The packages `domain`, `application`, `agents`, `orchestration`, `infrastructure` and `interfaces` MUST exist. The layering check MUST enforce the table in User Story 2 and reject any other module or package beside them.
+- **REQ-003** (NFR-051): The packages `domain`, `application`, `agents`, `orchestration`, `infrastructure` and `interfaces` MUST exist. The layering check MUST enforce the table in User Story 2 and reject any other module or package beside them. The layering check cannot see into folders without `__init__.py`, so the lint check or the tests MUST reject every such folder that has Python code at any depth, beside or inside the layers.
 - **REQ-004** (NFR-051): The layering check MUST keep Agent Framework, Foundry and model SDKs, database packages and HTTP clients out of `domain` and `application`, and Pydantic out of `domain`, for direct and indirect imports.
 - **REQ-005** (NFR-050): `tests/` MUST contain `unit`, `contract`, `integration`, `evaluations` and `fixtures`. The first test MUST cover `health` as it works today.
 - **REQ-006** (FR-095): A GitHub Actions workflow MUST run every check and the secret scan on every push and pull request.

@@ -12,7 +12,7 @@ Results marked "tested" come from a throwaway prototype on 2026-12-08, using the
 
 **Known limits**:
 
-- A folder without `__init__.py` is invisible to import-linter (tested). Ruff's `INP001` catches it, in the lint check instead of the layering check.
+- A folder without `__init__.py`, and everything below it, is invisible to import-linter (tested). Ruff's `INP001` catches it in the lint check only if the folder itself contains a Python file. If it contains only subfolders, such as `domain/a/` above `domain/a/b/__init__.py`, ruff passes (tested). A test in `tests/unit/test_checks.py` therefore requires an `__init__.py` in every folder under the package that has Python code at any depth.
 - If the root `__init__.py` imported a layer, the check would pass (tested), although every import of `domain` would then load that layer. The file holds only a docstring and should stay that way.
 
 ## 2. Proving that the checks fail
