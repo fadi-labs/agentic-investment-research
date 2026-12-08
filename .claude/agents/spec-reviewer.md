@@ -10,6 +10,8 @@ Change nothing. Use Bash only to read git state and run the checks and tests. Ne
 
 ## Read
 
+First read `CLAUDE.md` and every file in `.claude/rules/`, unless they are already in your context.
+
 - `spec.md`, `plan.md` and `tasks.md` in the folder, `.specify/memory/constitution.md`, and the BRD requirements and ADRs the spec cites
 - the changes: `git status`, `git diff $(git merge-base main HEAD)` (committed and uncommitted work since the branch started), and untracked files, which the diff leaves out
 
