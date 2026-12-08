@@ -290,6 +290,29 @@ These settings can only narrow what is sent; fields outside the allowlist in brd
 | `reports.format` | [markdown, html] |
 | `reports.disclaimer` | "Research and decision support only. This is not financial or tax advice, and results are not guaranteed. You make your own investment decisions." |
 | `logging.level` | INFO |
-| `logging.allowed_fields` | [timestamp, level, logger, event, run_id, correlation_id, command, profile, settings_hash, settings_version, duration_ms, outcome, error_type] (explicit allow-list; sensitive fields never logged regardless of level) |
+| `logging.allowed_fields` | [timestamp, level, logger, event, run_id, correlation_id, command, profile, settings_hash, settings_version, duration_ms, outcome, error_type, error_location] (explicit allow-list; can only narrow the field table below) |
+| `logging.tracing.exporter` | none (or console, otlp) |
+| `logging.tracing.otlp_endpoint` | http://localhost:4318/v1/traces (http or https address without user name, password, query or fragment) |
+| `logging.tracing.otlp_timeout_seconds` | 5 (whole number, 1 or more) |
 | `retention.reports_days` | 365 |
 | `retention.imports_days` | 365 |
+
+**Log fields.** Logs and traces contain only the fields in this table, which is fixed in code, at every level. `logging.allowed_fields` chooses from it and can only narrow it. A name outside the table, or a missing required field, stops start-up. A value that does not fit is left out, or becomes `unknown_event` if it is the event.
+
+| Field | Value | Required |
+| --- | --- | --- |
+| `timestamp` | UTC time with offset | yes |
+| `level` | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL` | |
+| `logger` | The app's module name, or the first part of a library's logger name if that is an imported module, `root` or `py` (Python warnings). Otherwise left out | |
+| `event` | A name from a fixed list in code. Never free text | yes |
+| `run_id` | Random id, new for each command | yes |
+| `correlation_id` | Random id of one piece of work. For now, it equals `run_id` | yes |
+| `command` | One of the app's commands, without arguments | |
+| `profile` | `dev`, `test`, `demo` or `prod` | |
+| `settings_hash`, `settings_version` | As in `config show`. Only on the first log line of a command, and in its span | yes |
+| `duration_ms` | Whole number, 0 or more. Measured by the app's logging code | |
+| `outcome` | `ok`, `failed` or `not_implemented` | |
+| `error_type` | Class name of a real exception | |
+| `error_location` | Module and line number of the last step in the app's own code | |
+
+Besides these fields, a trace has only its name, ids, start and end time, kind and status, a fixed service name, and the name, language and version of the tracing library.
