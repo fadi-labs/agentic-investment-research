@@ -1,0 +1,52 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+env:
+  # Fail on an outdated uv.lock instead of resolving new versions
+  UV_LOCKED: "1"
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.10"
+      - name: Install
+        run: uv sync
+      # Every check runs, so one failure does not hide the others
+      - name: Lint
+        if: ${{ !cancelled() }}
+        run: uv run ruff check .
+      - name: Format
+        if: ${{ !cancelled() }}
+        run: uv run ruff format --check .
+      - name: Types
+        if: ${{ !cancelled() }}
+        run: uv run mypy src
+      - name: Layering
+        if: ${{ !cancelled() }}
+        run: uv run lint-imports
+      - name: Tests
+        if: ${{ !cancelled() }}
+        run: uv run pytest
+
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # gitleaks scans the full history
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Secret scan
+        run: docker run --rm -v "${PWD}:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git /repo --redact --verbose --no-banner --log-opts="-m HEAD"

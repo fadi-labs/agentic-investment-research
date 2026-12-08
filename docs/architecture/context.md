@@ -8,8 +8,9 @@ Everything runs on the user's own host in Docker Compose except the models, whic
 flowchart LR
   subgraph Local["User host, self-hosted (Docker Compose)"]
     CLI[CLI / scheduler] --> APP[Application use cases]
+    CLI --> ORCH[Orchestration: daily research workflow]
     APP --> DOM[Domain: portfolio, policy, recommendations]
-    APP --> ORCH[Orchestration: daily research workflow]
+    ORCH --> APP
     ORCH --> AG[Agents: triage, research, critic, assessor]
     AG --> TOOLS[Read-only tools]
     TOOLS --> APP
@@ -53,7 +54,7 @@ agentic-investment-research/
 ├── specs/                         # spec, plan and tasks per slice
 ├── src/agentic_investment_research/
 │   ├── domain/                    # pure Python: instruments, portfolio, policy, recommendations
-│   ├── application/               # use cases: import, run_daily, allocate_cash, report, analytics, score_track_record
+│   ├── application/               # use cases: import, allocate_cash, report, analytics, score_track_record
 │   ├── agents/
 │   │   ├── triage/                # agent.py, instructions.md, schema.py (CLAUDE.md only where needed, from Phase 3)
 │   │   ├── research/
@@ -80,6 +81,45 @@ agentic-investment-research/
 ```
 
 Dependency rule: `domain` imports nothing from other layers; `application` depends on `domain` and ports; `agents` depend on `application` ports (tools); `infrastructure` implements ports; `interfaces` wires everything.
+
+Decided in `specs/001-developer-tooling-ci/spec.md`:
+
+- `application` uses no Agent Framework, Foundry, model, database or HTTP packages, like `domain`. It may use Pydantic; `domain` may not.
+- Only `interfaces/composition.py` imports `infrastructure`. It creates the real objects and connects them (enforced from slice 2).
+- No modules sit beside the six layers, such as `common.py`. Shared business models go in `domain`.
+
+Arrows mean "may import" and crosses mean "must not import"; any other import between layers is forbidden.
+
+```mermaid
+flowchart TD
+  INT[interfaces]
+  ORCH[orchestration]
+  AG[agents]
+  INF[infrastructure]
+  APP["application<br/>(use cases and ports)"]
+  DOM[domain]
+  PYD[/Pydantic/]
+  SDK[/"Agent Framework, Foundry, model,<br/>database and HTTP packages"/]
+
+  INT --> ORCH
+  INT --> AG
+  INT -- "composition.py only" --> INF
+  INT --> APP
+  INT --> DOM
+  AG --> APP
+  INF --> APP
+  APP --> DOM
+
+  ORCH --> AG
+  ORCH --> APP
+  ORCH --> DOM
+  AG --> DOM
+  INF --> DOM
+  AG x-- "no imports either way" --x INF
+  DOM -- "not allowed" --x PYD
+  APP -- "not allowed" --x SDK
+  DOM -- "not allowed" --x SDK
+```
 
 ## Technology
 

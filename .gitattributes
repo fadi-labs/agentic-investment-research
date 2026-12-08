@@ -1,2 +1,2 @@
-# Shell scripts must keep LF endings, or bash fails on Windows checkouts
-*.sh text eol=lf
+# LF everywhere, so checks give the same result on Windows and Linux and bash can run the scripts
+* text=auto eol=lf
