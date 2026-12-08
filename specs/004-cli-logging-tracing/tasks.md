@@ -81,7 +81,7 @@ Do these before T012. The numbers in square brackets are the findings of the fir
 
 **Independent Test**: step 2 of `quickstart.md`.
 
-- [ ] T012 [US2] RED: test `health` and `config show` in `tests/unit/test_cli.py`:
+- [X] T012 [US2] RED: test `health` and `config show` in `tests/unit/test_cli.py`:
   - Every line on standard error is JSON with both ids and a UTC timestamp with offset (US2-AS1). Two runs have different run ids (US2-AS2)
   - The first line is `command_started` with command, profile, and the hash and version that `config show` prints, at all four levels (US2-AS3). The last is `command_finished` with `duration_ms` and `ok` (US2-AS4)
   - A library warning logged while the command runs, also from a background thread, is a `library_message` with the same ids and without its text (US2-AS5)
@@ -89,9 +89,9 @@ Do these before T012. The numbers in square brackets are the findings of the fir
   - With `duration_ms` removed from `allowed_fields`, no line has it (US1-AS6, first half)
   - Invalid settings and wrong usage give the same output and exit codes as before, without log lines
   - One command in a real subprocess gives only valid log lines on standard error
-- [ ] T013 [US2] GREEN: in `infrastructure/telemetry/logs.py`, write `command_started` whatever the level, and add the settings hash, settings version and measured `duration_ms`. Connect logging in `interfaces/composition.py` and `interfaces/cli/main.py`, following "Steps of a command" in `plan.md` without the span (REQ-002, REQ-006)
-- [ ] T014 [US2] RED: test in `tests/unit/test_cli.py` that an unexpected error with the fake values, in a command and while settings load, exits 1 with the plain line in `contracts/cli.md` and no stack trace. In a command, it also logs `unexpected_error` and the outcome `failed` (US1-AS3). `sys.exit` with the fake values as text gives the same result, in both places. Ctrl+C exits 130 without a stack trace, in both places, and in a command the outcome is `failed`
-- [ ] T015 [US2] GREEN: add the guard to `interfaces/cli/main.py` (REQ-007)
+- [X] T013 [US2] GREEN: in `infrastructure/telemetry/logs.py`, write `command_started` whatever the level, and add the settings hash, settings version and measured `duration_ms`. Connect logging in `interfaces/composition.py` and `interfaces/cli/main.py`, following "Steps of a command" in `plan.md` without the span (REQ-002, REQ-006)
+- [X] T014 [US2] RED: test in `tests/unit/test_cli.py` that an unexpected error with the fake values, in a command and while settings load, exits 1 with the plain line in `contracts/cli.md` and no stack trace. In a command, it also logs `unexpected_error` and the outcome `failed` (US1-AS3). `sys.exit` with the fake values as text gives the same result, in both places. Ctrl+C exits 130 without a stack trace, in both places, and in a command the outcome is `failed`
+- [X] T015 [US2] GREEN: add the guard to `interfaces/cli/main.py` (REQ-007)
 
 **Checkpoint**: every existing command is logged, and no error prints a stack trace
 
@@ -103,14 +103,24 @@ Do these before T012. The numbers in square brackets are the findings of the fir
 
 **Independent Test**: step 1 of `quickstart.md`.
 
-- [ ] T016 [US3] RED: test in `tests/unit/test_cli.py`:
+- [X] T016 [US3] RED: test in `tests/unit/test_cli.py`:
   - `--help` lists all commands, each with a description (US3-AS1), and the parser's commands match the list in `application/log_fields.py`
   - Each stub prints its message to standard error and nothing to standard output, exits 1, logs `not_implemented`, and leaves every file in the working folder unchanged (US3-AS2)
   - `allocate 20000`, `import -5 --x=1 y` and `run -- z` give the same result, and their arguments appear nowhere (US3-AS3). `health extra` is still wrong usage
   - Each stub shows the settings error when a setting is invalid (US3-AS4). Add the stubs to the existing tests that run every command
-- [ ] T017 [US3] GREEN: add the stubs to `interfaces/cli/main.py` (REQ-001)
+- [X] T017 [US3] GREEN: add the stubs to `interfaces/cli/main.py` (REQ-001)
 
 **Checkpoint**: all eight commands run and are logged
+
+### Review fixes for T012 to T017 and T026 to T031
+
+Do these before T018.
+
+- [ ] T032 [US2] RED: test in `tests/unit/test_cli.py` that an unexpected error whose class name is not an identifier, with a fake value and a line break in it, gives one plain line with `Exception` as the type and no fake value (REQ-007). Also close these test gaps, where the code is already right, and show that each test can fail by breaking the code briefly:
+  - In `tests/unit/test_logs.py`: `extra={"own_fields": {"duration_ms": ...}}` from an app logger and a library logger is not written (REQ-003)
+  - In the same file: the hooks for uncaught errors and for thread errors print nothing and raise nothing when logging the error fails (REQ-007)
+  - In the same file: the shutdown test of T028 also searches the output for the fake values
+- [ ] T033 [US2] GREEN: use the same identifier rule for the plain error line in `interfaces/cli/main.py` as for `error_type` in the logs
 
 ---
 
@@ -125,9 +135,9 @@ Do these before T012. The numbers in square brackets are the findings of the fir
 - [ ] T020 [US4] RED: test `otlp` in `tests/unit/test_traces.py`, with a receiver on `127.0.0.1` (REQ-011):
   - The span arrives at the exact path, decodes, and holds none of the fake values (US4-AS3, US4-AS4). With `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS` and `HTTP_PROXY` set, the request is the same (US4-AS6)
   - A closed port, a receiver that never answers, status 500 and a redirect each give one `trace_export_failed` warning. With a one-second timeout, each ends within two seconds (US4-AS5). A timeout of 10**10 seconds still exports normally
-- [ ] T021 [US4] GREEN: implement the OTLP exporter in `infrastructure/telemetry/traces.py`, as described in `plan.md`, "Tracing" (REQ-010)
-- [ ] T022 [US4] RED: test in `tests/unit/test_cli.py` that every command gives exactly one console span, named after it, on one line, with the run id and outcome from its log lines (US4-AS1). The span status is `OK` for `ok` and `ERROR` for `failed` and `not_implemented`. A failing command's span has `error_type` and no message. The default `none` writes no span and opens no connection (US4-AS2). With `otlp` and a closed port, `health` still prints `ok`, exits 0 and ends with `command_finished` (US4-AS5). Arguments of a stub are not in the span (US3-AS3). In a subprocess, `health` with `OTEL_PYTHON_CONTEXT=nonsense` prints no stack trace (REQ-007)
-- [ ] T023 [US4] GREEN: open and end the span in `interfaces/cli/main.py`, through `interfaces/composition.py` (REQ-008; data-model.md `Span.status`)
+- [ ] T021 [US4] GREEN: implement the OTLP exporter in `infrastructure/telemetry/traces.py`, as described in `plan.md`, "Tracing" (REQ-010). An export that is given up on writes nothing afterwards and does not keep the process running
+- [ ] T022 [US4] RED: test in `tests/unit/test_cli.py` that every command gives exactly one console span, named after it, on one line, with the run id and outcome from its log lines (US4-AS1). The span status is `OK` for `ok` and `ERROR` for `failed` and `not_implemented`. A failing command's span has `error_type` and no message. The default `none` writes no span and opens no connection (US4-AS2). With `otlp` and a closed port, `health` still prints `ok`, exits 0 and ends with `command_finished` (US4-AS5). With a receiver that never answers, `duration_ms` does not include the wait, the process ends in time and writes nothing after `command_finished`. Ctrl+C during the wait gives 130, and `command_finished` is still written. Arguments of a stub are not in the span (US3-AS3). In a subprocess, `health` with `OTEL_PYTHON_CONTEXT=nonsense` prints no stack trace (REQ-007)
+- [ ] T023 [US4] GREEN: open and end the span in `interfaces/cli/main.py`, through `interfaces/composition.py` (REQ-008; data-model.md `Span.status`). Stop the clock for `duration_ms` before the span ends. `silence()` stays the first step, because an error before it would print its text
 
 **Checkpoint**: spans follow the same rules as log lines
 
@@ -147,17 +157,17 @@ Do these before T012. The numbers in square brackets are the findings of the fir
 
 ## Dependencies & Execution Order
 
-- Phases run in order, with T026 to T031 at the end of Phase 3. US2 needs the log handler from US1. US3 and US4 need the command steps from US2, but not each other.
+- Phases run in order, with T026 to T031 at the end of Phase 3, and T032 and T033 at the end of Phase 5. US2 needs the log handler from US1. US3 and US4 need the command steps from US2, but not each other.
 - Finish each RED and GREEN pair before starting the next. Where a RED task lists several behaviours, add them one test at a time, each with its code. If a test passes at once, show that it can fail by breaking the code briefly.
 - **Parallel**: T018 to T021 use their own files, so they can run beside US2 and US3 once T031 is done. No task is marked [P], because the rest share files.
 - **Smallest useful part**: Phases 1 to 4 give safe logs for the existing commands. All phases ship in one pull request.
-- **Building in parts**: T001 to T011 and T026 to T031, then T012 to T017, then T018 to T025, with a review after each.
+- **Building in parts**: T001 to T011 and T026 to T031, then T012 to T017, then T032, T033 and T018 to T025, with a review after each.
 
 ## Coverage
 
 | Scenario or requirement | Test task or verification | Code task |
 | --- | --- | --- |
-| US1-AS1, US1-AS2, US1-AS4 (REQ-003, REQ-004) | T006, T008, T026, T030 | T007, T009, T027, T031 |
+| US1-AS1, US1-AS2, US1-AS4 (REQ-003, REQ-004) | T006, T008, T026, T030, T032 | T007, T009, T027, T031 |
 | US1-AS3 (REQ-004, REQ-007) | T008, T014 | T009, T015 |
 | US1-AS5 (REQ-005) | T004 | T005 |
 | US1-AS6 (REQ-003, REQ-005) | T004, T008, T012 | T005, T009, T013 |
@@ -174,6 +184,6 @@ Do these before T012. The numbers in square brackets are the findings of the fir
 | OpenTelemetry only outside `domain` and `application` (ADR-0001) | T002 | T003 |
 | Edge case: settings that do not load | T010, T012 | T011, T013 |
 | Edge case: wrong usage | T012, T016 | T013, T017 |
-| Edge cases: unexpected error, Ctrl+C | T014 | T015 |
-| Edge case: errors outside the normal flow, warnings | T010, T028 | T011, T029 |
+| Edge cases: unexpected error, Ctrl+C | T014, T022, T032 | T015, T023, T033 |
+| Edge case: errors outside the normal flow, warnings | T010, T028, T032 | T011, T029 |
 | Edge cases: a log call that fails, line breaks | T008 | T009 |

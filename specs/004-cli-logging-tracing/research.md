@@ -49,6 +49,8 @@ The encoder has none of these problems, and a local receiver could decode the re
 
 ## 6. Arguments of stubs
 
-**Decision**: `parse_known_args()`, with abbreviations turned off for the stubs.
+**Decision**: `parse_known_args()`, with stub parsers that have no options of their own. `main()` shows a stub's help only for an exact `-h` or `--help`.
 
-**Rationale**: `allocate 20000`, `allocate -5 --x=1 y` and `allocate -- z` all parse, with the rest returned separately (tested). For other commands, the rest goes to `parser.error()`, as before. An argument that starts with `-h`, such as `-h20`, counts as `--help` (tested).
+**Rationale**: `allocate 20000`, `allocate -5 --x=1 y` and `allocate -- z` all parse, with the rest returned separately (tested). For other commands, the rest goes to `parser.error()`, as before.
+
+**Alternatives considered**: argparse's own help option with abbreviations turned off. `allocate --help=20000` then prints the amount in a usage error (found while building T017).
