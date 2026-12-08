@@ -2,14 +2,20 @@
 
 import argparse
 import logging
+import os
 import sys
+from contextlib import suppress
 from decimal import Decimal
 from uuid import uuid4
 
 import yaml
 from pydantic import BaseModel
 
-from agentic_investment_research.application.log_fields import Command, Outcome
+from agentic_investment_research.application.log_fields import (
+    Command,
+    Outcome,
+    error_type,
+)
 from agentic_investment_research.application.settings import (
     SETTINGS_VERSION,
     LoadedSettings,
@@ -22,6 +28,7 @@ from agentic_investment_research.interfaces.composition import (
     load_settings,
     prepare_telemetry,
     start_command_log,
+    start_command_span,
 )
 
 _logger = logging.getLogger(__name__)
@@ -76,7 +83,22 @@ def _execute(command: Command, loaded: LoadedSettings[Settings]) -> Outcome:
     else:
         # Skeleton only: the real checks (FR-093) arrive in Phase 1.
         print("ok")
+    # Otherwise Python writes the output at exit, too late to report an error
+    sys.stdout.flush()
     return "ok"
+
+
+def _drop_unwritable_output() -> None:
+    """Keep Python from failing at exit, when it writes what is left of the output."""
+    try:
+        sys.stdout.flush()
+    except BaseException as error:
+        # Fails if there is no standard output, or a test has replaced it
+        with suppress(Exception):
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        # Ctrl+C
+        if not isinstance(error, Exception):
+            raise
 
 
 def _report(error: BaseException, run_id: str) -> int:
@@ -87,7 +109,7 @@ def _report(error: BaseException, run_id: str) -> int:
     if isinstance(error, SystemExit) and isinstance(error.code, int | None):
         return error.code or 0
     _logger.error("unexpected_error", exc_info=error)
-    name = type(error).__name__
+    name = error_type(error) or "Exception"
     print(f"Unexpected error: {name} (run id {run_id})", file=sys.stderr)
     return 1
 
@@ -101,12 +123,27 @@ def _run(command: Command, run_id: str) -> int:
         return 1
     log = start_command_log(loaded, run_id, _logger, command)
     outcome: Outcome
+    span = failure = None
     try:
-        outcome = _execute(command, loaded)
+        span = start_command_span(loaded, run_id, command)
+        with log.timed():
+            try:
+                outcome = _execute(command, loaded)
+            except BaseException:
+                _drop_unwritable_output()
+                raise
         code = 0 if outcome == "ok" else 1
     except BaseException as error:
         code = _report(error, run_id)
         outcome = "failed" if code else "ok"
+        failure = error if code else None
+    try:
+        if span:
+            span.end(outcome, failure)
+    except BaseException as error:
+        # Ctrl+C while the export waits. A failed export raises nothing
+        code = _report(error, run_id)
+        outcome = "failed"
     log.finish(outcome)
     return code
 

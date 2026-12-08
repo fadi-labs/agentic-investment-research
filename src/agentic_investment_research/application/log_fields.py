@@ -57,3 +57,9 @@ def safe_fields(
         elif name == "event":
             fields[name] = _UNKNOWN_EVENT
     return fields
+
+
+def error_type(error: BaseException) -> str | None:
+    """Return the class name, unless it is free text. Code can make such a class."""
+    name = type(error).__name__
+    return name if name.isidentifier() else None

@@ -12,6 +12,7 @@ from agentic_investment_research.infrastructure.telemetry.logs import (
     CommandLog,
     silence,
 )
+from agentic_investment_research.infrastructure.telemetry.traces import CommandSpan
 
 
 def load_settings() -> LoadedSettings[Settings]:
@@ -32,3 +33,10 @@ def start_command_log(
 ) -> CommandLog:
     """Start logging, and write the first line of the command."""
     return CommandLog(loaded, run_id, logger, command)
+
+
+def start_command_span(
+    loaded: LoadedSettings[Settings], run_id: str, command: Command
+) -> CommandSpan:
+    """Open the span of the command. Call this after `prepare_telemetry()`."""
+    return CommandSpan(loaded, run_id, command)

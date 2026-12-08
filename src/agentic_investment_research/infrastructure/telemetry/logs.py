@@ -8,8 +8,8 @@ import logging
 import os
 import sys
 import threading
-from collections.abc import Collection, Mapping
-from contextlib import suppress
+from collections.abc import Collection, Iterator, Mapping
+from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from time import perf_counter
 from traceback import walk_tb
@@ -19,6 +19,7 @@ from agentic_investment_research.application.log_fields import (
     Command,
     Event,
     Outcome,
+    error_type,
     safe_fields,
 )
 from agentic_investment_research.application.settings import (
@@ -100,17 +101,25 @@ class CommandLog:
         start_logging(loaded.settings.logging, run_id, started)
         self._logger = logger
         self._command = command
-        self._started = perf_counter()
+        self._duration_ms = 0
+
+    @contextmanager
+    def timed(self) -> Iterator[None]:
+        """Measure the command itself, without opening or exporting its span."""
+        started = perf_counter()
+        try:
+            yield
+        finally:
+            self._duration_ms = int((perf_counter() - started) * 1000)
 
     def finish(self, outcome: Outcome) -> None:
-        """Write the last line, with the time since the first."""
-        duration_ms = int((perf_counter() - self._started) * 1000)
+        """Write the last line, with the measured time."""
         self._logger.handle(
             _CommandRecord(
                 self._logger.name,
                 "command_finished",
                 {"command": self._command, "outcome": outcome},
-                {"duration_ms": duration_ms},
+                {"duration_ms": self._duration_ms},
             )
         )
 
@@ -168,15 +177,19 @@ class _CommandRecord(logging.LogRecord):
         self.own_fields = own_fields
 
 
+def write_line(text: str) -> None:
+    """Write to the current standard error, in one call, so that lines do not mix."""
+    sys.stderr.write(f"{text}\n")
+    sys.stderr.flush()
+
+
 class _Handler(logging.Handler):
     """Has a level too, because the root level does not apply to other loggers' calls."""
 
     def emit(self, record: logging.LogRecord) -> None:
         # Python's own handlers print the message and its values when this fails
         with suppress(Exception):
-            # The current stream, and in one call, so that lines do not mix
-            sys.stderr.write(f"{self.format(record)}\n")
-            sys.stderr.flush()
+            write_line(self.format(record))
 
 
 class _Formatter(logging.Formatter):
@@ -191,7 +204,7 @@ class _Formatter(logging.Formatter):
         # Only app code can supply fields
         supplied = (
             {**record.__dict__, "event": record.msg}
-            if _is_in_app(record.name)
+            if is_in_app(record.name)
             else {"event": _LIBRARY_MESSAGE}
         )
         created = datetime.fromtimestamp(record.created, UTC)
@@ -202,45 +215,50 @@ class _Formatter(logging.Formatter):
             "logger": _logger_name(record.name),
             "run_id": self._run_id,
             "correlation_id": self._run_id,
-            **_error_fields(record.exc_info[1] if record.exc_info else None),
+            **error_fields(record.exc_info[1] if record.exc_info else None),
             **(record.own_fields if isinstance(record, _CommandRecord) else {}),
         }
-        return json.dumps(
-            {
-                name: fields[name]
-                for name in LOG_FIELDS
-                if name in self._allowed and fields.get(name) is not None
-            }
-        )
+        return json.dumps(chosen_fields(fields, self._allowed))
 
 
-def _is_in_app(name: str) -> bool:
+def chosen_fields(
+    fields: Mapping[LogFieldName, str | int | None], allowed: Collection[LogFieldName]
+) -> dict[LogFieldName, str | int]:
+    """Return the fields that are allowed and have a value, in the order of the table."""
+    return {
+        name: value
+        for name in LOG_FIELDS
+        if name in allowed and (value := fields.get(name)) is not None
+    }
+
+
+def is_in_app(name: str) -> bool:
+    """Return whether a logger or tracer belongs to the app's own code."""
     return name.partition(".")[0] == _PACKAGE
 
 
 def _is_app_module(name: object) -> bool:
-    return isinstance(name, str) and _is_in_app(name) and name in sys.modules
+    return isinstance(name, str) and is_in_app(name) and name in sys.modules
 
 
 def _logger_name(name: str) -> str | None:
-    if _is_in_app(name):
+    if is_in_app(name):
         return name if _is_app_module(name) else None
     first = name.partition(".")[0]
     # A logger can have any name, also a token. Only known names are safe
     return first if first in _PYTHON_LOGGERS or first in sys.modules else None
 
 
-def _error_fields(error: object) -> dict[LogFieldName, str | None]:
+def error_fields(error: object) -> dict[LogFieldName, str | None]:
     """Describe a real exception without its message, notes, cause or stack trace."""
     if not isinstance(error, BaseException):
         return {}
-    name = type(error).__name__
     places = [
         f"{module}:{line}"
         for frame, line in walk_tb(error.__traceback__)
         if _is_app_module(module := frame.f_globals.get("__name__"))
     ]
     return {
-        "error_type": name if name.isidentifier() else None,
+        "error_type": error_type(error),
         "error_location": places[-1] if places else None,
     }

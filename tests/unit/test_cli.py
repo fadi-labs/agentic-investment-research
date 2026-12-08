@@ -1,13 +1,15 @@
+import _thread
 import io
 import json
 import logging
 import os
 import re
+import socket
 import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -488,15 +490,23 @@ def test_wrong_usage_gives_only_the_usage_message(
     assert "run_id" not in output.err
 
 
-def test_process_writes_only_log_lines_to_standard_error() -> None:
-    result = subprocess.run(
-        [sys.executable, "-c", f"import {main.__module__} as cli; exit(cli.main())"]
-        + ["health"],
+def run_process(
+    *command: str, setup: str = "", stdout: int = subprocess.PIPE
+) -> subprocess.CompletedProcess[str]:
+    """Run a command in its own process, after changing its code with `setup`."""
+    lines = [f"import sys, {main.__module__} as cli", setup, "sys.exit(cli.main())"]
+    return subprocess.run(
+        [sys.executable, "-c", "\n".join(lines), *command],
         check=False,
-        capture_output=True,
+        stdout=stdout,
+        stderr=subprocess.PIPE,
         encoding="utf-8",
         timeout=60,
     )
+
+
+def test_process_writes_only_log_lines_to_standard_error() -> None:
+    result = run_process("health")
 
     assert result.returncode == 0
     assert result.stdout == "ok\n"
@@ -559,6 +569,26 @@ def test_unexpected_error_shows_only_its_type_and_the_run_id(
 
 
 @both_places
+def test_error_with_a_private_class_name_is_shown_as_exception(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fake_values: dict[str, str],
+    place: str,
+) -> None:
+    kind = type(f"{fake_values['token']}\nsecond line", (Exception,), {})
+    fail_in(place, kind(), monkeypatch)
+
+    assert run(monkeypatch, "config", "show") == 1
+
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert fake_values["token"] not in output.err
+    lines = output.err.splitlines()
+    (plain,) = [line for line in lines if not line.startswith("{")]
+    assert re.fullmatch(r"Unexpected error: Exception \(run id [0-9a-f]{32}\)", plain)
+
+
+@both_places
 def test_ctrl_c_gives_130_without_a_message(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], place: str
 ) -> None:
@@ -593,6 +623,80 @@ def test_exit_with_a_code_keeps_it(
     lines = log_lines(capsys.readouterr().err)
     assert [line["event"] for line in lines] == ["command_started", "command_finished"]
     assert lines[-1]["outcome"] == outcome
+
+
+@pytest.fixture
+def closed_pipe() -> Iterator[int]:
+    """The end to write to, of a pipe that nothing reads."""
+    reader, writer = os.pipe()
+    os.close(reader)
+    yield writer
+    os.close(writer)
+
+
+# The last one does not fit in Python's buffer, so `print` itself fails
+@pytest.mark.parametrize(
+    ("command", "accounts"),
+    [(("health",), 0), (("config", "show"), 0), (("config", "show"), 100)],
+    ids=["health", "config show", "large config show"],
+)
+def test_output_to_a_closed_pipe_is_an_unexpected_error(
+    closed_pipe: int,
+    monkeypatch: pytest.MonkeyPatch,
+    command: tuple[str, ...],
+    accounts: int,
+) -> None:
+    monkeypatch.setenv("AIR_LOGGING__TRACING", "{exporter: console}")
+    account = {"broker": "synthetic", "type": "regular", "label": "synthetic"}
+    values = [{"id": f"account{number}", **account} for number in range(accounts)]
+    monkeypatch.setenv("AIR_PORTFOLIO__ACCOUNTS", json.dumps(values))
+
+    result = run_process(*command, stdout=closed_pipe)
+
+    assert result.returncode == 1
+    first, second, plain, *others = result.stderr.splitlines()
+    started, logged, span, finished = map(json.loads, (first, second, *others))
+    assert started["event"] == "command_started"
+    assert logged["event"] == "unexpected_error"
+    # Windows has no error type of its own for this
+    assert logged["error_type"] in ("BrokenPipeError", "OSError")
+    run_id = started["run_id"]
+    assert plain == f"Unexpected error: {logged['error_type']} (run id {run_id})"
+    assert span["status"] == {"status_code": "ERROR"}
+    assert span["attributes"]["error_type"] == logged["error_type"]
+    assert finished["event"] == "command_finished"
+    assert finished["outcome"] == "failed"
+
+
+def test_ctrl_c_with_output_left_for_a_closed_pipe_gives_130(closed_pipe: int) -> None:
+    setup = """
+def stop(settings):
+    print("part of the output")
+    raise KeyboardInterrupt
+cli.masked = stop
+"""
+
+    result = run_process("config", "show", setup=setup, stdout=closed_pipe)
+
+    assert result.returncode == 130
+    lines = log_lines(result.stderr)
+    assert [line["event"] for line in lines] == ["command_started", "command_finished"]
+    assert lines[-1]["outcome"] == "failed"
+
+
+@pytest.mark.parametrize("command", COMMANDS, ids=" ".join)
+def test_without_standard_output_only_a_command_that_needs_it_fails(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: tuple[str, ...],
+) -> None:
+    monkeypatch.setattr("sys.stdout", None)
+
+    assert run(monkeypatch, *command) == 1
+
+    lines = capsys.readouterr().err.splitlines()
+    outcome = "not_implemented" if command[0] in STUBS else "failed"
+    assert json.loads(lines[-1])["outcome"] == outcome
 
 
 def test_help_lists_every_command_with_a_description(
@@ -682,3 +786,210 @@ def test_private_argument_of_a_stub_is_not_shown(
     assert output.out == ""
     for value in values:
         assert value not in output.err
+
+
+@pytest.mark.parametrize("command", COMMANDS, ids=" ".join)
+def test_every_command_gives_one_span(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: tuple[str, ...],
+) -> None:
+    monkeypatch.setenv("AIR_LOGGING__TRACING", "{exporter: console}")
+
+    run(monkeypatch, *command)
+
+    # Written between the last two log lines, and the only one
+    started, span, finished = log_lines(capsys.readouterr().err, command[0])
+    assert started["event"] == "command_started"
+    assert finished["event"] == "command_finished"
+    assert span["name"] == " ".join(command)
+    assert span["attributes"] == {
+        "run_id": started["run_id"],
+        "correlation_id": started["correlation_id"],
+        "command": started["command"],
+        "profile": started["profile"],
+        "settings_hash": started["settings_hash"],
+        "settings_version": started["settings_version"],
+        "outcome": finished["outcome"],
+    }
+    code = "OK" if finished["outcome"] == "ok" else "ERROR"
+    assert span["status"] == {"status_code": code}
+
+
+@pytest.mark.parametrize(
+    ("kind", "code"), [(ValueError, 1), (SystemExit, 1), (KeyboardInterrupt, 130)]
+)
+def test_span_of_a_failed_command_has_only_the_type_and_location(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fake_values: dict[str, str],
+    kind: type[BaseException],
+    code: int,
+) -> None:
+    monkeypatch.setenv("AIR_LOGGING__TRACING", "{exporter: console}")
+    fail_in("command", kind(" ".join(fake_values.values())), monkeypatch)
+
+    assert run(monkeypatch, "config", "show") == code
+
+    output = capsys.readouterr().err
+    for value in fake_values.values():
+        assert value not in output
+    *_, span, finished = (
+        json.loads(line) for line in output.splitlines() if line.startswith("{")
+    )
+    assert finished["outcome"] == span["attributes"]["outcome"] == "failed"
+    assert span["status"] == {"status_code": "ERROR"}
+    assert span["events"] == []
+    assert span["attributes"]["error_type"] == kind.__name__
+    assert span["attributes"]["error_location"].startswith(f"{main.__module__}:")
+
+
+def test_span_of_a_command_that_exits_normally_has_no_error(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("AIR_LOGGING__TRACING", "{exporter: console}")
+    fail_in("command", SystemExit(0), monkeypatch)
+
+    assert run(monkeypatch, "config", "show") == 0
+
+    _, span, _ = log_lines(capsys.readouterr().err)
+    assert span["status"] == {"status_code": "OK"}
+    assert "error_type" not in span["attributes"]
+
+
+@pytest.fixture
+def silent_receiver() -> Iterator[socket.socket]:
+    """A receiver that gets a connection and never answers."""
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        yield server
+
+
+def send_traces_to(
+    receiver: socket.socket, seconds: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    endpoint = f"http://127.0.0.1:{receiver.getsockname()[1]}/v1/traces"
+    tracing = {"exporter": "otlp", "otlp_endpoint": endpoint}
+    tracing["otlp_timeout_seconds"] = seconds
+    monkeypatch.setenv("AIR_LOGGING__TRACING", json.dumps(tracing))
+
+
+def test_process_ends_in_time_when_the_receiver_never_answers(
+    silent_receiver: socket.socket, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    times = []
+    for exporter in ("none", "otlp"):
+        if exporter == "otlp":
+            send_traces_to(silent_receiver, 1, monkeypatch)
+        before = time.perf_counter()
+        result = run_process("health")
+        times.append(time.perf_counter() - before)
+
+    assert times[1] - times[0] < 2
+    assert result.returncode == 0
+    assert result.stdout == "ok\n"
+    _, failed, finished = log_lines(result.stderr)
+    assert failed["event"] == "trace_export_failed"
+    assert finished["event"] == "command_finished"
+    assert finished["outcome"] == "ok"
+    # Without the wait for the receiver
+    assert finished["duration_ms"] < 500
+
+
+@pytest.mark.parametrize("place", ["start_command_span", "export"])
+def test_ctrl_c_while_tracing_still_writes_the_last_line(
+    silent_receiver: socket.socket,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    place: str,
+) -> None:
+    def interrupt(*arguments: object) -> None:
+        raise KeyboardInterrupt
+
+    def interrupt_export() -> None:
+        connection, _ = silent_receiver.accept()
+        with connection:
+            _thread.interrupt_main()
+            finished.wait(10)
+
+    finished = threading.Event()
+    if place == "export":
+        send_traces_to(silent_receiver, 8, monkeypatch)
+        threading.Thread(target=interrupt_export, daemon=True).start()
+    else:
+        monkeypatch.setattr(f"{main.__module__}.{place}", interrupt)
+
+    assert run(monkeypatch, "health") == 130
+
+    finished.set()
+    output = capsys.readouterr()
+    assert output.out == ("ok\n" if place == "export" else "")
+    lines = log_lines(output.err)
+    assert [line["event"] for line in lines] == ["command_started", "command_finished"]
+    assert lines[-1]["outcome"] == "failed"
+
+
+def test_default_exporter_writes_no_span_and_opens_no_connection(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    calls = []
+
+    def refuse(*arguments: object, **options: object) -> None:
+        calls.append(arguments)
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr(socket, "getaddrinfo", refuse)
+    monkeypatch.setattr(socket.socket, "connect", refuse)
+
+    assert run(monkeypatch, "health") == 0
+
+    events = [line.get("event") for line in log_lines(capsys.readouterr().err)]
+    assert events == ["command_started", "command_finished"]
+    assert calls == []
+
+
+def test_failed_export_does_not_change_the_result(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with socket.socket() as closed:
+        # Bound but not listening, so nothing else can use the port
+        closed.bind(("127.0.0.1", 0))
+        send_traces_to(closed, 1, monkeypatch)
+
+        assert run(monkeypatch, "health") == 0
+
+    output = capsys.readouterr()
+    assert output.out == "ok\n"
+    _, failed, finished = log_lines(output.err)
+    assert failed["event"] == "trace_export_failed"
+    assert finished["event"] == "command_finished"
+    assert finished["outcome"] == "ok"
+
+
+def test_private_argument_of_a_stub_is_not_in_the_span(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fake_values: dict[str, str],
+) -> None:
+    monkeypatch.setenv("AIR_LOGGING__TRACING", "{exporter: console}")
+    values = [value.removesuffix(" DKK") for value in fake_values.values()]
+
+    assert run(monkeypatch, "allocate", *values, f"--to={values[0]}") == 1
+
+    output = capsys.readouterr().err
+    _, span, _ = log_lines(output, "allocate")
+    assert span["name"] == "allocate"
+    for value in values:
+        assert value not in output
+
+
+def test_invalid_opentelemetry_variable_prints_no_stack_trace(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OTEL_PYTHON_CONTEXT", "nonsense")
+
+    result = run_process("health")
+
+    assert result.returncode == 0
+    assert result.stdout == "ok\n"
+    events = [line["event"] for line in log_lines(result.stderr)]
+    assert events == ["command_started", "command_finished"]

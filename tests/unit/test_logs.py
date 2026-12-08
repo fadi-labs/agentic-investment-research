@@ -115,6 +115,19 @@ def test_private_extra_fields_are_not_written(
     assert library["run_id"] == RUN_ID
 
 
+@pytest.mark.parametrize("name", [APP, LIBRARY])
+def test_fields_of_the_adapter_cannot_be_supplied(
+    start: Start, lines: Lines, fake_values: dict[str, str], name: str
+) -> None:
+    start()
+    own_fields = {"duration_ms": int(fake_values["quantity"])}
+
+    logging.getLogger(name).info("command_finished", extra={"own_fields": own_fields})
+
+    (line,) = lines()
+    assert line.keys() == STANDARD
+
+
 @both_levels
 @pytest.mark.parametrize(
     ("name", "event"), [(APP, "unknown_event"), (LIBRARY, "library_message")]
@@ -394,6 +407,30 @@ def test_uncaught_error_is_logged_without_its_text(
     assert line["error_type"] == "ValueError"
 
 
+@uncaught
+@pytest.mark.parametrize("kind", [ValueError, KeyboardInterrupt])
+def test_uncaught_error_that_cannot_be_logged_prints_and_raises_nothing(
+    lines: Lines,
+    fake_values: dict[str, str],
+    fail: Callable[[str], None],
+    kind: type[BaseException],
+) -> None:
+    attempts = []
+
+    class FailingHandler(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            attempts.append(record)
+            raise kind(fake_values["token"])
+
+    silence()
+    logging.getLogger().handlers = [FailingHandler()]
+
+    fail(" ".join(fake_values.values()))
+
+    assert len(attempts) == 1
+    assert lines() == []
+
+
 FAIL_AT_SHUTDOWN = """
 import importlib
 import sys
@@ -440,6 +477,8 @@ def test_error_at_shutdown_prints_no_stack_trace(
 
     assert result.returncode == 0
     assert result.stdout == ""
+    for value in fake_values.values():
+        assert value not in result.stderr
     # Either a log line or nothing. Module names may be unknown by then
     for line in result.stderr.splitlines():
         assert line.startswith("{"), result.stderr
