@@ -78,7 +78,7 @@ def test_config_show_prints_the_defaults(
     assert run(monkeypatch, "config", "show") == 0
 
     output = capsys.readouterr().out
-    header = "# profile: dev\n# settings version: 2\n# settings hash: [0-9a-f]{64}\n"
+    header = "# profile: dev\n# settings version: 3\n# settings hash: [0-9a-f]{64}\n"
     assert re.match(header + re.escape(DEFAULTS), output)
     assert parse_yaml(output) == documented
     assert len(documented) == 20

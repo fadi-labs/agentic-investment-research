@@ -1,6 +1,7 @@
 # Defaults. Put your own values in config/local/logging.yaml.
 level: INFO # or DEBUG, WARNING or ERROR
-# Only these fields are logged, whatever the level
+# Only these fields are in logs and traces, whatever the level. You can remove all but
+# timestamp, event, run_id, correlation_id, settings_hash and settings_version.
 allowed_fields:
   - timestamp
   - level
@@ -15,3 +16,8 @@ allowed_fields:
   - duration_ms
   - outcome
   - error_type
+  - error_location
+tracing:
+  exporter: none # or console or otlp
+  otlp_endpoint: http://localhost:4318/v1/traces
+  otlp_timeout_seconds: 5

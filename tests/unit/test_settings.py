@@ -209,6 +209,7 @@ POSITIVE = [
     "track_record.min_cases",
     "track_record.confidence_interval.resamples",
     "rules.news_lookback_hours",
+    "logging.tracing.otlp_timeout_seconds",
     "retention.reports_days",
     "retention.imports_days",
 ]
@@ -294,6 +295,7 @@ OPTIONS = {
     "track_record.confidence_interval.method": ["bootstrap"],
     "track_record.scorecard.frequency": ["monthly"],
     "logging.level": ["DEBUG", "INFO", "WARNING", "ERROR"],
+    "logging.tracing.exporter": ["none", "console", "otlp"],
 }
 # Numbers that become a `Decimal`: both ends of the range, then values outside it
 RANGES: dict[str, tuple[list[str], list[str]]] = {
@@ -324,6 +326,15 @@ RANGES: dict[str, tuple[list[str], list[str]]] = {
 }
 TIMES = ["schedule.daily_run_time", "schedule.backup_time"]
 ADDRESSES = ["notifications.email.from", "notifications.email.to"]
+REQUIRED_LOG_FIELDS = [
+    "timestamp",
+    "event",
+    "run_id",
+    "correlation_id",
+    "settings_hash",
+    "settings_version",
+]
+OTLP_ENDPOINT = "logging.tracing.otlp_endpoint"
 # Lists of text, with an accepted value other than the default
 LISTS = {
     "markets.instrument_types": ["etf"],
@@ -333,7 +344,7 @@ LISTS = {
     "analytics.return_periods": ["since_start", "1m"],
     "rules.filing_types_us": ["10-K"],
     "reports.format": ["html"],
-    "logging.allowed_fields": ["run_id", "field_2"],
+    "logging.allowed_fields": ["outcome", *REQUIRED_LOG_FIELDS],
 }
 LISTS_THAT_MAY_BE_EMPTY = {
     "markets.tracked_only_markets": [],
@@ -405,6 +416,18 @@ MOVE = "notifications.alerts.big_event_rules.holding_price_move"
         (MOVE, Decimal("0.0001")),
         (MOVE, Decimal(1)),
         ("notifications.quiet_hours", {"from": "22:00", "to": "07:00"}),
+        ("logging.allowed_fields", REQUIRED_LOG_FIELDS),
+        *[
+            (OTLP_ENDPOINT, value)
+            for value in (
+                "http://localhost",
+                "https://collector.example.com/",
+                "http://otel_collector-1:1/v1/traces",
+                "http://127.0.0.1:65535/a/b",
+                "http://[::1]:4318/v1/traces",
+                "http://[::1]",
+            )
+        ],
     ],
 )
 def test_catalogue_accepts(documented: Values, setting: str, value: object) -> None:
@@ -495,8 +518,57 @@ def test_catalogue_accepts(documented: Values, setting: str, value: object) -> N
         ("analytics.return_periods", ["1m", "6m"]),
         ("reports.format", ["pdf"]),
         *[
-            ("logging.allowed_fields", [value])
-            for value in ("Run", "run-id", "run id", "run\n", "ø")
+            ("logging.allowed_fields", [*REQUIRED_LOG_FIELDS, value])
+            for value in (
+                "Level",
+                "quantity",
+                "level ",
+                "level\n",
+                "",
+                1,
+                None,
+                ["level"],
+            )
+        ],
+        *[
+            (
+                "logging.allowed_fields",
+                [field for field in REQUIRED_LOG_FIELDS if field != missing],
+            )
+            for missing in REQUIRED_LOG_FIELDS
+        ],
+        *[
+            (OTLP_ENDPOINT, value)
+            for value in (
+                "http://user@localhost:4318/",
+                "http://user:private@localhost:4318/",
+                "http://localhost:4318/?a=b",
+                "http://localhost:4318?a=b",
+                "http://localhost:4318/#a",
+                "http://localhost:4318/a b",
+                " http://localhost:4318/",
+                "http://localhost:4318/\n",
+                "http://localhost\n",
+                "http://localhost:0/",
+                "http://localhost:65536/",
+                "http://localhost:/",
+                "http://localhost:x/",
+                "ftp://localhost/",
+                "localhost:4318",
+                "http://",
+                "http:///v1/traces",
+                "http://a..b/",
+                "http://256.0.0.1/",
+                "http://1.2.3/",
+                "http://::1/",
+                "http://[::1/",
+                "http://[1.2.3.4]/",
+                "http://[:::]/",
+                "http://localhost/ø",
+                "",
+                1,
+                None,
+            )
         ],
         ("models.auth.token_scope", "https://example.com/.default"),
         ("models.auth.role", "Owner"),
@@ -724,7 +796,7 @@ def test_every_setting_is_required(documented: Values) -> None:
         for key in documented[area]
         if f"{area}.{key}" not in SECRETS
     ]
-    assert len(missing) == 118
+    assert len(missing) == 119
 
 
 @pytest.mark.parametrize(

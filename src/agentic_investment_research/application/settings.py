@@ -13,7 +13,7 @@ from agentic_investment_research.application.settings_models import fields_of, i
 
 # The structure of the settings. Raise it when a setting is added, removed, renamed
 # or changes meaning, not when a value changes.
-SETTINGS_VERSION = 2  # not a setting: identifies the structure
+SETTINGS_VERSION = 3  # not a setting: identifies the structure
 
 _MASK = "********"
 
