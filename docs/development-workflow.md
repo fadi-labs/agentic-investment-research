@@ -37,6 +37,8 @@ Start from an up-to-date `main`.
 | Ship | `/git-commit-push-pr` | Commits, pushes and opens a draft PR |
 | | `/git-commit-push-pr --ready` | PR marked ready. ✋ Review and squash-merge |
 
+`@agent-...` is Claude Code syntax. In Copilot CLI, pick the agent with `/agent`, or start with `copilot --agent implementer`, then give it the same prompt. The skills have the same names in both.
+
 ## Statuses
 
 Claude updates these as part of the loop. Only the maintainer's approval sets `Approved`.
