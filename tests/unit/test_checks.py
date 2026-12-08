@@ -17,7 +17,14 @@ TYPES = ("mypy", "src")
 TESTS = ("pytest",)
 LAYERING = ("lint-imports",)
 
-FRAMEWORKS = ("agent_framework", "azure", "openai", "sqlalchemy", "httpx")
+FRAMEWORKS = (
+    "agent_framework",
+    "azure",
+    "openai",
+    "sqlalchemy",
+    "httpx",
+    "opentelemetry",
+)
 
 # The import table in specs/001-developer-tooling-ci/spec.md
 ALLOWED_IMPORTS: dict[str, set[str]] = {
