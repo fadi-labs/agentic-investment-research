@@ -2,7 +2,7 @@
 
 ## Runtime
 
-Everything runs on the user's own host in Docker Compose except the models, which are Microsoft Foundry deployments in an EU region. See ADR-0002.
+Everything runs on the user's own host in Docker Compose except the models, which are Microsoft Foundry deployments on a resource in an EU region. By default, prompts may be processed outside the EU. See ADR-0002 and ADR-0017.
 
 ```mermaid
 flowchart LR
@@ -19,7 +19,7 @@ flowchart LR
     IMP[/Broker exports folder/] --> APP
     APP --> RPT[/Local reports/]
   end
-  AG -- prompts --> FOUNDRY[Microsoft Foundry models, EU]
+  AG -- prompts --> FOUNDRY[Microsoft Foundry models]
   INFRA --> PRICES[Price providers]
   INFRA --> FX[Frankfurter FX]
   INFRA --> SEC[SEC EDGAR]

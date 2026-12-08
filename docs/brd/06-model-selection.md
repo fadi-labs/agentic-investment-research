@@ -1,6 +1,6 @@
 # 06 Model selection and cost
 
-Prices: Azure Foundry Global Standard, USD per 1M tokens, from [AzureSpeed's Foundry price list](https://www.azurespeed.com/AzureAiModelPricing), checked 2026-12-04. EU Data Zone deployments usually cost somewhat more; confirm on the [official Azure OpenAI pricing page](https://azure.microsoft.com/en-us/pricing/details/azure-openai/) before deploying.
+Prices: Azure Foundry Global Standard, USD per 1M tokens, from [AzureSpeed's Foundry price list](https://www.azurespeed.com/AzureAiModelPricing), checked 2026-12-04. Global Standard is the default deployment type (ADR-0017). EU Data Zone deployments usually cost somewhat more, so update `models.prices_per_million_tokens` when switching. Confirm prices on the [official Azure OpenAI pricing page](https://azure.microsoft.com/en-us/pricing/details/azure-openai/) before deploying.
 
 ## Candidates
 
@@ -51,7 +51,7 @@ CI (layer 1) replays recorded responses and costs nothing. Built-in Foundry qual
 
 ## Region
 
-Recommended Foundry resource region: **Sweden Central** (setting `models.resource_region`). It supports EU Data Zone deployments, every Foundry evaluator type and AI red teaming (needed for E7) in the EU ([evaluation regions](https://learn.microsoft.com/en-us/azure/foundry/concepts/evaluation-regions-limits-virtual-network), checked 2026-12-04). France Central is the fallback; it supports the quality and safety evaluators and red teaming, but not Groundedness Pro. Confirm model availability for the chosen region before deploying.
+Recommended Foundry resource region: **Sweden Central** (setting `models.resource_region`). It supports Global Standard and EU Data Zone deployments, every Foundry evaluator type and AI red teaming (needed for E7) in the EU ([evaluation regions](https://learn.microsoft.com/en-us/azure/foundry/concepts/evaluation-regions-limits-virtual-network), checked 2026-12-04). France Central is the fallback; it supports the quality and safety evaluators and red teaming, but not Groundedness Pro. Confirm model availability for the chosen region before deploying.
 
 ## Data handling
 

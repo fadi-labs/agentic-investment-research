@@ -33,8 +33,9 @@ Average purchase price per share is allowed because it can be derived from gain 
 
 ## Where the model runs
 
-- Inference only through Microsoft Foundry deployments in the **user's own Azure subscription**, using an EU Data Zone deployment (NFR-016). No other model endpoint is called.
-- According to [Microsoft's data-privacy documentation for Foundry models sold by Azure](https://learn.microsoft.com/en-us/azure/foundry/responsible-ai/openai/data-privacy) (checked 2026-12-04): prompts and completions are not used to train the base models and are not available to OpenAI or other customers; for EU Data Zone deployments, processing stays within EU member states; abuse monitoring may store flagged samples in the resource's geography, with human reviewers located in the EEA for EEA deployments.
+- Inference only through Microsoft Foundry deployments in the **user's own Azure subscription** (NFR-016). No other model endpoint is called.
+- The default deployment type is Global Standard: prompts and completions may be processed in **any Azure region, also outside the EU**. `models.deployment_type: eu_data_zone` keeps processing in the EU data zone (ADR-0017). With both, data at rest stays in the geography of the Foundry resource, which is in the EU.
+- According to [Microsoft's data-privacy documentation for Foundry models sold by Azure](https://learn.microsoft.com/en-us/azure/foundry/responsible-ai/openai/data-privacy) (checked 2026-12-08): prompts and completions are not used to train the base models and are not available to OpenAI or other customers; abuse monitoring may store flagged samples in the resource's geography, with human reviewers located in the EEA for EEA deployments. Microsoft does not say whether that covers Global deployments.
 - Agents use the Responses API with storage turned off (`models.store_responses: false`, ADR-0014), so prompts and completions are not kept on the service as stored responses.
 - Because only the allowed fields above are sent, any stored sample contains no account identity or position size.
 - Every deployment has a Foundry guardrail (content filters and Prompt Shields, ADR-0012). It checks the same prompts and completions inside the deployment; it sees nothing beyond the allowed fields above.

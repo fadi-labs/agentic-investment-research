@@ -116,7 +116,7 @@ One file per broker; it describes how that broker's exports map to the canonical
 | Setting | Default |
 | --- | --- |
 | `endpoint` | user-supplied Foundry v1 endpoint, `https://<resource>.openai.azure.com/openai/v1/` (environment) |
-| `endpoint_region` | EU (Data Zone) |
+| `deployment_type` | global_standard (prompts may be processed in any Azure region; option: eu_data_zone, which needs updated `prices_per_million_tokens`; ADR-0017) |
 | `resource_region` | swedencentral (see brd/06, Region) |
 | `agents.triage.model` | gpt-5-nano |
 | `agents.research.model` | gpt-5-mini |

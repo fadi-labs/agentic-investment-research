@@ -10,11 +10,11 @@
 | NFR-004 | Cost | Per-run budget | Token and tool-call limits per agent and per run; run stops gracefully when exceeded |
 | NFR-010 | Privacy | Holdings, quantities, values and account numbers never appear in logs or telemetry |  |
 | NFR-011 | Privacy | Models receive only the data listed as allowed in brd/09-data-sent-to-models.md |  |
-| NFR-012 | Privacy | Model deployment in an EU region or EU Data Zone |  |
+| NFR-012 | Privacy | Foundry resource in an EU region, so data at rest stays there; where prompts are processed follows `models.deployment_type` | Default: Global Standard, any Azure region (ADR-0017) |
 | NFR-013 | Privacy | Raw broker exports stay in a local, git-ignored folder, including its `processed/` and `failed/` subfolders, and are deleted after `retention.imports_days` |  |
 | NFR-014 | Privacy | Prompt builders and tool serializers use an explicit field allowlist matching brd/09; any other field fails a unit test | Tests seed fake account numbers, quantities and amounts |
 | NFR-015 | Privacy | Amounts in currency are converted to % of portfolio in code before reaching any agent or tool result |  |
-| NFR-016 | Privacy | Inference only through Foundry deployments in the user's own Azure subscription, EU Data Zone; no other model endpoint |  |
+| NFR-016 | Privacy | Inference only through Foundry deployments in the user's own Azure subscription; no other model endpoint |  |
 | NFR-017 | Privacy | Only golden-set data (public company events and a synthetic portfolio) is logged to the Foundry project by evaluations; production runs are never logged there | Checked in the live-evaluation runner |
 | NFR-018 | Privacy | Model responses are not stored on the service (`models.store_responses: false`, ADR-0014) |  |
 | NFR-019 | Security | No Foundry API key: Entra ID sign-in with least-privilege roles, key access disabled on the resource, no secret stored in GitHub (ADR-0015) | Setup script verifies `disableLocalAuth` is true |
