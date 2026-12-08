@@ -1,6 +1,6 @@
 # ADR-0011: Broker import through declarative mapping files
 
-- Status: Accepted (2026-12-04)
+- Status: Accepted (2026-12-04); amended by ADR-0018 (no file watcher)
 - Context: The product starts with Nordnet but must support more brokers. Each broker exports holdings and transactions in its own format: different encodings, separators, number and date styles, column names (sometimes repeated, such as Nordnet's six `Valuta` columns) and transaction type names. Official broker APIs are not a practical source: Nordnet's External API is closed to new subscribers and costs from 1,290 SEK a month for existing users (checked 2026-12-04), and unofficial APIs need the user's login and break broker terms.
 
 ## Decision

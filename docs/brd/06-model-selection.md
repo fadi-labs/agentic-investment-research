@@ -29,14 +29,16 @@ Model names, reasoning effort, token limits and prices are settings per agent in
 
 ## Cost estimate
 
-Assumptions: 22 trading days/month; 5 researched events/day on average; per event about 30k input and 10k output tokens across the 4 agents (output includes reasoning tokens); daily triage of 60 instruments about 20k input and 3k output; digest about 10k input and 2k output.
+Assumptions: one `run` on each of 22 trading days/month; 5 researched events/day on average; per event about 30k input and 10k output tokens across the 4 agents (output includes reasoning tokens); daily triage of 60 instruments about 20k input and 3k output; report summary about 10k input and 2k output.
 
 | Item | Tokens/month (in / out) | Cost (USD) |
 | --- | --- | --- |
 | Research pipeline (110 events, gpt-5-mini) | 3.3M / 1.1M | 0.83 + 2.20 = 3.03 |
 | Triage (gpt-5-nano) | 0.44M / 0.07M | 0.02 + 0.03 = 0.05 |
-| Digest (gpt-5-mini) | 0.22M / 0.04M | 0.06 + 0.09 = 0.15 |
+| Report summary (gpt-5-mini) | 0.22M / 0.04M | 0.06 + 0.09 = 0.15 |
 | **Total production** | | **about 3.2 USD (about 21 DKK)** |
+
+`allocate` and `sell-check` come on top: about 0.2 DKK for each item that needs new research, so about 1 DKK for an `allocate` that researches five. They reuse recent research (FR-059), because the headroom below is only about 2 DKK. Fewer runs or live evaluations free up more.
 
 ## Evaluation budget (ADR-0010)
 
@@ -44,7 +46,7 @@ Assumptions: 22 trading days/month; 5 researched events/day on average; per even
 | --- | --- |
 | Production (above) | about 21 DKK |
 | Live evaluations with Foundry evaluators, including agent evaluators on the research agent: up to 3 full runs at about 9 DKK | about 27 DKK |
-| Headroom for ad-hoc development calls | about 2 DKK |
+| Headroom for `allocate`, `sell-check` and ad-hoc development calls | about 2 DKK |
 | **Total** | **50 DKK cap** |
 
 CI (layer 1) replays recorded responses and costs nothing. Built-in Foundry quality evaluators cost only judge-model tokens; turning off Relevance and Coherence saves about 0.5 DKK per run.
@@ -59,6 +61,6 @@ What the models may see, and how Microsoft handles prompts in the user's own Fou
 
 ## Controls
 
-- Monthly hard cap (default 50 DKK) tracked from token usage; runs degrade to rules-only digest when reached.
+- Monthly hard cap (default 50 DKK) tracked from token usage; runs degrade to a rules-only report when reached.
 - Per-run caps: max researched events (default 8), max tokens per agent call, max critic rounds (1).
 - Prompt caching friendly: stable system prompts first, variable data last.

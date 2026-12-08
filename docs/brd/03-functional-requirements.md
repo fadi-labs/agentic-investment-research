@@ -2,6 +2,8 @@
 
 IDs are stable; specs and tests reference them. Each section names the phase that delivers it. FR-1xx are extension requirements at outline level; they are refined only when an extension is started.
 
+Withdrawn by ADR-0018, numbers not reused: FR-034, FR-060, FR-061, FR-062, FR-064, FR-065, FR-080 and FR-084.
+
 ## Foundation (Phase 1)
 
 | ID | Requirement |
@@ -29,7 +31,7 @@ IDs are stable; specs and tests reference them. Each section names the phase tha
 | FR-006 | Resolve each holding to a canonical instrument (ISIN + exchange + currency); fill missing ISINs from transactions or reference data, else flag. |
 | FR-007 | Each broker is described by a declarative mapping file to the canonical model (`config/brokers/<broker>.yaml`); a code adapter is written only for formats a mapping cannot describe. Nordnet is the first mapping. Enabled brokers and accounts are settings. |
 | FR-008 | Mapping files are validated at start-up (schema, required canonical fields mapped, transaction types mapped to canonical types); each mapping ships with a synthetic sample export and a test that it imports to the expected canonical rows. |
-| FR-009 | The import folder is checked at the start of every scheduled run and by the `import` command; the broker and export kind are detected from the mapping's header signature; imported files move to `processed/`, and files that match no mapping or fail validation move to `failed/` with an error report. |
+| FR-009 | The import folder is checked in every update step (FR-085) and by the `import` command; the broker and export kind are detected from the mapping's header signature; imported files move to `processed/`, and files that match no mapping or fail validation move to `failed/` with an error report. |
 
 ## Market data (Phase 2)
 
@@ -37,7 +39,7 @@ IDs are stable; specs and tests reference them. Each section names the phase tha
 | --- | --- |
 | FR-010 | Fetch end-of-day prices for holdings and watchlist from configured providers. |
 | FR-011 | Fetch daily FX rates for the configured currencies (default DKK, EUR, USD). |
-| FR-012 | Store source, retrieval time, as-of date, currency and freshness for every price and rate, and for every filing, announcement and news item the time it became public (point-in-time data, ADR-0013). Benchmark prices per market are fetched daily like holdings. |
+| FR-012 | Store source, retrieval time, as-of date, currency and freshness for every price and rate, and for every filing, announcement and news item the time it became public (point-in-time data, ADR-0013). Benchmark prices per market are fetched like holdings. |
 | FR-013 | Providers sit behind interfaces; switching to a paid provider is a configuration change plus an adapter. |
 | FR-014 | Cache data and respect each provider's rate limits; a missing or stale value is shown, never invented. |
 
@@ -48,7 +50,7 @@ IDs are stable; specs and tests reference them. Each section names the phase tha
 | FR-020 | Compute market value, weights, unrealised and realised return, dividends and fees in the configured base currency (default DKK). |
 | FR-021 | Compute exposure by instrument, currency, sector and geography where reference data exists. |
 | FR-022 | Evaluate the investment policy from settings: single-stock cap, ETF caps, opportunity-sleeve cap, review-drop flag; caps act according to `policy.limit_scope` (brd/02), and an existing holding above a cap is reported as `over_limit_existing` (info) by default. |
-| FR-023 | Simulate the effect of a candidate purchase of a given amount on all policy checks, telling a new position from a top-up of an existing holding. |
+| FR-023 | Simulate the effect of a candidate purchase of a given amount on all policy checks, telling a new position from a top-up of an existing holding; from Phase 4, also the effect of selling part or all of a holding. |
 
 ## Technical indicators (Phases 2 and 3)
 
@@ -64,11 +66,10 @@ IDs are stable; specs and tests reference them. Each section names the phase tha
 
 | ID | Requirement |
 | --- | --- |
-| FR-030 | Detect price moves above configured thresholds (default 5% in a day, 10% from basis). |
+| FR-030 | Detect price moves above configured thresholds (default 5% in a day, 10% from basis), checking every trading day since the last `run`. |
 | FR-031 | Detect new SEC filings of the configured types (default 8-K, 10-Q, 10-K) for US holdings and watchlist. |
 | FR-032 | Detect new company announcements for Copenhagen holdings and watchlist. |
 | FR-033 | Collect recent company news headlines for flagged instruments. |
-| FR-034 | Classify each trigger as "big" (immediate alert candidate) or "normal" (digest) using configured rules. |
 | FR-035 | Optional technical triggers from configured rules (defaults: a holding closes below its 200-day SMA; RSI above 70 or below 30 on watchlist names, feeding opportunity triage). |
 
 ## Agent pipeline (Phases 3 and 4)
@@ -83,7 +84,7 @@ IDs are stable; specs and tests reference them. Each section names the phase tha
 | FR-045 | The pipeline can always end with "No action" or "Insufficient evidence". |
 | FR-046 | Every Foundry deployment used by the agents and the judge has the configured guardrail (ADR-0012): content filters at medium on input and output, user prompt attack and document attack detection set to block. |
 | FR-047 | News, filings and announcements are passed to the model as marked, escaped documents, so the guardrail's document attack detection checks them. |
-| FR-048 | A guardrail block is handled without retry and never hidden: a blocked input skips the item for the run and lists it in the digest and report as "Blocked by safety filter" with its deterministic facts and source links; a filtered output ends the item as "Insufficient evidence" (reason: safety filter); either is logged without content and never sends an immediate alert on its own. |
+| FR-048 | A guardrail block is handled without retry and never hidden: a blocked input skips the item for the run and lists it in the report as "Blocked by safety filter" with its deterministic facts and source links; a filtered output ends the item as "Insufficient evidence" (reason: safety filter); either is logged without content. |
 | FR-049 | Agents call models through the Responses API, stateless and with responses not stored, using strict structured outputs for every agent schema and strict tool definitions (ADR-0014). |
 
 ## Journey B: cash allocation (Phase 4)
@@ -92,6 +93,19 @@ IDs are stable; specs and tests reference them. Each section names the phase tha
 | --- | --- |
 | FR-050 | Given an amount in the base currency, rank top-ups and watchlist candidates against policy and diversification gaps. |
 | FR-051 | Include "do nothing yet" as an option with reasoning. |
+
+## Journey C: selling (Phase 4)
+
+| ID | Requirement |
+| --- | --- |
+| FR-058 | `sell-check` takes one holding and, optionally, the share of it to sell. It reports recent events with sources, the case for and against keeping it, the policy results, and weight, concentration and risk before and after the sale. The result is a category from brd/02 other than "Consider buying". It places no trade and calculates no tax. |
+
+## On-demand updates (Phase 4)
+
+| ID | Requirement |
+| --- | --- |
+| FR-059 | `allocate` and `sell-check` reuse stored research on an instrument, up to `rules.max_lookback_days` old, as long as no new event on it has been found since. |
+| FR-085 | `run`, `allocate` and `sell-check` start with the same update step: import new broker files, then fetch prices up to each market's last close, FX rates, filings, announcements and news since each source was last fetched successfully, at most `rules.max_lookback_days` back. Nothing is stored twice, and a cached price is not reused once a newer close is available. Holdings come first when a rate limit binds, then buy candidates. Reports name the period checked and any gap. |
 
 ## Portfolio analytics from transactions (Phases 2 and 4)
 
@@ -104,26 +118,21 @@ All analytics are deterministic code over the transaction ledger and stored pric
 | FR-054 | Concentration and currency: top-5 weight, effective number of holdings (inverse Herfindahl index), exposure by trading currency, and each holding's return split into local price effect and currency effect (Phase 2; extends FR-021). |
 | FR-055 | Returns: time-weighted return for the portfolio and each holding, and money-weighted return (XIRR) for the portfolio, over configured periods and against the market benchmark (Phase 4). |
 | FR-056 | Risk from daily returns over `analytics.risk_window_days` (default 252): volatility, maximum drawdown, beta against the benchmark, a correlation matrix of holdings, and each holding's correlation to the rest of the portfolio; too little history gives "unavailable" (Phase 4). |
-| FR-057 | Assessor tools expose analytics in % and ratios only: `get_risk` returns the measures above; `simulate_purchase` also returns before and after volatility, concentration and the candidate's correlation to the portfolio (Phase 4). |
+| FR-057 | Assessor tools expose analytics in % and ratios only: `get_risk` returns the measures above; `simulate_purchase` and `simulate_sale` also return before and after volatility and concentration, and the instrument's correlation to the portfolio (Phase 4). |
 
-## Notifications and reports (Phase 5)
+## Reports (Phase 5)
 
 | ID | Requirement |
 | --- | --- |
-| FR-060 | Send one daily digest per trading day after the run, through the configured channel (default email). |
-| FR-061 | Send an immediate email for a "big" event on a holding, at most once per event. |
-| FR-062 | Notifications are idempotent across retries and catch-up runs. |
-| FR-063 | Produce a full report (Markdown/HTML) per run with sources, data freshness and run metadata. |
-| FR-064 | Notification channel sits behind an interface (email first). |
-| FR-065 | Cap alerts at a configurable maximum per week (default 5 immediate alerts). |
-| FR-066 | The digest and `status` show a stale-portfolio warning when the newest import is older than `brokers.stale_after_days` (default 7). |
+| FR-063 | Print a short summary in the terminal, also when nothing needs attention, and write a full report (Markdown/HTML) per run with sources, data freshness and run metadata. |
+| FR-066 | Reports, terminal summaries and `status` show a stale-portfolio warning when the newest import is older than `brokers.stale_after_days` (default 7). |
 
 ## Opportunity sleeve paper log (Phase 5)
 
 | ID | Requirement |
 | --- | --- |
-| FR-070 | Log each opportunity idea with entry price, target, stop, horizon and rationale. |
-| FR-071 | Track outcomes daily and close ideas at target, stop or horizon end. |
+| FR-070 | Log each opportunity idea with entry price (the first market close after the idea was made), target, stop, horizon and rationale. |
+| FR-071 | At each `run`, check every trading day since the last one and close ideas at target, stop or horizon end, on the day it happened. |
 | FR-072 | Report hit rate and average return versus a benchmark ETF. |
 | FR-073 | Compute paper-trade stop and target in code from configured ATR multiples; the model may explain them but does not set them. |
 
@@ -133,20 +142,19 @@ Scoring is deterministic code (ADR-0005, ADR-0013); agents never see or change s
 
 | ID | Requirement |
 | --- | --- |
-| FR-074 | Every recommendation is stored with its instrument, category, alert level, trigger rule, agent versions and models, and the instrument's price and the market benchmark's level at the as-of time. Recommendations are never edited or deleted. |
-| FR-075 | Each recommendation is scored at the configured horizons (default 5, 20 and 60 trading days): price return, benchmark return and excess return, and a hit or miss by the category's scoring rule (brd/02). "Insufficient evidence" is not scored. |
+| FR-074 | Every recommendation is stored with its instrument, category, command, trigger rule, agent versions and models, and the instrument's price and the market benchmark's level at the as-of time. Recommendations are never edited or deleted. Repeating a command with nothing new adds no second recommendation. |
+| FR-075 | Each recommendation is scored at the configured horizons (default 5, 20 and 60 trading days): price return, benchmark return and excess return, all measured from the first market close after the recommendation was made, and a hit or miss by the category's scoring rule (brd/02). "Insufficient evidence" is not scored. |
 | FR-076 | Scores are aggregated by category, trigger rule, agent version and model, and market, and compared with two baselines: a rules-only baseline (the category the deterministic rules alone would give) and holding the benchmark. Each figure shows its number of cases and a confidence interval; below `track_record.min_cases` (default 20) it is shown as "too few cases". |
-| FR-077 | A monthly scorecard section in the report, one summary line in the digest, and a `scorecard` CLI command. The opportunity-sleeve paper log (FR-070 to FR-072) is reported in the same scorecard. |
+| FR-077 | A scorecard section in the first report of each month, one summary line in every report, and a `scorecard` CLI command. The opportunity-sleeve paper log (FR-070 to FR-072) is reported in the same scorecard. |
 
 ## Operations and demo (Phases 1 and 5)
 
 | ID | Requirement |
 | --- | --- |
-| FR-080 | Scheduled daily run at the configured time that catches up after the host was asleep or off. |
-| FR-081 | CLI commands: import, run, report, allocate, status, scorecard. |
+| FR-081 | CLI commands: import, run, report, allocate, sell-check, status, scorecard. |
 | FR-082 | Demo mode with a synthetic portfolio and recorded provider and model responses. |
 | FR-083 | Queryable run status: last runs, durations, costs, failures. |
-| FR-084 | Optional file watcher (`brokers.watch_folder`, default off): while the app runs, a file saved in the import folder is imported as soon as it is complete, using the same rules as FR-009. |
+| FR-086 | `run` can be used at any time and any number of times a day. It handles each event once, including events that another command fetched; an interrupted run continues where it stopped. With nothing new, it says so and makes no model calls. |
 
 ## Extension E1: parallel specialist agents (outline)
 

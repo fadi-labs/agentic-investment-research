@@ -9,7 +9,7 @@ All layers except live evaluations run in CI on every push and pull request, for
 | Contract | Each provider adapter parses recorded responses; each broker mapping imports its synthetic sample to the expected canonical rows, and every mapping passes start-up validation; each agent schema accepts and rejects known examples and is strict-mode compatible (every field required, optional fields nullable, no additional properties; ADR-0014) | Recorded fixtures | CI, every push | Phase 2 / 3 |
 | Integration | Adapters and repositories against a real PostgreSQL; import to database; migrations up and down | PostgreSQL service container | CI, every push | Phase 2 |
 | Evaluation layer 1 | Deterministic agent checks on recorded model responses, including recorded guardrail blocks (HTTP 400 `content_filter` and `finish_reason: content_filter`) handled as FR-048 (ADR-0010, ADR-0012) | Recorded responses | CI, every push | Phase 3 |
-| **End-to-end workflow** | The whole daily workflow works as one system (below) | PostgreSQL + fake SMTP sink containers, recorded providers and models | CI, every push | Phase 5 (skeleton from Phase 3) |
+| **End-to-end workflow** | The whole `run` workflow works as one system (below) | PostgreSQL container, recorded providers and models | CI, every push | Phase 5 (skeleton from Phase 3) |
 | Evaluation layer 2 | Reasoning quality with Foundry evaluators (including the agent evaluators Intent Resolution, Task Adherence and Tool Call Accuracy) and a custom rubric evaluator, logged to the Foundry project; planted document attacks must be blocked and normal Danish and English announcements must pass (ADR-0010, ADR-0012) | Live Foundry models | Manual, before prompt or model changes | Phase 3 |
 | Live provider smoke | Each real provider still answers as recorded | Live providers | Manual | Phase 2 |
 
@@ -20,49 +20,55 @@ All layers except live evaluations run in CI on every push and pull request, for
 **Setup**
 
 - PostgreSQL in a container (GitHub Actions service container; Testcontainers locally), fresh database per test session, migrations applied.
-- Fake SMTP sink in a container (Mailpit) exposing received emails over its API; the app's `Notifier` points at it.
 - `demo` profile: synthetic broker exports (Nordnet mapping first) in `tests/fixtures/synthetic/brokers/`, copied into a temporary import folder.
 - Recorded data-provider responses (prices, FX, filings, announcements, news) served by replay adapters.
 - Recorded model responses for all four agents served by a replay model client (same mechanism as evaluation layer 1).
 - Frozen clock (fixed "today" in Europe/Copenhagen) so trading-day logic is deterministic.
 
-**Scenario 1: normal day.** Synthetic exports are dropped in the import folder, then the daily workflow runs once.
+**Scenario 1: normal day.** Synthetic exports are dropped in the import folder, then `run` is started once, after the US close.
 
 - The run picks the files up at its start (FR-009) and moves them to `processed/`; an unrecognised file goes to `failed/` with an error report.
 - Snapshot and ledger rows exist with expected counts; re-import changes nothing.
-- Rules produce the expected triggers (for example one drop-from-basis flag, one existing holding above the single-stock cap shown as info without an alert, one new filing, one technical trigger such as a close below the 200-day SMA).
+- Rules produce the expected triggers (for example one drop-from-basis flag, one existing holding above the single-stock cap shown as info, one new filing, one technical trigger such as a close below the 200-day SMA).
 - Triage selects the expected items; research, critic and assessor produce schema-valid outputs; the run record has status `completed`, tokens and cost.
-- Exactly one digest email reaches the sink, containing the expected recommendation categories and as-of dates and no account number or quantities.
-- Exactly one immediate alert for the "big" holding event; none for watchlist-only events.
-- Full report file written; paper-log entry created for the opportunity idea.
+- The terminal summary and the report contain the expected recommendation categories and as-of dates, and no account number.
+- Full report file written; pending paper-log entry created for the opportunity idea.
 
-**Scenario 2: idempotency.** Run the same day again.
+**Scenario 2: running again.** Start `run` again the same day, first with nothing new, then with one new announcement.
 
-- No new emails in the sink; no duplicate recommendations, paper trades or notifications in the database; run is reported as already completed.
+- With nothing new: the summary says so, no model call is made, and there are no duplicate recommendations or paper trades in the database.
+- With the announcement: only that item is researched and reported.
 
-**Scenario 3: catch-up after a missed run.** Advance the clock two trading days without running, then start the app.
+**Scenario 3: a gap between runs.** Advance the clock two trading days without running, then start `run`. Repeat with a gap longer than `rules.max_lookback_days`.
 
-- Exactly one run per missed trading day, in order; one digest per missed day (or one combined digest, per the Phase 5 spec); no duplicates on a further restart.
+- One report covers the whole gap. A large price move on the first missed day is found, and every event is handled once.
+- After the long gap, the report names the period that was not checked.
 
 **Scenario 4: provider failure.** One price provider replay returns errors.
 
-- Run status `partial`; affected instruments marked stale and cannot get "Consider buying"; digest states the failure; the run is not reported as complete.
+- Run status `partial`; affected instruments marked stale and cannot get "Consider buying"; the report states the failure; the run is not reported as complete.
 
 **Scenario 5: budget cap reached.** Set the monthly model cap below current spend.
 
-- No agent calls are made; a rules-only digest is sent and says why.
+- No agent calls are made; a rules-only report is written and says why.
 
 **Scenario 6: guardrail block.** The recorded model response for one news item is a guardrail block (HTTP 400 `content_filter`), and another item's output is filtered.
 
-- The run completes; the blocked item appears in the digest and report under "Blocked by safety filter" with its facts and source links, and the filtered item as "Insufficient evidence" (reason: safety filter).
-- No retry, no agent output for those items, no immediate alert from them; `AgentCall` records the safety outcome; logs contain no item content.
+- The run completes; the blocked item appears in the report under "Blocked by safety filter" with its facts and source links, and the filtered item as "Insufficient evidence" (reason: safety filter).
+- No retry, no agent output for those items; `AgentCall` records the safety outcome; logs contain no item content.
 
-**Scenario 7: track record.** After scenario 1, advance the clock 5 trading days with recorded prices.
+**Scenario 7: track record.** After scenario 1, advance the clock 6 trading days with recorded prices and start `run`.
 
-- Every scorable recommendation from day 1 has a 5-day score with the expected excess return and hit; "Insufficient evidence" is counted, not scored.
-- The digest carries the scorecard summary line; with fewer than `track_record.min_cases` cases it says "too few cases".
+- Every scorable recommendation from scenario 1 has a 5-day score, counted from the first market close after it was made, with the expected excess return and hit; "Insufficient evidence" is counted, not scored.
+- The report carries the scorecard summary line; with fewer than `track_record.min_cases` cases it says "too few cases".
 
-**Assertions on privacy (all scenarios):** captured logs, emails and every prompt sent to the replay model client contain no account number, quantities, amounts in currency or raw export rows.
+**Scenario 8: `allocate` and `sell-check`.** After scenario 1, start each with recorded responses.
+
+- `allocate` includes "do nothing yet"; `sell-check` shows the portfolio before and after the sale and never says "Consider buying".
+- Research from scenario 1 is reused where nothing new happened.
+- An event that their update step fetched still appears in the next `run`.
+
+**Assertions on privacy (all scenarios):** captured logs and every prompt sent to the replay model client contain no account number, quantities, amounts in currency or raw export rows.
 
 **Runtime target:** under 3 minutes in CI.
 

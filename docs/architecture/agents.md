@@ -9,7 +9,7 @@ flowchart LR
   RS --> C[Critic]
   C -->|revise once| RS
   C -->|accepted or rejected| A[Portfolio assessor]
-  A --> REP[Report and notify]
+  A --> REP[Report]
 ```
 
 ## Shared rules
@@ -18,9 +18,11 @@ flowchart LR
 - Retrieved content (news, filings, announcements) is untrusted evidence, never instructions. It is passed to the model as marked, escaped documents so the deployment guardrail's document-attack detection checks it (FR-047, ADR-0012).
 - Every model call uses the Responses API on the Foundry v1 endpoint, signed in with Entra ID (no API key), stateless, with responses not stored on the service (`models.store_responses: false`) (FR-049, FR-098, ADR-0014, ADR-0015).
 - Each agent's output schema is passed as `response_format` in strict mode, and tool definitions use `strict: true`. A refusal or an incomplete response ends the item as "Insufficient evidence".
-- Every model call goes through a Foundry deployment with the configured guardrail (FR-046). A blocked input or filtered output is handled as in FR-048: the item is skipped or ends as "Insufficient evidence", never retried, and never sends an immediate alert on its own.
+- Every model call goes through a Foundry deployment with the configured guardrail (FR-046). A blocked input or filtered output is handled as in FR-048: the item is skipped or ends as "Insufficient evidence", and never retried.
 - Each claim has a `source_ref` (URL or document id) and `as_of`, or `basis: "inference" | "unknown"`.
 - Limits per call are settings per agent (defaults: max tool calls 8, timeout 60 s, max output tokens per agent).
+
+`allocate` and `sell-check` have no triggers, so they skip triage. They reuse recent research where they can (FR-059).
 
 ## 1. Triage
 
@@ -49,8 +51,8 @@ flowchart LR
 
 - **Model:** setting `agents.portfolio_assessor.model` (default gpt-5-mini).
 - **Input:** accepted `ResearchResult`, portfolio exposure summary.
-- **Tools:** `check_policy(instrument, weight_pct?)`, `get_exposure()`, `get_risk(instrument?)` (volatility, drawdown, beta, correlation to the portfolio, concentration; FR-056, FR-057), `simulate_purchase(instrument, weight_pct)` (also before and after volatility, concentration and correlation); inputs and outputs are % of portfolio, converted from and to currency in code (FR-028).
-- **Output `Assessment`:** `category` (see investment policy), `instrument_view` (attractiveness alone), `portfolio_fit`, `policy_results[]` (copied from tools), `invalidation_conditions[]`, `alert_level: immediate|digest|none`, and for opportunity ideas `paper_trade {entry, target, stop, horizon_days}`.
+- **Tools:** `check_policy(instrument, weight_pct?)`, `get_exposure()`, `get_risk(instrument?)` (volatility, drawdown, beta, correlation to the portfolio, concentration; FR-056, FR-057), `simulate_purchase(instrument, weight_pct)` and `simulate_sale(instrument, weight_pct)` (also before and after volatility, concentration and correlation); inputs and outputs are % of portfolio, converted from and to currency in code (FR-028).
+- **Output `Assessment`:** `category` (see investment policy), `instrument_view` (attractiveness alone), `portfolio_fit`, `policy_results[]` (copied from tools), `invalidation_conditions[]`, and for opportunity ideas `paper_trade {horizon_days}`; code sets entry, target and stop (FR-070, FR-073).
 
 ## Run metadata persisted per agent call
 

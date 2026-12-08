@@ -1,6 +1,6 @@
 # ADR-0013: Track record and point-in-time data
 
-- Status: Accepted (2026-12-05)
+- Status: Accepted (2026-12-05); amended by ADR-0018 (scores start at the first market close after the recommendation; benchmark prices are fetched in the update step)
 - Context: The product's value depends on whether its recommendations are any good. Judging that by impression is unreliable, and a generic scheduled chat agent keeps no history to check itself against. Scoring every recommendation needs the price and benchmark at the moment it was made, and any later backtest (extension E8) needs to know exactly what was public at each moment. That history cannot be reconstructed afterwards, so it must be captured from the start.
 
 ## Decision

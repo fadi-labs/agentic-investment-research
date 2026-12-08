@@ -1,6 +1,6 @@
 # ADR-0012: Foundry guardrails on every model deployment
 
-- Status: Accepted (2026-12-05)
+- Status: Accepted (2026-12-05); amended by ADR-0018 (no digest or alerts; blocked items are listed in the report)
 - Context: Agents read news, filings and announcements written by third parties; any of them can contain text that tries to steer the model (indirect prompt injection). The app already treats retrieved content as untrusted evidence, gives agents read-only tools and validates every output (threat T3). Microsoft Foundry adds a platform layer: guardrails (content filters and Prompt Shields) on each model deployment. Facts checked 2026-12-04:
   - Every model deployment gets Microsoft's default guardrail (Microsoft.DefaultV2). Jailbreak (user prompt attack) detection is on by default; **document (indirect) attack detection is off by default** and must be enabled.
   - Document attack detection only checks content that the prompt marks as documents (document delimiters, JSON-escaped content).

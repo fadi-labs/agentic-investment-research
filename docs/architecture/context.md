@@ -7,8 +7,8 @@ Everything runs on the user's own host in Docker Compose except the models, whic
 ```mermaid
 flowchart LR
   subgraph Local["User host, self-hosted (Docker Compose)"]
-    CLI[CLI / scheduler] --> APP[Application use cases]
-    CLI --> ORCH[Orchestration: daily research workflow]
+    CLI[CLI] --> APP[Application use cases]
+    CLI --> ORCH[Orchestration: research workflow]
     APP --> DOM[Domain: portfolio, policy, recommendations]
     ORCH --> APP
     ORCH --> AG[Agents: triage, research, critic, assessor]
@@ -25,23 +25,23 @@ flowchart LR
   INFRA --> SEC[SEC EDGAR]
   INFRA --> NASDAQ[Nasdaq Nordic RSS]
   INFRA --> NEWS[News provider]
-  INFRA --> SMTP[Email SMTP]
   GH[GitHub Actions] -. tests and image build .-> Local
 ```
 
-## Daily workflow (sequential)
+## The `run` workflow (sequential)
 
-1. **Load**: effective settings and latest portfolio snapshot and ledger; warn if the snapshot is older than the configured age.
-2. **Gather**: EOD prices, FX, filings, announcements, news for holdings + watchlist.
-3. **Validate freshness**: mark stale data; stale instruments cannot get "Consider buying".
-4. **Detect** (rules): price moves, drops from basis, new filings/announcements, policy breaches.
+The user starts every run; nothing runs in the background (ADR-0018). Steps 1 to 3 are the update step that `allocate` and `sell-check` also start with (FR-085).
+
+1. **Load**: effective settings; back up the database if this is the first update of the day; import new broker files; warn if the portfolio snapshot is older than the configured age.
+2. **Gather**: EOD prices, FX, filings, announcements and news for holdings + watchlist since the last update.
+3. **Validate freshness**: mark stale data and gaps; stale instruments cannot get "Consider buying".
+4. **Detect** (rules): price moves on every trading day since the last run, drops from basis, new filings/announcements, policy breaches.
 5. **Triage agent**: pick up to N items worth research.
 6. **Research agent** per item, then **critic agent** (at most one send-back).
 7. **Portfolio assessor** per item, using deterministic policy tools.
-8. **Report**: build digest and full report; update paper log.
-9. **Notify**: digest; immediate alert for big holding events; idempotency keys per run date and event.
+8. **Report**: update paper log and track record; write the full report; print a summary in the terminal.
 
-Each step persists its state so a retried or catch-up run resumes and never duplicates notifications.
+Each step persists its state, so an interrupted run continues where it stopped and each event is handled once (FR-086).
 
 ## Package layout (clean architecture, one repo)
 
@@ -54,13 +54,13 @@ agentic-investment-research/
 ├── specs/                         # spec, plan and tasks per slice
 ├── src/agentic_investment_research/
 │   ├── domain/                    # pure Python: instruments, portfolio, policy, recommendations
-│   ├── application/               # use cases: import, allocate_cash, report, analytics, score_track_record
+│   ├── application/               # use cases: update, import, allocate_cash, sell_check, report, analytics, score_track_record
 │   ├── agents/
 │   │   ├── triage/                # agent.py, instructions.md, schema.py (CLAUDE.md only where needed, from Phase 3)
 │   │   ├── research/
 │   │   ├── critic/
 │   │   └── portfolio_assessor/
-│   ├── orchestration/daily_research/
+│   ├── orchestration/research_run/
 │   ├── infrastructure/
 │   │   ├── brokers/
 │   │   │   ├── mapping_importer/  # generic: reads any export through its mapping file
@@ -69,8 +69,7 @@ agentic-investment-research/
 │   │   ├── fx/ filings/ announcements/ news/
 │   │   ├── database/              # SQLAlchemy models, Alembic migrations
 │   │   ├── models/                # Foundry Responses client, Entra credential chain, cost tracking
-│   │   ├── telemetry/             # JSON logs and OpenTelemetry traces, known fields only
-│   │   └── notifications/email/
+│   │   └── telemetry/             # JSON logs and OpenTelemetry traces, known fields only
 │   └── interfaces/cli/
 ├── tests/{unit,contract,integration,evaluations,fixtures}/
 ├── evaluation_datasets/
@@ -130,9 +129,7 @@ flowchart TD
 | Agents | Microsoft Agent Framework (Python, 1.0 GA since April 2026; orchestration patterns 1.0 since July 2026) |
 | Models | Microsoft Foundry deployments (see 06-model-selection); Responses API with strict structured outputs (ADR-0014); Entra ID sign-in, key access off (ADR-0015) |
 | Database | PostgreSQL 16 in Docker; pgvector only when RAG arrives |
-| Scheduling | APScheduler inside the app container, with catch-up on start; times from `config/schedule.yaml` |
 | Settings | Pydantic models and a small loader over `config/*.yaml`, `.env` and environment variables; profiles dev, test, demo, prod |
-| Email | SMTP with any user-supplied provider, behind a `Notifier` port |
 | Tracing | OpenTelemetry; local collector or console exporter |
 | Indicators | pandas/numpy behind an interface (own code or a maintained library) |
 | CI | GitHub Actions: ruff, mypy, pytest, contract tests, recorded evaluations, Docker build |

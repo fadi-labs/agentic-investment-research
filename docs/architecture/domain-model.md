@@ -24,10 +24,9 @@ Pure Python in `src/agentic_investment_research/domain/`. Money is `Decimal` wit
 | `InvestmentPolicy` | limits, review thresholds, sleeve caps | Built from `config/policy.yaml`, passed into the domain as a value, versioned |
 | `Settings` | effective settings hash and version | Recorded on each `ResearchRun` |
 | `PolicyResult` | rule, instrument_id?, value, limit, status (ok, warn, breach, over_limit_existing); over_limit_existing = an existing holding above a cap under `limit_scope: new_positions`, info only | |
-| `Trigger` | id, instrument_id, rule, values, evidence_ref?, detected_at, level (big, normal) | Output of event detection |
-| `ResearchRun` | id, run_date, status, started_at, finished_at, cost, tokens | Idempotency key = run_date + profile |
+| `Trigger` | id, instrument_id, rule, values, evidence_ref?, detected_at, handled_by_run_id? | Output of event detection; each is handled by one `run` (FR-086) |
+| `ResearchRun` | id, command (run, allocate, sell-check), status, period_from, period_to, gaps[], started_at, finished_at, cost, tokens | Any number a day; triggers, not dates, prevent duplicates |
 | `AgentCall` | run_id, agent, version, model, schema_version, input_hash, tokens, cost, latency, outcome, safety_outcome (passed, annotated, blocked_input, filtered_output), safety_categories[] | Safety fields come from the deployment guardrail's response (ADR-0012); no content is stored |
-| `Recommendation` | run_id, instrument_id, category, alert_level, assessment_json, trigger_rule, agent_versions, models, as_of, price_at, benchmark_id, benchmark_level_at, rules_only_category | Immutable; never deleted (FR-074) |
-| `RecommendationScore` | recommendation_id, horizon_days, scored_on, price_return_pct, benchmark_return_pct, excess_return_pct, hit (true, false, not_scored) | Computed in code at each horizon (FR-075) |
-| `PaperTrade` | id, instrument_id, opened_on, entry, target, stop, horizon_days, status, closed_on?, exit, return_pct | Opportunity sleeve |
-| `Notification` | id, run_id, kind (digest, alert), idempotency_key, sent_at, status | |
+| `Recommendation` | run_id, instrument_id, category, assessment_json, trigger_rule, agent_versions, models, as_of, price_at, benchmark_id, benchmark_level_at, rules_only_category | Immutable; never deleted (FR-074) |
+| `RecommendationScore` | recommendation_id, horizon_days, start_date, start_price, start_benchmark_level, scored_on, price_return_pct, benchmark_return_pct, excess_return_pct, hit (true, false, not_scored) | Computed in code at each horizon, from the first market close after the recommendation (FR-075) |
+| `PaperTrade` | id, instrument_id, opened_on?, entry?, target?, stop?, horizon_days, status (pending, open, closed), closed_on?, exit?, return_pct? | Opportunity sleeve; pending until the first market close after the idea, which is its entry |

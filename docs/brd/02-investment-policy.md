@@ -27,8 +27,8 @@ The setting `limit_scope` decides what the single-stock, ETF and opportunity-sle
 
 | Value | New position (instrument not held) | Top-up of an existing holding | Existing holding above a cap |
 | --- | --- | --- | --- |
-| `new_positions` (default) | A suggestion that would start above its cap is downgraded to "Watch" with the reason | Allowed; an info note says when the holding is, or would end, above its cap | Shown as info ("above cap") in `status` and the report; no Review, no "Consider reducing", no alert |
-| `all_positions` | Downgraded to "Watch" with the reason | Downgraded to "Watch" if it would end above the cap | A breach: "Review" or "Consider reducing", and an alert |
+| `new_positions` (default) | A suggestion that would start above its cap is downgraded to "Watch" with the reason | Allowed; an info note says when the holding is, or would end, above its cap | Shown as info ("above cap") in `status` and the report; no Review, no "Consider reducing" |
+| `all_positions` | Downgraded to "Watch" with the reason | Downgraded to "Watch" if it would end above the cap | A breach: "Review" or "Consider reducing" |
 
 A holding that grows above a cap through price gains is treated the same as any other existing holding above a cap.
 
@@ -51,7 +51,7 @@ Blended for diversification: quality, value, growth, momentum and event perspect
 
 ## How recommendations are scored (track record)
 
-Each recommendation is scored at every horizon in `track_record.horizons` (default 5, 20 and 60 trading days) on its excess return: the instrument's return minus the market benchmark's return over the same days (FR-075). A large move is an absolute excess return above `track_record.large_move_pct` (default 5%).
+Each recommendation is scored at every horizon in `track_record.horizons` (default 5, 20 and 60 trading days) on its excess return: the instrument's return minus the market benchmark's return over the same days (FR-075). Both are measured from the instrument's first market close after the recommendation was made, so a move that had already happened never counts. A large move is an absolute excess return above `track_record.large_move_pct` (default 5%).
 
 | Category | Counts as a hit when |
 | --- | --- |
