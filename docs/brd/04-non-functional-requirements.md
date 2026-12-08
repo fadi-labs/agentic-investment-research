@@ -4,7 +4,6 @@
 | --- | --- | --- | --- |
 | NFR-001 | Cost | Model spend | Hard monthly cap enforced in code; cap is a setting (default 50 DKK/month) |
 | NFR-002 | Cost | Data spend | Within a configurable cap (default: free providers, cap 50 DKK/month) |
-| NFR-003 | Cost | Notifications | Free (user-supplied SMTP account) |
 | NFR-005 | Cost | Azure budget alert on the Foundry resource group, aligned with the configured caps | Default: alert at 40 DKK, review at 50 DKK per month; covers app and live-eval spend together |
 | NFR-006 | Cost | Live evaluation spend | Configurable monthly run cap (default 3 full runs, about 27 DKK), see ADR-0010 |
 | NFR-004 | Cost | Per-run budget | Token and tool-call limits per agent and per run; run stops gracefully when exceeded |
@@ -19,9 +18,9 @@
 | NFR-018 | Privacy | Model responses are not stored on the service (`models.store_responses: false`, ADR-0014) |  |
 | NFR-019 | Security | No Foundry API key: Entra ID sign-in with least-privilege roles, key access disabled on the resource, no secret stored in GitHub (ADR-0015) | Setup script verifies `disableLocalAuth` is true |
 | NFR-020 | Reliability | External calls have timeouts, bounded retries with backoff and explicit failure states |  |
-| NFR-021 | Reliability | Daily run success | 95% of trading days |
-| NFR-022 | Reliability | Idempotent runs and notifications |  |
-| NFR-023 | Reliability | Local database backed up daily |  |
+| NFR-021 | Reliability | Run success: a report or an explicit failure message | 95% of runs |
+| NFR-022 | Reliability | Idempotent runs: repeating a command with nothing new creates no duplicate data, recommendations or paper trades |  |
+| NFR-023 | Reliability | Local database backed up on every day it is used, by the first command that does the update step (FR-085), before it changes anything | Kept for `retention.backups_days` |
 | NFR-030 | Correctness | Money in Decimal; currency, rounding and timezone conventions documented |  |
 | NFR-031 | Correctness | All financial maths deterministic and unit/property tested |  |
 | NFR-033 | Correctness | Technical indicators use documented formulas, are computed in code and tested against reference values; never computed by a model |  |
@@ -30,14 +29,14 @@
 | NFR-041 | Observability | Per run: duration, tokens, cost, provider calls, failures persisted |  |
 | NFR-050 | Quality | CI: format, lint, type check, unit, contract and layer-1 replay evaluations (deterministic checks on recorded responses) on every push and PR | Free, no network |
 | NFR-052 | Quality | Layer-2 live evaluations on the golden set before any prompt, schema-affecting or model change, using Foundry evaluators (Groundedness, Relevance, Coherence, and the agent evaluators Intent Resolution, Task Adherence and Tool Call Accuracy) and a custom rubric evaluator (bear case, unknowns, recommendation fit) with an LLM judge | No criterion drops more than 10 pp vs baseline (ADR-0010) |
-| NFR-054 | Quality | End-to-end workflow test in CI: synthetic portfolio, PostgreSQL and fake SMTP sink containers, recorded providers and models; covers normal day, idempotent rerun, catch-up, provider failure, budget cap, guardrail block and track-record scoring (architecture/test-strategy.md) | Every push; under 3 minutes |
+| NFR-054 | Quality | End-to-end workflow test in CI: synthetic portfolio, a PostgreSQL container, recorded providers and models; covers normal day, idempotent rerun, a gap between runs, provider failure, budget cap, guardrail block and track-record scoring (architecture/test-strategy.md) | Every push; under 3 minutes |
 | NFR-055 | Quality | Integration tests run adapters and repositories against a real PostgreSQL container, not mocks | Every push |
 | NFR-053 | Quality | LLM judge calibrated against hand-labelled cases before its scores gate changes | At least 80% agreement on 10 cases |
 | NFR-051 | Quality | Domain layer has no dependency on Agent Framework, Foundry, database or provider SDKs |  |
 | NFR-060 | Portability | Runs locally via Docker Compose; only the model deployments are in Azure (ADR-0002) |  |
-| NFR-061 | Performance | Daily run completes within 30 minutes for 60 instruments (default watchlist size plus holdings) |  |
+| NFR-061 | Performance | `run` completes within 30 minutes for 60 instruments (default watchlist size plus holdings) |  |
 | NFR-070 | Maintainability | A single user can operate an installation in under 1 hour/week after setup |  |
-| NFR-080 | Configurability | No business-relevant value is hard-coded: policy limits, budgets, markets, currencies, accounts, brokers, providers, models, schedules, rules and notification settings come from validated settings with documented defaults (brd/08-configuration.md) | Enforced by review and a CI check for literals in `domain/` and `application/` |
+| NFR-080 | Configurability | No business-relevant value is hard-coded: policy limits, budgets, markets, currencies, accounts, brokers, providers, models and rules come from validated settings with documented defaults (brd/08-configuration.md) | Enforced by review and a CI check for literals in `domain/` and `application/` |
 | NFR-081 | Configurability | Settings are validated at start-up; invalid or unknown keys stop the app with a clear message |  |
 | NFR-082 | Configurability | The effective settings (hash and version, secrets excluded) are recorded with every run |  |
 | NFR-083 | Configurability | Changing a provider, model, market or limit requires no code change, only settings (plus an adapter for a new provider). A new broker needs only a mapping file, synthetic sample and test; code only for formats a mapping cannot describe (ADR-0011) |  |

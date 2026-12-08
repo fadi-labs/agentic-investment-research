@@ -61,7 +61,7 @@ budget:
   model_monthly_warn_at: 40
   data_monthly_cap: 50
   live_eval_monthly_runs: 3
-  on_cap_reached: rules_only_digest
+  on_cap_reached: rules_only_report
 """
 
 
@@ -114,16 +114,14 @@ def test_config_show_prints_the_defaults(
     assert run(monkeypatch, "config", "show") == 0
 
     output = capsys.readouterr().out
-    header = "# profile: dev\n# settings version: 3\n# settings hash: [0-9a-f]{64}\n"
+    header = "# profile: dev\n# settings version: 4\n# settings hash: [0-9a-f]{64}\n"
     assert re.match(header + re.escape(DEFAULTS), output)
     assert parse_yaml(output) == documented
-    assert len(documented) == 20
+    assert len(documented) == 18
     for name in (
         "twelvedata_api_key",
         "eodhd_api_key",
         "finnhub_api_key",
-        "smtp_username",
-        "smtp_password",
         "endpoint",
         "client_id",
         "tenant_id",
@@ -185,7 +183,7 @@ def test_config_show_escapes_characters_the_output_cannot_show(
     assert "label: Løn \\u0141" in output.getvalue().decode("cp1252")
 
 
-STUBS = ["import", "run", "report", "allocate", "status", "scorecard"]
+STUBS = ["import", "run", "report", "allocate", "sell-check", "status", "scorecard"]
 COMMANDS = [("config", "show"), ("health",), *((stub,) for stub in STUBS)]
 
 
@@ -284,7 +282,7 @@ def test_secret_joined_to_a_name_is_not_shown(
 ) -> None:
     errors = set()
     for secret in ("ZmFrZQ", "ZmFrZQ" * 5):
-        line = f"AIR_NOTIFICATIONS__SMTP_PASSWORD{secret}=="
+        line = f"AIR_PROVIDERS__EODHD_API_KEY{secret}=="
         (root / ".env").write_text(line, encoding="utf-8")
 
         assert run(monkeypatch, "health") == 1

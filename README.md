@@ -1,8 +1,42 @@
 # Agentic Investment Research
 
-A self-hosted research assistant for a single self-directed investor. It does research only and never places trades.
+**You already check your portfolio. This makes that check count.**
 
-The project is in its foundation phase, so there is little to run yet. The [documentation index](docs/README.md) covers the vision, requirements, architecture and roadmap.
+Run one command when reviewing your portfolio or considering a buy or sell. It shows what has changed since your last run, what matters for your holdings, and how a possible trade fits your investment rules.
+
+It provides research and decision support only. It never places trades.
+
+> **Status:** foundation phase. The features described here are planned; see the [roadmap](docs/roadmap.md). All documentation is in the [index](docs/README.md).
+
+## AI for analysis. Code for discipline. History for accountability.
+
+- **AI** interprets news and filings, and explains what they mean for your holdings.
+- **Code** does the calculations and checks your rules.
+- **History** records every recommendation and scores it against the market.
+
+## Why not just use a chat agent?
+
+A capable chat agent can do much of this with the right files, tools and instructions. This project makes the process repeatable, consistent and measurable.
+
+| | Cloud chat agent | This project |
+| --- | --- | --- |
+| **Portfolio review** | You assemble the context and instructions | One command checks your holdings and highlights what's new |
+| **Calculations** | Depend on the tools and code it uses | Always run through the same tested code, never the model |
+| **Your rules** | Instructions the agent may overlook | Checked in code every time |
+| **Track record** | Doesn't score its past advice by default | Recommendations are saved and scored against the market |
+| **Privacy** | Depends on what you share | Models see positions as percentages and purchase price per share, never quantities, position values or account numbers |
+
+Use a chat agent to explore an idea. Use this project to check it against your portfolio and your rules.
+
+## Planned commands
+
+| Command | Question it answers |
+| --- | --- |
+| `run` | What changed since my last run, and does it matter to me? |
+| `allocate 10000` | I have cash. Where should it go? |
+| `sell-check NOVO-B` | Should I sell some or all of this holding? |
+
+All three first import new broker files and fetch the latest prices and news. Nothing runs in the background.
 
 ## Prerequisites
 
@@ -21,7 +55,7 @@ uv run agentic-investment-research health
 
 `health` prints `ok`, between two lines of [log output](#logs-and-traces).
 
-`import`, `run`, `report`, `allocate`, `status` and `scorecard` are planned. For now they only say that they are not implemented yet, and exit with code 1.
+`import`, `run`, `report`, `allocate`, `sell-check`, `status` and `scorecard` are planned. For now they only say that they are not implemented yet, and exit with code 1.
 
 ## Settings
 
@@ -29,7 +63,7 @@ uv run agentic-investment-research health
 uv run agentic-investment-research config show
 ```
 
-This prints the settings in use, with the profile, settings version and settings hash. Secrets are masked, but the output can contain your accounts, limits, watchlist and email addresses, so do not share it.
+This prints the settings in use, with the profile, settings version and settings hash. Secrets are masked, but the output can contain your accounts, limits and watchlist, so do not share it.
 
 The defaults are in `config/*.yaml`. Each source below overrides the ones above it:
 
@@ -52,7 +86,7 @@ $env:AIR_PROFILE = "demo"     # PowerShell; undo with: Remove-Item Env:AIR_PROFI
 export AIR_PROFILE=demo       # bash; undo with: unset AIR_PROFILE
 ```
 
-API keys, SMTP credentials and the Foundry endpoint and identity can only be set in `.env` or the shell, never in YAML. Copy the example and fill in what you have:
+API keys and the Foundry endpoint and identity can only be set in `.env` or the shell, never in YAML. Copy the example and fill in what you have:
 
 ```shell
 cp .env.example .env
@@ -64,16 +98,15 @@ How to write values, in YAML and in variables:
 
 - Write numbers plainly, such as `50` or `0.07`. Forms such as `.5`, `050`, `1_000`, `1.5e+3` and `0x1F` are errors.
 - In YAML files, put quotes around text that looks like a number, a time, `null`, or a yes/no word such as `true`, `no` or `on`. For example, `id: "1"`.
-- Times need quotes: `daily_run_time: "21:15"` in YAML, and `AIR_SCHEDULE__DAILY_RUN_TIME='"21:15"'` in `.env`.
 - A variable sets one top-level key. Set a nested key with a map, which changes only the keys it names: `AIR_MODELS__RUN={max_research_items: 5}`. In `config/local/models.yaml`, write `run: {max_research_items: 5}`.
 - YAML tags such as `!!str` are errors.
-- An area in a profile file, and every setting that is a map, such as `sleeve_rules`, need at least one entry. Only `quiet_hours` may be `null`. To keep the default, leave the name out or comment it out, instead of leaving it empty.
+- An area in a profile file, and every setting that is a map, such as `sleeve_rules`, need at least one entry. None of them may be `null`. To keep the default, leave the name out or comment it out, instead of leaving it empty.
 - Every `.env` line must be blank, a comment or `NAME=value` on one line, with only letters, digits and underscores in the name. `export` may come first.
 - A known variable that is empty or holds only a comment, such as `AIR_PROFILE=# demo`, counts as not set. Secrets are plain text, so a secret may start with `#`. An unknown `AIR_` variable is always an error, also when it is blank.
 - A key with nothing after it, or only a comment, such as `max_broad_etf_weight: # 0.3`, is an error, even if a later source overrides it. Write `null` or `~` to set null.
 - Write `AIR_` names in capitals. On Linux and in `.env`, a name such as `air_profile` is an error.
 
-Any mistake, including an unknown setting or `AIR_` variable, stops every command with a message that says what to fix. Messages leave out values, and names that could contain a secret or a held instrument. An unknown name in `portfolio`, `watchlist`, `providers`, `models` or `notifications`, or in place of an area, is therefore reported only by its file and parent setting, or its line in `.env`.
+Any mistake, including an unknown setting or `AIR_` variable, stops every command with a message that says what to fix. Messages leave out values, and names that could contain a secret or a held instrument. An unknown name in `portfolio`, `watchlist`, `providers` or `models`, or in place of an area, is therefore reported only by its file and parent setting, or its line in `.env`.
 
 ## Logs and traces
 

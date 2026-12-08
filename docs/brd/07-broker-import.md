@@ -102,11 +102,10 @@ transactions:
 
 ## Getting exports in
 
-- **Import folder** (`brokers.import_folder`): the user saves exports there. The folder is checked at the start of every scheduled run and by the `import` command (FR-009). The broker and kind are found from the header signature.
+- **Import folder** (`brokers.import_folder`): the user saves exports there. The folder is checked by the `import` command and whenever `run`, `allocate` or `sell-check` starts (FR-009, FR-085). The broker and kind are found from the header signature.
 - **Processed and failed:** imported files move to `processed/`; files that match no mapping or fail validation move to `failed/` with an error report. Both are local and git-ignored, and are removed after `retention.imports_days`.
-- **Watcher (optional):** with `brokers.watch_folder` on, a file is imported as soon as it lands while the app is running (FR-084).
 - **Overlapping exports:** exporting a period that overlaps the last one is fine; rows already stored are skipped (FR-005).
-- **Stale portfolio:** the digest and `status` warn when the last import is older than `brokers.stale_after_days` (FR-066). Between imports, holdings are valued with fresh market prices; only quantity changes wait for the next export.
+- **Stale portfolio:** reports and `status` warn when the last import is older than `brokers.stale_after_days` (FR-066). Between imports, holdings are valued with fresh market prices; only quantity changes wait for the next export.
 
 ## Why files, not broker APIs
 

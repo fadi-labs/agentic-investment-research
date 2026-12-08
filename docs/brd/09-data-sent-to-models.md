@@ -10,8 +10,9 @@ The language model needs to know **which instrument**, its **public market data*
 | Public market data | prices and price history, technical indicators, filings, company announcements, news (as untrusted evidence) |
 | Position, per instrument | held or not, sleeve (core, core stock, opportunity), weight as % of portfolio, unrealised gain/loss %, average purchase price per share, days held |
 | Portfolio context | exposure by currency, sector and region in %, policy limits and policy results in %, simulated before/after weights |
-| Portfolio analytics | returns in % (time-weighted, money-weighted), volatility, maximum drawdown, beta, correlations, top-5 weight and effective number of holdings, before/after values of these for a simulated purchase |
+| Portfolio analytics | returns in % (time-weighted, money-weighted), volatility, maximum drawdown, beta, correlations, top-5 weight and effective number of holdings, before/after values of these for a simulated purchase or sale |
 | Journey B | amount to invest expressed as % of current portfolio value |
+| Journey C | part to sell expressed as % of the holding and of current portfolio value |
 
 Average purchase price per share is allowed because it can be derived from gain % and the public price, and it reveals nothing about position size.
 
@@ -19,7 +20,7 @@ Average purchase price per share is allowed because it can be derived from gain 
 
 | Category | Examples |
 | --- | --- |
-| Identity | account numbers or ids, broker account labels, user name or email, SMTP or API credentials |
+| Identity | account numbers or ids, broker account labels, user name or email, API credentials |
 | Size | quantities, market values, any amount in currency, total portfolio value |
 | Money flows | cost basis totals, realised gains, cash balance, dividend amounts, fees |
 | Raw data | transaction rows, broker export rows or files, contract note numbers, lot details (dates, quantities, prices per lot) |

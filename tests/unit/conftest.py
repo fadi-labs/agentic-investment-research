@@ -59,7 +59,7 @@ def restored_process() -> Iterator[None]:
 
 @pytest.fixture
 def documented() -> dict[str, dict[str, Any]]:
-    """The defaults in the specs of slices 2 and 3, written by hand, with their types."""
+    """The defaults in brd/08, written by hand, with their types."""
     return {
         "portfolio": {
             "currencies": ["DKK", "USD", "EUR"],
@@ -90,7 +90,7 @@ def documented() -> dict[str, dict[str, Any]]:
             "model_monthly_warn_at": Decimal(40),
             "data_monthly_cap": Decimal(50),
             "live_eval_monthly_runs": 3,
-            "on_cap_reached": "rules_only_digest",
+            "on_cap_reached": "rules_only_report",
         },
         "markets": {
             "research_markets": ["XCSE", "XNYS", "XNAS"],
@@ -112,9 +112,6 @@ def documented() -> dict[str, dict[str, Any]]:
             "import_folder": "data/imports",
             "processed_folder": "data/imports/processed",
             "failed_folder": "data/imports/failed",
-            "check_on_run": True,
-            "watch_folder": False,
-            "watch_settle_seconds": 5,
             "max_file_mb": 20,
             "stale_after_days": 7,
         },
@@ -165,32 +162,6 @@ def documented() -> dict[str, dict[str, Any]]:
             "twelvedata_api_key": None,
             "eodhd_api_key": None,
             "finnhub_api_key": None,
-        },
-        "schedule": {
-            "daily_run_time": "22:30",
-            "run_on": "any_research_market_open",
-            "catch_up_missed_runs": True,
-            "max_catch_up_days": 5,
-            "backup_time": "03:00",
-            "backup_retention_days": 14,
-        },
-        "notifications": {
-            "channel": "email",
-            "email": {"smtp_host": None, "smtp_port": None, "from": None, "to": None},
-            "digest": {"enabled": True, "send_when_nothing_found": True},
-            "alerts": {
-                "enabled": True,
-                "max_per_week": 5,
-                "big_event_rules": {
-                    "holding_price_move": Decimal("0.05"),
-                    "holding_filing_types_us": ["8-K"],
-                    "holding_announcement": True,
-                    "policy_breach": True,
-                },
-            },
-            "quiet_hours": None,
-            "smtp_username": None,
-            "smtp_password": None,
         },
         "models": {
             "deployment_type": "global_standard",
@@ -347,13 +318,13 @@ def documented() -> dict[str, dict[str, Any]]:
                 "resamples": 1000,
             },
             "scorecard": {"frequency": "monthly"},
-            "digest_summary": True,
+            "report_summary": True,
         },
         "rules": {
             "price_move_day_threshold": Decimal("0.05"),
             "price_move_from_basis_threshold": None,
             "filing_types_us": ["8-K", "10-Q", "10-K"],
-            "news_lookback_hours": 36,
+            "max_lookback_days": 14,
         },
         "reports": {
             "folder": "data/reports",
@@ -388,5 +359,5 @@ def documented() -> dict[str, dict[str, Any]]:
                 "otlp_timeout_seconds": 5,
             },
         },
-        "retention": {"reports_days": 365, "imports_days": 365},
+        "retention": {"reports_days": 365, "imports_days": 365, "backups_days": 14},
     }

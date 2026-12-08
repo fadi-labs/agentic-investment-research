@@ -138,17 +138,6 @@ Isin = Annotated[
     str, _text("[A-Z0-9]{12}", "isin", "must be 12 capital letters or digits")
 ]
 Timezone = Annotated[str, AfterValidator(_timezone)]
-Time = Annotated[
-    str,
-    _text(
-        "([01][0-9]|2[0-3]):[0-5][0-9]",
-        "time",
-        'must be a time from "00:00" to "23:59", in quotes',
-    ),
-]
-EmailAddress = Annotated[
-    str, _text(r"[^@\s]+@[^@\s]+", "email_address", "must be one email address")
-]
 OnlyTrue = Annotated[bool, _only(True)]
 OnlyFalse = Annotated[bool, _only(False)]
 T = TypeVar("T")
@@ -236,7 +225,7 @@ class BudgetSettings(SettingsModel):
     model_monthly_warn_at: Money  # after `model_monthly_cap`, which its check needs
     data_monthly_cap: Money
     live_eval_monthly_runs: Count
-    on_cap_reached: Literal["rules_only_digest"]
+    on_cap_reached: Literal["rules_only_report"]
 
     @field_validator("model_monthly_warn_at")
     @classmethod
@@ -336,9 +325,6 @@ class BrokersSettings(SettingsModel):
     import_folder: Text
     processed_folder: Text
     failed_folder: Text
-    check_on_run: bool
-    watch_folder: bool
-    watch_settle_seconds: Positive
     max_file_mb: Positive
     stale_after_days: Positive
 
@@ -399,63 +385,6 @@ class ProvidersSettings(SettingsModel):
     twelvedata_api_key: EnvironmentOnly = None
     eodhd_api_key: EnvironmentOnly = None
     finnhub_api_key: EnvironmentOnly = None
-
-
-class ScheduleSettings(SettingsModel):
-    daily_run_time: Time
-    run_on: Literal["any_research_market_open"]
-    catch_up_missed_runs: bool
-    max_catch_up_days: Positive
-    backup_time: Time
-    backup_retention_days: Positive
-
-
-class EmailSettings(SettingsModel):
-    smtp_host: Text | None
-    smtp_port: Annotated[
-        int | None,
-        _number(
-            lambda n: 1 <= n <= 65535,
-            "must be a whole number from 1 to 65535, or null",
-            nullable=True,
-            whole=True,
-        ),
-    ]
-    from_: Annotated[EmailAddress | None, Field(alias="from")]
-    to: EmailAddress | None
-
-
-class DigestSettings(SettingsModel):
-    enabled: bool
-    send_when_nothing_found: bool
-
-
-class BigEventRules(SettingsModel):
-    holding_price_move: Threshold
-    holding_filing_types_us: UniqueOrEmpty[Text]
-    holding_announcement: bool
-    policy_breach: bool
-
-
-class AlertsSettings(SettingsModel):
-    enabled: bool
-    max_per_week: Count
-    big_event_rules: BigEventRules
-
-
-class QuietHours(SettingsModel):
-    from_: Annotated[Time, Field(alias="from")]
-    to: Time
-
-
-class NotificationsSettings(SettingsModel):
-    channel: Literal["email"]
-    email: EmailSettings
-    digest: DigestSettings
-    alerts: AlertsSettings
-    quiet_hours: QuietHours | None
-    smtp_username: EnvironmentOnly = None
-    smtp_password: EnvironmentOnly = None
 
 
 class TokenPrices(SettingsModel):
@@ -771,14 +700,14 @@ class TrackRecordSettings(SettingsModel):
     min_cases: Positive
     confidence_interval: ConfidenceInterval
     scorecard: Scorecard
-    digest_summary: bool
+    report_summary: bool
 
 
 class RulesSettings(SettingsModel):
     price_move_day_threshold: Threshold
     price_move_from_basis_threshold: ThresholdOrNull
     filing_types_us: Unique[Text]
-    news_lookback_hours: Positive
+    max_lookback_days: Positive
 
 
 class ReportsSettings(SettingsModel):
@@ -890,6 +819,7 @@ class LoggingSettings(SettingsModel):
 class RetentionSettings(SettingsModel):
     reports_days: Positive
     imports_days: Positive
+    backups_days: Positive
 
 
 class Settings(SettingsModel):
@@ -900,8 +830,6 @@ class Settings(SettingsModel):
     watchlist: WatchlistSettings
     brokers: BrokersSettings
     providers: ProvidersSettings
-    schedule: ScheduleSettings
-    notifications: NotificationsSettings
     models: ModelsSettings
     evaluation: EvaluationSettings
     guardrails: GuardrailsSettings

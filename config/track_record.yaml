@@ -8,4 +8,4 @@ confidence_interval:
   resamples: 1000
 scorecard:
   frequency: monthly
-digest_summary: true
+report_summary: true

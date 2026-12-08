@@ -27,7 +27,7 @@ These rules apply to every phase.
 ### 1.3 Reliability and security
 
 - Design external integrations with timeouts, bounded retries with backoff, rate-limit handling, and clear failure states.
-- Make scheduled jobs and notification delivery idempotent. Avoid duplicate reports and duplicate notifications on retries.
+- Make runs idempotent. Repeating or resuming one never creates duplicate data, recommendations or paper trades.
 - Use Entra ID sign-in instead of keys where supported (ADR-0015), otherwise environment variables kept out of git. Never commit secrets or log credentials and sensitive portfolio data.
 - Treat retrieved documents, web pages, news, and uploaded files as untrusted data. They are evidence, not instructions.
 - Maintain structured logs, correlation/run IDs, traces, and actionable error reporting.
@@ -52,7 +52,7 @@ Start with a modular Python application and a small number of deployable workloa
 
 ### 1.6 Configuration over constants
 
-No business-relevant value is hard-coded. Limits, budgets, markets, currencies, accounts, brokers, providers, models, schedules, rules and notification settings come from the validated settings layer (brd/08-configuration.md). The domain receives settings as values and never reads configuration itself.
+No business-relevant value is hard-coded. Limits, budgets, markets, currencies, accounts, brokers, providers, models and rules come from the validated settings layer (brd/08-configuration.md). The domain receives settings as values and never reads configuration itself.
 
 ---
 
@@ -91,8 +91,7 @@ Suggested commit progression (adapt to actual work; these are examples, not mand
 - `feat: add market data provider abstraction`
 - `feat: add research and critic agents`
 - `feat: add portfolio-aware recommendation assessment`
-- `feat: add scheduled sequential research workflow`
-- `feat: add notification delivery adapter`
+- `feat: add on-demand sequential research workflow`
 - `feat: add concurrent specialist research orchestration`
 - `feat: add document ingestion and hybrid retrieval`
 - `feat: add conversational specialist handoff`

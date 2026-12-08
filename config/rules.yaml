@@ -3,4 +3,4 @@
 price_move_day_threshold: 0.05
 price_move_from_basis_threshold: null # use policy.review_drop_threshold
 filing_types_us: [8-K, 10-Q, 10-K]
-news_lookback_hours: 36
+max_lookback_days: 14 # calendar days; a run looks back to the last run, but no further

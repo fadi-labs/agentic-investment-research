@@ -13,7 +13,7 @@ Business logic, providers and agents. This also leaves out:
 - domain entities and their tables (Phase 2)
 - broker mapping files and their validation (FR-008, Phase 2), and the commit check for broker header signatures that needs them (T5)
 - the Foundry client and sign-in (FR-098, Phase 3)
-- the scheduler, the `ResearchRun` record and the full demo mode (Phase 5)
+- the `run` workflow, the `ResearchRun` record and the full demo mode (Phase 5)
 
 ## Slices
 
@@ -26,6 +26,8 @@ Business logic, providers and agents. This also leaves out:
 | 5 | Database and migrations | FR-092 | 4 | planned |
 | 6 | Health and one-command stack | FR-090, FR-093 | 5 | planned |
 | 7 | Replay clients and frozen clock | none (prepares FR-082) | 4 | planned |
+
+**Changed after slice 4 (ADR-0018):** runs are on demand, so the `schedule` and `notifications` settings, the SMTP credentials and the file-watcher settings are gone, and `sell-check` is a seventh stub. The settings version is 4. The slices below and their specs describe what was built at the time; `brd/08` is current.
 
 ## Slice 1: Developer tooling and CI
 
@@ -166,7 +168,7 @@ Builds the loading mechanism with three files: `portfolio.yaml`, `policy.yaml` a
 **Assumptions**
 
 - Phase 3 adds the token check, because FR-098 and its acceptance criterion are there.
-- The app container exits after `health`, because there is no scheduler until Phase 5. Other commands use `docker compose run`.
+- The app container exits after `health`, because nothing runs in the background (ADR-0018). Other commands use `docker compose run`.
 
 ```text
 /speckit-specify Phase 1, slice 6 "Health and one-command stack" from docs/phases/phase-01-foundation.md. Make the health command report database, configuration, provider-key and Foundry configuration status without printing secrets. Add the app image and Docker Compose service so one command starts the stack, build the image in CI, and complete the README setup guide. Do not acquire a Foundry token yet. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-090, FR-093, NFR-060, ADR-0002, ADR-0009.
@@ -187,7 +189,7 @@ Builds the loading mechanism with three files: `portfolio.yaml`, `policy.yaml` a
 5. A test that opens an external network connection fails. Local PostgreSQL connections still work.
 6. All recordings are synthetic, and live in the test fixtures.
 
-**Non-goals:** real provider or model clients, recording live responses, trading calendars, golden-set cases, the Mailpit container.
+**Non-goals:** real provider or model clients, recording live responses, trading calendars, golden-set cases.
 
 **Assumption:** the replay clients are part of the application package, not the tests, because the demo profile needs them at run time.
 
