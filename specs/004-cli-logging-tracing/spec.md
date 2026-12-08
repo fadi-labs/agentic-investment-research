@@ -92,10 +92,10 @@ For the maintainer: each command opens an OpenTelemetry span that can be matched
 
 - **Settings that do not load**: the error is shown as plain text, as in slice 2. There are no log lines or spans, because the level and fields are not known. Library messages from before that point are not shown either.
 - **Wrong usage**, such as an unknown command: the usage message and exit code 2, as before, with no log lines or spans.
-- **Unexpected error**: the investor sees one plain line with the error type and run id, and exit code 1. The outcome is `failed`.
+- **Unexpected error**: the investor sees one plain line with the error type and run id, and exit code 1. The outcome is `failed`. The same holds for code that ends the program with a text, such as `sys.exit("text")`.
 - **Ctrl+C**: exit code 130, no stack trace, and the outcome is `failed`.
 - **Errors outside the normal flow**, such as in a background thread, and Python warnings: logged under the same rules, never printed as a stack trace.
-- **A log call that itself fails**, for example because its text and values do not match: the command continues, and neither the text nor the values are printed.
+- **A log call that itself fails**, for example because its text and values do not match: the command continues, and neither the text nor the values are printed. One exception: an extra field with a name Python reserves, such as `message`, is a programming mistake that Python refuses before the log code runs. It counts as an unexpected error.
 - **A name or text with a line break**: the log entry still takes one line.
 
 ## Log fields
@@ -106,7 +106,7 @@ This table is fixed in code. `logging.allowed_fields` chooses from it and can on
 | --- | --- | --- |
 | `timestamp` | UTC time with offset | yes |
 | `level` | `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL` | |
-| `logger` | The app's module name, or the first part of a library's logger name if it has only letters, digits and underscores | |
+| `logger` | The app's module name, or the first part of a library's logger name if that is an imported module, `root` or `py` (Python warnings). Otherwise left out | |
 | `event` | A name from a fixed list in code. Never free text | yes |
 | `run_id` | Random id, new for each command | yes |
 | `correlation_id` | Random id of one piece of work. Here it equals `run_id` | yes |

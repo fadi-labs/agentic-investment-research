@@ -81,7 +81,8 @@ Steps 2 to 7 are inside one guard, so an unexpected error while settings load al
 - App code uses `logging.getLogger(__name__)`, an event from the list as the message, and fields in `extra`.
 - The formatter never formats the message. Only loggers in the app's own package can supply an event and fields. Every other line becomes `library_message`, and its extra fields are ignored. The adapter itself adds the ids, settings hash and version, duration and error fields, so no caller can supply them.
 - The ids belong to the formatter, not the thread, so background threads get them too.
-- The handler replaces all handlers on the root logger. If writing fails, it does nothing, because Python's default prints the message and its values.
+- The handler replaces all handlers on the root logger, in one step. The root logger is never without a handler, because Python would then print the raw text.
+- The error hooks still work, or stay silent, when Python has already cleared the module's globals at shutdown. If writing fails, it does nothing, because Python's default prints the message and its values.
 - `error_location` is the last frame in the traceback whose module is in the app's package.
 - Nothing is undone at the end of `main()`, so messages during shutdown follow the rules too. Tests restore the previous state with a fixture.
 
@@ -92,7 +93,7 @@ Steps 2 to 7 are inside one guard, so an unexpected error while settings load al
 - Before export, each span is rebuilt from scratch: ids, times, kind, status code, and fields from `safe_fields()`. The error fields come from the exception object that ended the command, never from span attributes or events. Events, links, status description, trace state and library scope are not copied. A span keeps its name only if it comes from the app and is a command.
 - With `none`, the span is opened but there is no exporter.
 - `otlp` encodes the span with OpenTelemetry's encoder and posts it with Python's `http.client`, once. It uses no proxy and follows no redirect. Any status outside 200 to 299 is a failure.
-- The post runs in a background thread. The command waits at most the timeout plus half a second, also if name lookup or a slow receiver hangs.
+- The post runs in a background thread. The command waits at most the timeout plus half a second, also if name lookup or a slow receiver hangs. A timeout too large for the platform's wait function is capped at its limit (`threading.TIMEOUT_MAX`).
 
 ### Test design
 
@@ -142,6 +143,7 @@ tests/unit/
 └── conftest.py, test_cli.py, test_settings.py, test_settings_loader.py, test_checks.py   # change
 pyproject.toml, uv.lock                                # change: dependencies, import-linter
 README.md                                              # change: logs and tracing
+config/README.md                                       # change: logging section
 docs/brd/08-configuration.md                           # change: settings and field table
 docs/architecture/context.md                           # change: telemetry folder
 docs/phases/phase-01-foundation.md                     # change: open question 2
