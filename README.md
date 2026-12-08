@@ -141,8 +141,10 @@ uv run ruff check .
 uv run ruff format --check .
 uv run mypy src
 uv run lint-imports
-uv run pytest
+uv run pytest -n auto
 ```
+
+`-n auto` runs the tests in parallel. Leave it out when you run only a few.
 
 To fix formatting, run `uv run ruff format .`.
 
