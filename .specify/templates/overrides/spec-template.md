@@ -10,7 +10,7 @@
 
 **Input**: User description: "$ARGUMENTS"
 
-**Testing**: TDD is explicitly requested. Every acceptance scenario gets an automated test, written first. Pure configuration may use a named verification command instead.
+**Testing**: Tests are explicitly requested. Every acceptance scenario gets an automated test, written in the same task as its code. High-risk behaviour (constitution, principle II) is test-first. Pure configuration may use a named verification command instead.
 
 <!--
   Read the slice, its BRD requirements and its ADRs before filling this in.

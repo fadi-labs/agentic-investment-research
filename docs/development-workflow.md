@@ -28,12 +28,13 @@ Start from an up-to-date `main`.
 | Specify | `/speckit-specify <prompt from the phase file>` | `specs/001-.../spec.md` |
 | | `/speckit-clarify` (optional) | Answers added to the spec. ✋ Approve the spec |
 | Plan | `/speckit-plan` | `plan.md` and design files |
-| | `/speckit-tasks` | `tasks.md`, as RED and GREEN pairs |
+| | `/speckit-tasks` | `tasks.md`, one task per behaviour with its tests |
 | | `/speckit-analyze` (optional) | Report of gaps between spec, plan and tasks. ✋ Approve the plan and tasks |
 | | `/git-commit` | Spec, plan and tasks saved on the slice's branch |
-| Build | `@agent-implementer build specs/001-...` | Code and tests, written test-first |
+| Build | `@agent-implementer build specs/001-...` | Code and tests, written together. High-risk behaviour is test-first (constitution, principle II) |
 | | `@agent-spec-reviewer review specs/001-...` | `PASS` or `CHANGES NEEDED`, with numbered findings |
-| | `@agent-implementer fix findings 1 and 3` | Review again until `PASS` |
+| | `@agent-implementer fix findings 1 and 3` | Fixes, with a test for each bug |
+| | `@agent-spec-reviewer review the fixes for findings 1 and 3` | Only the fixes are reviewed. Repeat until `PASS` |
 | Ship | `/git-commit-push-pr` | Commits, pushes and opens a draft PR |
 | | `/git-commit-push-pr --ready` | PR marked ready. ✋ Review and squash-merge |
 
@@ -48,7 +49,7 @@ Claude updates these as part of the loop. Only the maintainer's approval sets `A
 | Spec approved | `Status: Approved` in `spec.md`; slice `in progress` in the phase file |
 | Plan and tasks approved | `Status: Approved` in `tasks.md` |
 | An approved spec, plan or task list changes (other than ticking tasks) | Back to `Status: Draft` in the changed `spec.md`, and in `tasks.md`, until approved again |
-| Reviewer gives `PASS` for the whole slice | Slice `done` in the phase file, included in the slice's PR |
+| Reviewer gives `PASS` for the whole slice, or for the fixes to its last findings | Slice `done` in the phase file, included in the slice's PR |
 
 The implementer does not start while `spec.md` or `tasks.md` is `Draft`.
 
@@ -81,6 +82,7 @@ One-time GitHub setting: allow squash merging only, with the default message "Pu
 ## Tips
 
 - Run `/clear` after approving the spec and after committing the plan. Everything needed is in the files. Do not clear between a review and its fixes.
-- Build large slices in parts, for example `tasks T001 to T010`, and have the reviewer check the same tasks. Finish with a review of the whole slice.
+- Review once, when the whole slice is built. Build large slices in parts, for example `tasks T001 to T010`, but review a part on its own only if it is high-risk.
+- Fix findings directly. Add them to `tasks.md` only if they change the plan.
 - If the spec turns out to be wrong, fix the spec before the code. The reviewer checks against the spec.
 - `/speckit-implement`, `/speckit-converge`, `/speckit-checklist` and `/speckit-constitution` are installed but not part of this loop.
