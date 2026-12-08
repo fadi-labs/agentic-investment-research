@@ -6,7 +6,7 @@ Self-hosted, single-user research assistant. Research only, never trade executio
 
 - `uv sync`
 - `uv run agentic-investment-research health`
-- Checks: `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy src`, `uv run pytest`.
+- Checks: `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy src`, `uv run lint-imports`, `uv run pytest`.
 
 ## Rules
 
