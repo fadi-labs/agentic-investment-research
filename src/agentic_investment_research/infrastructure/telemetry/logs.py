@@ -8,17 +8,29 @@ import logging
 import os
 import sys
 import threading
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from contextlib import suppress
 from datetime import UTC, datetime
+from time import perf_counter
 from traceback import walk_tb
 from types import TracebackType
 
-from agentic_investment_research.application.log_fields import Event, safe_fields
+from agentic_investment_research.application.log_fields import (
+    Command,
+    Event,
+    Outcome,
+    safe_fields,
+)
+from agentic_investment_research.application.settings import (
+    SETTINGS_VERSION,
+    LoadedSettings,
+    settings_hash,
+)
 from agentic_investment_research.application.settings_models import (
     LOG_FIELDS,
     LogFieldName,
     LoggingSettings,
+    Settings,
 )
 
 _logger = logging.getLogger(__name__)
@@ -50,12 +62,57 @@ def silence() -> None:
         del os.environ[name]
 
 
-def start_logging(settings: LoggingSettings, run_id: str) -> None:
-    """Send every log call in the process to standard error, as JSON lines."""
+def start_logging(
+    settings: LoggingSettings, run_id: str, first: logging.LogRecord | None = None
+) -> None:
+    """Send every log call in the process to standard error, as JSON lines.
+
+    The first record is written whatever the level.
+    """
     handler = _Handler(settings.level)
     handler.setFormatter(_Formatter(settings.allowed_fields, run_id))
+    if first:
+        # Before other threads can use the handler
+        handler.emit(first)
     _replace_handlers(handler)
     logging.getLogger().setLevel(settings.level)
+
+
+class CommandLog:
+    """Starts logging for one command, and writes its first and last line."""
+
+    def __init__(
+        self,
+        loaded: LoadedSettings[Settings],
+        run_id: str,
+        logger: logging.Logger,
+        command: Command,
+    ) -> None:
+        started = _CommandRecord(
+            logger.name,
+            "command_started",
+            {"command": command, "profile": loaded.profile},
+            {
+                "settings_hash": settings_hash(loaded.settings),
+                "settings_version": SETTINGS_VERSION,
+            },
+        )
+        start_logging(loaded.settings.logging, run_id, started)
+        self._logger = logger
+        self._command = command
+        self._started = perf_counter()
+
+    def finish(self, outcome: Outcome) -> None:
+        """Write the last line, with the time since the first."""
+        duration_ms = int((perf_counter() - self._started) * 1000)
+        self._logger.handle(
+            _CommandRecord(
+                self._logger.name,
+                "command_finished",
+                {"command": self._command, "outcome": outcome},
+                {"duration_ms": duration_ms},
+            )
+        )
 
 
 # Python clears module globals at shutdown, so everything in a hook can fail, even calling
@@ -96,6 +153,21 @@ def _replace_handlers(handler: logging.Handler) -> None:
     logging.getLogger().handlers = [handler]
 
 
+class _CommandRecord(logging.LogRecord):
+    """Holds fields that callers may not supply. They can make only plain records."""
+
+    def __init__(
+        self,
+        logger: str,
+        event: Event,
+        extra: Mapping[str, str],
+        own_fields: Mapping[LogFieldName, str | int],
+    ) -> None:
+        super().__init__(logger, logging.INFO, "", 0, event, None, None)
+        self.__dict__.update(extra)
+        self.own_fields = own_fields
+
+
 class _Handler(logging.Handler):
     """Has a level too, because the root level does not apply to other loggers' calls."""
 
@@ -123,7 +195,7 @@ class _Formatter(logging.Formatter):
             else {"event": _LIBRARY_MESSAGE}
         )
         created = datetime.fromtimestamp(record.created, UTC)
-        fields: dict[LogFieldName, str | None] = {
+        fields: dict[LogFieldName, str | int | None] = {
             **safe_fields(supplied, self._allowed),
             "timestamp": created.isoformat(timespec="microseconds"),
             "level": _LEVELS.get(record.levelno),
@@ -131,6 +203,7 @@ class _Formatter(logging.Formatter):
             "run_id": self._run_id,
             "correlation_id": self._run_id,
             **_error_fields(record.exc_info[1] if record.exc_info else None),
+            **(record.own_fields if isinstance(record, _CommandRecord) else {}),
         }
         return json.dumps(
             {
