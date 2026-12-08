@@ -22,7 +22,7 @@ Business logic, providers and agents. This also leaves out:
 | 1 | Developer tooling and CI | FR-095 | none | done |
 | 2 | Typed settings | FR-091, FR-096, FR-097 (part) | 1 | done |
 | 3 | Settings catalogue | FR-091, FR-096 (rest) | 2 | done |
-| 4 | CLI stubs, logging and tracing | FR-081 (stubs), FR-094, FR-097 (part) | 3 | planned |
+| 4 | CLI stubs, logging and tracing | FR-081 (stubs), FR-094, FR-097 (part) | 3 | in progress |
 | 5 | Database and migrations | FR-092 | 4 | planned |
 | 6 | Health and one-command stack | FR-090, FR-093 | 5 | planned |
 | 7 | Replay clients and frozen clock | none (prepares FR-082) | 4 | planned |
