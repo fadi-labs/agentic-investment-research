@@ -21,6 +21,7 @@ Read in this order.
 | [brd/06-model-selection.md](brd/06-model-selection.md) | Model per agent and the 50 DKK/month budget |
 | [brd/07-broker-import.md](brd/07-broker-import.md) | Canonical import model, broker mapping files, getting exports in, Nordnet as the first mapping |
 | [brd/08-configuration.md](brd/08-configuration.md) | Settings catalogue, defaults, profiles and precedence |
+| [../config/README.md](../config/README.md) | Practical reference for configuration files, settings and checked-in defaults |
 | [brd/09-data-sent-to-models.md](brd/09-data-sent-to-models.md) | What portfolio data the model may and may not see, and where it runs |
 | [brd/decision-log.md](brd/decision-log.md) | All Phase 0 decisions in one table |
 | [architecture/context.md](architecture/context.md) | Components, runtime, repository structure |

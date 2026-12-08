@@ -1,0 +1,274 @@
+# Configuration reference
+
+This page lists the checked-in defaults in `config/*.yaml`. Use `config/local/` for
+personal overrides; profile files in `config/profiles/` override defaults for a
+specific environment. Secrets and the Foundry endpoint belong in environment
+variables or `.env`, not YAML. See
+[configuration and settings](../docs/brd/08-configuration.md) for profiles,
+precedence, validation, and environment-variable syntax.
+
+## Portfolio and investment
+
+### `portfolio.yaml`
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| `base_currency` | Currency used to present portfolio values. | `DKK` |
+| `currencies` | Currencies accepted for portfolio instruments. | `[DKK, USD, EUR]` |
+| `accounts` | User-defined accounts; IDs are short names, not broker account numbers. | `[]` |
+| `sleeve_rules` | Default sleeve by instrument type. | `{broad_etf: core, stock: core_stock}` |
+
+### `policy.yaml`
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| `max_single_stock_weight` | Maximum weight for a single stock (fraction of portfolio). | `0.07` |
+| `max_broad_etf_weight` | Maximum weight for a broad ETF; `null` means uncapped. | `null` |
+| `max_narrow_etf_weight` | Maximum weight for a narrow ETF. | `0.15` |
+| `opportunity_sleeve_cap` | Maximum weight of the opportunity sleeve. | `0.15` |
+| `opportunity_sleeve_mode` | Whether the opportunity sleeve is paper-only or live. | `paper` |
+| `review_drop_threshold` | Holding price drop that triggers a review. | `0.10` |
+| `review_drop_basis` | Price basis used for review-drop checks by sleeve. | `{core: purchase_price, core_stock: purchase_price, opportunity: recent_high}` |
+| `max_data_age_trading_days` | Maximum age of market data used for analysis. | `1` |
+| `min_sources_per_material_claim` | Minimum sources required for a material claim. | `1` |
+| `max_critic_rounds` | Maximum critique/revision rounds in research. | `1` |
+| `limit_scope` | Whether policy caps apply to new positions or all positions. | `new_positions` |
+
+### `markets.yaml`
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| `research_markets` | Markets included in research. | `[XCSE, XNYS, XNAS]` |
+| `tracked_only_markets` | Markets tracked without full research coverage. | `[XETR]` |
+| `instrument_types` | Instrument types accepted for research. | `[stock, etf]` |
+| `exchange_calendars` | Trading calendar assigned to each configured market. | `XCSE`, `XNYS`, `XNAS`, and `XETR` calendars |
+| `timezone` | Time zone for display and schedules. | `Europe/Copenhagen` |
+| `benchmark_per_market` | Benchmark ETF for each research market; `null` means not selected. | `{XCSE: null, XNYS: null, XNAS: null}` |
+
+### `watchlist.yaml`
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| `max_size` | Maximum number of instruments on the watchlist. | `40` |
+| `instruments` | User-defined instruments to monitor. | `[]` |
+
+## Research and data
+
+### `providers.yaml`
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| `prices.routing` | Price provider by market and fallback. | `{XNYS: twelvedata, XNAS: twelvedata, XCSE: eodhd, fallback: holdings_export}` |
+| `fx` | FX-rate provider. | `frankfurter` |
+| `filings.us` | US filings provider. | `sec_edgar` |
+| `announcements.dk` | Danish company-announcement provider. | `nasdaq_nordic_rss` |
+| `news` | News provider. | `finnhub` |
+| `<provider>.rate_limit` | Request limit for each provider. | Provider-specific; see `providers.yaml` |
+| `<provider>.timeout_seconds` | Request timeout for each provider. | `15` |
+| `<provider>.max_retries` | Maximum retries for each provider. | `3` |
+| `cache_ttl.prices_hours` | Price-cache lifetime. | `12` |
+| `cache_ttl.reference_data_days` | Reference-data cache lifetime. | `7` |
+
+### `brokers.yaml`
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| `enabled` | Broker import adapters enabled. | `[nordnet]` |
+| `mappings_folder` | Folder containing broker mapping files. | `config/brokers` |
+| `import_folder` | Folder watched or scanned for incoming exports. | `data/imports` |
+| `processed_folder` | Destination for successfully imported files. | `data/imports/processed` |
+| `failed_folder` | Destination for files that could not be imported. | `data/imports/failed` |
+| `check_on_run` | Check the import folder at the start of scheduled runs. | `true` |
+| `watch_folder` | Watch for imports while the app is running. | `false` |
+| `watch_settle_seconds` | Wait for a new file to stop growing before import. | `5` |
+| `max_file_mb` | Maximum import-file size. | `20` |
+| `stale_after_days` | Age after which the portfolio is reported as stale. | `7` |
+
+### `technicals.yaml`
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| `history_days` | Historical trading days loaded for technical analysis. | `260` |
+| `use_adjusted_prices` | Use adjusted prices in calculations. | `true` |
+| `indicators.sma` | Simple moving-average periods, in trading days. | `[20, 50, 200]` |
+| `indicators.ema` | Exponential moving-average periods, in trading days. | `[12, 26]` |
+| `indicators.macd` | MACD fast, slow, and signal periods. | `{fast: 12, slow: 26, signal: 9}` |
+| `indicators.rsi.period` | RSI period. | `14` |
+| `indicators.atr.period` | ATR period. | `14` |
+| `indicators.range_52w` | Calculate distance from the 52-week high and low. | `true` |
+| `indicators.volume_ratio.period` | Volume-ratio period. | `20` |
+| `indicators.relative_strength.lookback_days` | Relative-strength lookback against the market benchmark. | `63` |
+| `triggers.close_below_sma` | Enable the below-SMA trigger, its period, and applicable instruments. | `{enabled: true, period: 200, applies_to: holdings}` |
+| `triggers.rsi_extreme` | Enable the RSI trigger, thresholds, and applicable instruments. | `{enabled: true, oversold: 30, overbought: 70, applies_to: watchlist}` |
+| `paper_trade.stop_atr_multiple` | Paper-trade stop distance as an ATR multiple. | `2.0` |
+| `paper_trade.target_atr_multiple` | Paper-trade target distance as an ATR multiple. | `3.0` |
+
+### `rules.yaml`
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| `price_move_day_threshold` | Daily price move that triggers an event (fraction). | `0.05` |
+| `price_move_from_basis_threshold` | Move from the policy review basis; `null` uses `policy.review_drop_threshold`. | `null` |
+| `filing_types_us` | US filing types included in event detection. | `[8-K, 10-Q, 10-K]` |
+| `news_lookback_hours` | News lookback window. | `36` |
+
+## Models, evaluations, and safety
+
+### `models.yaml`
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| `deployment_type` | Azure model deployment type and data-processing geography. | `global_standard` |
+| `resource_region` | Azure resource region. | `swedencentral` |
+| `prices_per_million_tokens` | Model token prices used for cost tracking. | `{gpt-5-nano: {input: 0.05, output: 0.40}, gpt-5-mini: {input: 0.25, output: 2.00}, gpt-4.1-mini: {input: 0.40, output: 1.60}}` |
+| `price_currency` | Currency for token prices. | `USD` |
+| `agents.triage.model` | Model used by the triage agent. | `gpt-5-nano` |
+| `agents.research.model` | Model used by the research agent. | `gpt-5-mini` |
+| `agents.critic.model` | Model used by the critic agent. | `gpt-5-mini` |
+| `agents.portfolio_assessor.model` | Model used by the portfolio assessor. | `gpt-5-mini` |
+| `agents.triage.max_output_tokens` | Maximum output tokens per triage call. | `6000` |
+| `agents.research.max_output_tokens` | Maximum output tokens per research call. | `8000` |
+| `agents.critic.max_output_tokens` | Maximum output tokens per critic call. | `4000` |
+| `agents.portfolio_assessor.max_output_tokens` | Maximum output tokens per portfolio-assessor call. | `4000` |
+| `agents.triage.reasoning_effort` | Triage reasoning effort. | `low` |
+| `agents.research.reasoning_effort` | Research reasoning effort. | `medium` |
+| `agents.critic.reasoning_effort` | Critic reasoning effort. | `medium` |
+| `agents.portfolio_assessor.reasoning_effort` | Portfolio-assessor reasoning effort. | `medium` |
+| `agents.<name>.timeout_seconds` | Maximum duration of an agent call. | `60` |
+| `agents.<name>.max_tool_calls` | Maximum tool calls per agent run. | `8` |
+| `run.max_research_items` | Maximum research items in a run. | `8` |
+| `api` | Model API used for agent calls. | `responses` |
+| `store_responses` | Whether responses are stored by the model service. | `false` (not configurable) |
+| `structured_output.strict` | Require strict structured outputs. | `true` |
+| `auth.disable_local_auth` | Disable API-key authentication. | `true` |
+| `auth.mode` | Authentication mode. | `entra` |
+| `auth.credential_chain` | Credentials tried, in order. | `[environment, azure_cli]` |
+| `auth.token_scope` | Entra token scope. | `https://ai.azure.com/.default` (not configurable) |
+| `auth.role` | Required Foundry resource role. | `Cognitive Services User` (not configurable) |
+| `endpoint`, `client_id`, `tenant_id`, `certificate_path` | Foundry endpoint and service-principal settings. | Supplied through environment variables; no YAML default |
+
+### `evaluation.yaml`
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| `judge.model` | Model used as the evaluation judge. | `gpt-4.1-mini` |
+| `evaluators` | Built-in and rubric evaluators to run. | `[groundedness, relevance, coherence, rubric]` |
+| `agent_evaluators` | Evaluators enabled for each agent. | `research: [intent_resolution, task_adherence, tool_call_accuracy]`; others: `[]` |
+| `thresholds` | Minimum passing scores on the 1–5 scale; task adherence is pass/fail. | `3` for groundedness, relevance, coherence, intent resolution, and tool-call accuracy |
+| `rubric_path` | Location of evaluator rubric data. | `evaluation_datasets/rubric` |
+| `log_to_foundry` | Log golden-set evaluation results to Foundry. | `true` |
+| `golden_set_path` | Location of the golden evaluation set. | `evaluation_datasets/golden` |
+| `smoke_subset_size` | Number of cases in a smoke evaluation. | `8` |
+| `regression_tolerance_pp` | Allowed regression tolerance, in percentage points. | `10` |
+| `judge_min_agreement` | Minimum judge agreement (fraction). | `0.8` |
+
+### `guardrails.yaml`
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| `guardrail_name` | Azure Foundry guardrail configuration name. | `research-guardrail` |
+| `content_filters.severity` | Content-filter severity. | `medium` |
+| `prompt_shields.user_prompt_attack` | Handling of user prompt-attack detection. | `block` (not configurable) |
+| `prompt_shields.document_attack` | Handling of document prompt-attack detection. | `block` (not configurable) |
+| `prompt_shields.spotlighting` | Enable preview spotlighting for untrusted text. | `false` |
+| `evidence_as_documents` | Pass retrieved evidence as marked documents. | `true` (not configurable) |
+| `on_input_blocked` | Handling when input is blocked. | `skip_item` (not configurable) |
+| `on_output_filtered` | Handling when output is filtered. | `insufficient_evidence` (not configurable) |
+| `retry_on_block` | Retry a request after a safety block. | `false` (not configurable) |
+
+### `privacy.yaml`
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| `share_with_models.purchase_price_per_share` | Allow purchase price per share to be sent to models. | `true` |
+| `share_with_models.unrealised_gain_pct` | Allow unrealised gain percentage to be sent to models. | `true` |
+| `share_with_models.days_held` | Allow holding duration to be sent to models. | `true` |
+| `share_with_models.weights` | Allow portfolio weights to be sent to models. | `true` |
+
+## Analytics, budget, and operations
+
+### `analytics.yaml`
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| `cost_basis_method` | Cost-basis method for share calculations. | `average` |
+| `reconcile_tolerance.quantity` | Allowed quantity difference during reconciliation. | `0` |
+| `reconcile_tolerance.value_pct` | Allowed value difference during reconciliation (percentage). | `0.5` |
+| `risk_window_days` | Historical window for risk calculations, in trading days. | `252` |
+| `min_history_days` | Minimum history required for risk measures. | `60` |
+| `return_periods` | Return periods included in analytics. | `[1m, 3m, ytd, 1y, since_start]` |
+| `concentration.top_n` | Number of largest positions shown in concentration analysis. | `5` |
+
+### `track_record.yaml`
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| `horizons` | Forecast evaluation horizons, in trading days. | `[5, 20, 60]` |
+| `large_move_pct` | Absolute excess return counted as a large move (percentage). | `5` |
+| `min_cases` | Minimum cases before a statistic is reported. | `20` |
+| `confidence_interval.method` | Confidence-interval method. | `bootstrap` |
+| `confidence_interval.level` | Confidence-interval level. | `0.9` |
+| `confidence_interval.resamples` | Number of bootstrap resamples. | `1000` |
+| `scorecard.frequency` | Scorecard reporting frequency. | `monthly` |
+| `digest_summary` | Include track-record summary in the digest. | `true` |
+
+### `budget.yaml`
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| `currency` | Currency used for budget limits. | `DKK` |
+| `model_monthly_cap` | Monthly model-cost cap. | `50` |
+| `model_monthly_warn_at` | Monthly model-cost warning threshold. | `40` |
+| `data_monthly_cap` | Monthly data-cost cap. | `50` |
+| `live_eval_monthly_runs` | Maximum live evaluation runs per month. | `3` |
+| `on_cap_reached` | Behavior when a budget cap is reached. | `rules_only_digest` |
+
+### `schedule.yaml`
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| `daily_run_time` | Scheduled research time in `markets.timezone`. | `"22:30"` |
+| `run_on` | Trading days on which the research run is scheduled. | `any_research_market_open` |
+| `catch_up_missed_runs` | Run missed scheduled work after downtime. | `true` |
+| `max_catch_up_days` | Maximum age of a missed run to catch up. | `5` |
+| `backup_time` | Daily backup time. | `"03:00"` |
+| `backup_retention_days` | Number of days to retain backups. | `14` |
+
+### `notifications.yaml`
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| `channel` | Notification channel. | `email` |
+| `email.smtp_host`, `email.smtp_port`, `email.from`, `email.to` | SMTP server and sender/recipient details. | User-supplied; `null` |
+| `digest.enabled` | Enable the daily digest. | `true` |
+| `digest.send_when_nothing_found` | Send a short digest when there are no findings. | `true` |
+| `alerts.enabled` | Enable alerts. | `true` |
+| `alerts.max_per_week` | Maximum alerts per week. | `5` |
+| `alerts.big_event_rules.holding_price_move` | Daily holding-price move that triggers an alert (fraction). | `0.05` |
+| `alerts.big_event_rules.holding_filing_types_us` | US filing types that trigger holding alerts. | `[8-K]` |
+| `alerts.big_event_rules.holding_announcement` | Alert on a new company announcement about a holding. | `true` |
+| `alerts.big_event_rules.policy_breach` | Alert on a policy breach when policy scope allows it. | `true` |
+| `quiet_hours` | Suppress notifications during this period. | `null` |
+| SMTP credentials | SMTP username and password. | Supplied through environment variables; no YAML default |
+
+### `reports.yaml`
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| `folder` | Output folder for reports. | `data/reports` |
+| `format` | Report formats to generate. | `[markdown, html]` |
+| `disclaimer` | Research-only disclaimer included in reports. | Standard text; see `config/reports.yaml` |
+
+### `logging.yaml`
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| `level` | Minimum log severity. | `INFO` |
+| `allowed_fields` | Explicit allow-list of structured log fields. | `timestamp`, `level`, `logger`, `event`, `run_id`, `correlation_id`, `command`, `profile`, `settings_hash`, `settings_version`, `duration_ms`, `outcome`, `error_type` |
+
+### `retention.yaml`
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| `reports_days` | Days to retain generated reports. | `365` |
+| `imports_days` | Days to retain imported files. | `365` |
