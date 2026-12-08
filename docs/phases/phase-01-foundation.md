@@ -20,7 +20,7 @@ Business logic, providers and agents. This also leaves out:
 | # | Name | FRs | Depends on | Status |
 | --- | --- | --- | --- | --- |
 | 1 | Developer tooling and CI | FR-095 | none | done |
-| 2 | Typed settings | FR-091, FR-096, FR-097 (part) | 1 | in progress |
+| 2 | Typed settings | FR-091, FR-096, FR-097 (part) | 1 | done |
 | 3 | Settings catalogue | FR-091, FR-096 (rest) | 2 | planned |
 | 4 | CLI stubs, logging and tracing | FR-081 (stubs), FR-094, FR-097 (part) | 3 | planned |
 | 5 | Database and migrations | FR-092 | 4 | planned |
@@ -85,11 +85,13 @@ Builds the loading mechanism with three files: `portfolio.yaml`, `policy.yaml` a
 **Acceptance criteria**
 
 1. Every file in the brd/08 catalogue exists with its documented defaults, and a test compares the loaded defaults with the expected values.
-2. User-supplied values, such as benchmarks, email addresses and the Foundry endpoint, may be empty, so a clean clone still starts.
+2. User-supplied values, such as benchmarks, email addresses and the Foundry endpoint, may be empty, so a clean clone still starts. In YAML, empty is written as `null`, `""` or `[]`, because slice 2 rejects a key with nothing after it.
 3. Data-provider keys, SMTP credentials and the Foundry identity values come only from environment variables or `.env`. `.env.example` lists every variable with no real values. A secret placed in YAML is rejected.
 4. `models.auth.mode: api_key` is refused while `disable_local_auth` is true (ADR-0015).
 5. `privacy.yaml` accepts only the four documented keys, so it cannot widen what models see.
 6. A test searches `domain/` and `application/` for hard-coded policy, budget, market, provider and model values. It passes on the code and fails on a planted example.
+7. Error messages never show any part of a secret, or its length. This includes a `.env` line where the `=` is left out and the secret itself contains one (`AIR_MAIL__PASSWORDZmFrZQ==`). A mistyped secret name is an error even if the value starts with `#`. A `sleeve_rules` entry that lost its indentation is not named.
+8. A settings file or folder, or `.env`, that exists but cannot be read is an error that names it, without a stack trace. This includes a folder that cannot be listed or entered, and a broken link.
 
 **Non-goals:** broker mapping files, using the settings in features, the real demo watchlist (Phase 0 open item 5).
 
