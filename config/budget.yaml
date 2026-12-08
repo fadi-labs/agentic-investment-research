@@ -4,4 +4,4 @@ model_monthly_cap: 50
 model_monthly_warn_at: 40
 data_monthly_cap: 50
 live_eval_monthly_runs: 3
-on_cap_reached: rules_only_digest
+on_cap_reached: rules_only_report

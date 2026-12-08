@@ -1,3 +1,4 @@
 # Defaults. Put your own values in config/local/retention.yaml.
 reports_days: 365
 imports_days: 365
+backups_days: 14

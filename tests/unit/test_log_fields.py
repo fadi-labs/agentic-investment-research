@@ -36,6 +36,7 @@ FITTING = {
         "run",
         "report",
         "allocate",
+        "sell-check",
         "status",
         "scorecard",
         "health",

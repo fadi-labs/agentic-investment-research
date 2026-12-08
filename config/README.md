@@ -42,7 +42,7 @@ precedence, validation, and environment-variable syntax.
 | `tracked_only_markets` | Markets tracked without full research coverage. | `[XETR]` |
 | `instrument_types` | Instrument types accepted for research. | `[stock, etf]` |
 | `exchange_calendars` | Trading calendar assigned to each configured market. | `XCSE`, `XNYS`, `XNAS`, and `XETR` calendars |
-| `timezone` | Time zone for display and schedules. | `Europe/Copenhagen` |
+| `timezone` | Time zone for display. | `Europe/Copenhagen` |
 | `benchmark_per_market` | Benchmark ETF for each research market; `null` means not selected. | `{XCSE: null, XNYS: null, XNAS: null}` |
 
 ### `watchlist.yaml`
@@ -78,9 +78,6 @@ precedence, validation, and environment-variable syntax.
 | `import_folder` | Folder watched or scanned for incoming exports. | `data/imports` |
 | `processed_folder` | Destination for successfully imported files. | `data/imports/processed` |
 | `failed_folder` | Destination for files that could not be imported. | `data/imports/failed` |
-| `check_on_run` | Check the import folder at the start of scheduled runs. | `true` |
-| `watch_folder` | Watch for imports while the app is running. | `false` |
-| `watch_settle_seconds` | Wait for a new file to stop growing before import. | `5` |
 | `max_file_mb` | Maximum import-file size. | `20` |
 | `stale_after_days` | Age after which the portfolio is reported as stale. | `7` |
 
@@ -110,7 +107,7 @@ precedence, validation, and environment-variable syntax.
 | `price_move_day_threshold` | Daily price move that triggers an event (fraction). | `0.05` |
 | `price_move_from_basis_threshold` | Move from the policy review basis; `null` uses `policy.review_drop_threshold`. | `null` |
 | `filing_types_us` | US filing types included in event detection. | `[8-K, 10-Q, 10-K]` |
-| `news_lookback_hours` | News lookback window. | `36` |
+| `max_lookback_days` | How far back an update looks, in calendar days, on the first run or after a long gap. | `14` |
 
 ## Models, evaluations, and safety
 
@@ -210,7 +207,7 @@ precedence, validation, and environment-variable syntax.
 | `confidence_interval.level` | Confidence-interval level. | `0.9` |
 | `confidence_interval.resamples` | Number of bootstrap resamples. | `1000` |
 | `scorecard.frequency` | Scorecard reporting frequency. | `monthly` |
-| `digest_summary` | Include track-record summary in the digest. | `true` |
+| `report_summary` | Include a track-record summary line in the report. | `true` |
 
 ### `budget.yaml`
 
@@ -221,35 +218,7 @@ precedence, validation, and environment-variable syntax.
 | `model_monthly_warn_at` | Monthly model-cost warning threshold. | `40` |
 | `data_monthly_cap` | Monthly data-cost cap. | `50` |
 | `live_eval_monthly_runs` | Maximum live evaluation runs per month. | `3` |
-| `on_cap_reached` | Behavior when a budget cap is reached. | `rules_only_digest` |
-
-### `schedule.yaml`
-
-| Setting | Description | Default |
-| --- | --- | --- |
-| `daily_run_time` | Scheduled research time in `markets.timezone`. | `"22:30"` |
-| `run_on` | Trading days on which the research run is scheduled. | `any_research_market_open` |
-| `catch_up_missed_runs` | Run missed scheduled work after downtime. | `true` |
-| `max_catch_up_days` | Maximum age of a missed run to catch up. | `5` |
-| `backup_time` | Daily backup time. | `"03:00"` |
-| `backup_retention_days` | Number of days to retain backups. | `14` |
-
-### `notifications.yaml`
-
-| Setting | Description | Default |
-| --- | --- | --- |
-| `channel` | Notification channel. | `email` |
-| `email.smtp_host`, `email.smtp_port`, `email.from`, `email.to` | SMTP server and sender/recipient details. | User-supplied; `null` |
-| `digest.enabled` | Enable the daily digest. | `true` |
-| `digest.send_when_nothing_found` | Send a short digest when there are no findings. | `true` |
-| `alerts.enabled` | Enable alerts. | `true` |
-| `alerts.max_per_week` | Maximum alerts per week. | `5` |
-| `alerts.big_event_rules.holding_price_move` | Daily holding-price move that triggers an alert (fraction). | `0.05` |
-| `alerts.big_event_rules.holding_filing_types_us` | US filing types that trigger holding alerts. | `[8-K]` |
-| `alerts.big_event_rules.holding_announcement` | Alert on a new company announcement about a holding. | `true` |
-| `alerts.big_event_rules.policy_breach` | Alert on a policy breach when policy scope allows it. | `true` |
-| `quiet_hours` | Suppress notifications during this period. | `null` |
-| SMTP credentials | SMTP username and password. | Supplied through environment variables; no YAML default |
+| `on_cap_reached` | Behavior when a budget cap is reached. | `rules_only_report` |
 
 ### `reports.yaml`
 
@@ -279,3 +248,4 @@ leaving out `timestamp`, `event`, `run_id`, `correlation_id`, `settings_hash` or
 | --- | --- | --- |
 | `reports_days` | Days to retain generated reports. | `365` |
 | `imports_days` | Days to retain imported files. | `365` |
+| `backups_days` | Days to retain database backups. | `14` |

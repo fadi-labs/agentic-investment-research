@@ -507,8 +507,6 @@ ENVIRONMENT_ONLY = [
     "providers.twelvedata_api_key",
     "providers.eodhd_api_key",
     "providers.finnhub_api_key",
-    "notifications.smtp_username",
-    "notifications.smtp_password",
     "models.endpoint",
     "models.client_id",
     "models.tenant_id",
@@ -558,8 +556,8 @@ def test_every_removed_default_is_reported(
         }
         remove_each(area, whole, "")
         write(root, f"config/{area}.yaml", original)
-    # 119 top-level settings and 136 below them
-    assert removed == 255
+    # 106 top-level settings and 123 below them
+    assert removed == 229
 
 
 def test_empty_default_file_reports_each_setting(root: Path) -> None:
@@ -1256,27 +1254,6 @@ def test_nested_overrides_change_only_what_they_name(
     assert settings.model_dump(by_alias=True) == documented
 
 
-def test_time_in_env_file(root: Path) -> None:
-    name = "AIR_SCHEDULE__DAILY_RUN_TIME"
-    write(root, ".env", f"""{name}='"21:15"'""")
-    assert load(Settings, root, {}).settings.schedule.daily_run_time == "21:15"
-
-    write(root, ".env", f'{name}="21:15"')
-    (problem,) = problems(root)
-    assert problem.startswith(f"{name} (.env): numbers must be written plainly")
-
-
-def test_quiet_hours_can_be_turned_on_and_off_again(root: Path) -> None:
-    text = 'quiet_hours: {from: "22:00", to: "07:00"}'
-    write(root, "config/local/notifications.yaml", text)
-    hours = load(Settings, root, {}).settings.notifications.quiet_hours
-    assert hours is not None
-    assert (hours.from_, hours.to) == ("22:00", "07:00")
-
-    environ = {"AIR_NOTIFICATIONS__QUIET_HOURS": "null"}
-    assert load(Settings, root, environ).settings.notifications.quiet_hours is None
-
-
 def variable_of(setting: str) -> str:
     return "AIR_" + setting.replace(".", "__").upper()
 
@@ -1530,8 +1507,8 @@ def assert_hidden(text: str, secret: str) -> None:
 
 
 JOINED = [
-    "AIR_NOTIFICATIONS__SMTP_PASSWORDZmFrZQ",  # the "=" is missing
-    "AIR_NOTIFICATION__SMTP_PASWORDZmFrZQ",  # and the name is mistyped
+    "AIR_PROVIDERS__EODHD_API_KEYZmFrZQ",  # the "=" is missing
+    "AIR_PROVIDER__EODHD_API_KYEZmFrZQ",  # and the name is mistyped
 ]
 
 
@@ -1551,7 +1528,7 @@ def test_secret_joined_to_a_variable_name_is_hidden(root: Path, name: str) -> No
 
 @pytest.mark.parametrize("value", ["#fake123", "# fake123", "fake123"])
 def test_mistyped_secret_name_is_never_ignored(root: Path, value: str) -> None:
-    name = "AIR_NOTIFICATIONS__SMTP_PASWORD"
+    name = "AIR_PROVIDERS__EODHD_API_KYE"
     reported = problems(root, {name: value})
     assert reported == [HIDDEN_VARIABLE]
 
@@ -1577,7 +1554,7 @@ def test_blank_unknown_variable_is_an_error(root: Path, blank: str) -> None:
 
 
 def test_secret_with_one_equals_sign_joined_to_a_name_is_hidden(root: Path) -> None:
-    name = "AIR_NOTIFICATIONS__SMTP_PASSWORDZmFrZTE"
+    name = "AIR_PROVIDERS__EODHD_API_KEYZmFrZTE"
     reported = problems(root, {name: ""})
     assert reported == [HIDDEN_VARIABLE]
 
@@ -1632,7 +1609,6 @@ def test_comment_in_an_unknown_variable_of_an_open_area(root: Path) -> None:
         ),
         ("providers", "cache_ttl", "{NOVO_B: 1}", "cache_ttl"),
         ("models", "agents", "{research: {NOVO_B: 1}}", "agents.research"),
-        ("notifications", "email", "{NOVO_B: 1}", "email"),
     ],
 )
 def test_unknown_name_in_an_area_with_secrets_or_instruments_is_hidden(

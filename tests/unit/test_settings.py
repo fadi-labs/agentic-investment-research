@@ -17,8 +17,6 @@ SECRETS = [
     "providers.twelvedata_api_key",
     "providers.eodhd_api_key",
     "providers.finnhub_api_key",
-    "notifications.smtp_username",
-    "notifications.smtp_password",
     "models.endpoint",
     "models.client_id",
     "models.tenant_id",
@@ -61,7 +59,7 @@ WHOLE_NUMBERS = [
 CHOICES = {
     "policy.opportunity_sleeve_mode": ["paper", "live"],
     "policy.limit_scope": ["new_positions", "all_positions"],
-    "budget.on_cap_reached": ["rules_only_digest"],
+    "budget.on_cap_reached": ["rules_only_report"],
 }
 NOT_NUMBERS = [True, "0.5", 0.5, Decimal("NaN"), Decimal("Infinity"), [1]]
 ACCOUNT = {"id": "main", "broker": "nordnet", "type": "regular", "label": "Synthetic"}
@@ -186,15 +184,12 @@ def test_value_outside_the_accepted_ones_is_rejected(
 
 POSITIVE = [
     "watchlist.max_size",
-    "brokers.watch_settle_seconds",
     "brokers.max_file_mb",
     "brokers.stale_after_days",
     *[f"providers.{name}.rate_limit.requests" for name in PROVIDERS],
     *[f"providers.{name}.timeout_seconds" for name in PROVIDERS],
     "providers.cache_ttl.prices_hours",
     "providers.cache_ttl.reference_data_days",
-    "schedule.max_catch_up_days",
-    "schedule.backup_retention_days",
     *[f"models.agents.{name}.max_output_tokens" for name in AGENTS],
     *[f"models.agents.{name}.timeout_seconds" for name in AGENTS],
     "models.run.max_research_items",
@@ -208,10 +203,11 @@ POSITIVE = [
     "analytics.concentration.top_n",
     "track_record.min_cases",
     "track_record.confidence_interval.resamples",
-    "rules.news_lookback_hours",
+    "rules.max_lookback_days",
     "logging.tracing.otlp_timeout_seconds",
     "retention.reports_days",
     "retention.imports_days",
+    "retention.backups_days",
 ]
 # Whole numbers with a rule of their own, with the lowest accepted value
 LOWEST = {
@@ -227,18 +223,9 @@ PERIODS = [
     "track_record.horizons",
 ]
 COUNTS = [
-    "notifications.alerts.max_per_week",
     *[f"models.agents.{name}.max_tool_calls" for name in AGENTS],
 ]
 BOOLEANS = [
-    "brokers.check_on_run",
-    "brokers.watch_folder",
-    "schedule.catch_up_missed_runs",
-    "notifications.digest.enabled",
-    "notifications.digest.send_when_nothing_found",
-    "notifications.alerts.enabled",
-    "notifications.alerts.big_event_rules.holding_announcement",
-    "notifications.alerts.big_event_rules.policy_breach",
     "models.structured_output.strict",
     "models.auth.disable_local_auth",
     "evaluation.log_to_foundry",
@@ -251,7 +238,7 @@ BOOLEANS = [
     "technicals.indicators.range_52w",
     "technicals.triggers.close_below_sma.enabled",
     "technicals.triggers.rsi_extreme.enabled",
-    "track_record.digest_summary",
+    "track_record.report_summary",
 ]
 TEXTS = [
     "brokers.mappings_folder",
@@ -274,8 +261,6 @@ OPTIONS = {
         f"providers.{name}.rate_limit.per": ["second", "minute", "day"]
         for name in PROVIDERS
     },
-    "schedule.run_on": ["any_research_market_open"],
-    "notifications.channel": ["email"],
     "models.deployment_type": ["global_standard", "eu_data_zone"],
     "models.resource_region": ["swedencentral", "francecentral"],
     "models.api": ["responses", "chat_completions"],
@@ -324,8 +309,6 @@ RANGES: dict[str, tuple[list[str], list[str]]] = {
     "track_record.confidence_interval.level": (["0.01", "0.99"], ["0", "1"]),
     "rules.price_move_day_threshold": (["0.01", "1"], ["0", "1.01"]),
 }
-TIMES = ["schedule.daily_run_time", "schedule.backup_time"]
-ADDRESSES = ["notifications.email.from", "notifications.email.to"]
 REQUIRED_LOG_FIELDS = [
     "timestamp",
     "event",
@@ -348,7 +331,6 @@ LISTS = {
 }
 LISTS_THAT_MAY_BE_EMPTY = {
     "markets.tracked_only_markets": [],
-    "notifications.alerts.big_event_rules.holding_filing_types_us": ["10-K", "8-K"],
     **{f"evaluation.agent_evaluators.{n}": ["task_adherence"] for n in AGENTS},
 }
 INSTRUMENT = {
@@ -359,7 +341,6 @@ INSTRUMENT = {
     "tags": ["synthetic"],
 }
 ROUTING = {"XCSE": "eodhd", "fallback": "holdings_export"}
-MOVE = "notifications.alerts.big_event_rules.holding_price_move"
 
 
 @pytest.mark.parametrize(
@@ -370,8 +351,6 @@ MOVE = "notifications.alerts.big_event_rules.holding_price_move"
         *[(setting, value) for setting in BOOLEANS for value in (True, False)],
         *[(setting, "other") for setting in TEXTS],
         *[(setting, value) for setting, values in OPTIONS.items() for value in values],
-        *[(setting, value) for setting in TIMES for value in ("00:00", "23:59")],
-        *[(setting, "a@example.com") for setting in ADDRESSES],
         *LISTS.items(),
         *LISTS_THAT_MAY_BE_EMPTY.items(),
         *[(setting, []) for setting in LISTS_THAT_MAY_BE_EMPTY],
@@ -410,12 +389,6 @@ MOVE = "notifications.alerts.big_event_rules.holding_price_move"
             for name in PROVIDERS
             for value in (0, 10)
         ],
-        ("notifications.email.smtp_host", "localhost"),
-        ("notifications.email.smtp_port", 1),
-        ("notifications.email.smtp_port", 65535),
-        (MOVE, Decimal("0.0001")),
-        (MOVE, Decimal(1)),
-        ("notifications.quiet_hours", {"from": "22:00", "to": "07:00"}),
         ("logging.allowed_fields", REQUIRED_LOG_FIELDS),
         *[
             (OTLP_ENDPOINT, value)
@@ -452,16 +425,6 @@ def test_catalogue_accepts(documented: Values, setting: str, value: object) -> N
         *[(setting, value) for setting in BOOLEANS for value in (0, 1, "true", None)],
         *[(setting, value) for setting in TEXTS for value in ("", 1, None)],
         *[(setting, value) for setting in OPTIONS for value in ("other", None, True)],
-        *[
-            (setting, value)
-            for setting in TIMES
-            for value in ("24:00", "7:00", "12:60", "12:00\n", "", 1200, None)
-        ],
-        *[
-            (setting, value)
-            for setting in ADDRESSES
-            for value in ("", "a", "@b", "a@", "a@b@c", "a b@c", "a@b\n", ["a@b"], 1)
-        ],
         *[
             (setting, value)
             for setting, values in LISTS.items()
@@ -633,15 +596,6 @@ def test_catalogue_accepts(documented: Values, setting: str, value: object) -> N
             for name in PROVIDERS
             for value in (-1, 11, Decimal("1.0"), True, None)
         ],
-        ("notifications.email.smtp_host", ""),
-        *[
-            ("notifications.email.smtp_port", value)
-            for value in (0, 65536, Decimal("25.0"), True, "25")
-        ],
-        *[(MOVE, value) for value in (*NOT_NUMBERS, None, 0, ABOVE_ONE)],
-        ("notifications.quiet_hours", {"from": "22:00"}),
-        ("notifications.quiet_hours", {"from": "22:00", "to": "7:00"}),
-        ("notifications.quiet_hours", {"from_": "22:00", "to": "07:00"}),
     ],
 )
 def test_catalogue_rejects(documented: Values, setting: str, value: object) -> None:
@@ -796,7 +750,7 @@ def test_every_setting_is_required(documented: Values) -> None:
         for key in documented[area]
         if f"{area}.{key}" not in SECRETS
     ]
-    assert len(missing) == 119
+    assert len(missing) == 106
 
 
 @pytest.mark.parametrize(
@@ -930,9 +884,8 @@ def with_changed_leaf(value: Any, path: list[str]) -> Any:
     first, *rest = path
     if isinstance(value, dict):
         return {**value, first: with_changed_leaf(value[first], rest)}
-    name = "from_" if first == "from" else first
-    changed_value = with_changed_leaf(getattr(value, name), rest)
-    return value.model_copy(update={name: changed_value})
+    changed_value = with_changed_leaf(getattr(value, first), rest)
+    return value.model_copy(update={first: changed_value})
 
 
 def test_hash_changes_with_a_change_at_any_depth(documented: Values) -> None:
@@ -945,7 +898,7 @@ def test_hash_changes_with_a_change_at_any_depth(documented: Values) -> None:
     paths = [p for p in leaves(documented, []) if ".".join(p) not in SECRETS]
     hashes = {settings_hash(with_changed_leaf(settings, path)) for path in paths}
 
-    assert len(paths) > 200
+    assert len(paths) > 150
     assert len(hashes | {settings_hash(settings)}) == len(paths) + 1
 
 

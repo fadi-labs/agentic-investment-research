@@ -9,7 +9,7 @@ exchange_calendars:
   XNYS: XNYS
   XNAS: XNAS
   XETR: XETR
-timezone: Europe/Copenhagen # for display and schedules
+timezone: Europe/Copenhagen # for display
 # Your index ETF for each research market. null means not chosen yet.
 benchmark_per_market:
   XCSE: null

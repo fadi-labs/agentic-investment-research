@@ -36,9 +36,10 @@ _logger = logging.getLogger(__name__)
 # Later phases build these (FR-081)
 _STUBS: dict[Command, str] = {
     "import": "import broker files",
-    "run": "run the daily research",
+    "run": "show what changed since the last run",
     "report": "show a research report",
     "allocate": "suggest how to invest an amount",
+    "sell-check": "check what selling a holding would mean",
     "status": "show the latest runs and the age of the data",
     "scorecard": "show how earlier research turned out",
 }
