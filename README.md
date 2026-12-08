@@ -21,6 +21,48 @@ uv run agentic-investment-research health
 
 `health` prints `ok`.
 
+## Settings
+
+```shell
+uv run agentic-investment-research config show
+```
+
+This prints the settings in use, with the profile, settings version and settings hash. Secrets are masked, but the output can contain your accounts and limits, so do not share it.
+
+The defaults are in `config/*.yaml`. Each source below overrides the ones above it:
+
+| Source | Example |
+| --- | --- |
+| Profile, `config/profiles/<profile>.yaml` | `policy: {max_single_stock_weight: 0.06}` |
+| Your own values, `config/local/<area>.yaml` (git-ignored) | `max_single_stock_weight: 0.05` in `config/local/policy.yaml` |
+| `.env` (git-ignored) | `AIR_POLICY__MAX_SINGLE_STOCK_WEIGHT=0.04` |
+| Environment variable | `AIR_POLICY__MAX_SINGLE_STOCK_WEIGHT`, set in your shell |
+
+Keep personal values in `config/local/`. The `demo` and `test` profiles ignore that folder, but not `.env` or environment variables.
+
+`AIR_PROFILE` selects the profile: `dev` (the default), `test`, `demo` or `prod`. Set it in `.env` or for the current shell:
+
+```powershell
+$env:AIR_PROFILE = "demo"     # PowerShell; undo with: Remove-Item Env:AIR_PROFILE
+```
+
+```bash
+export AIR_PROFILE=demo       # bash; undo with: unset AIR_PROFILE
+```
+
+How to write values, in YAML and in variables:
+
+- Write numbers plainly, such as `50` or `0.07`. Forms such as `.5`, `050`, `1_000`, `1.5e+3` and `0x1F` are errors.
+- In YAML files, put quotes around text that looks like a number, a time, `null`, or a yes/no word such as `true`, `no` or `on`. For example, `id: "1"`.
+- YAML tags such as `!!str` are errors.
+- An area in a profile file, and the map settings `sleeve_rules` and `review_drop_basis`, need at least one entry. To keep the default, leave the name out or comment it out, instead of leaving it empty.
+- Every `.env` line must be blank, a comment or `NAME=value` on one line, with only letters, digits and underscores in the name. `export` may come first.
+- A variable that is empty or holds only a comment, such as `AIR_PROFILE=# demo`, counts as not set. Secrets are plain text, so a secret may start with `#`.
+- A key with nothing after it, or only a comment, such as `max_broad_etf_weight: # 0.3`, is an error, even if a later source overrides it. Write `null` or `~` to set null.
+- Write `AIR_` names in capitals. On Linux and in `.env`, a name such as `air_profile` is an error.
+
+Any mistake, including an unknown setting or `AIR_` variable, stops every command with a message that says what to fix. Messages leave out values, and names that could contain a value or a held instrument.
+
 ## Checks
 
 Each check exits 0 when it passes.

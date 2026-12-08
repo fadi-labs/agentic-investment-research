@@ -6,10 +6,14 @@
 
 - **Files:** `config/*.yaml`, one file per area (below), checked into the repository with the defaults shown here.
 - **Profiles:** `dev`, `test`, `demo`, `prod`. A profile file (`config/profiles/<name>.yaml`) overrides only what differs. The `demo` profile uses the synthetic portfolio, a separate database and recorded responses.
-- **Local overrides:** `config/local/*.yaml` (git-ignored) for the user's own values, for example their watchlist and policy limits.
+- **Local overrides:** `config/local/*.yaml` (git-ignored) for the user's own values, for example their watchlist and policy limits. The `demo` and `test` profiles ignore this folder, so real accounts and limits cannot show up in a demo or affect a test.
 - **Secrets:** environment variables or a `.env` file (git-ignored) only: data-provider API keys and SMTP credentials. Never in YAML. There is no Foundry key: the app signs in with Entra ID (ADR-0015). The Foundry endpoint and the service principal's client id, tenant id and certificate path are environment variables; the certificate file itself is mounted read-only from outside the repository.
-- **Precedence:** defaults < profile < local overrides < environment variables.
-- **Validation:** all settings are Pydantic models, validated at start-up; an invalid value stops the app with a clear message. Unknown keys are errors.
+- **Precedence:** defaults < profile < local overrides < environment variables. A process variable wins over the same one in `.env`. Maps merge key by key; lists and single values are replaced. An area in a profile file, and a setting that is a map, needs at least one entry in every source that sets it, so a map cannot be emptied or replaced by another kind of value.
+- **Environment variables:** `AIR_PROFILE` selects the profile (`dev` when unset). `AIR_<AREA>__<KEY>` sets one setting, for example `AIR_POLICY__MAX_SINGLE_STOCK_WEIGHT=0.05`, with the value written as in YAML, except that secrets are plain text. A variable that is empty or holds only a comment counts as not set. Names are in capitals; an `AIR_` name with small letters is an error.
+- **`.env` format:** every line is blank, a comment or `NAME=value` on one line, with only letters, digits and underscores in the name and optionally `export` first. Any other line is an error.
+- **Empty values:** a key with nothing after it, or only a comment, is an error in every source, even if a later source overrides it. Only a written `null` or `~` sets null. An empty or comment-only profile or local file changes nothing.
+- **Number format:** numbers are written plainly, such as `50` or `0.07`, and load exactly. Other forms, such as `.5`, `050`, `1_000`, `1:30` or `1.5e+3`, are errors, so text that looks like a number needs quotes.
+- **Validation:** all settings are Pydantic models, validated at start-up; an invalid value stops the app with a clear message. Unknown keys, `AIR_` variables and file names are errors.
 - **Traceability:** each run records a hash and version of the effective settings (secrets excluded), so results can be reproduced.
 - **Visibility:** `config show` prints the effective settings with secrets masked.
 

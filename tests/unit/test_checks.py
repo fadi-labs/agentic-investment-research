@@ -188,12 +188,38 @@ def test_layer_package_exists(layer: str) -> None:
 
 def test_layering_accepts_all_allowed_imports_together(project: Project) -> None:
     for importer, allowed in ALLOWED_IMPORTS.items():
+        if importer == "interfaces":
+            # Only this module may import infrastructure
+            project.plant(
+                "interfaces/composition.py", f"import {PACKAGE}.infrastructure\n"
+            )
+            allowed = allowed - {"infrastructure"}
         imports = [f"import {PACKAGE}.{imported}\n" for imported in sorted(allowed)]
         project.plant(f"{importer}/planted.py", "".join(imports))
 
     code, output = project.run(LAYERING)
 
     assert code == 0, output
+
+
+@pytest.mark.parametrize(
+    ("path", "module"),
+    [
+        ("interfaces/cli/planted.py", "interfaces.cli.planted"),
+        ("interfaces/web/__init__.py", "interfaces.web"),
+        ("interfaces/__init__.py", "interfaces"),
+    ],
+)
+def test_layering_rejects_infrastructure_outside_composition(
+    project: Project, path: str, module: str
+) -> None:
+    imported = f"{PACKAGE}.infrastructure.settings.loader"
+    project.plant(path, f"import {imported}\n")
+
+    code, output = project.run(LAYERING)
+
+    assert code == 1, output
+    assert f"{PACKAGE}.{module} -> {imported} (l.1)" in output
 
 
 def test_there_are_17_forbidden_pairs() -> None:

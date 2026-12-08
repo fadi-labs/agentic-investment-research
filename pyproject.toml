@@ -3,7 +3,11 @@ name = "agentic-investment-research"
 version = "0.1.0"
 description = "Self-hosted research assistant for self-directed investors"
 requires-python = "==3.13.*"
-dependencies = []
+dependencies = [
+    "pydantic==2.14.4",
+    "python-dotenv==1.2.4",
+    "pyyaml==6.0.4",
+]
 
 [dependency-groups]
 dev = [
@@ -11,6 +15,7 @@ dev = [
     "mypy==2.4.1",
     "pytest==9.2.0",
     "ruff==0.17.6",
+    "types-pyyaml==6.0.12.20261206",
 ]
 
 [project.scripts]
@@ -52,6 +57,12 @@ name = "Orchestration does not import infrastructure"
 type = "forbidden"
 source_modules = ["agentic_investment_research.orchestration"]
 forbidden_modules = ["agentic_investment_research.infrastructure"]
+
+[[tool.importlinter.contracts]]
+name = "Only the composition module imports infrastructure"
+type = "protected"
+protected_modules = ["agentic_investment_research.infrastructure"]
+allowed_importers = ["agentic_investment_research.interfaces.composition"]
 
 [[tool.importlinter.contracts]]
 name = "Domain and application use no framework, model, database or HTTP packages"
