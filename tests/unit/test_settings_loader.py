@@ -1,17 +1,25 @@
 import json
+import os
+import re
 import shutil
+import sys
+from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Any
 
 import pytest
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
+from pydantic_core import PydanticCustomError
 
 from agentic_investment_research.application.settings import (
-    Settings,
     SettingsError,
-    SettingsModel,
+    masked,
     settings_hash,
+)
+from agentic_investment_research.application.settings_models import (
+    Settings,
+    SettingsModel,
 )
 from agentic_investment_research.infrastructure.settings.loader import load
 from agentic_investment_research.infrastructure.settings.yaml_values import (
@@ -115,7 +123,7 @@ def test_defaults_are_the_documented_ones(
 
     assert loaded.profile == "dev"
     # repr also compares types and trailing zeros: 50 is not Decimal("50")
-    assert repr(loaded.settings.model_dump()) == repr(documented)
+    assert repr(loaded.settings.model_dump(by_alias=True)) == repr(documented)
 
 
 def write(root: Path, path: str, text: str, encoding: str = "utf-8") -> None:
@@ -128,7 +136,7 @@ def test_profile_and_local_files_override_in_order(
     root: Path, documented: dict[str, dict[str, Any]]
 ) -> None:
     def weight_and_others() -> tuple[Decimal, dict[str, Any]]:
-        values = load(Settings, root, {}).settings.model_dump()
+        values = load(Settings, root, {}).settings.model_dump(by_alias=True)
         return values["policy"].pop("max_single_stock_weight"), values
 
     del documented["policy"]["max_single_stock_weight"]
@@ -162,7 +170,7 @@ def test_empty_override_files_change_nothing(
     write(root, "config/profiles/dev.yaml", text)
     write(root, "config/local/policy.yaml", text)
 
-    assert load(Settings, root, {}).settings.model_dump() == documented
+    assert load(Settings, root, {}).settings.model_dump(by_alias=True) == documented
 
 
 def test_files_may_start_with_a_byte_order_mark(root: Path) -> None:
@@ -190,11 +198,11 @@ def test_variables_override_files_and_the_process_overrides_env_file(
     write(root, "config/local/policy.yaml", "max_single_stock_weight: 0.05")
     write(root, ".env", f"{WEIGHT}=0.04", encoding="utf-8-sig")
     documented["policy"]["max_single_stock_weight"] = Decimal("0.04")
-    assert load(Settings, root, {}).settings.model_dump() == documented
+    assert load(Settings, root, {}).settings.model_dump(by_alias=True) == documented
 
     documented["policy"]["max_single_stock_weight"] = Decimal("0.03")
     settings = load(Settings, root, {WEIGHT: "0.03"}).settings
-    assert settings.model_dump() == documented
+    assert settings.model_dump(by_alias=True) == documented
 
 
 @pytest.mark.parametrize(
@@ -248,7 +256,9 @@ def test_variables_without_the_prefix_are_ignored(
     write(root, ".env", "POLICY__LIMIT_SCOPE=all_positions\nOTHER=1\n")
     environ = {"POLICY__MAX_CRITIC_ROUNDS": "5", "AIRPORT": "CPH"}
 
-    assert load(Settings, root, environ).settings.model_dump() == documented
+    assert (
+        load(Settings, root, environ).settings.model_dump(by_alias=True) == documented
+    )
 
 
 class MailSettings(SettingsModel):
@@ -415,14 +425,23 @@ def test_unparsable_variable(root: Path, value: str, reason: str) -> None:
     assert problems(root) == [f"{WEIGHT} (.env): {reason}"]
 
 
-@pytest.mark.parametrize(
-    "name", ["AIR_POLICY__MAX_SINGLE_STOCK_WIEGHT", "AIR_PROFIL", "AIR_POLICY"]
-)
-def test_unknown_variable(root: Path, name: str) -> None:
+def test_unknown_variable(root: Path) -> None:
+    name = "AIR_POLICY__MAX_SINGLE_STOCK_WIEGHT"
     assert problems(root, {name: "private"}) == [f"{name}: unknown setting"]
 
     write(root, ".env", f"{name}=private")
     assert problems(root) == [f"{name} (.env): unknown setting"]
+
+
+HIDDEN_VARIABLE = "environment: contains an unknown AIR_ variable"
+
+
+@pytest.mark.parametrize("name", ["AIR_PROFIL", "AIR_POLICY", "AIR_POLCY__X", "AIR_"])
+def test_unknown_variable_outside_an_area_is_hidden(root: Path, name: str) -> None:
+    assert problems(root, {name: "private"}) == [HIDDEN_VARIABLE]
+
+    write(root, ".env", f"{name}=private")
+    assert problems(root) == [".env: line 1: unknown AIR_ variable"]
 
 
 def test_unknown_profile_in_env_file_names_its_source(root: Path) -> None:
@@ -447,11 +466,11 @@ def test_file_and_variable_problems_are_reported_together(root: Path) -> None:
 
     assert sorted(problems(root, {"AIR_OTHER": "1", WEIGHT: "["})) == [
         ".env: line 1: must be written as NAME=value",
-        "AIR_OTHER: unknown setting",
         f"{WEIGHT}: not valid YAML",
         "config/local/budget.yaml: line 1: not valid YAML",
         "config/local/polcy.yaml: unknown settings file",
         "config/policy.yaml: missing file",
+        HIDDEN_VARIABLE,
     ]
 
 
@@ -463,7 +482,6 @@ RANGE = "must be a number from 0 to 1"
     [
         ("config/local/policy.yaml", "wieght: private", "wieght"),
         ("config/profiles/dev.yaml", "policy: {wieght: {a: private}}", "policy.wieght"),
-        ("config/profiles/dev.yaml", "polcy: {limit_scope: private}", "polcy"),
         (
             "config/local/policy.yaml",
             "review_drop_basis: {cor: private}",
@@ -484,23 +502,64 @@ def test_unknown_key_in_default_file(root: Path) -> None:
     assert problems(root) == ["config/policy.yaml: wieght: unknown setting"]
 
 
+# The variables are AIR_PROVIDERS__TWELVEDATA_API_KEY and so on
+ENVIRONMENT_ONLY = [
+    "providers.twelvedata_api_key",
+    "providers.eodhd_api_key",
+    "providers.finnhub_api_key",
+    "notifications.smtp_username",
+    "notifications.smtp_password",
+    "models.endpoint",
+    "models.client_id",
+    "models.tenant_id",
+    "models.certificate_path",
+]
+
+
+FREE_MAPS = [
+    "portfolio.sleeve_rules",
+    "markets.exchange_calendars",
+    "markets.benchmark_per_market",
+    "providers.prices.routing",
+    "models.prices_per_million_tokens",
+]
+
+
 def test_every_removed_default_is_reported(
     root: Path, documented: dict[str, dict[str, Any]]
 ) -> None:
     removed = 0
-    for area, settings in documented.items():
-        path = f"config/{area}.yaml"
-        original = (root / path).read_text(encoding="utf-8")
-        for key in settings:
-            values = parse_yaml(original)
-            assert isinstance(values, dict)
-            del values[key]
+
+    def remove_each(area: str, values: dict[str, Any], path: str) -> None:
+        nonlocal removed
+        for key in list(values):
+            setting = f"{path}{key}"
+            if f"{area}.{setting}" in ENVIRONMENT_ONLY:
+                continue
+            value = values.pop(key)
             # JSON is YAML too, and `float` keeps these short numbers as written
-            write(root, path, json.dumps(values, default=float))
-            assert problems(root) == [f"{path}: {key}: missing"]
+            write(root, f"config/{area}.yaml", json.dumps(whole, default=float))
+            expected = f"{setting}: missing"
+            if path and not values:
+                # The only key of a map: an empty map is reported as such
+                expected = f"{path.removesuffix('.')}: {NOT_A_MAP}"
+            assert problems(root) == [f"config/{area}.yaml: {expected}"]
             removed += 1
-        write(root, path, original)
-    assert removed == 21
+            values[key] = value
+            if isinstance(value, dict) and f"{area}.{setting}" not in FREE_MAPS:
+                remove_each(area, value, f"{setting}.")
+
+    for area, settings in documented.items():
+        original = (root / f"config/{area}.yaml").read_text(encoding="utf-8")
+        whole = {
+            key: value
+            for key, value in settings.items()
+            if f"{area}.{key}" not in ENVIRONMENT_ONLY
+        }
+        remove_each(area, whole, "")
+        write(root, f"config/{area}.yaml", original)
+    # 118 top-level settings and 133 below them
+    assert removed == 251
 
 
 def test_empty_default_file_reports_each_setting(root: Path) -> None:
@@ -630,7 +689,7 @@ def test_unknown_names_do_not_hide_invalid_values(root: Path) -> None:
 
     assert problems(root, {"AIR_OTHER": "private"}) == [
         "config/local/polcy.yaml: unknown settings file",
-        "AIR_OTHER: unknown setting",
+        HIDDEN_VARIABLE,
         f"config/local/policy.yaml: max_single_stock_weight: {RANGE}",
     ]
 
@@ -979,3 +1038,874 @@ def test_hidden_variable_name_not_in_capitals(root: Path) -> None:
     assert problems(root, {"air_profile:private": "1"}) == [
         "environment: contains an unknown AIR_ variable"
     ]
+
+
+class Window(SettingsModel):
+    from_: Annotated[int, Field(alias="from", ge=0)]
+    to: int
+
+
+class Price(SettingsModel):
+    input: Annotated[int, Field(ge=0)]
+    output: int
+
+
+class Outer(SettingsModel):
+    window: Window
+    quiet: Window | None
+    prices: dict[Annotated[str, Field(max_length=8)], Price]
+
+
+class NestedArea(SettingsModel):
+    outer: Outer
+    limit: int
+
+    @field_validator("limit")
+    @classmethod
+    def _limit(cls, value: int) -> int:
+        if value < 0:
+            raise PydanticCustomError(
+                "conflict",
+                "must fit {other}",
+                {
+                    "at": ["outer.window.from", "outer.window.to"],
+                    "other": "outer.quiet",
+                },
+            )
+        return value
+
+
+class NestedSettings(Settings):
+    """A test-only model with settings below the second level."""
+
+    nested: NestedArea
+
+
+OUTER = "AIR_NESTED__OUTER"
+
+
+@pytest.fixture
+def nested(root: Path) -> Path:
+    text = "outer:\n  window: {from: 1, to: 2}\n  quiet: null\n"
+    prices = "  prices: {a: {input: 1, output: 2}}\nlimit: 1\n"
+    write(root, "config/nested.yaml", text + prices)
+    return root
+
+
+@pytest.mark.parametrize("empty", ["", "{}", "null", "private"])
+def test_nested_map_without_entries(nested: Path, empty: str) -> None:
+    write(nested, "config/profiles/dev.yaml", f"nested: {{outer: {{window: {empty}}}}}")
+    write(nested, "config/local/nested.yaml", "outer: {window: {to: 5}}")
+    profile = f"config/profiles/dev.yaml: nested.outer.window: {NOT_A_MAP}"
+    assert problems(nested, model=NestedSettings) == [profile]
+
+    write(nested, ".env", f"{OUTER}={{window: {empty}}}")
+    variable = f"{OUTER} (.env): window: {NOT_A_MAP}"
+    assert problems(nested, model=NestedSettings) == [profile, variable]
+    # Also when the process replaces it
+    environ = {OUTER: "{window: {to: 6}}"}
+    assert problems(nested, environ, NestedSettings) == [profile, variable]
+
+
+def test_empty_value_in_a_nested_map(nested: Path) -> None:
+    write(nested, "config/local/nested.yaml", "outer: {window: {from: }}")
+
+    environ = {OUTER: "{window: {from: 3}}"}
+    assert problems(nested, environ, NestedSettings) == [
+        f"config/local/nested.yaml: outer.window.from: {NO_VALUE}"
+    ]
+
+
+def test_map_that_may_be_null(nested: Path) -> None:
+    def quiet(text: str) -> object:
+        loaded = load(NestedSettings, nested, {OUTER: f"{{quiet: {text}}}"})
+        return loaded.settings.nested.outer.quiet
+
+    assert quiet("null") is None
+    assert quiet("{from: 1, to: 2}") == Window.model_validate({"from": 1, "to": 2})
+
+    write(nested, "config/local/nested.yaml", "outer: {quiet: {from: 1, to: 2}}")
+    assert quiet("{to: 3}") == Window.model_validate({"from": 1, "to": 3})
+    assert quiet("null") is None
+
+
+@pytest.mark.parametrize("empty", ["", "{}", "private"])
+def test_map_that_may_be_null_without_entries(nested: Path, empty: str) -> None:
+    write(nested, "config/local/nested.yaml", f"outer: {{quiet: {empty}}}")
+
+    assert problems(nested, model=NestedSettings) == [
+        f"config/local/nested.yaml: outer.quiet: {NOT_A_MAP}, or null"
+    ]
+
+
+def test_map_after_null_starts_again(nested: Path) -> None:
+    write(
+        nested,
+        "config/profiles/dev.yaml",
+        "nested: {outer: {quiet: {from: 1, to: 2}}}",
+    )
+    write(nested, "config/local/nested.yaml", "outer: {quiet: null}")
+
+    environ = {OUTER: "{quiet: {from: 3}}"}
+    assert problems(nested, environ, NestedSettings) == [f"{OUTER}: quiet.to: missing"]
+
+
+@pytest.mark.parametrize(
+    ("entry", "reason"),
+    [
+        ("private_long: {input: 1, output: 2}", "contains an invalid name"),
+        (
+            "private: {input: -1, output: 2}",
+            "each input must be greater than or equal to 0",
+        ),
+        ("private: {input: 1}", "contains an incomplete entry"),
+        ("private: {input: 1, output: 2, x: 3}", "contains an unknown setting"),
+        ("private: {input: 1, output: 2, x: }", "contains an unknown setting"),
+        ("private: {input: 1, output: }", "each output must have a value"),
+        ("private: ", f"each entry {NOT_A_MAP}"),
+        ("private: {}", f"each entry {NOT_A_MAP}"),
+        ("private: 1", f"each entry {NOT_A_MAP}"),
+    ],
+)
+def test_entry_of_a_nested_free_map_is_not_named(
+    nested: Path, entry: str, reason: str
+) -> None:
+    write(nested, "config/local/nested.yaml", f"outer: {{prices: {{{entry}}}}}")
+
+    assert problems(nested, model=NestedSettings) == [
+        f"config/local/nested.yaml: outer.prices: {reason}"
+    ]
+
+
+def test_alias_is_used_in_messages(nested: Path) -> None:
+    write(nested, "config/local/nested.yaml", "outer: {window: {from: -1}}")
+    (problem,) = problems(nested, model=NestedSettings)
+    assert problem.startswith("config/local/nested.yaml: outer.window.from: ")
+
+    write(nested, "config/local/nested.yaml", "outer: {window: {from_: 1}}")
+    (problem,) = problems(nested, model=NestedSettings)
+    path = "config/local/nested.yaml: outer.window.from_"
+    assert problem == f"{path}: unknown setting"
+
+
+def test_conflict_with_two_nested_paths_gives_two_problems(nested: Path) -> None:
+    write(nested, "config/local/nested.yaml", "outer: {window: {to: 5}}\nlimit: -1\n")
+    environ = {OUTER: "{quiet: {from: 1, to: 2}}"}
+
+    reason = f"must fit outer.quiet ({OUTER})"
+    assert problems(nested, environ, NestedSettings) == [
+        f"config/nested.yaml: outer.window.from: {reason}",
+        f"config/local/nested.yaml: outer.window.to: {reason}",
+    ]
+
+
+@pytest.mark.parametrize(
+    "setting",
+    ["markets.exchange_calendars", "markets.benchmark_per_market", "providers.prices"],
+)
+def test_invalid_market_is_not_named(root: Path, setting: str) -> None:
+    area, key = setting.split(".")
+    value = "{private: eodhd}"
+    inside = ""
+    if key == "prices":
+        value, inside = f"{{routing: {value}}}", ".routing"
+    write(root, f"config/local/{area}.yaml", f"{key}: {value}")
+
+    assert problems(root) == [
+        f"config/local/{area}.yaml: {key}{inside}: contains an invalid market"
+    ]
+
+
+def test_every_agent_without_a_price_is_reported(root: Path) -> None:
+    write(
+        root,
+        "config/local/models.yaml",
+        "agents: {research: {model: private}, critic: {model: private}}",
+    )
+
+    reason = "must have a price in prices_per_million_tokens (config/models.yaml)"
+    assert problems(root) == [
+        f"config/local/models.yaml: agents.{agent}.model: {reason}"
+        for agent in ("research", "critic")
+    ]
+
+
+def test_nested_rule_names_both_settings(root: Path) -> None:
+    name = "AIR_TECHNICALS__INDICATORS"
+
+    assert problems(root, {name: "{macd: {fast: 26}, sma: [50]}"}) == [
+        f"config/technicals.yaml: indicators.macd.slow: "
+        f"must be above indicators.macd.fast ({name})"
+    ]
+    assert problems(root, {name: "{sma: [50]}"}) == [
+        f"config/technicals.yaml: triggers.close_below_sma.period: "
+        f"must be one of indicators.sma ({name})"
+    ]
+
+
+def test_nested_overrides_change_only_what_they_name(
+    root: Path, documented: dict[str, dict[str, Any]]
+) -> None:
+    write(root, "config/local/models.yaml", "agents: {research: {model: gpt-4.1-mini}}")
+    environ = {"AIR_MODELS__RUN": "{max_research_items: 5}"}
+
+    settings = load(Settings, root, environ).settings
+
+    documented["models"]["agents"]["research"]["model"] = "gpt-4.1-mini"
+    documented["models"]["run"]["max_research_items"] = 5
+    assert settings.model_dump(by_alias=True) == documented
+
+
+def test_time_in_env_file(root: Path) -> None:
+    name = "AIR_SCHEDULE__DAILY_RUN_TIME"
+    write(root, ".env", f"""{name}='"21:15"'""")
+    assert load(Settings, root, {}).settings.schedule.daily_run_time == "21:15"
+
+    write(root, ".env", f'{name}="21:15"')
+    (problem,) = problems(root)
+    assert problem.startswith(f"{name} (.env): numbers must be written plainly")
+
+
+def test_quiet_hours_can_be_turned_on_and_off_again(root: Path) -> None:
+    text = 'quiet_hours: {from: "22:00", to: "07:00"}'
+    write(root, "config/local/notifications.yaml", text)
+    hours = load(Settings, root, {}).settings.notifications.quiet_hours
+    assert hours is not None
+    assert (hours.from_, hours.to) == ("22:00", "07:00")
+
+    environ = {"AIR_NOTIFICATIONS__QUIET_HOURS": "null"}
+    assert load(Settings, root, environ).settings.notifications.quiet_hours is None
+
+
+def variable_of(setting: str) -> str:
+    return "AIR_" + setting.replace(".", "__").upper()
+
+
+FAKE_ENDPOINT = "https://fake-resource.openai.azure.com/openai/v1/"
+# Starts with "#" and holds a space, "#" and a backslash, which .env could change
+FAKE_SECRET = "#fake " + "\\" + "new #123"
+
+
+@pytest.mark.parametrize("source", ["process", ".env"])
+def test_environment_only_settings_are_loaded_masked_and_not_hashed(
+    root: Path, source: str
+) -> None:
+    before = settings_hash(load(Settings, root, {}).settings)
+    secrets = {
+        setting: FAKE_ENDPOINT if setting == "models.endpoint" else FAKE_SECRET
+        for setting in ENVIRONMENT_ONLY
+    }
+    environ = {variable_of(setting): secret for setting, secret in secrets.items()}
+    if source == ".env":
+        write(root, ".env", "\n".join(f"{n}='{s}'" for n, s in environ.items()))
+        environ = {}
+
+    settings = load(Settings, root, environ).settings
+
+    shown: Any = masked(settings)
+    for setting, secret in secrets.items():
+        area, key = setting.split(".")
+        assert getattr(getattr(settings, area), key).get_secret_value() == secret
+        assert shown[area][key] == "********"
+    assert "fake" not in f"{shown} {settings!r}"
+    assert settings_hash(settings) == before
+
+
+@pytest.mark.parametrize(
+    "written", ["private", "null", "", "{a: private, b: }", "[private]", "12345"]
+)
+@pytest.mark.parametrize("setting", ENVIRONMENT_ONLY)
+def test_environment_only_setting_in_a_file(
+    root: Path, setting: str, written: str
+) -> None:
+    area, key = setting.split(".")
+    reason = f"must be set with {variable_of(setting)}, not in a file"
+
+    def expect(path: str, place: str) -> None:
+        # Also when the variable is set
+        for environ in ({}, {variable_of(setting): FAKE_ENDPOINT}):
+            assert problems(root, environ) == [f"{path}: {place}: {reason}"]
+
+    path = f"config/local/{area}.yaml"
+    write(root, path, f"{key}: {written}")
+    expect(path, key)
+    write(root, path, "")
+
+    path = "config/profiles/dev.yaml"
+    write(root, path, f"{area}:\n  {key}: {written}\n")
+    expect(path, setting)
+    write(root, path, "")
+
+    path = f"config/{area}.yaml"
+    text = (root / path).read_text(encoding="utf-8")
+    write(root, path, f"{text}{key}: {written}\n")
+    expect(path, key)
+
+
+def test_default_file_with_only_a_secret_reports_the_missing_settings(
+    root: Path,
+) -> None:
+    write(root, "config/providers.yaml", "eodhd_api_key: private")
+
+    first, *others = problems(root)
+
+    assert first.startswith("config/providers.yaml: eodhd_api_key: must be set with")
+    assert len(others) == 12
+    assert all(problem.endswith(": missing") for problem in others)
+
+
+ENDPOINT = "AIR_MODELS__ENDPOINT"
+
+
+def test_valid_endpoint_is_accepted(root: Path) -> None:
+    endpoint = load(Settings, root, {ENDPOINT: FAKE_ENDPOINT}).settings.models.endpoint
+
+    assert endpoint is not None
+    assert endpoint.get_secret_value() == FAKE_ENDPOINT
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "https://api.openai.com/v1/",
+        "http://x.openai.azure.com/openai/v1/",
+        "https://x.openai.azure.com.example.com/openai/v1/",
+        "https://x@y.openai.azure.com/openai/v1/",
+        "https://x.openai.azure.com:8443/openai/v1/",
+        "https://x.openai.azure.com/openai/v1/?a=b",
+        "https://x.openai.azure.com/openai/v1",
+        "https://x.openai.azure.com/openai/v1/\n",
+        "https://example.com/x.openai.azure.com/openai/v1/",
+        "https://.openai.azure.com/openai/v1/",
+    ],
+)
+def test_endpoint_outside_azure_is_refused_without_showing_it(
+    root: Path, endpoint: str
+) -> None:
+    reason = "must be https://<resource>.openai.azure.com/openai/v1/"
+    assert problems(root, {ENDPOINT: endpoint}) == [f"{ENDPOINT}: {reason}"]
+
+    # In double quotes, .env turns \n into a line break
+    written = endpoint.replace("\n", "\\" + "n")
+    write(root, ".env", f'{ENDPOINT}="{written}"')
+    assert problems(root) == [f"{ENDPOINT} (.env): {reason}"]
+
+
+def test_privacy_accepts_no_other_key(root: Path) -> None:
+    key = "share_with_models.quantity"
+    nested = "share_with_models: {quantity: true}"
+
+    original = (root / "config/privacy.yaml").read_text(encoding="utf-8")
+    write(root, "config/privacy.yaml", f"{original}  quantity: true\n")
+    assert problems(root) == [f"config/privacy.yaml: {key}: unknown setting"]
+    write(root, "config/privacy.yaml", f"{original}quantity: true\n")
+    assert problems(root) == ["config/privacy.yaml: quantity: unknown setting"]
+    write(root, "config/privacy.yaml", original)
+
+    path = "config/profiles/dev.yaml"
+    write(root, path, f"privacy: {{quantity: true, {nested}}}")
+    assert sorted(problems(root)) == [
+        f"{path}: privacy.quantity: unknown setting",
+        f"{path}: privacy.{key}: unknown setting",
+    ]
+    write(root, path, "")
+
+    path = "config/local/privacy.yaml"
+    write(root, path, f"{{quantity: true, {nested}}}")
+    assert sorted(problems(root)) == [
+        f"{path}: quantity: unknown setting",
+        f"{path}: {key}: unknown setting",
+    ]
+    write(root, path, "")
+
+    environ = {
+        "AIR_PRIVACY__QUANTITY": "true",
+        "AIR_PRIVACY__SHARE_WITH_MODELS": "{quantity: true}",
+    }
+    assert problems(root, environ) == [
+        "AIR_PRIVACY__QUANTITY: unknown setting",
+        "AIR_PRIVACY__SHARE_WITH_MODELS: quantity: unknown setting",
+    ]
+    write(root, ".env", "\n".join(f"{n}={value}" for n, value in environ.items()))
+    assert problems(root) == [
+        "AIR_PRIVACY__QUANTITY (.env): unknown setting",
+        "AIR_PRIVACY__SHARE_WITH_MODELS (.env): quantity: unknown setting",
+    ]
+
+
+@pytest.mark.parametrize(
+    "key", ["purchase_price_per_share", "unrealised_gain_pct", "days_held", "weights"]
+)
+def test_privacy_can_be_narrowed(
+    root: Path, documented: dict[str, dict[str, Any]], key: str
+) -> None:
+    write(root, "config/local/privacy.yaml", f"share_with_models: {{{key}: false}}")
+
+    documented["privacy"]["share_with_models"][key] = False
+    assert load(Settings, root, {}).settings.model_dump(by_alias=True) == documented
+
+
+@pytest.mark.parametrize(
+    ("area", "text", "setting"),
+    [
+        ("models", "store_responses: true", "store_responses"),
+        ("models", "deployment_type: us_data_zone", "deployment_type"),
+        (
+            "guardrails",
+            "prompt_shields: {document_attack: annotate}",
+            "prompt_shields.document_attack",
+        ),
+        ("guardrails", "evidence_as_documents: false", "evidence_as_documents"),
+        ("guardrails", "retry_on_block: true", "retry_on_block"),
+    ],
+)
+def test_unsafe_value_is_refused(
+    root: Path, area: str, text: str, setting: str
+) -> None:
+    write(root, f"config/local/{area}.yaml", text)
+
+    (problem,) = problems(root)
+
+    assert problem.startswith(f"config/local/{area}.yaml: {setting}: ")
+
+
+def assert_hidden(text: str, secret: str) -> None:
+    """Check that no part of the secret with four or more characters appears."""
+    parts = {secret[start : start + 4] for start in range(len(secret) - 3)}
+    assert parts
+    assert not [part for part in parts if part in text]
+
+
+JOINED = [
+    "AIR_NOTIFICATIONS__SMTP_PASSWORDZmFrZQ",  # the "=" is missing
+    "AIR_NOTIFICATION__SMTP_PASWORDZmFrZQ",  # and the name is mistyped
+]
+
+
+@pytest.mark.parametrize("name", JOINED)
+def test_secret_joined_to_a_variable_name_is_hidden(root: Path, name: str) -> None:
+    assert problems(root, {name: "="}) == [HIDDEN_VARIABLE]
+
+    write(
+        root,
+        ".env",
+        f"OTHER=1\n\n# comment\n{name}==\nLAST=1\n",
+    )
+    reported = problems(root)
+    assert reported == [".env: line 4: unknown AIR_ variable"]
+    assert_hidden(str(reported), "ZmFrZQ")
+
+
+@pytest.mark.parametrize("value", ["#fake123", "# fake123", "fake123"])
+def test_mistyped_secret_name_is_never_ignored(root: Path, value: str) -> None:
+    name = "AIR_NOTIFICATIONS__SMTP_PASWORD"
+    reported = problems(root, {name: value})
+    assert reported == [HIDDEN_VARIABLE]
+
+    write(root, ".env", f"{name}={value}")
+    reported += problems(root)
+    assert reported[1:] == [".env: line 1: unknown AIR_ variable"]
+    assert_hidden(str(reported), "fake123")
+
+
+@pytest.mark.parametrize("blank", ["", " ", "\t"])
+def test_blank_unknown_variable_is_an_error(root: Path, blank: str) -> None:
+    shown = "AIR_POLICY__OTHER"
+    assert problems(root, {"AIR_OTHER": blank, shown: blank}) == [
+        HIDDEN_VARIABLE,
+        f"{shown}: unknown setting",
+    ]
+
+    write(root, ".env", f"AIR_OTHER={blank}\n{shown}='{blank}'\n")
+    assert problems(root) == [
+        ".env: line 1: unknown AIR_ variable",
+        f"{shown} (.env): unknown setting",
+    ]
+
+
+def test_secret_with_one_equals_sign_joined_to_a_name_is_hidden(root: Path) -> None:
+    name = "AIR_NOTIFICATIONS__SMTP_PASSWORDZmFrZTE"
+    reported = problems(root, {name: ""})
+    assert reported == [HIDDEN_VARIABLE]
+
+    write(root, ".env", f"\n{name}=\n")
+    reported += problems(root)
+    assert reported[1:] == [".env: line 2: unknown AIR_ variable"]
+    assert_hidden(str(reported), "ZmFrZTE")
+
+
+def test_every_occurrence_of_an_unknown_variable_is_reported(root: Path) -> None:
+    write(root, ".env", "AIR_OTHER=private\nAIR_OTHER=\nAIR_OTHER=private\n")
+    lines = [f".env: line {line}: unknown AIR_ variable" for line in (1, 2, 3)]
+    assert problems(root) == lines
+
+    # The process does not hide the ones in .env
+    assert problems(root, {"AIR_OTHER": ""}) == [*lines, HIDDEN_VARIABLE]
+
+
+def test_blank_known_variables_count_as_not_set(
+    root: Path, documented: dict[str, dict[str, Any]]
+) -> None:
+    names = ["AIR_PROFILE", WEIGHT, *map(variable_of, ENVIRONMENT_ONLY)]
+    write(root, ".env", "\n".join(f"{name}=" for name in names))
+
+    settings = load(Settings, root, dict.fromkeys(names, " ")).settings
+
+    assert settings.model_dump(by_alias=True) == documented
+
+
+def test_comment_in_an_unknown_variable_of_an_open_area(root: Path) -> None:
+    name = "AIR_POLICY__WIEGHT"
+
+    assert problems(root, {name: "# 1"}) == [f"{name}: unknown setting"]
+
+
+@pytest.mark.parametrize("empty", ["1", ""])
+@pytest.mark.parametrize(
+    ("area", "key", "nested", "place"),
+    [
+        (
+            "portfolio",
+            "accounts",
+            "[{id: a, broker: b, type: c, label: d, NOVO_B: 1}]",
+            "accounts.0",
+        ),
+        (
+            "watchlist",
+            "instruments",
+            "[{name: a, isin: XX0000000001, exchange: XCSE, currency: DKK,"
+            " tags: [], NOVO_B: 1}]",
+            "instruments.0",
+        ),
+        ("providers", "cache_ttl", "{NOVO_B: 1}", "cache_ttl"),
+        ("models", "agents", "{research: {NOVO_B: 1}}", "agents.research"),
+        ("notifications", "email", "{NOVO_B: 1}", "email"),
+    ],
+)
+def test_unknown_name_in_an_area_with_secrets_or_instruments_is_hidden(
+    root: Path, area: str, key: str, nested: str, place: str, empty: str
+) -> None:
+    unknown = "contains an unknown setting"
+    nested = nested.replace("NOVO_B: 1", f"NOVO_B: {empty}")
+    seen: list[str] = []
+
+    def expect(expected: list[str], environ: dict[str, str] | None = None) -> None:
+        reported = problems(root, environ)
+        assert sorted(reported) == sorted(expected)
+        seen.extend(reported)
+
+    path = f"config/local/{area}.yaml"
+    write(root, path, f"{{NOVO_B: {empty}, {key}: {nested}}}")
+    expect([f"{path}: {unknown}", f"{path}: {place}: {unknown}"])
+    write(root, path, "")
+
+    path = "config/profiles/dev.yaml"
+    write(root, path, f"{area}: {{NOVO_B: {empty}, {key}: {nested}}}")
+    expect([f"{path}: {area}: {unknown}", f"{path}: {area}.{place}: {unknown}"])
+    write(root, path, "")
+
+    path = f"config/{area}.yaml"
+    original = (root / path).read_text(encoding="utf-8")
+    write(
+        root,
+        path,
+        f"{original}\nNOVO_B: {empty}\n",
+    )
+    expect([f"{path}: {unknown}"])
+    write(root, path, original)
+
+    name = f"AIR_{area}__{key}".upper()
+    inside = place.removeprefix(key).lstrip(".")
+    place_in_variable = f": {inside}" if inside else ""
+    environ = {f"AIR_{area}__NOVO_B".upper(): "1", name: nested}
+    expect([HIDDEN_VARIABLE, f"{name}{place_in_variable}: {unknown}"], environ)
+
+    write(
+        root,
+        ".env",
+        "\n".join(f"{n}={value}" for n, value in environ.items()),
+    )
+    line = ".env: line 1: unknown AIR_ variable"
+    expect([line, f"{name} (.env){place_in_variable}: {unknown}"])
+
+    assert_hidden(str(seen), "NOVO_B")
+
+
+def test_lost_indentation_does_not_show_an_instrument(root: Path) -> None:
+    write(
+        root,
+        "config/local/portfolio.yaml",
+        "sleeve_rules:\n  stock: core_stock\nNOVO_B: opportunity\n",
+    )
+
+    reported = problems(root)
+
+    assert reported == ["config/local/portfolio.yaml: contains an unknown setting"]
+
+
+@pytest.mark.parametrize("value", ["1", "", "{a: 1}", "{a: }"])
+def test_unknown_area_is_hidden(root: Path, value: str) -> None:
+    write(root, "config/profiles/dev.yaml", f"NOVO_B: {value}")
+
+    assert problems(root) == ["config/profiles/dev.yaml: contains an unknown setting"]
+
+
+FILES = [
+    "config/policy.yaml",
+    "config/profiles/dev.yaml",
+    "config/local/policy.yaml",
+    ".env",
+]
+FOLDERS = ["config", "config/profiles", "config/local"]
+
+
+@pytest.fixture
+def full(root: Path) -> Path:
+    """A folder with every kind of settings file."""
+    write(root, "config/local/policy.yaml", "")
+    write(root, ".env", "")
+    return root
+
+
+def remove(path: Path) -> None:
+    if path.is_dir():
+        shutil.rmtree(path)
+    else:
+        path.unlink()
+
+
+@pytest.mark.parametrize("path", FILES)
+def test_folder_where_a_file_belongs(full: Path, path: str) -> None:
+    (full / path).unlink()
+    (full / path).mkdir()
+
+    assert problems(full) == [f"{path}: cannot be read"]
+
+
+@pytest.mark.parametrize("path", FOLDERS)
+def test_file_where_a_folder_belongs(full: Path, path: str) -> None:
+    shutil.rmtree(full / path)
+    write(full, path, "")
+
+    assert problems(full) == [f"{path}: cannot be read"]
+
+
+def deny(
+    monkeypatch: pytest.MonkeyPatch,
+    function: str,
+    denied: Callable[[str], bool],
+) -> None:
+    """Make an `os` function fail for some paths, as without permission."""
+    original = getattr(os, function)
+
+    def patched(path: Any = ".", *args: Any, **kwargs: Any) -> Any:
+        if not isinstance(path, int) and denied(os.fspath(path)):
+            raise PermissionError
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, function, patched)
+
+
+@pytest.mark.parametrize("path", FILES)
+def test_file_without_read_permission(
+    full: Path, monkeypatch: pytest.MonkeyPatch, path: str
+) -> None:
+    original = Path.read_text
+
+    def read_text(file: Path, *args: Any, **kwargs: Any) -> str:
+        if file == full / path:
+            raise PermissionError
+        return original(file, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+
+    assert problems(full) == [f"{path}: cannot be read"]
+
+
+@pytest.mark.parametrize("path", FOLDERS)
+def test_folder_that_cannot_be_listed(
+    full: Path, monkeypatch: pytest.MonkeyPatch, path: str
+) -> None:
+    for function in ("listdir", "scandir"):
+        deny(monkeypatch, function, lambda p: Path(p) == full / path)
+
+    assert problems(full) == [f"{path}: cannot be read"]
+
+
+@pytest.mark.parametrize("path", FOLDERS)
+def test_folder_that_can_be_listed_but_not_entered(
+    full: Path, monkeypatch: pytest.MonkeyPatch, path: str
+) -> None:
+    for function in ("stat", "lstat"):
+        deny(monkeypatch, function, lambda p: p.startswith(f"{full / path}{os.sep}"))
+
+    assert problems(full) == [f"{path}: cannot be read"]
+
+
+def test_settings_path_that_may_not_be_looked_at(
+    full: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (full / ".env").unlink()
+    deny(monkeypatch, "lstat", lambda p: Path(p) == full / ".env")
+
+    assert problems(full) == [".env: cannot be read"]
+
+
+@pytest.mark.parametrize("path", [*FILES, *FOLDERS])
+def test_broken_link(full: Path, monkeypatch: pytest.MonkeyPatch, path: str) -> None:
+    remove(full / path)
+    original = os.lstat
+
+    def lstat(looked_at: Any, **kwargs: Any) -> os.stat_result:
+        # The link itself exists, although its target does not
+        return original(full if Path(looked_at) == full / path else looked_at, **kwargs)
+
+    monkeypatch.setattr(os, "lstat", lstat)
+
+    assert problems(full) == [f"{path}: cannot be read"]
+
+
+@pytest.mark.parametrize("profile", ["demo", "test"])
+def test_demo_and_test_never_look_at_local_files(
+    full: Path, monkeypatch: pytest.MonkeyPatch, profile: str
+) -> None:
+    for function in ("stat", "lstat", "listdir", "scandir"):
+        deny(
+            monkeypatch,
+            function,
+            lambda p: Path(p).is_relative_to(full / "config/local"),
+        )
+
+    load(Settings, full, {"AIR_PROFILE": profile})
+
+
+def test_missing_optional_paths_are_fine(full: Path) -> None:
+    for path in (".env", "config/local/policy.yaml", "config/local"):
+        remove(full / path)
+        load(Settings, full, {})
+
+
+def test_missing_profiles_folder(full: Path) -> None:
+    shutil.rmtree(full / "config/profiles")
+
+    assert problems(full) == ["config/profiles/dev.yaml: missing file"]
+
+
+real_permissions = pytest.mark.skipif(
+    sys.platform == "win32" or os.geteuid() == 0,
+    reason="Windows needs extra rights for links, and root can read everything",
+)
+
+
+@real_permissions
+@pytest.mark.parametrize(
+    ("path", "mode"),
+    [
+        *[(path, 0o000) for path in FILES],
+        # Not at all, only entered, only listed
+        *[(path, mode) for path in FOLDERS for mode in (0o000, 0o300, 0o600)],
+    ],
+)
+def test_real_path_without_permission(full: Path, path: str, mode: int) -> None:
+    before = (full / path).stat().st_mode
+    (full / path).chmod(mode)
+    try:
+        assert problems(full) == [f"{path}: cannot be read"]
+        if path == "config/local":
+            load(Settings, full, {"AIR_PROFILE": "demo"})
+    finally:
+        (full / path).chmod(before)
+
+
+@real_permissions
+@pytest.mark.parametrize("path", [*FILES, *FOLDERS])
+def test_real_broken_link(full: Path, path: str) -> None:
+    remove(full / path)
+    (full / path).symlink_to(full / "missing")
+
+    assert problems(full) == [f"{path}: cannot be read"]
+
+
+@real_permissions
+def test_real_broken_link_with_an_unknown_name(full: Path) -> None:
+    (full / "config/local/policy.yml").symlink_to(full / "missing")
+
+    assert problems(full) == ["config/local/policy.yml: unknown settings file"]
+
+
+@real_permissions
+def test_real_working_links_are_followed(full: Path) -> None:
+    for path in ("config/local/policy.yaml", "config/local", ".env"):
+        (full / path).rename(full / "target")
+        (full / path).symlink_to(full / "target")
+        load(Settings, full, {})
+        (full / path).unlink()
+        (full / "target").rename(full / path)
+
+
+@pytest.mark.parametrize(
+    "keyed",
+    [
+        "{NOVO_B: }",
+        "{NOVO_B: private}",
+        "{NOVO_B: [private]}",
+        "{NOVO_B: {isin: XX0000000001, tags: }}",
+    ],
+)
+@pytest.mark.parametrize(
+    ("area", "key", "value", "place"),
+    [
+        ("watchlist", "instruments", "KEYED", "instruments"),
+        (
+            "watchlist",
+            "instruments",
+            "[{name: a, isin: XX0000000001, exchange: XCSE, currency: DKK,"
+            " tags: KEYED}]",
+            "instruments.0.tags",
+        ),
+        ("portfolio", "accounts", "KEYED", "accounts"),
+        ("models", "auth", "{credential_chain: KEYED}", "auth.credential_chain"),
+        # Also in an area where other unknown names are shown
+        ("technicals", "indicators", "{sma: KEYED}", "indicators.sma"),
+    ],
+)
+def test_map_where_a_list_belongs_does_not_show_its_keys(
+    root: Path, area: str, key: str, value: str, place: str, keyed: str
+) -> None:
+    value = value.replace("KEYED", keyed)
+
+    def expect(start: str, environ: dict[str, str] | None = None) -> None:
+        expected = [f"{start}: Input should be a valid list"]
+        if ": }" in keyed:
+            expected.insert(0, f"{start}: contains an unknown setting")
+        assert problems(root, environ) == expected
+
+    path = f"config/{area}.yaml"
+    original = (root / path).read_text(encoding="utf-8")
+    values = parse_yaml(original)
+    assert isinstance(values, dict)
+    if isinstance(values[key], list):
+        assert f"\n{key}: []" in original
+        changed = original.replace(f"\n{key}: []", f"\n{key}: {value}")
+    else:
+        # The only place of this list in the file
+        name = place.rsplit(".", 1)[1]
+        changed = re.sub(rf"(\n  {name}:) \[.*\]", rf"\1 {keyed}", original)
+    assert changed != original
+    write(root, path, changed)
+    expect(f"{path}: {place}")
+    write(root, path, original)
+
+    write(root, "config/profiles/dev.yaml", f"{area}: {{{key}: {value}}}")
+    expect(f"config/profiles/dev.yaml: {area}.{place}")
+    write(root, "config/profiles/dev.yaml", "")
+
+    write(root, f"config/local/{area}.yaml", f"{key}: {value}")
+    expect(f"config/local/{area}.yaml: {place}")
+    write(root, f"config/local/{area}.yaml", "")
+
+    name = f"AIR_{area}__{key}".upper()
+    inside = place.removeprefix(key).replace(".", ": ", 1)
+    expect(f"{name}{inside}", {name: value})
+    write(root, ".env", f"{name}={value}")
+    expect(f"{name} (.env){inside}")

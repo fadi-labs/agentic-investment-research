@@ -27,7 +27,7 @@ The user is the investor running their own installation, unless a story says oth
 **Acceptance Scenarios**:
 
 1. **Given** a clean clone without `config/local/` or `.env`, **When** `config show` runs, **Then** it exits 0 and prints the three areas from slice 2 and the 17 in the catalogue, each setting with its default. The settings version is 2.
-2. **Given** any one setting with a default, at any depth, removed from its file in `config/`, **When** a command runs, **Then** it exits non-zero and names the file and the key. Entries of maps with free keys are not settings of their own. The comparison of defaults (SC-001) covers them.
+2. **Given** any one setting with a default, at any depth, removed from its file in `config/`, **When** a command runs, **Then** it exits non-zero and names the file and the key. If it was the only key in its map, the message names the map instead. Entries of maps with free keys are not settings of their own. The comparison of defaults (SC-001) covers them.
 3. **Given** a value outside the "Accepted" column, **When** a command runs, **Then** it exits non-zero, and the message names the source and setting and says what is expected.
 4. **Given** `AIR_MODELS__RUN={max_research_items: 5}`, **When** settings load, **Then** `models.run.max_research_items` is 5. **Given** `agents: {research: {model: gpt-4.1-mini}}` in `config/local/models.yaml`, **Then** only that agent's model changes.
 5. **Given** a change that breaks one of the [rules between settings](#rules-between-settings), **When** a command runs, **Then** it exits non-zero and the message names both settings.
@@ -91,7 +91,7 @@ The investor can paste an error message into a public issue without leaking a se
 
 **Acceptance Scenarios**:
 
-1. **Given** the `.env` line `AIR_NOTIFICATIONS__SMTP_PASSWORDZmFrZQ==` (missing `=`), **When** a command runs, **Then** it exits non-zero, and the message gives `.env` and the line number, and neither `ZmFrZQ` nor the length of the secret. The same holds when the name is also mistyped, as in `AIR_NOTIFICATION__SMTP_PASWORDZmFrZQ==`.
+1. **Given** the `.env` line `AIR_NOTIFICATIONS__SMTP_PASSWORDZmFrZQ==` (missing `=`), **When** a command runs, **Then** it exits non-zero, and the message gives `.env` and the line number, and neither `ZmFrZQ` nor the length of the secret. The same holds when the name is also mistyped, as in `AIR_NOTIFICATION__SMTP_PASWORDZmFrZQ==`, and when the secret ends in a single `=`, as in `AIR_NOTIFICATIONS__SMTP_PASSWORDZmFrZTE=`.
 2. **Given** that name as a process variable, **When** a command runs, **Then** it exits non-zero, and the message says that the environment has an unknown `AIR_` variable, without its name.
 3. **Given** `AIR_NOTIFICATIONS__SMTP_PASWORD=#fake123` in `.env` or as a process variable, **When** a command runs, **Then** it exits non-zero, and `fake123` appears nowhere.
 4. **Given** `config/local/portfolio.yaml` where the `sleeve_rules` entry `NOVO_B: opportunity` lost its indentation, **When** a command runs, **Then** it exits non-zero, and the message names the file but not `NOVO_B`.
@@ -130,8 +130,9 @@ It skips comments, docstrings, the module that defines the settings models, and 
 - **Maps with free keys** (`sleeve_rules`, `benchmark_per_market`, `exchange_calendars`, `prices.routing`, `prices_per_million_tokens`): messages never name an entry. A default entry cannot be removed, so entries for markets or models no longer in use are allowed.
 - **Times**: need quotes in YAML, because `22:30` looks like a number. In `.env`, write `AIR_SCHEDULE__DAILY_RUN_TIME='"22:30"'`.
 - **Secrets with special characters**: in `.env`, unquoted text after a space and `#` is a comment, and double quotes change backslashes. `.env.example` tells the investor to use single quotes.
-- **Unknown `AIR_` variable**: an error if it holds anything but blanks, even only a comment. Known variables keep the slice 2 rule: empty or only a comment means not set, except that a secret may start with `#`.
+- **Unknown `AIR_` variable**: always an error, even if it is blank or holds only a comment, or is repeated in `.env`. A blank one can be a secret joined to its name. Known variables keep the slice 2 rule: empty or only a comment means not set, except that a secret may start with `#`.
 - **`demo` and `test`**: never look at `config/local/`, so an unreadable one does not stop them.
+- **A map where a list belongs**, such as a watchlist keyed by name: an error that never names the keys, whatever they hold.
 - **Paths and folders in settings**: not checked for existence, because no feature uses them yet.
 
 ## Catalogue
@@ -368,8 +369,8 @@ Also has two environment-only settings.
 - **REQ-005** (FR-091): A clean clone MUST start with every user-supplied value empty.
 - **REQ-006** (NFR-081, ADR-0015): `models.auth.mode: api_key` MUST be refused while `disable_local_auth` is true.
 - **REQ-007** (NFR-081, brd/09): Settings MUST NOT be able to widen what models see, send prompts to an endpoint outside Azure, store responses on the service, or weaken the guardrail below FR-046 to FR-048.
-- **REQ-008** (NFR-081): Error messages MUST NOT contain any part of a secret, or its length. An unknown name MUST be shown only inside an area that holds neither environment-only settings nor instruments. It is therefore hidden in `portfolio`, `watchlist`, `providers`, `models` and `notifications`, and where an area name belongs. The message then gives the source and the closest part that can be named, or for `.env` the line number. This extends REQ-007 of slice 2, whose other limits still apply.
-- **REQ-009** (NFR-081): An unknown `AIR_` variable MUST be an error unless it is blank.
+- **REQ-008** (NFR-081): Error messages MUST NOT contain any part of a secret, or its length. An unknown name MUST be shown only inside an area that holds neither environment-only settings nor instruments. It is therefore hidden in `portfolio`, `watchlist`, `providers`, `models` and `notifications`, and where an area name belongs. The message then gives the source and the closest part that can be named, or for `.env` the line number. The names of misnamed settings files are still shown, because the investor needs them to find the file. This extends REQ-007 of slice 2, whose other limits still apply.
+- **REQ-009** (NFR-081): An unknown `AIR_` variable MUST be an error, also when it is blank.
 - **REQ-010** (NFR-081): A settings file or folder, or `.env`, that exists but cannot be read MUST be an error that names it, without a stack trace. A broken link counts as existing.
 - **REQ-011** (NFR-080): A test that runs in CI MUST find hard-coded business values in `domain/` and `application/`, as described in User Story 5.
 - **REQ-012** (supporting): brd/08 MUST record the proposed values and structures, the environment-only settings and the changed rules. The README MUST explain how to use `.env.example`, set a nested key and write a time.

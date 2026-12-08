@@ -27,7 +27,7 @@ uv run agentic-investment-research health
 uv run agentic-investment-research config show
 ```
 
-This prints the settings in use, with the profile, settings version and settings hash. Secrets are masked, but the output can contain your accounts and limits, so do not share it.
+This prints the settings in use, with the profile, settings version and settings hash. Secrets are masked, but the output can contain your accounts, limits, watchlist and email addresses, so do not share it.
 
 The defaults are in `config/*.yaml`. Each source below overrides the ones above it:
 
@@ -50,18 +50,28 @@ $env:AIR_PROFILE = "demo"     # PowerShell; undo with: Remove-Item Env:AIR_PROFI
 export AIR_PROFILE=demo       # bash; undo with: unset AIR_PROFILE
 ```
 
+API keys, SMTP credentials and the Foundry endpoint and identity can only be set in `.env` or the shell, never in YAML. Copy the example and fill in what you have:
+
+```shell
+cp .env.example .env
+```
+
+Put secrets in single quotes, such as `AIR_PROVIDERS__EODHD_API_KEY='your-key'`. Without them, text after a space and `#` is lost, and double quotes change backslashes.
+
 How to write values, in YAML and in variables:
 
 - Write numbers plainly, such as `50` or `0.07`. Forms such as `.5`, `050`, `1_000`, `1.5e+3` and `0x1F` are errors.
 - In YAML files, put quotes around text that looks like a number, a time, `null`, or a yes/no word such as `true`, `no` or `on`. For example, `id: "1"`.
+- Times need quotes: `daily_run_time: "21:15"` in YAML, and `AIR_SCHEDULE__DAILY_RUN_TIME='"21:15"'` in `.env`.
+- A variable sets one top-level key. Set a nested key with a map, which changes only the keys it names: `AIR_MODELS__RUN={max_research_items: 5}`. In `config/local/models.yaml`, write `run: {max_research_items: 5}`.
 - YAML tags such as `!!str` are errors.
-- An area in a profile file, and the map settings `sleeve_rules` and `review_drop_basis`, need at least one entry. To keep the default, leave the name out or comment it out, instead of leaving it empty.
+- An area in a profile file, and every setting that is a map, such as `sleeve_rules`, need at least one entry. Only `quiet_hours` may be `null`. To keep the default, leave the name out or comment it out, instead of leaving it empty.
 - Every `.env` line must be blank, a comment or `NAME=value` on one line, with only letters, digits and underscores in the name. `export` may come first.
-- A variable that is empty or holds only a comment, such as `AIR_PROFILE=# demo`, counts as not set. Secrets are plain text, so a secret may start with `#`.
+- A known variable that is empty or holds only a comment, such as `AIR_PROFILE=# demo`, counts as not set. Secrets are plain text, so a secret may start with `#`. An unknown `AIR_` variable is always an error, also when it is blank.
 - A key with nothing after it, or only a comment, such as `max_broad_etf_weight: # 0.3`, is an error, even if a later source overrides it. Write `null` or `~` to set null.
 - Write `AIR_` names in capitals. On Linux and in `.env`, a name such as `air_profile` is an error.
 
-Any mistake, including an unknown setting or `AIR_` variable, stops every command with a message that says what to fix. Messages leave out values, and names that could contain a value or a held instrument.
+Any mistake, including an unknown setting or `AIR_` variable, stops every command with a message that says what to fix. Messages leave out values, and names that could contain a secret or a held instrument. An unknown name in `portfolio`, `watchlist`, `providers`, `models` or `notifications`, or in place of an area, is therefore reported only by its file and parent setting, or its line in `.env`.
 
 ## Checks
 
@@ -76,6 +86,12 @@ uv run pytest
 ```
 
 To fix formatting, run `uv run ruff format .`.
+
+The tests also search `domain/` and `application/` for hard-coded business values, such as limits, times, currencies and model names. Those belong in `config/`. If a value is not a setting, say why at the end of its line:
+
+```python
+months = 12  # not a setting: months in a year
+```
 
 ## Secret scan
 

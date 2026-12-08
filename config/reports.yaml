@@ -1,0 +1,6 @@
+# Defaults. Put your own values in config/local/reports.yaml.
+folder: data/reports
+format: [markdown, html]
+disclaimer: >-
+  Research and decision support only. This is not financial or tax advice, and results
+  are not guaranteed. You make your own investment decisions.

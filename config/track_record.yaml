@@ -1,0 +1,11 @@
+# Defaults. Put your own values in config/local/track_record.yaml.
+horizons: [5, 20, 60] # trading days
+large_move_pct: 5 # a percentage: 5 is 5%
+min_cases: 20 # below this, a figure is shown as "too few cases"
+confidence_interval:
+  method: bootstrap
+  level: 0.9
+  resamples: 1000
+scorecard:
+  frequency: monthly
+digest_summary: true

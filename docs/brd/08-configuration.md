@@ -7,17 +7,36 @@
 - **Files:** `config/*.yaml`, one file per area (below), checked into the repository with the defaults shown here.
 - **Profiles:** `dev`, `test`, `demo`, `prod`. A profile file (`config/profiles/<name>.yaml`) overrides only what differs. The `demo` profile uses the synthetic portfolio, a separate database and recorded responses.
 - **Local overrides:** `config/local/*.yaml` (git-ignored) for the user's own values, for example their watchlist and policy limits. The `demo` and `test` profiles ignore this folder, so real accounts and limits cannot show up in a demo or affect a test.
-- **Secrets:** environment variables or a `.env` file (git-ignored) only: data-provider API keys and SMTP credentials. Never in YAML. There is no Foundry key: the app signs in with Entra ID (ADR-0015). The Foundry endpoint and the service principal's client id, tenant id and certificate path are environment variables; the certificate file itself is mounted read-only from outside the repository.
-- **Precedence:** defaults < profile < local overrides < environment variables. A process variable wins over the same one in `.env`. Maps merge key by key; lists and single values are replaced. An area in a profile file, and a setting that is a map, needs at least one entry in every source that sets it, so a map cannot be emptied or replaced by another kind of value.
-- **Environment variables:** `AIR_PROFILE` selects the profile (`dev` when unset). `AIR_<AREA>__<KEY>` sets one setting, for example `AIR_POLICY__MAX_SINGLE_STOCK_WEIGHT=0.05`, with the value written as in YAML, except that secrets are plain text. A variable that is empty or holds only a comment counts as not set. Names are in capitals; an `AIR_` name with small letters is an error.
-- **`.env` format:** every line is blank, a comment or `NAME=value` on one line, with only letters, digits and underscores in the name and optionally `export` first. Any other line is an error.
+- **Secrets:** environment variables or a `.env` file (git-ignored) only: data-provider API keys and SMTP credentials. Never in YAML. There is no Foundry key: the app signs in with Entra ID (ADR-0015). The Foundry endpoint and the service principal's client id, tenant id and certificate path are environment variables; the certificate file itself is mounted read-only from outside the repository. These nine settings are **environment-only** (table below): an error in any YAML file, masked in `config show`, left out of the settings hash and null when not set. `.env.example` lists them.
+- **Precedence:** defaults < profile < local overrides < environment variables. A process variable wins over the same one in `.env`. Maps merge key by key; lists and single values are replaced. An area in a profile file, and a setting that is a map, needs at least one entry in every source that sets it, so a map cannot be emptied or replaced by another kind of value. This holds at every depth. `notifications.quiet_hours` is the only map that may be null.
+- **Environment variables:** `AIR_PROFILE` selects the profile (`dev` when unset). `AIR_<AREA>__<KEY>` sets one setting, for example `AIR_POLICY__MAX_SINGLE_STOCK_WEIGHT=0.05`, with the value written as in YAML, except that environment-only settings are plain text. Nested keys are set with a map, such as `AIR_MODELS__RUN={max_research_items: 5}`. A known variable that is empty or holds only a comment counts as not set. Names are in capitals; an `AIR_` name with small letters is an error. An unknown `AIR_` variable is always an error, even if it is blank, holds only a comment or is repeated in `.env`, because it can be a mistyped secret or a secret joined to its name.
+- **`.env` format:** every line is blank, a comment or `NAME=value` on one line, with only letters, digits and underscores in the name and optionally `export` first. Any other line is an error. Secrets belong in single quotes, because unquoted text after a space and `#` is a comment, and double quotes change backslashes.
 - **Empty values:** a key with nothing after it, or only a comment, is an error in every source, even if a later source overrides it. Only a written `null` or `~` sets null. An empty or comment-only profile or local file changes nothing.
-- **Number format:** numbers are written plainly, such as `50` or `0.07`, and load exactly. Other forms, such as `.5`, `050`, `1_000`, `1:30` or `1.5e+3`, are errors, so text that looks like a number needs quotes.
-- **Validation:** all settings are Pydantic models, validated at start-up; an invalid value stops the app with a clear message. Unknown keys, `AIR_` variables and file names are errors.
+- **Number format:** numbers are written plainly, such as `50` or `0.07`, and load exactly. Other forms, such as `.5`, `050`, `1_000`, `1:30` or `1.5e+3`, are errors, so text that looks like a number needs quotes. This includes times: `"22:30"` in YAML, `'"22:30"'` in `.env`.
+- **Validation:** all settings are Pydantic models, validated at start-up; an invalid value stops the app with a clear message. Unknown keys, `AIR_` variables and file names are errors. A settings file or folder, or `.env`, that exists but cannot be read is an error too, also if it is a broken link.
+- **Error messages:** they contain no values and no part of a secret. An unknown name is shown only inside an area that holds neither environment-only settings nor instruments. It is hidden in `portfolio`, `watchlist`, `providers`, `models` and `notifications`, and where an area name belongs. The message then gives the source and the closest setting, or the line in `.env`. Entries of maps whose keys the user chooses are never named.
+- **Locked settings:** "only" in the tables below marks a setting that accepts a single value, because an FR, NFR or ADR requires it. Changing one needs a decision and a code change.
+- **Hard-coded values:** a test searches `domain/` and `application/` for numbers, times and the names used in `config/`. A value that is not a setting gets `# not a setting: <reason>` at the end of its line.
 - **Traceability:** each run records a hash and version of the effective settings (secrets excluded), so results can be reproduced.
 - **Visibility:** `config show` prints the effective settings with secrets masked.
 
+## Environment-only settings
+
+| Setting | Variable |
+| --- | --- |
+| `providers.twelvedata_api_key` | `AIR_PROVIDERS__TWELVEDATA_API_KEY` |
+| `providers.eodhd_api_key` | `AIR_PROVIDERS__EODHD_API_KEY` |
+| `providers.finnhub_api_key` | `AIR_PROVIDERS__FINNHUB_API_KEY` |
+| `notifications.smtp_username` | `AIR_NOTIFICATIONS__SMTP_USERNAME` |
+| `notifications.smtp_password` | `AIR_NOTIFICATIONS__SMTP_PASSWORD` |
+| `models.endpoint` | `AIR_MODELS__ENDPOINT`, only `https://<resource>.openai.azure.com/openai/v1/` |
+| `models.client_id` | `AIR_MODELS__CLIENT_ID` |
+| `models.tenant_id` | `AIR_MODELS__TENANT_ID` |
+| `models.certificate_path` | `AIR_MODELS__CERTIFICATE_PATH` |
+
 ## Settings catalogue (defaults)
+
+Accepted values and the rules between settings are in `specs/002-typed-settings/spec.md` and `specs/003-settings-catalogue/spec.md`.
 
 ### `portfolio.yaml`
 
@@ -51,17 +70,16 @@
 | `research_markets` | [XCSE (Nasdaq Copenhagen), XNYS, XNAS] |
 | `tracked_only_markets` | [XETR] |
 | `instrument_types` | [stock, etf] |
-| `exchange_calendars` | per market, from a calendar library |
+| `exchange_calendars` | {XCSE: XCSE, XNYS: XNYS, XNAS: XNAS, XETR: XETR} (market to the name of its calendar in a calendar library; every listed market needs one) |
 | `timezone` | Europe/Copenhagen (display and scheduling) |
-| `benchmark_per_market` | {XCSE: user-set index ETF, XNYS: user-set index ETF, XNAS: user-set index ETF}; used by relative strength, analytics and the track record; prices fetched daily like holdings |
+| `benchmark_per_market` | {XCSE: null, XNYS: null, XNAS: null} (user-set index ETF per research market; null means not chosen yet); used by relative strength, analytics and the track record; prices fetched daily like holdings |
 
 ### `watchlist.yaml`
 
 | Setting | Default |
 | --- | --- |
-| `instruments` | example list for demo; user list in `config/local/` |
+| `instruments` | [] (list of {name, isin, exchange, currency, tags}; tags are free-form, for example sector or theme; example list for demo to follow; user list in `config/local/`) |
 | `max_size` | 40 |
-| `tags` | free-form, for example sector or theme |
 
 ### `brokers.yaml`
 
@@ -106,35 +124,35 @@ One file per broker; it describes how that broker's exports map to the canonical
 | `filings.us` | sec_edgar |
 | `announcements.dk` | nasdaq_nordic_rss |
 | `news` | finnhub |
-| `<provider>.rate_limit` | per provider (for example eodhd: 20/day, twelvedata: 800/day) |
+| `<provider>.rate_limit` | {requests, per}, with `per` as second, minute or day. twelvedata: {requests: 800, per: day}, eodhd: {requests: 20, per: day}, frankfurter: {requests: 10, per: minute}, sec_edgar: {requests: 5, per: second}, nasdaq_nordic_rss: {requests: 1, per: minute}, finnhub: {requests: 30, per: minute}. The frankfurter, sec_edgar and finnhub values are cautious guesses, to confirm in the terms check |
 | `<provider>.timeout_seconds` | 15 |
 | `<provider>.max_retries` | 3 |
-| `cache_ttl` | prices 12 h, reference data 7 d |
+| `cache_ttl` | {prices_hours: 12, reference_data_days: 7} |
 
 ### `models.yaml`
 
 | Setting | Default |
 | --- | --- |
-| `endpoint` | user-supplied Foundry v1 endpoint, `https://<resource>.openai.azure.com/openai/v1/` (environment) |
 | `deployment_type` | global_standard (prompts may be processed in any Azure region; option: eu_data_zone, which needs updated `prices_per_million_tokens`; ADR-0017) |
-| `resource_region` | swedencentral (see brd/06, Region) |
+| `resource_region` | swedencentral (option: francecentral; see brd/06, Region) |
 | `agents.triage.model` | gpt-5-nano |
 | `agents.research.model` | gpt-5-mini |
 | `agents.critic.model` | gpt-5-mini |
 | `agents.portfolio_assessor.model` | gpt-5-mini |
-| `agents.<name>.max_output_tokens` | per agent |
-| `agents.<name>.reasoning_effort` | low for triage, medium for others |
+| `agents.<name>.max_output_tokens` | per call: triage 6000, research 8000, critic 4000, portfolio_assessor 4000 |
+| `agents.<name>.reasoning_effort` | low for triage, medium for others (null for a model without reasoning) |
 | `agents.<name>.timeout_seconds` | 60 |
 | `agents.<name>.max_tool_calls` | 8 |
 | `run.max_research_items` | 8 |
-| `prices_per_million_tokens` | per model, used for cost tracking |
+| `prices_per_million_tokens` | {gpt-5-nano: {input: 0.05, output: 0.40}, gpt-5-mini: {input: 0.25, output: 2.00}, gpt-4.1-mini: {input: 0.40, output: 1.60}} (Global Standard prices from brd/06, used for cost tracking; every agent's model needs one) |
+| `price_currency` | USD |
 | `api` | responses (chat_completions only as a fallback for a model without Responses support; ADR-0014) |
-| `store_responses` | false (responses not stored on the service) |
+| `store_responses` | false (only; responses not stored on the service, NFR-018) |
 | `structured_output.strict` | true (strict JSON-schema output and `strict: true` tool definitions) |
 | `auth.mode` | entra (api_key only as a troubleshooting fallback; refused while `disable_local_auth` is true; ADR-0015) |
 | `auth.credential_chain` | [environment, azure_cli] (tried in this order) |
-| `auth.token_scope` | https://ai.azure.com/.default |
-| `auth.role` | Cognitive Services User on the Foundry resource (assigned by the `infra/foundry/` setup script) |
+| `auth.token_scope` | https://ai.azure.com/.default (only, ADR-0015) |
+| `auth.role` | Cognitive Services User (only, ADR-0015; on the Foundry resource, assigned by the `infra/foundry/` setup script) |
 | `auth.disable_local_auth` | true (setup script turns key access off and regenerates both keys) |
 
 ### `budget.yaml`
@@ -153,7 +171,7 @@ One file per broker; it describes how that broker's exports map to the canonical
 | Setting | Default |
 | --- | --- |
 | `daily_run_time` | "22:30" (after US close, in `markets.timezone`) |
-| `run_on` | trading days of any research market |
+| `run_on` | any_research_market_open (only; trading days of any research market) |
 | `catch_up_missed_runs` | true |
 | `max_catch_up_days` | 5 |
 | `backup_time` | "03:00" |
@@ -164,13 +182,13 @@ One file per broker; it describes how that broker's exports map to the canonical
 | Setting | Default |
 | --- | --- |
 | `channel` | email |
-| `email.smtp_host`, `email.smtp_port`, `email.from`, `email.to` | user-supplied (credentials via environment) |
+| `email.smtp_host`, `email.smtp_port`, `email.from`, `email.to` | null (user-supplied; credentials via environment) |
 | `digest.enabled` | true |
 | `digest.send_when_nothing_found` | true (short "no action today" digest) |
 | `alerts.enabled` | true |
 | `alerts.max_per_week` | 5 |
-| `alerts.big_event_rules` | holding price move >= 5% in a day, new 8-K or company announcement on a holding, policy breach (only with `policy.limit_scope: all_positions`) |
-| `quiet_hours` | null |
+| `alerts.big_event_rules` | {holding_price_move: 0.05, holding_filing_types_us: [8-K], holding_announcement: true, policy_breach: true}: holding price move >= 5% in a day, new 8-K or company announcement on a holding, policy breach (applies only with `policy.limit_scope: all_positions`) |
+| `quiet_hours` | null, or {from: "22:00", to: "07:00"} |
 
 ### `technicals.yaml`
 
@@ -183,7 +201,7 @@ One file per broker; it describes how that broker's exports map to the canonical
 | `indicators.macd` | {fast: 12, slow: 26, signal: 9} |
 | `indicators.rsi` | {period: 14} |
 | `indicators.atr` | {period: 14} |
-| `indicators.range_52w` | distance from 52-week high and low |
+| `indicators.range_52w` | true (distance from 52-week high and low) |
 | `indicators.volume_ratio` | {period: 20} |
 | `indicators.relative_strength` | {lookback_days: 63} against `markets.benchmark_per_market` |
 | `triggers.close_below_sma` | {enabled: true, period: 200, applies_to: holdings} |
@@ -218,7 +236,7 @@ One file per broker; it describes how that broker's exports map to the canonical
 | Setting | Default |
 | --- | --- |
 | `price_move_day_threshold` | 0.05 |
-| `price_move_from_basis_threshold` | uses `policy.review_drop_threshold` |
+| `price_move_from_basis_threshold` | null (use `policy.review_drop_threshold`) |
 | `filing_types_us` | [8-K, 10-Q, 10-K] |
 | `news_lookback_hours` | 36 |
 
@@ -244,14 +262,14 @@ The guardrail itself lives in Azure on each Foundry deployment (ADR-0012); these
 | Setting | Default |
 | --- | --- |
 | `guardrail_name` | research-guardrail (based on Microsoft.DefaultV2) |
-| `content_filters.severity` | medium (hate, sexual, violence, self-harm; input and output) |
-| `prompt_shields.user_prompt_attack` | block |
-| `prompt_shields.document_attack` | block (off in Microsoft's default; turned on here) |
+| `content_filters.severity` | medium (hate, sexual, violence, self-harm; input and output; option: the stricter low) |
+| `prompt_shields.user_prompt_attack` | block (only, FR-046) |
+| `prompt_shields.document_attack` | block (only, FR-046; off in Microsoft's default; turned on here) |
 | `prompt_shields.spotlighting` | false (preview; adds tokens) |
-| `evidence_as_documents` | true (news, filings and announcements are passed as marked documents, FR-047) |
-| `on_input_blocked` | skip_item (shown as "Blocked by safety filter" with facts and links, FR-048) |
-| `on_output_filtered` | insufficient_evidence |
-| `retry_on_block` | false |
+| `evidence_as_documents` | true (only; news, filings and announcements are passed as marked documents, FR-047) |
+| `on_input_blocked` | skip_item (only; shown as "Blocked by safety filter" with facts and links, FR-048) |
+| `on_output_filtered` | insufficient_evidence (only, FR-048) |
+| `retry_on_block` | false (only, FR-048) |
 
 ### `privacy.yaml`
 
@@ -264,14 +282,14 @@ The guardrail itself lives in Azure on each Foundry deployment (ADR-0012); these
 
 These settings can only narrow what is sent; fields outside the allowlist in brd/09-data-sent-to-models.md cannot be enabled.
 
-### `reports.yaml` and `logging.yaml`
+### `reports.yaml`, `logging.yaml` and `retention.yaml`
 
 | Setting | Default |
 | --- | --- |
 | `reports.folder` | data/reports |
 | `reports.format` | [markdown, html] |
-| `reports.disclaimer` | standard text |
+| `reports.disclaimer` | "Research and decision support only. This is not financial or tax advice, and results are not guaranteed. You make your own investment decisions." |
 | `logging.level` | INFO |
-| `logging.allowed_fields` | explicit allow-list (sensitive fields never logged regardless of level) |
+| `logging.allowed_fields` | [timestamp, level, logger, event, run_id, correlation_id, command, profile, settings_hash, settings_version, duration_ms, outcome, error_type] (explicit allow-list; sensitive fields never logged regardless of level) |
 | `retention.reports_days` | 365 |
 | `retention.imports_days` | 365 |

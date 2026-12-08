@@ -1,0 +1,4 @@
+# Defaults. Put your own list in config/local/watchlist.yaml.
+max_size: 40
+# Each instrument has a name, isin, exchange, currency and tags. Tags may be [].
+instruments: []

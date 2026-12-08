@@ -1,0 +1,11 @@
+# Defaults. Put your own values in config/local/brokers.yaml.
+enabled: [nordnet]
+mappings_folder: config/brokers
+import_folder: data/imports
+processed_folder: data/imports/processed
+failed_folder: data/imports/failed
+check_on_run: true # check the import folder at the start of every scheduled run
+watch_folder: false # also watch it while the app runs
+watch_settle_seconds: 5 # wait until a new file stops growing
+max_file_mb: 20
+stale_after_days: 7

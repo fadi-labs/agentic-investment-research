@@ -1,0 +1,23 @@
+# Defaults. Put your own values in config/local/evaluation.yaml.
+judge:
+  model: gpt-4.1-mini
+evaluators: [groundedness, relevance, coherence, rubric]
+# intent_resolution, task_adherence and tool_call_accuracy, or [] for none
+agent_evaluators:
+  research: [intent_resolution, task_adherence, tool_call_accuracy]
+  portfolio_assessor: []
+  triage: []
+  critic: []
+# Lowest passing score, from 1 to 5
+thresholds:
+  groundedness: 3
+  relevance: 3
+  coherence: 3
+  intent_resolution: 3
+  tool_call_accuracy: 3
+rubric_path: evaluation_datasets/rubric
+log_to_foundry: true # golden-set results only
+golden_set_path: evaluation_datasets/golden
+smoke_subset_size: 8
+regression_tolerance_pp: 10 # percentage points
+judge_min_agreement: 0.8 # a fraction: 0.8 is 80%

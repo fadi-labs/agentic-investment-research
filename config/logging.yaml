@@ -1,0 +1,17 @@
+# Defaults. Put your own values in config/local/logging.yaml.
+level: INFO # or DEBUG, WARNING or ERROR
+# Only these fields are logged, whatever the level
+allowed_fields:
+  - timestamp
+  - level
+  - logger
+  - event
+  - run_id
+  - correlation_id
+  - command
+  - profile
+  - settings_hash
+  - settings_version
+  - duration_ms
+  - outcome
+  - error_type

@@ -1,0 +1,837 @@
+"""Types and models of the settings. The only module that may name their values.
+
+No setting has a default here: defaults live only in `config/`. Error messages say
+what is expected and never contain the rejected value.
+"""
+
+import re
+from collections.abc import Callable, Iterable
+from decimal import Decimal
+from typing import Annotated, Literal, LiteralString, TypeVar, get_args
+from zoneinfo import available_timezones
+
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    SecretStr,
+    ValidationInfo,
+    field_validator,
+)
+from pydantic.fields import FieldInfo
+from pydantic_core import PydanticCustomError
+
+
+def _number(
+    accepts: Callable[[Decimal], bool],
+    expected: str,
+    *,
+    nullable: bool = False,
+    whole: bool = False,
+) -> BeforeValidator:
+    """Check an exact number, or state the full accepted range.
+
+    It becomes a `Decimal`, or stays an `int` if only whole numbers are accepted.
+    """
+
+    def validate(value: object) -> Decimal | int | None:
+        if value is None and nullable:
+            return None
+        accepted = int if whole else int | Decimal
+        if isinstance(value, accepted) and not isinstance(value, bool):
+            number = Decimal(value)
+            if number.is_finite() and accepts(number):
+                return value if whole else number
+        raise PydanticCustomError("number", "{expected}", {"expected": expected})
+
+    return BeforeValidator(validate)
+
+
+def _text(
+    pattern: str, error: LiteralString, expected: LiteralString
+) -> AfterValidator:
+    """Check that the whole text matches the pattern."""
+
+    def validate(value: str) -> str:
+        if not re.fullmatch(pattern, value):
+            raise PydanticCustomError(error, expected)
+        return value
+
+    return AfterValidator(validate)
+
+
+def _timezone(value: str) -> str:
+    if value not in available_timezones():
+        raise PydanticCustomError(
+            "timezone", "must be a timezone name such as Europe/Copenhagen"
+        )
+    return value
+
+
+def _without_repeats[T](value: list[T]) -> list[T]:
+    if len(set(value)) < len(value):
+        raise PydanticCustomError("duplicate", "must not repeat an entry")
+    return value
+
+
+def _only(accepted: bool) -> AfterValidator:
+    """Accept one boolean. `Literal` would also accept 0 or 1."""
+
+    def validate(value: bool) -> bool:
+        if value is not accepted:
+            raise PydanticCustomError(
+                "only", "must be {accepted}", {"accepted": str(accepted).lower()}
+            )
+        return value
+
+    return AfterValidator(validate)
+
+
+def _currency_code(value: str) -> str:
+    if not (
+        len(value) == 3 and value.isascii() and value.isalpha() and value.isupper()
+    ):
+        raise PydanticCustomError("currency_code", "must be three capital letters")
+    return value
+
+
+Weight = Annotated[
+    Decimal, _number(lambda n: 0 <= n <= 1, "must be a number from 0 to 1")
+]
+WeightOrNull = Annotated[
+    Decimal | None,
+    _number(
+        lambda n: 0 <= n <= 1, "must be a number from 0 to 1, or null", nullable=True
+    ),
+]
+Threshold = Annotated[
+    Decimal, _number(lambda n: 0 < n <= 1, "must be a number above 0, up to 1")
+]
+ThresholdOrNull = Annotated[
+    Decimal | None,
+    _number(
+        lambda n: 0 < n <= 1,
+        "must be a number above 0, up to 1, or null",
+        nullable=True,
+    ),
+]
+Percent = Annotated[
+    Decimal, _number(lambda n: 0 <= n <= 100, "must be a number from 0 to 100")
+]
+Money = Annotated[Decimal, _number(lambda n: n >= 0, "must be a number, 0 or more")]
+CurrencyCode = Annotated[str, AfterValidator(_currency_code)]
+Text = Annotated[str, Field(min_length=1)]
+Count = Annotated[int, Field(ge=0)]
+Positive = Annotated[int, Field(ge=1)]
+TwoOrMore = Annotated[int, Field(ge=2)]
+Market = Annotated[
+    str, _text("[A-Z0-9]{4}", "market", "must be four capital letters or digits")
+]
+RoutingKey = Annotated[
+    str,
+    _text("[A-Z0-9]{4}|fallback", "market", "must be a market or fallback"),
+]
+Isin = Annotated[
+    str, _text("[A-Z0-9]{12}", "isin", "must be 12 capital letters or digits")
+]
+Timezone = Annotated[str, AfterValidator(_timezone)]
+Time = Annotated[
+    str,
+    _text(
+        "([01][0-9]|2[0-3]):[0-5][0-9]",
+        "time",
+        'must be a time from "00:00" to "23:59", in quotes',
+    ),
+]
+EmailAddress = Annotated[
+    str, _text(r"[^@\s]+@[^@\s]+", "email_address", "must be one email address")
+]
+OnlyTrue = Annotated[bool, _only(True)]
+OnlyFalse = Annotated[bool, _only(False)]
+T = TypeVar("T")
+UniqueOrEmpty = Annotated[list[T], AfterValidator(_without_repeats)]
+Unique = Annotated[list[T], Field(min_length=1), AfterValidator(_without_repeats)]
+# A secret, or a value that identifies the investor's Azure setup. Fields of this type
+# are None when not set, and only a variable can set them.
+EnvironmentOnly = SecretStr | None
+Sleeve = Literal["core", "core_stock", "opportunity"]
+DropBasis = Literal["purchase_price", "recent_high"]
+
+
+class SettingsModel(BaseModel):
+    model_config = ConfigDict(
+        frozen=True, strict=True, extra="forbid", hide_input_in_errors=True
+    )
+
+
+def _conflict(
+    at: Iterable[str], message: LiteralString, other: str
+) -> PydanticCustomError:
+    """A rule between settings is broken. The paths are relative to the area."""
+    return PydanticCustomError("conflict", message, {"at": list(at), "other": other})
+
+
+class AccountSettings(SettingsModel):
+    id: Text
+    broker: Text
+    type: Text
+    label: Text
+
+
+class PortfolioSettings(SettingsModel):
+    currencies: list[CurrencyCode]
+    base_currency: CurrencyCode  # after `currencies`, which its check needs
+    accounts: list[AccountSettings]
+    sleeve_rules: dict[str, Sleeve]
+
+    @field_validator("currencies")
+    @classmethod
+    def _unique_currencies(cls, value: list[str]) -> list[str]:
+        if len(set(value)) < len(value):
+            raise PydanticCustomError("duplicate", "must not repeat a currency")
+        return value
+
+    @field_validator("base_currency")
+    @classmethod
+    def _base_currency_is_listed(cls, value: str, info: ValidationInfo) -> str:
+        # `currencies` is absent if it is invalid itself
+        if value not in info.data.get("currencies", [value]):
+            raise _conflict(["base_currency"], "must be one of {other}", "currencies")
+        return value
+
+    @field_validator("accounts")
+    @classmethod
+    def _unique_account_ids(cls, value: list[AccountSettings]) -> list[AccountSettings]:
+        if len({account.id for account in value}) < len(value):
+            raise PydanticCustomError("duplicate", "must not repeat an id")
+        return value
+
+
+class ReviewDropBasis(SettingsModel):
+    core: DropBasis
+    core_stock: DropBasis
+    opportunity: DropBasis
+
+
+class PolicySettings(SettingsModel):
+    max_single_stock_weight: Weight
+    max_broad_etf_weight: WeightOrNull
+    max_narrow_etf_weight: Weight
+    opportunity_sleeve_cap: Weight
+    opportunity_sleeve_mode: Literal["paper", "live"]
+    review_drop_threshold: Threshold
+    review_drop_basis: ReviewDropBasis
+    max_data_age_trading_days: Count
+    min_sources_per_material_claim: Annotated[int, Field(ge=1)]
+    max_critic_rounds: Count
+    limit_scope: Literal["new_positions", "all_positions"]
+
+
+class BudgetSettings(SettingsModel):
+    currency: CurrencyCode
+    model_monthly_cap: Money
+    model_monthly_warn_at: Money  # after `model_monthly_cap`, which its check needs
+    data_monthly_cap: Money
+    live_eval_monthly_runs: Count
+    on_cap_reached: Literal["rules_only_digest"]
+
+    @field_validator("model_monthly_warn_at")
+    @classmethod
+    def _warning_is_not_above_cap(cls, value: Decimal, info: ValidationInfo) -> Decimal:
+        # `model_monthly_cap` is absent if it is invalid itself
+        if value > info.data.get("model_monthly_cap", value):
+            raise _conflict(
+                ["model_monthly_warn_at"],
+                "must not be above {other}",
+                "model_monthly_cap",
+            )
+        return value
+
+
+class MarketsSettings(SettingsModel):
+    research_markets: Unique[Market]
+    tracked_only_markets: UniqueOrEmpty[Market]
+    instrument_types: Unique[Literal["stock", "etf"]]
+    # After the market lists, which their checks need
+    exchange_calendars: dict[Market, Text]
+    timezone: Timezone
+    benchmark_per_market: dict[Market, Text | None]
+
+    @field_validator("tracked_only_markets")
+    @classmethod
+    def _market_is_in_one_list(
+        cls, value: list[str], info: ValidationInfo
+    ) -> list[str]:
+        if not set(value).isdisjoint(info.data.get("research_markets", [])):
+            raise _conflict(
+                ["tracked_only_markets"],
+                "must not contain a market in {other}",
+                "research_markets",
+            )
+        return value
+
+    @field_validator("exchange_calendars")
+    @classmethod
+    def _every_market_has_a_calendar(
+        cls, value: dict[str, str], info: ValidationInfo
+    ) -> dict[str, str]:
+        for markets in ("research_markets", "tracked_only_markets"):
+            if not value.keys() >= set(info.data.get(markets, [])):
+                raise _conflict(
+                    ["exchange_calendars"],
+                    "must have a calendar for every market in {other}",
+                    markets,
+                )
+        return value
+
+    @field_validator("benchmark_per_market")
+    @classmethod
+    def _every_research_market_has_an_entry(
+        cls, value: dict[str, str | None], info: ValidationInfo
+    ) -> dict[str, str | None]:
+        if not value.keys() >= set(info.data.get("research_markets", [])):
+            raise _conflict(
+                ["benchmark_per_market"],
+                "must have an entry for every market in {other}",
+                "research_markets",
+            )
+        return value
+
+
+class InstrumentSettings(SettingsModel):
+    name: Text
+    isin: Isin
+    exchange: Market
+    currency: CurrencyCode
+    tags: UniqueOrEmpty[Text]
+
+
+class WatchlistSettings(SettingsModel):
+    max_size: Positive
+    instruments: list[InstrumentSettings]  # after `max_size`, which its check needs
+
+    @field_validator("instruments")
+    @classmethod
+    def _unique_and_not_too_long(
+        cls, value: list[InstrumentSettings], info: ValidationInfo
+    ) -> list[InstrumentSettings]:
+        if len({(i.isin, i.exchange, i.currency) for i in value}) < len(value):
+            raise PydanticCustomError(
+                "duplicate",
+                "must not repeat a combination of isin, exchange and currency",
+            )
+        if len(value) > info.data.get("max_size", len(value)):
+            raise _conflict(
+                ["instruments"], "must not be longer than {other}", "max_size"
+            )
+        return value
+
+
+class BrokersSettings(SettingsModel):
+    enabled: Unique[Text]
+    mappings_folder: Text
+    import_folder: Text
+    processed_folder: Text
+    failed_folder: Text
+    check_on_run: bool
+    watch_folder: bool
+    watch_settle_seconds: Positive
+    max_file_mb: Positive
+    stale_after_days: Positive
+
+
+class PricesSettings(SettingsModel):
+    routing: dict[RoutingKey, Literal["twelvedata", "eodhd", "holdings_export"]]
+
+    @field_validator("routing")
+    @classmethod
+    def _has_fallback(cls, value: dict[str, str]) -> dict[str, str]:
+        if "fallback" not in value:
+            raise PydanticCustomError("no_fallback", "must have an entry for fallback")
+        return value
+
+
+class FilingsSettings(SettingsModel):
+    us: Literal["sec_edgar"]
+
+
+class AnnouncementsSettings(SettingsModel):
+    dk: Literal["nasdaq_nordic_rss"]
+
+
+class RateLimit(SettingsModel):
+    requests: Positive
+    per: Literal["second", "minute", "day"]
+
+
+class ProviderSettings(SettingsModel):
+    rate_limit: RateLimit
+    timeout_seconds: Positive
+    max_retries: Annotated[
+        int,
+        _number(
+            lambda n: 0 <= n <= 10, "must be a whole number from 0 to 10", whole=True
+        ),
+    ]
+
+
+class CacheTtl(SettingsModel):
+    prices_hours: Positive
+    reference_data_days: Positive
+
+
+class ProvidersSettings(SettingsModel):
+    prices: PricesSettings
+    fx: Literal["frankfurter"]
+    filings: FilingsSettings
+    announcements: AnnouncementsSettings
+    news: Literal["finnhub"]
+    twelvedata: ProviderSettings
+    eodhd: ProviderSettings
+    frankfurter: ProviderSettings
+    sec_edgar: ProviderSettings
+    nasdaq_nordic_rss: ProviderSettings
+    finnhub: ProviderSettings
+    cache_ttl: CacheTtl
+    twelvedata_api_key: EnvironmentOnly = None
+    eodhd_api_key: EnvironmentOnly = None
+    finnhub_api_key: EnvironmentOnly = None
+
+
+class ScheduleSettings(SettingsModel):
+    daily_run_time: Time
+    run_on: Literal["any_research_market_open"]
+    catch_up_missed_runs: bool
+    max_catch_up_days: Positive
+    backup_time: Time
+    backup_retention_days: Positive
+
+
+class EmailSettings(SettingsModel):
+    smtp_host: Text | None
+    smtp_port: Annotated[
+        int | None,
+        _number(
+            lambda n: 1 <= n <= 65535,
+            "must be a whole number from 1 to 65535, or null",
+            nullable=True,
+            whole=True,
+        ),
+    ]
+    from_: Annotated[EmailAddress | None, Field(alias="from")]
+    to: EmailAddress | None
+
+
+class DigestSettings(SettingsModel):
+    enabled: bool
+    send_when_nothing_found: bool
+
+
+class BigEventRules(SettingsModel):
+    holding_price_move: Threshold
+    holding_filing_types_us: UniqueOrEmpty[Text]
+    holding_announcement: bool
+    policy_breach: bool
+
+
+class AlertsSettings(SettingsModel):
+    enabled: bool
+    max_per_week: Count
+    big_event_rules: BigEventRules
+
+
+class QuietHours(SettingsModel):
+    from_: Annotated[Time, Field(alias="from")]
+    to: Time
+
+
+class NotificationsSettings(SettingsModel):
+    channel: Literal["email"]
+    email: EmailSettings
+    digest: DigestSettings
+    alerts: AlertsSettings
+    quiet_hours: QuietHours | None
+    smtp_username: EnvironmentOnly = None
+    smtp_password: EnvironmentOnly = None
+
+
+class TokenPrices(SettingsModel):
+    input: Money
+    output: Money
+
+
+class AgentSettings(SettingsModel):
+    model: Text
+    max_output_tokens: Positive
+    reasoning_effort: Literal["minimal", "low", "medium", "high"] | None
+    timeout_seconds: Positive
+    max_tool_calls: Count
+
+
+class AgentsSettings(SettingsModel):
+    triage: AgentSettings
+    research: AgentSettings
+    critic: AgentSettings
+    portfolio_assessor: AgentSettings
+
+
+class ModelRunSettings(SettingsModel):
+    max_research_items: Positive
+
+
+class StructuredOutput(SettingsModel):
+    strict: bool
+
+
+class AuthSettings(SettingsModel):
+    disable_local_auth: bool
+    mode: Literal["entra", "api_key"]  # after `disable_local_auth`, for its check
+    credential_chain: Unique[Literal["environment", "azure_cli"]]
+    token_scope: Literal["https://ai.azure.com/.default"]
+    role: Literal["Cognitive Services User"]
+
+    @field_validator("mode")
+    @classmethod
+    def _api_key_needs_local_auth(cls, value: str, info: ValidationInfo) -> str:
+        if value == "api_key" and info.data.get("disable_local_auth"):
+            raise _conflict(
+                ["auth.mode"],
+                "must not be api_key while {other} is true",
+                "auth.disable_local_auth",
+            )
+        return value
+
+
+def _azure_endpoint(value: SecretStr) -> SecretStr:
+    """Refuse other endpoints, which prompts must never reach."""
+    pattern = r"https://[A-Za-z0-9-]+[.]openai[.]azure[.]com/openai/v1/"
+    if not re.fullmatch(pattern, value.get_secret_value()):
+        raise PydanticCustomError(
+            "endpoint", "must be https://<resource>.openai.azure.com/openai/v1/"
+        )
+    return value
+
+
+class ModelsSettings(SettingsModel):
+    deployment_type: Literal["global_standard", "eu_data_zone"]
+    resource_region: Literal["swedencentral", "francecentral"]
+    prices_per_million_tokens: dict[Text, TokenPrices]
+    price_currency: CurrencyCode
+    agents: AgentsSettings  # after the prices, which its check needs
+    run: ModelRunSettings
+    api: Literal["responses", "chat_completions"]
+    store_responses: OnlyFalse
+    structured_output: StructuredOutput
+    auth: AuthSettings
+    endpoint: Annotated[SecretStr, AfterValidator(_azure_endpoint)] | None = None
+    client_id: EnvironmentOnly = None
+    tenant_id: EnvironmentOnly = None
+    certificate_path: EnvironmentOnly = None
+
+    @field_validator("agents")
+    @classmethod
+    def _every_model_has_a_price(
+        cls, value: AgentsSettings, info: ValidationInfo
+    ) -> AgentsSettings:
+        prices = info.data.get("prices_per_million_tokens")
+        # Without a price, the cost would not count towards the cap
+        missing = [
+            f"agents.{name}.model"
+            for name, agent in value
+            if prices is not None and agent.model not in prices
+        ]
+        if missing:
+            raise _conflict(
+                missing, "must have a price in {other}", "prices_per_million_tokens"
+            )
+        return value
+
+
+class JudgeSettings(SettingsModel):
+    model: Text
+
+
+AgentEvaluators = UniqueOrEmpty[
+    Literal["intent_resolution", "task_adherence", "tool_call_accuracy"]
+]
+
+
+class AgentEvaluatorsSettings(SettingsModel):
+    research: AgentEvaluators
+    portfolio_assessor: AgentEvaluators
+    triage: AgentEvaluators
+    critic: AgentEvaluators
+
+
+Score = Annotated[
+    Decimal, _number(lambda n: 1 <= n <= 5, "must be a number from 1 to 5")
+]
+
+
+class EvaluationThresholds(SettingsModel):
+    groundedness: Score
+    relevance: Score
+    coherence: Score
+    intent_resolution: Score
+    tool_call_accuracy: Score
+
+
+class EvaluationSettings(SettingsModel):
+    judge: JudgeSettings
+    evaluators: Unique[Literal["groundedness", "relevance", "coherence", "rubric"]]
+    agent_evaluators: AgentEvaluatorsSettings
+    thresholds: EvaluationThresholds
+    rubric_path: Text
+    log_to_foundry: bool
+    golden_set_path: Text
+    smoke_subset_size: Positive
+    regression_tolerance_pp: Percent
+    judge_min_agreement: Weight
+
+
+class ContentFilters(SettingsModel):
+    severity: Literal["medium", "low"]
+
+
+class PromptShields(SettingsModel):
+    user_prompt_attack: Literal["block"]
+    document_attack: Literal["block"]
+    spotlighting: bool
+
+
+class GuardrailsSettings(SettingsModel):
+    guardrail_name: Text
+    content_filters: ContentFilters
+    prompt_shields: PromptShields
+    evidence_as_documents: OnlyTrue
+    on_input_blocked: Literal["skip_item"]
+    on_output_filtered: Literal["insufficient_evidence"]
+    retry_on_block: OnlyFalse
+
+
+class ShareWithModels(SettingsModel):
+    """Can only narrow the allowlist in docs/brd/09-data-sent-to-models.md."""
+
+    purchase_price_per_share: bool
+    unrealised_gain_pct: bool
+    days_held: bool
+    weights: bool
+
+
+class PrivacySettings(SettingsModel):
+    share_with_models: ShareWithModels
+
+
+class Macd(SettingsModel):
+    fast: Positive
+    slow: Positive  # after `fast`, which its check needs
+    signal: Positive
+
+    @field_validator("slow")
+    @classmethod
+    def _slow_is_above_fast(cls, value: int, info: ValidationInfo) -> int:
+        if value <= info.data.get("fast", 0):
+            raise _conflict(
+                ["indicators.macd.slow"],
+                "must be above {other}",
+                "indicators.macd.fast",
+            )
+        return value
+
+
+class Period(SettingsModel):
+    period: Positive
+
+
+class RelativeStrength(SettingsModel):
+    lookback_days: Positive
+
+
+class Indicators(SettingsModel):
+    sma: Unique[Positive]
+    ema: Unique[Positive]
+    macd: Macd
+    rsi: Period
+    atr: Period
+    range_52w: bool
+    volume_ratio: Period
+    relative_strength: RelativeStrength
+
+
+AppliesTo = Literal["holdings", "watchlist", "all"]
+
+
+class CloseBelowSma(SettingsModel):
+    enabled: bool
+    period: Positive
+    applies_to: AppliesTo
+
+
+class RsiExtreme(SettingsModel):
+    enabled: bool
+    oversold: Percent
+    overbought: Percent  # after `oversold`, which its check needs
+    applies_to: AppliesTo
+
+    @field_validator("overbought")
+    @classmethod
+    def _overbought_is_above_oversold(
+        cls, value: Decimal, info: ValidationInfo
+    ) -> Decimal:
+        if "oversold" in info.data and value <= info.data["oversold"]:
+            raise _conflict(
+                ["triggers.rsi_extreme.overbought"],
+                "must be above {other}",
+                "triggers.rsi_extreme.oversold",
+            )
+        return value
+
+
+class Triggers(SettingsModel):
+    close_below_sma: CloseBelowSma
+    rsi_extreme: RsiExtreme
+
+
+AboveZero = Annotated[Decimal, _number(lambda n: n > 0, "must be a number above 0")]
+
+
+class PaperTrade(SettingsModel):
+    stop_atr_multiple: AboveZero
+    target_atr_multiple: AboveZero
+
+
+class TechnicalsSettings(SettingsModel):
+    history_days: Positive
+    use_adjusted_prices: bool
+    indicators: Indicators
+    triggers: Triggers  # after `indicators`, which its check needs
+    paper_trade: PaperTrade
+
+    @field_validator("triggers")
+    @classmethod
+    def _trigger_has_an_average(cls, value: Triggers, info: ValidationInfo) -> Triggers:
+        # Otherwise the trigger would never fire
+        indicators = info.data.get("indicators")
+        if indicators and value.close_below_sma.period not in indicators.sma:
+            raise _conflict(
+                ["triggers.close_below_sma.period"],
+                "must be one of {other}",
+                "indicators.sma",
+            )
+        return value
+
+
+class ReconcileTolerance(SettingsModel):
+    quantity: Money
+    value_pct: Percent
+
+
+class Concentration(SettingsModel):
+    top_n: Positive
+
+
+class AnalyticsSettings(SettingsModel):
+    cost_basis_method: Literal["average", "fifo"]
+    reconcile_tolerance: ReconcileTolerance
+    risk_window_days: TwoOrMore
+    min_history_days: TwoOrMore  # after `risk_window_days`, which its check needs
+    return_periods: Unique[Literal["1m", "3m", "ytd", "1y", "since_start"]]
+    concentration: Concentration
+
+    @field_validator("min_history_days")
+    @classmethod
+    def _minimum_is_not_above_window(cls, value: int, info: ValidationInfo) -> int:
+        if value > info.data.get("risk_window_days", value):
+            raise _conflict(
+                ["min_history_days"], "must not be above {other}", "risk_window_days"
+            )
+        return value
+
+
+class ConfidenceInterval(SettingsModel):
+    method: Literal["bootstrap"]
+    level: Annotated[
+        Decimal, _number(lambda n: 0 < n < 1, "must be a number above 0 and below 1")
+    ]
+    resamples: Positive
+
+
+class Scorecard(SettingsModel):
+    frequency: Literal["monthly"]
+
+
+class TrackRecordSettings(SettingsModel):
+    horizons: Unique[Positive]
+    large_move_pct: Annotated[
+        Decimal, _number(lambda n: 0 < n <= 100, "must be a number above 0, up to 100")
+    ]
+    min_cases: Positive
+    confidence_interval: ConfidenceInterval
+    scorecard: Scorecard
+    digest_summary: bool
+
+
+class RulesSettings(SettingsModel):
+    price_move_day_threshold: Threshold
+    price_move_from_basis_threshold: ThresholdOrNull
+    filing_types_us: Unique[Text]
+    news_lookback_hours: Positive
+
+
+class ReportsSettings(SettingsModel):
+    folder: Text
+    format: Unique[Literal["markdown", "html"]]
+    disclaimer: Text
+
+
+LogField = Annotated[
+    str,
+    _text(
+        "[a-z0-9_]+", "log_field", "must be small letters, digits and underscores only"
+    ),
+]
+
+
+class LoggingSettings(SettingsModel):
+    level: Literal["DEBUG", "INFO", "WARNING", "ERROR"]
+    allowed_fields: Unique[LogField]
+
+
+class RetentionSettings(SettingsModel):
+    reports_days: Positive
+    imports_days: Positive
+
+
+class Settings(SettingsModel):
+    portfolio: PortfolioSettings
+    policy: PolicySettings
+    budget: BudgetSettings
+    markets: MarketsSettings
+    watchlist: WatchlistSettings
+    brokers: BrokersSettings
+    providers: ProvidersSettings
+    schedule: ScheduleSettings
+    notifications: NotificationsSettings
+    models: ModelsSettings
+    evaluation: EvaluationSettings
+    guardrails: GuardrailsSettings
+    privacy: PrivacySettings
+    technicals: TechnicalsSettings
+    analytics: AnalyticsSettings
+    track_record: TrackRecordSettings
+    rules: RulesSettings
+    reports: ReportsSettings
+    logging: LoggingSettings
+    retention: RetentionSettings
+
+
+def is_secret(annotation: object) -> bool:
+    """Tell whether a field with this type holds a secret."""
+    return annotation is SecretStr or any(map(is_secret, get_args(annotation)))
+
+
+def fields_of(model: type[BaseModel]) -> dict[str, FieldInfo]:
+    """Return the fields by the name used in settings files, such as `from`."""
+    return {field.alias or name: field for name, field in model.model_fields.items()}

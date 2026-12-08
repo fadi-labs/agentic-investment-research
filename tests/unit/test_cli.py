@@ -3,14 +3,14 @@ import os
 import re
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import pytest
 from pydantic import SecretStr
 
-from agentic_investment_research.application.settings import (
-    LoadedSettings,
-    SettingsModel,
-)
+from agentic_investment_research.application.settings import LoadedSettings
+from agentic_investment_research.application.settings_models import SettingsModel
+from agentic_investment_research.infrastructure.settings.yaml_values import parse_yaml
 from agentic_investment_research.interfaces.cli.main import main
 
 DEFAULTS = """\
@@ -71,13 +71,29 @@ def test_health_prints_ok_and_returns_zero(
 
 
 def test_config_show_prints_the_defaults(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    documented: dict[str, dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     assert run(monkeypatch, "config", "show") == 0
 
     output = capsys.readouterr().out
-    header = "# profile: dev\n# settings version: 1\n# settings hash: [0-9a-f]{64}\n"
-    assert re.fullmatch(header + re.escape(DEFAULTS), output)
+    header = "# profile: dev\n# settings version: 2\n# settings hash: [0-9a-f]{64}\n"
+    assert re.match(header + re.escape(DEFAULTS), output)
+    assert parse_yaml(output) == documented
+    assert len(documented) == 20
+    for name in (
+        "twelvedata_api_key",
+        "eodhd_api_key",
+        "finnhub_api_key",
+        "smtp_username",
+        "smtp_password",
+        "endpoint",
+        "client_id",
+        "tenant_id",
+        "certificate_path",
+    ):
+        assert f"\n  {name}: null\n" in output
 
 
 def test_config_show_masks_secrets(
@@ -189,3 +205,67 @@ def test_help_works_with_invalid_settings(
 
     assert stopped.value.code == 0
     assert capsys.readouterr().out.startswith("usage: ")
+
+
+def test_secret_in_a_file_stops_the_command_without_showing_it(
+    root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (root / "config/local").mkdir()
+    file = root / "config/local/providers.yaml"
+    file.write_text("eodhd_api_key: fake-key-123", encoding="utf-8")
+
+    assert run(monkeypatch, "config", "show") == 1
+
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err == (
+        "Invalid settings:\n"
+        "- config/local/providers.yaml: eodhd_api_key: "
+        "must be set with AIR_PROVIDERS__EODHD_API_KEY, not in a file\n"
+    )
+
+
+def test_api_key_mode_stops_the_command(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("AIR_MODELS__AUTH", "{mode: api_key}")
+
+    assert run(monkeypatch, "health") == 1
+
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err == (
+        "Invalid settings:\n- AIR_MODELS__AUTH: mode: must not be api_key "
+        "while auth.disable_local_auth is true (config/models.yaml)\n"
+    )
+
+
+def test_secret_joined_to_a_name_is_not_shown(
+    root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    errors = set()
+    for secret in ("ZmFrZQ", "ZmFrZQ" * 5):
+        line = f"AIR_NOTIFICATIONS__SMTP_PASSWORD{secret}=="
+        (root / ".env").write_text(line, encoding="utf-8")
+
+        assert run(monkeypatch, "health") == 1
+
+        output = capsys.readouterr()
+        assert output.out == ""
+        for part in ("ZmFr", "mFrZ", "FrZQ"):
+            assert part not in output.err
+        errors.add(output.err)
+    # The same for a longer secret
+    assert errors == {"Invalid settings:\n- .env: line 1: unknown AIR_ variable\n"}
+
+
+def test_unreadable_path_stops_the_command_without_a_stack_trace(
+    root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (root / "config/local").write_text("", encoding="utf-8")
+
+    assert run(monkeypatch, "health") == 1
+
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err == "Invalid settings:\n- config/local: cannot be read\n"

@@ -1,0 +1,17 @@
+# Defaults. Put your own values in config/local/markets.yaml.
+# A market is a four-character exchange code (MIC), such as XCSE for Copenhagen.
+research_markets: [XCSE, XNYS, XNAS]
+tracked_only_markets: [XETR]
+instrument_types: [stock, etf]
+# Every market above needs a calendar
+exchange_calendars:
+  XCSE: XCSE
+  XNYS: XNYS
+  XNAS: XNAS
+  XETR: XETR
+timezone: Europe/Copenhagen # for display and schedules
+# Your index ETF for each research market. null means not chosen yet.
+benchmark_per_market:
+  XCSE: null
+  XNYS: null
+  XNAS: null

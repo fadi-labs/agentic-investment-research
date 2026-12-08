@@ -38,7 +38,7 @@ Invalid settings:
 | The nine variables in [spec.md](../spec.md), User Story 2 | Plain text. The only way to set these settings |
 | `AIR_<AREA>__<KEY>` | Any other top-level setting. A map changes only the keys it names, such as `AIR_MODELS__RUN={max_research_items: 5}` |
 
-An unknown `AIR_` variable is an error unless it is blank.
+An unknown `AIR_` variable is always an error, also when it is blank.
 
 ## `.env.example`
 

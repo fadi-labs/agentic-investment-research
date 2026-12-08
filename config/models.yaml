@@ -1,0 +1,54 @@
+# Defaults. Put your own values in config/local/models.yaml.
+# The endpoint, client id, tenant id and certificate path belong in .env, never here.
+# See .env.example.
+
+# Prompts may be processed in any Azure region. eu_data_zone keeps them in the EU, but
+# then also update prices_per_million_tokens.
+deployment_type: global_standard
+resource_region: swedencentral # or francecentral
+# Global Standard prices. Every model used by an agent needs one, so that its cost
+# counts towards the cap.
+prices_per_million_tokens:
+  gpt-5-nano: {input: 0.05, output: 0.40}
+  gpt-5-mini: {input: 0.25, output: 2.00}
+  gpt-4.1-mini: {input: 0.40, output: 1.60}
+price_currency: USD
+# reasoning_effort is minimal, low, medium or high, or null for a model without
+# reasoning. max_output_tokens applies to each call.
+agents:
+  triage:
+    model: gpt-5-nano
+    max_output_tokens: 6000
+    reasoning_effort: low
+    timeout_seconds: 60
+    max_tool_calls: 8
+  research:
+    model: gpt-5-mini
+    max_output_tokens: 8000
+    reasoning_effort: medium
+    timeout_seconds: 60
+    max_tool_calls: 8
+  critic:
+    model: gpt-5-mini
+    max_output_tokens: 4000
+    reasoning_effort: medium
+    timeout_seconds: 60
+    max_tool_calls: 8
+  portfolio_assessor:
+    model: gpt-5-mini
+    max_output_tokens: 4000
+    reasoning_effort: medium
+    timeout_seconds: 60
+    max_tool_calls: 8
+run:
+  max_research_items: 8
+api: responses # or chat_completions, for a model without Responses support
+store_responses: false # cannot be changed
+structured_output:
+  strict: true
+auth:
+  disable_local_auth: true
+  mode: entra # api_key is refused while disable_local_auth is true
+  credential_chain: [environment, azure_cli] # tried in this order
+  token_scope: https://ai.azure.com/.default # cannot be changed
+  role: Cognitive Services User # cannot be changed

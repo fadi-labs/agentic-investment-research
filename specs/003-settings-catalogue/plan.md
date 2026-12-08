@@ -68,7 +68,7 @@ Models and types are in [data-model.md](data-model.md). Message formats are in [
 2. **Field aliases.** `from` is a Python keyword, so those fields use an alias. The type lookup, `masked()` and the hash use the alias.
 3. **Environment-only settings** are the fields with a secret type. One in any YAML source is reported and left out before the merge, whatever its value.
 4. **Hidden names.** An area is open when it has no secret field and is not `portfolio` or `watchlist`. An unknown name is shown only inside an open area, and only if it is made of letters, digits and underscores. For `.env`, the loader keeps the line number of each variable.
-5. **Unknown variables** are no longer dropped when they hold only a comment. Only blank ones are.
+5. **Unknown variables** are never dropped, also when they are blank or hold only a comment.
 6. **Conflicts.** A rule between settings gives the paths that break it and the path of the other setting, both relative to the area. The loader writes one line per broken path, with both sources.
 7. **Unreadable paths.** Existence is checked with `lstat`, so a broken link or a denied path counts as existing. `config/`, `config/profiles/` and `config/local/` go through one function that lists the folder and checks that it can be entered. A folder that fails gives one problem, and its files are not tried. `demo` and `test` still never touch `config/local/`.
 

@@ -3,7 +3,8 @@
 import os
 from pathlib import Path
 
-from agentic_investment_research.application.settings import LoadedSettings, Settings
+from agentic_investment_research.application.settings import LoadedSettings
+from agentic_investment_research.application.settings_models import Settings
 from agentic_investment_research.infrastructure.settings.loader import load
 
 

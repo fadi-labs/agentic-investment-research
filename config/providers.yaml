@@ -1,0 +1,43 @@
+# Defaults. Put your own values in config/local/providers.yaml.
+# API keys belong in .env, never here. See .env.example.
+prices:
+  # Market to twelvedata, eodhd or holdings_export. fallback covers other markets.
+  routing:
+    XNYS: twelvedata
+    XNAS: twelvedata
+    XCSE: eodhd
+    fallback: holdings_export
+fx: frankfurter
+filings:
+  us: sec_edgar
+announcements:
+  dk: nasdaq_nordic_rss
+news: finnhub
+# per is second, minute or day
+twelvedata:
+  rate_limit: {requests: 800, per: day}
+  timeout_seconds: 15
+  max_retries: 3
+eodhd:
+  rate_limit: {requests: 20, per: day}
+  timeout_seconds: 15
+  max_retries: 3
+frankfurter:
+  rate_limit: {requests: 10, per: minute}
+  timeout_seconds: 15
+  max_retries: 3
+sec_edgar:
+  rate_limit: {requests: 5, per: second}
+  timeout_seconds: 15
+  max_retries: 3
+nasdaq_nordic_rss:
+  rate_limit: {requests: 1, per: minute}
+  timeout_seconds: 15
+  max_retries: 3
+finnhub:
+  rate_limit: {requests: 30, per: minute}
+  timeout_seconds: 15
+  max_retries: 3
+cache_ttl:
+  prices_hours: 12
+  reference_data_days: 7
