@@ -7,14 +7,14 @@
 - **Files:** `config/*.yaml`, one file per area (below), checked into the repository with the defaults shown here.
 - **Profiles:** `dev`, `test`, `demo`, `prod`. A profile file (`config/profiles/<name>.yaml`) overrides only what differs. The `demo` profile uses the synthetic portfolio, a separate database and recorded responses. Each profile has its own database (`database.name`), so development code never changes real data. In the `demo` profile the name must end in `_demo`, and in every other profile it must not, whichever source sets it; a violation stops start-up.
 - **Local overrides:** `config/local/*.yaml` (git-ignored) for the user's own values, for example their watchlist and policy limits. The `demo` and `test` profiles ignore this folder, so real accounts and limits cannot show up in a demo or affect a test.
-- **Secrets:** environment variables or a `.env` file (git-ignored) only: data-provider API keys and the database user name and password. Never in YAML. There is no Foundry key: the app signs in with Entra ID (ADR-0015). The Foundry endpoint and the service principal's client id, tenant id and certificate path are environment variables; the certificate file itself is mounted read-only from outside the repository. These nine settings are **environment-only** (table below): an error in any YAML file, masked in `config show`, left out of the settings hash and null when not set. `.env.example` lists them.
+- **Secrets:** environment variables or a `.env` file (git-ignored) only: data-provider API keys and the database user name and password. Never in YAML. There is no Foundry key: the app signs in with Entra ID (ADR-0015). The Foundry endpoint and the service principal's client id, tenant id and certificate path are environment variables; the certificate file itself is mounted read-only from outside the repository. The key that hashes broker account numbers is one too. These ten settings are **environment-only** (table below): an error in any YAML file, masked in `config show`, left out of the settings hash and null when not set. `.env.example` lists them.
 - **Precedence:** defaults < profile < local overrides < environment variables. A process variable wins over the same one in `.env`. Maps merge key by key; lists and single values are replaced. An area in a profile file, and a setting that is a map, needs at least one entry in every source that sets it, so a map cannot be emptied or replaced by another kind of value. This holds at every depth. No map may be null.
 - **Environment variables:** `AIR_PROFILE` selects the profile (`dev` when unset). `AIR_<AREA>__<KEY>` sets one setting, for example `AIR_POLICY__MAX_SINGLE_STOCK_WEIGHT=0.05`, with the value written as in YAML, except that environment-only settings are plain text. Nested keys are set with a map, such as `AIR_MODELS__RUN={max_research_items: 5}`. A known variable that is empty or holds only a comment counts as not set. Names are in capitals; an `AIR_` name with small letters is an error. An unknown `AIR_` variable is always an error, even if it is blank, holds only a comment or is repeated in `.env`, because it can be a mistyped secret or a secret joined to its name.
 - **`.env` format:** every line is blank, a comment or `NAME=value` on one line, with only letters, digits and underscores in the name and optionally `export` first. Any other line is an error. Secrets belong in single quotes, because unquoted text after a space and `#` is a comment, and double quotes change backslashes.
 - **Empty values:** a key with nothing after it, or only a comment, is an error in every source, even if a later source overrides it. Only a written `null` or `~` sets null. An empty or comment-only profile or local file changes nothing.
 - **Number format:** numbers are written plainly, such as `50` or `0.07`, and load exactly. Other forms, such as `.5`, `050`, `1_000`, `1:30` or `1.5e+3`, are errors, so text that looks like a number needs quotes.
 - **Validation:** all settings are Pydantic models, validated at start-up; an invalid value stops the app with a clear message. Unknown keys, `AIR_` variables and file names are errors. A settings file or folder, or `.env`, that exists but cannot be read is an error too, also if it is a broken link.
-- **Error messages:** they contain no values and no part of a secret. An unknown name is shown only inside an area that holds neither environment-only settings nor instruments. It is hidden in `portfolio`, `watchlist`, `providers`, `models` and `database`, and where an area name belongs. The message then gives the source and the closest setting, or the line in `.env`. Entries of maps whose keys the user chooses are never named.
+- **Error messages:** they contain no values and no part of a secret. An unknown name is shown only inside an area that holds neither environment-only settings nor instruments. It is hidden in `portfolio`, `watchlist`, `brokers`, `providers`, `models` and `database`, and where an area name belongs. The message then gives the source and the closest setting, or the line in `.env`. Entries of maps whose keys the user chooses are never named.
 - **Locked settings:** "only" in the tables below marks a setting that accepts a single value, because an FR, NFR or ADR requires it. Changing one needs a decision and a code change.
 - **Hard-coded values:** a test searches `domain/` and `application/` for numbers, times and the names used in `config/`. A value that is not a setting gets `# not a setting: <reason>` at the end of its line.
 - **Traceability:** each run records a hash and version of the effective settings (secrets excluded), so results can be reproduced.
@@ -33,10 +33,11 @@
 | `models.certificate_path` | `AIR_MODELS__CERTIFICATE_PATH` |
 | `database.user` | `AIR_DATABASE__USER` |
 | `database.password` | `AIR_DATABASE__PASSWORD` |
+| `brokers.account_hash_key` | `AIR_BROKERS__ACCOUNT_HASH_KEY`, at least 32 characters. The key of the hash that replaces account numbers on import. Create it once and never change it: a new key makes the same account look like another |
 
 ## Settings catalogue (defaults)
 
-Accepted values and the rules between settings are in `specs/002-typed-settings/spec.md` and `specs/003-settings-catalogue/spec.md`, except where this page differs: ADR-0018 removed the `schedule` and `notifications` areas and changed a few settings (settings version 4). Slice 5 added `database.yaml` (settings version 5; `specs/005-database-migrations/spec.md`).
+Accepted values and the rules between settings are in `specs/002-typed-settings/spec.md` and `specs/003-settings-catalogue/spec.md`, except where this page differs: ADR-0018 removed the `schedule` and `notifications` areas and changed a few settings (settings version 4). Slice 5 added `database.yaml` (settings version 5; `specs/005-database-migrations/spec.md`). Spec 008 added `brokers.account_hash_key` and the broker mapping files (settings version 6; `specs/008-broker-mapping-files/spec.md`).
 
 ### `portfolio.yaml`
 
@@ -92,25 +93,35 @@ Accepted values and the rules between settings are in `specs/002-typed-settings/
 | `failed_folder` | data/imports/failed |
 | `max_file_mb` | 20 (larger files go to `failed/` unread) |
 | `stale_after_days` | 7 (stale-portfolio warning in reports and `status`) |
+| `account_hash_key` | environment-only, null when not set. Needed only to parse an export with a hashed column |
 
 #### Broker mapping files (`config/brokers/<broker>.yaml`)
 
-One file per broker; it describes how that broker's exports map to the canonical model in brd/07-broker-import.md. Shipped default: `nordnet.yaml`. A user can add their own in `config/local/brokers/`. Validated at start-up like all settings.
+One file per broker; it describes how that broker's exports map to the canonical model in brd/07-broker-import.md. Shipped default: `nordnet.yaml`, in the folder `mappings_folder`. Under `dev` and `prod`, a file with the same name in `config/local/brokers/` replaces the shipped one whole, without merging; `demo` and `test` never read that folder. Only brokers in `enabled` are read, and an enabled broker without a file is an error. Every enabled mapping is validated at start-up with the other settings, and is part of the settings hash; `config show` lists each with its version and file. A file ending in `.yml` is an error; other files and subfolders are ignored.
 
-| Key | Meaning |
+Every key not marked optional is required, and unknown keys are errors. Positions and row numbers count from 1.
+
+| Key | Accepted |
 | --- | --- |
-| `broker`, `version` | Identity and version, stored with every import |
-| `<kind>.detect` | Header signature (required header names) and optional file-name pattern; `<kind>` is `holdings` or `transactions` |
-| `<kind>.encoding`, `<kind>.separator` | `auto`, `utf-8` or `utf-16`; separator such as tab, `;` or `,` |
-| `<kind>.decimal`, `<kind>.thousands`, `<kind>.date_format` | Number and date style |
-| `<kind>.header_row` | Header row number; rows before it are skipped |
-| `<kind>.columns` | Canonical field to source column, by name or by position |
-| `<kind>.currency_of` | Which currency column belongs to which amount column |
-| `<kind>.types` | Broker transaction type to canonical type; unlisted types become `unclassified` |
-| `<kind>.signs`, `<kind>.fx_direction` | Sign rules and FX rate direction |
-| `<kind>.dedup` | `broker_txn_id`, or fingerprint fields when the broker has no id |
-| `<kind>.cancellation` | Column that marks a cancelled row |
-| `<kind>.sensitive` | Columns to hash (account numbers) or drop on read |
+| `broker` | Lower-case letters, digits and `_`, equal to the file name without `.yaml` |
+| `version` | Whole number, 1 or more |
+| `holdings`, `transactions` | One section per export kind. At least one of the two |
+| `<kind>.detect.headers` | Header signature: at least two distinct header names, all in the header row of every file of this kind. No signature may be part of another enabled one |
+| `<kind>.detect.file_name` | Optional. A file-name pattern with `*` and `?` |
+| `<kind>.encoding` | `auto` (byte-order mark decides; UTF-8 without one), `utf-8` or `utf-16` (needs a byte-order mark) |
+| `<kind>.separator` | `"\t"`, `";"`, `","` or `"\|"` |
+| `<kind>.decimal` | `","` or `"."` |
+| `<kind>.thousands` | `"."`, `","`, `" "` or `null`. Not equal to `decimal` or `separator` |
+| `<kind>.date_format` | `iso`, or `%d`, `%m` and `%Y` once each with one separator, such as `%d-%m-%Y` |
+| `<kind>.header_row` | Whole number, 1 or more. Lines before it are skipped unread |
+| `<kind>.columns` | Canonical field to source column: a header name, or `{position: <n>, header: <name>}` where a name repeats. Every required field is bound; no column is bound twice |
+| `<kind>.currency_of` | Each bound amount field to the bound currency field that holds its currency |
+| `<kind>.types` | `transactions` only. Broker type to a canonical type (not `unclassified`), or to `{type: <canonical type>, reversal: true}`. Matched regardless of case and surrounding spaces |
+| `<kind>.signs` | Optional, `transactions` only. Canonical type to number field to `as_is`, `negate`, `positive` or `negative` |
+| `<kind>.fx_direction` | `transactions` only, required exactly when `fx_rate` is bound: `amount_per_price` or `price_per_amount` |
+| `<kind>.dedup` | `transactions` only. `broker_txn_id` (bound), or `{fingerprint: [<bound canonical fields>]}` with at least `trade_date`, `type` and `amount` |
+| `<kind>.cancellation` | Optional, `transactions` only. `{pair_on: [<columns>]}`: the columns a row and its cancellation share |
+| `<kind>.sensitive` | Optional. `{hash: [<columns>], drop: [<columns>]}`. A `hash` column is bound and replaced by its keyed hash on read; `account_ref` must be one. A `drop` column is never read |
 
 ### `providers.yaml`
 

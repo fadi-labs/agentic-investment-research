@@ -5,11 +5,18 @@ from typing import Annotated, Any
 import pytest
 from pydantic import Field, SecretStr, ValidationError
 
-from agentic_investment_research.application.settings import masked, settings_hash
+from agentic_investment_research.application.broker_mapping import BrokerMapping
+from agentic_investment_research.application.settings import (
+    LoadedMapping,
+    masked,
+    settings_hash,
+)
 from agentic_investment_research.application.settings_models import (
     Settings,
     SettingsModel,
 )
+from tests.brokers import changed as changed_mapping
+from tests.brokers import nordnet
 
 type Values = dict[str, dict[str, Any]]
 
@@ -23,6 +30,7 @@ SECRETS = [
     "models.certificate_path",
     "database.user",
     "database.password",
+    "brokers.account_hash_key",
 ]
 FREE_MAPS = [
     "portfolio.sleeve_rules",
@@ -1012,3 +1020,60 @@ def test_api_key_is_refused_while_local_auth_is_disabled(documented: Values) -> 
 
     values = changed(values, "models.auth.disable_local_auth", False)
     assert Settings.model_validate(values).models.auth.mode == "api_key"
+
+
+HASH_KEY = "synthetic-hash-key-for-tests-only-0001"
+
+
+def with_hash_key(documented: Values, key: object) -> Settings:
+    return Settings.model_validate(changed(documented, "brokers.account_hash_key", key))
+
+
+def test_account_hash_key_is_masked_and_not_hashed(documented: Values) -> None:
+    settings = with_hash_key(documented, SecretStr(HASH_KEY))
+
+    assert settings.brokers.account_hash_key is not None
+    assert settings.brokers.account_hash_key.get_secret_value() == HASH_KEY
+    shown: Any = masked(settings)
+    assert shown["brokers"]["account_hash_key"] == "********"
+    assert HASH_KEY not in repr(shown)
+    assert settings_hash(settings) == settings_hash(Settings.model_validate(documented))
+
+
+@pytest.mark.parametrize("key", ["x", "short-synthetic-key-31-characters"[:31]])
+def test_short_account_hash_key_is_rejected_without_its_value(
+    documented: Values, key: str
+) -> None:
+    with pytest.raises(ValidationError) as error:
+        with_hash_key(documented, SecretStr(key))
+
+    assert [e["msg"] for e in error.value.errors()] == [
+        "must be at least 32 characters"
+    ]
+    assert key not in str(error.value)
+
+
+def test_account_hash_key_of_32_characters_is_accepted(documented: Values) -> None:
+    key = "k" * 32
+
+    assert with_hash_key(documented, SecretStr(key)).brokers.account_hash_key
+
+
+def loaded_mapping(source: str, **changes: object) -> LoadedMapping:
+    values = nordnet()
+    for path, value in changes.items():
+        values = changed_mapping(values, path.replace("__", "."), value)
+    return LoadedMapping("nordnet", source, BrokerMapping.model_validate(values))
+
+
+def test_hash_covers_the_mappings_but_not_their_files(documented: Values) -> None:
+    settings = Settings.model_validate(documented)
+    shipped = loaded_mapping("config/brokers/nordnet.yaml")
+    local = loaded_mapping("config/local/brokers/nordnet.yaml")
+    other = loaded_mapping("config/brokers/nordnet.yaml", transactions__header_row=2)
+
+    without = settings_hash(settings)
+    assert settings_hash(settings, ()) == without
+    assert settings_hash(settings, [shipped]) != without
+    assert settings_hash(settings, [shipped]) == settings_hash(settings, [local])
+    assert settings_hash(settings, [other]) != settings_hash(settings, [shipped])

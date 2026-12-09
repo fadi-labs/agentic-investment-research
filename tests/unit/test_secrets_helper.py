@@ -48,7 +48,7 @@ def test_fake_secrets_are_long_distinct_and_not_hexadecimal(
     example = (ROOT / ".env.example").read_text(encoding="utf-8")
     variables = re.findall(r"^(AIR_\w+)=$", example, re.MULTILINE)
     assert sorted(fake_secrets) == sorted(set(variables) - {"AIR_PROFILE"})
-    assert len(set(fake_secrets.values())) == 9
+    assert len(set(fake_secrets.values())) == 10
     for name, value in fake_secrets.items():
         assert name.startswith("AIR_")
         searched = value

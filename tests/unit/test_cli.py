@@ -106,7 +106,7 @@ def database(monkeypatch: pytest.MonkeyPatch) -> DatabaseStep:
 
 # The output of `health` with the defaults, a ready database and nothing else set
 HEALTH = re.compile(
-    r"configuration: ok \(profile dev, settings version 5, settings hash "
+    r"configuration: ok \(profile dev, settings version 6, settings hash "
     r"[0-9a-f]{64}\)\n"
     r"database: ok \(research_dev is at the latest migration\)\n"
     r"twelvedata key: missing, set AIR_PROVIDERS__TWELVEDATA_API_KEY\n"
@@ -166,10 +166,10 @@ def test_health_shows_the_hash_of_config_show(
     first = capsys.readouterr().out.splitlines()[0]
     assert shown == [
         "# profile: prod",
-        "# settings version: 5",
+        "# settings version: 6",
         f"# settings hash: {first.split()[-1].rstrip(')')}",
     ]
-    assert first.startswith("configuration: ok (profile prod, settings version 5, ")
+    assert first.startswith("configuration: ok (profile prod, settings version 6, ")
 
 
 def test_health_with_keys_and_foundry_set(
@@ -369,7 +369,10 @@ def test_config_show_prints_the_defaults(
     assert run(monkeypatch, "config", "show") == 0
 
     output = capsys.readouterr().out
-    header = "# profile: dev\n# settings version: 5\n# settings hash: [0-9a-f]{64}\n"
+    header = (
+        "# profile: dev\n# settings version: 6\n# settings hash: [0-9a-f]{64}\n"
+        "# broker mapping: nordnet, version 1, config/brokers/nordnet[.]yaml\n"
+    )
     assert re.match(header + re.escape(DEFAULTS), output)
     assert parse_yaml(output) == documented
     assert len(documented) == 19
@@ -1288,3 +1291,143 @@ def test_demo_with_another_database_stops_every_command(
         "Invalid settings:\n"
         "- AIR_DATABASE__NAME: must end in _demo in the demo profile\n"
     )
+
+
+# Broker mappings at start-up (spec 008)
+
+MAPPING = "config/brokers/nordnet.yaml"
+
+
+def break_mapping(root: Path) -> None:
+    """Leave out the column of the amount, as quickstart step 3 does."""
+    path = root / MAPPING
+    text = path.read_text(encoding="utf-8")
+    assert "\n    amount: Beløb\n" in text
+    path.write_text(text.replace("\n    amount: Beløb\n", "\n"), encoding="utf-8")
+
+
+def test_config_show_lists_the_mapping_after_the_hash(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(monkeypatch, "config", "show") == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[2].startswith("# settings hash: ")
+    assert lines[3] == "# broker mapping: nordnet, version 1, " + MAPPING
+    assert not lines[4].startswith("#")
+    assert "  account_hash_key: null" in lines
+
+
+@pytest.mark.parametrize("command", [("health",), ("config", "show")], ids=" ".join)
+def test_broken_mapping_stops_the_command(
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    database: DatabaseStep,
+    command: tuple[str, ...],
+) -> None:
+    break_mapping(root)
+
+    assert run(monkeypatch, *command) == 1
+
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err == (
+        "Invalid settings:\n"
+        f"- {MAPPING}: transactions.columns: must bind amount\n"
+        f"- {MAPPING}: transactions.currency_of.amount: must be an amount field that "
+        "is bound in columns\n"
+    )
+    assert "Beløb" not in output.err
+    assert database.calls == 0
+
+
+@pytest.mark.parametrize("command", [(), ("health",), ("config", "show")], ids=" ".join)
+def test_help_works_with_a_broken_mapping(
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: tuple[str, ...],
+) -> None:
+    break_mapping(root)
+
+    with pytest.raises(SystemExit) as stopped:
+        run(monkeypatch, *command, "--help")
+
+    assert stopped.value.code == 0
+    assert capsys.readouterr().out.startswith("usage: ")
+
+
+def test_hash_of_health_includes_the_mapping(
+    root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run(monkeypatch, "health")
+    before = capsys.readouterr().out.splitlines()[0]
+    path = root / MAPPING
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("version: 1", "version: 2"), encoding="utf-8")
+
+    run(monkeypatch, "health")
+
+    after = capsys.readouterr().out.splitlines()[0]
+    assert before.startswith("configuration: ok")
+    assert after.startswith("configuration: ok")
+    assert after != before
+
+
+def enable_example(root: Path) -> None:
+    """A copy of the made-up broker's mapping, enabled in config/local/."""
+    folder = root / "config/local/brokers"
+    folder.mkdir(parents=True)
+    example = Path(__file__).parents[1] / "fixtures/synthetic/brokers/examplebroker"
+    (folder / "examplebroker.yaml").write_text(
+        (example / "examplebroker.yaml").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    (root / "config/local/brokers.yaml").write_text(
+        "enabled: [nordnet, examplebroker]\n", encoding="utf-8"
+    )
+
+
+def shown_mappings(output: str) -> list[str]:
+    return [line for line in output.splitlines() if line.startswith("# broker mapping")]
+
+
+@pytest.mark.parametrize("profile", ["dev", "prod"])
+def test_config_show_lists_a_local_mapping(
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    profile: str,
+) -> None:
+    monkeypatch.setenv("AIR_PROFILE", profile)
+    run(monkeypatch, "config", "show")
+    before = capsys.readouterr().out.splitlines()[2]
+    enable_example(root)
+
+    assert run(monkeypatch, "config", "show") == 0
+
+    output = capsys.readouterr().out
+    assert shown_mappings(output) == [
+        "# broker mapping: nordnet, version 1, config/brokers/nordnet.yaml",
+        "# broker mapping: examplebroker, version 1, "
+        "config/local/brokers/examplebroker.yaml",
+    ]
+    assert output.splitlines()[2] != before
+
+
+@pytest.mark.parametrize("profile", ["demo", "test"])
+def test_demo_and_test_load_only_shipped_mappings(
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    profile: str,
+) -> None:
+    enable_example(root)
+    (root / "config/local/brokers/nordnet.yaml").write_text("broker: [\n")
+    monkeypatch.setenv("AIR_PROFILE", profile)
+
+    assert run(monkeypatch, "config", "show") == 0
+
+    assert shown_mappings(capsys.readouterr().out) == [
+        "# broker mapping: nordnet, version 1, config/brokers/nordnet.yaml"
+    ]

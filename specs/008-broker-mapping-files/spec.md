@@ -113,7 +113,9 @@ Messages name the mapping file and the key path, for example `config/brokers/nor
    - `account_ref` mapped to a column not listed under `sensitive.hash`
    - `fx_rate` mapped without `fx_direction`
    - `dedup: broker_txn_id` without `broker_txn_id` mapped, or a fingerprint without `trade_date`, `type` and `amount`
-   - a column listed under `cancellation.pair_on` or `sensitive` that does not appear among the columns the mapping reads or the signature
+   - a column listed under `sensitive.hash` that is not bound in `columns`, or a column listed under `sensitive.drop` that the mapping reads
+
+   A column listed under `cancellation.pair_on` or `sensitive.drop` that is missing from the export's header row is checked when an export is read instead, because only the header shows it. It fails that file, and the error names the column.
 3. **Given** mistakes in two mappings, **When** a command runs, **Then** one message lists both.
 4. **Given** `nordnet` in `brokers.enabled` and no `nordnet.yaml` in either mapping folder, **When** a command runs, **Then** it exits non-zero and names `brokers.enabled` and `nordnet`.
 5. **Given** a broken mapping that is not in `brokers.enabled`, **When** a command runs, **Then** it is not read and the command goes on.
@@ -217,7 +219,7 @@ A file **contains a signature** when one of its lines, split by that kind's sepa
 - **Numbers**: a leading `-` or `+` is accepted; the thousands separator must split the integer part into groups of three. `1.23,4`, `1,2,3`, `12-`, `(5)`, `1e3`, `NaN` and empty text where a number is required are errors. Values are kept exactly as written, with no rounding.
 - **Dates**: an impossible date, such as `2026-02-30`, is an error. Dates have no time and no time zone.
 - **Text**: cells are trimmed of surrounding spaces. Text is never interpreted, evaluated or used as a formula (T13).
-- **Unknown type text**: the warning for an unlisted type names the type only when it is at most 40 characters of letters, digits, spaces, `-` and `.`; otherwise it says "unreadable type". Logs never contain it.
+- **Unknown type text**: the warning for an unlisted type names the type only when it is at most 40 characters of letters, spaces, `-` and `.`, with no digits; otherwise it says "unreadable type". Logs never contain it.
 - **Amount without currency**: an amount with a value and an empty currency is a row error. An empty amount needs no currency.
 - **Repeated header names**: allowed only when every column with that name that the mapping reads is bound by position. A name-bound column whose header repeats is a file error.
 - **Extra columns**: columns the mapping does not read are ignored and never kept.
@@ -280,7 +282,7 @@ A file **contains a signature** when one of its lines, split by that kind's sepa
 - **SC-001**: Both Nordnet samples and both examplebroker samples parse to their expected rows with 0 differences in any field.
 - **SC-002**: Every mapping mistake in User Story 2 stops every command with a non-zero exit code and a message naming the file and key, with no value from the mapping.
 - **SC-003**: Every Nordnet type in User Story 1 maps to its canonical type, and an unlisted type gives an `unclassified` row and a warning. 0 rows are dropped.
-- **SC-004**: A planted account number and every planted cell value appear 0 times in canonical rows, errors, warnings, log records and spans.
+- **SC-004**: A planted account number and every planted cell value appear 0 times in canonical rows, errors, warnings, log records and spans. The one exception is an unlisted type's own text in its warning, shown only as the edge case "Unknown type text" allows.
 - **SC-005**: Every amount in the expected rows equals its written decimal value exactly and has the currency of its bound column.
 - **SC-006**: Adding examplebroker changes 0 files under `src/`.
 - **SC-007**: The T5 check fails on a planted UTF-16 and UTF-8 copy of a sample outside `tests/fixtures/synthetic/`, passes on the delivered repository, and refuses a commit through the installed hook.

@@ -27,7 +27,7 @@ Filings, announcements, news and agents. This also leaves out:
 
 | # | Name | FRs | Depends on | Status | Spec |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Broker mapping files | FR-003, FR-007, FR-008 | Phase 1 slices 1 to 6 | in progress | [008](../../specs/008-broker-mapping-files/) |
+| 1 | Broker mapping files | FR-003, FR-007, FR-008 | Phase 1 slices 1 to 6 | done | [008](../../specs/008-broker-mapping-files/) |
 | 2 | Import command and ledger storage | FR-001, FR-002, FR-004, FR-005, FR-009 (`import` part) | 1 | planned | |
 | 3 | Instruments | FR-006, FR-021 (reference data part) | 2 | planned | |
 | 4 | Prices and FX | FR-010 to FR-014 | 3, Phase 1 slice 7 | planned | |
@@ -48,7 +48,7 @@ Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status`
 
 1. `config/brokers/nordnet.yaml` describes the Nordnet holdings and transactions exports in brd/07, and maps every type in open question 5. The account number in `Depot` is hashed on read. A user's own mapping in `config/local/brokers/` also loads, except in the `demo` and `test` profiles. `brokers.enabled` decides which mappings are active.
 2. Every enabled mapping is validated at start-up: the schema, every required canonical field mapped, every amount bound to its currency column, every listed broker type mapped to a canonical type, and a header signature for each kind. An invalid mapping stops start-up with a message that names the file and key and shows no values.
-3. One generic parser handles each mapping's format settings: encoding (`auto` reads the byte-order mark, or `utf-8` or `utf-16`), separator, decimal and thousands style, date format, header row, and columns by name or by position. Nordnet's six `Valuta` columns bind by position. Sign rules, FX direction, cancellation and sensitive columns apply on read. Amounts become `Decimal` with their currency, and nothing is converted.
+3. One generic parser handles each mapping's format settings: encoding (`auto` reads the byte-order mark, or `utf-8` or `utf-16`), separator, decimal and thousands style, date format, header row, and columns by name or by position. Nordnet's five `Valuta` columns bind by position. Sign rules, FX direction, cancellation and sensitive columns apply on read. Amounts become `Decimal` with their currency, and nothing is converted.
 4. A broker type the mapping does not list becomes `unclassified` with a warning. No row is dropped.
 5. The account number is hashed on read. It never appears in canonical rows, logs, traces or error messages.
 6. Each mapping ships with a synthetic sample in `tests/fixtures/synthetic/brokers/<broker>/` and its expected canonical rows, and a contract test compares them. The Nordnet holdings sample is UTF-16 with a byte-order mark and tab-separated; the transactions sample is UTF-8 and tab-separated, both with Danish decimal commas.
@@ -316,7 +316,7 @@ Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status`
 
     The export writes the types in capitals (`KØBT`, `ANNULLERET KØB`), so the slice 1 spec decides whether names match regardless of case. Any other type is imported as `unclassified` with a warning.
 
-    The column list matches brd/07, with six `Valuta` columns.
+    The column list matches brd/07, with five `Valuta` columns (spec 008 found that "six" was a miscount).
 
     How a cancelled purchase looks, from the maintainer's real export (values not recorded here):
 

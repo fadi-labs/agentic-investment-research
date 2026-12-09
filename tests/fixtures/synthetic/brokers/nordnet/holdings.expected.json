@@ -1,0 +1,78 @@
+[
+  {
+    "row_number": 2,
+    "account_ref": null,
+    "name": "Synthetic Bank A/S",
+    "isin": "DK0000000001",
+    "ticker": null,
+    "exchange": "Synthetic Copenhagen",
+    "currency": "DKK",
+    "quantity": "1250",
+    "avg_cost": {
+      "value": "152.30",
+      "currency": "DKK"
+    },
+    "last_price": {
+      "value": "160.10",
+      "currency": "DKK"
+    },
+    "as_of": null
+  },
+  {
+    "row_number": 3,
+    "account_ref": null,
+    "name": "Synthetic Tech Inc",
+    "isin": null,
+    "ticker": null,
+    "exchange": "Synthetic Nasdaq",
+    "currency": "USD",
+    "quantity": "20",
+    "avg_cost": {
+      "value": "150.25",
+      "currency": "USD"
+    },
+    "last_price": {
+      "value": "171.02",
+      "currency": "USD"
+    },
+    "as_of": null
+  },
+  {
+    "row_number": 4,
+    "account_ref": null,
+    "name": "Synthetic World ETF",
+    "isin": "IE0000000001",
+    "ticker": null,
+    "exchange": "Synthetic Xetra",
+    "currency": "EUR",
+    "quantity": "12",
+    "avg_cost": {
+      "value": "85.40",
+      "currency": "EUR"
+    },
+    "last_price": {
+      "value": "91.15",
+      "currency": "EUR"
+    },
+    "as_of": null
+  },
+  {
+    "row_number": 5,
+    "account_ref": null,
+    "name": "Synthetic Global Index ETF",
+    "isin": "DK0000000002",
+    "ticker": null,
+    "exchange": "Synthetic Copenhagen",
+    "currency": "DKK",
+    "quantity": "3400",
+    "avg_cost": {
+      "value": "1024.75",
+      "currency": "DKK"
+    },
+    "last_price": {
+      "value": "1101.5",
+      "currency": "DKK"
+    },
+    "as_of": null
+  }
+]

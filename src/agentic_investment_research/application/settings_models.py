@@ -319,6 +319,13 @@ class WatchlistSettings(SettingsModel):
         return value
 
 
+def _hash_key(value: SecretStr) -> SecretStr:
+    """Refuse a key short enough to guess, which would let account numbers be found."""
+    if len(value.get_secret_value()) < 32:  # not a setting: the least for a key
+        raise PydanticCustomError("hash_key", "must be at least 32 characters")
+    return value
+
+
 class BrokersSettings(SettingsModel):
     enabled: Unique[Text]
     mappings_folder: Text
@@ -327,6 +334,8 @@ class BrokersSettings(SettingsModel):
     failed_folder: Text
     max_file_mb: Positive
     stale_after_days: Positive
+    # The key of the hash that replaces account numbers on import
+    account_hash_key: Annotated[SecretStr, AfterValidator(_hash_key)] | None = None
 
 
 class PricesSettings(SettingsModel):

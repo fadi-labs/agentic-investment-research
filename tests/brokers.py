@@ -1,0 +1,185 @@
+"""Mappings as Python values, for unit tests that change one key at a time.
+
+The base is the shipped Nordnet mapping as the contract gives it. All values are
+synthetic.
+"""
+
+import copy
+from typing import Any
+
+HASH_KEY = "synthetic-hash-key-for-tests-only-0001"
+
+type Values = dict[str, Any]
+
+
+def nordnet() -> Values:
+    """The mapping in specs/008-broker-mapping-files/contracts/mapping-files.md."""
+    return {
+        "broker": "nordnet",
+        "version": 1,
+        "holdings": {
+            "detect": {
+                "headers": [
+                    "Navn",
+                    "GAK/gns. kurs",
+                    "Seneste kurs",
+                    "Belåningsværdi DKK",
+                    "Market",
+                ]
+            },
+            "encoding": "auto",
+            "separator": "\t",
+            "decimal": ",",
+            "thousands": ".",
+            "date_format": "iso",
+            "header_row": 1,
+            "columns": {
+                "name": "Navn",
+                "currency": "Valuta",
+                "quantity": "Antal",
+                "avg_cost": "GAK/gns. kurs",
+                "last_price": "Seneste kurs",
+                "isin": "ISIN",
+                "exchange": "Market",
+            },
+            "currency_of": {"avg_cost": "currency", "last_price": "currency"},
+        },
+        "transactions": {
+            "detect": {
+                "headers": [
+                    "Id",
+                    "Bogføringsdag",
+                    "Handelsdag",
+                    "Valørdag",
+                    "Transaktionstype",
+                    "Makuleringsdato",
+                ]
+            },
+            "encoding": "auto",
+            "separator": "\t",
+            "decimal": ",",
+            "thousands": ".",
+            "date_format": "iso",
+            "header_row": 1,
+            "columns": {
+                "broker_txn_id": "Id",
+                "booking_date": "Bogføringsdag",
+                "trade_date": "Handelsdag",
+                "settle_date": "Valørdag",
+                "account_ref": "Depot",
+                "type": "Transaktionstype",
+                "ticker": "Værdipapirer",
+                "isin": "ISIN",
+                "quantity": "Antal",
+                "price": "Kurs",
+                "fees": "Samlede afgifter",
+                "fees_currency": {"position": 13, "header": "Valuta"},
+                "amount": "Beløb",
+                "amount_currency": {"position": 15, "header": "Valuta"},
+                "cost_basis": "Indkøbsværdi",
+                "cost_basis_currency": {"position": 17, "header": "Valuta"},
+                "realised_result": "Resultat",
+                "realised_result_currency": {"position": 19, "header": "Valuta"},
+                "fx_rate": "Vekslingskurs",
+                "text": "Transaktionstekst",
+                "cancelled_on": "Makuleringsdato",
+                "brokerage": "Kurtage",
+                "brokerage_currency": {"position": 28, "header": "Valuta"},
+            },
+            "currency_of": {
+                "fees": "fees_currency",
+                "amount": "amount_currency",
+                "cost_basis": "cost_basis_currency",
+                "realised_result": "realised_result_currency",
+                "price": "realised_result_currency",
+                "brokerage": "brokerage_currency",
+            },
+            "types": {
+                "Indsættelse": "deposit",
+                "Indbetaling": "deposit",
+                "Hævning": "withdrawal",
+                "Købt": "buy",
+                "Solgt": "sell",
+                "Annulleret køb": {"type": "buy", "reversal": True},
+                "Depotrente": "interest",
+                "Overbelåningsrente": "interest",
+                "Udbytte": "dividend",
+                "Udbytteskat": "tax_withheld",
+                "Fission indlæg": "corporate_action",
+            },
+            "signs": {"sell": {"quantity": "negative"}},
+            "fx_direction": "amount_per_price",
+            "dedup": "broker_txn_id",
+            "cancellation": {"pair_on": ["Notanummer", "Verifikationsnummer"]},
+            "sensitive": {"hash": ["Depot"], "drop": ["Saldo"]},
+        },
+    }
+
+
+_REMOVE = object()
+REMOVE: Any = _REMOVE
+
+
+def changed(values: Values, path: str, value: object) -> Values:
+    """Return a copy with the key at a dotted path set, or removed with `REMOVE`."""
+    result = copy.deepcopy(values)
+    *parents, last = path.split(".")
+    here: Any = result
+    for key in parents:
+        here = here[int(key)] if isinstance(here, list) else here[key]
+    if value is _REMOVE:
+        del here[last]
+    elif isinstance(here, list):
+        here[int(last)] = value
+    else:
+        here[last] = value
+    return result
+
+
+# The full Nordnet transactions header: 30 columns, five `Valuta`
+TRANSACTION_HEADER = [
+    "Id",
+    "Bogføringsdag",
+    "Handelsdag",
+    "Valørdag",
+    "Depot",
+    "Transaktionstype",
+    "Værdipapirer",
+    "ISIN",
+    "Antal",
+    "Kurs",
+    "Rente",
+    "Samlede afgifter",
+    "Valuta",
+    "Beløb",
+    "Valuta",
+    "Indkøbsværdi",
+    "Valuta",
+    "Resultat",
+    "Valuta",
+    "Totalt antal",
+    "Saldo",
+    "Vekslingskurs",
+    "Transaktionstekst",
+    "Makuleringsdato",
+    "Notanummer",
+    "Verifikationsnummer",
+    "Kurtage",
+    "Valuta",
+    "Middelkurs",
+    "Oprindelig rente",
+]
+HOLDING_HEADER = [
+    "Navn",
+    "Valuta",
+    "Antal",
+    "GAK/gns. kurs",
+    "I dag %",
+    "Seneste kurs",
+    "Belåningsværdi DKK",
+    "Værdi DKK",
+    "Afkast",
+    "Afkast DKK",
+    "ISIN",
+    "Market",
+]

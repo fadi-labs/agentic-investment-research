@@ -80,6 +80,17 @@ precedence, validation, and environment-variable syntax.
 | `failed_folder` | Destination for files that could not be imported. | `data/imports/failed` |
 | `max_file_mb` | Maximum import-file size. | `20` |
 | `stale_after_days` | Age after which the portfolio is reported as stale. | `7` |
+| `account_hash_key` | Environment-only: `AIR_BROKERS__ACCOUNT_HASH_KEY`, at least 32 characters. The key of the hash that replaces account numbers on import. Create it once and never change it. | not set |
+
+### `brokers/` and `local/brokers/`
+
+One mapping file per broker, `<broker>.yaml`, describes its export formats
+([broker import](../docs/brd/07-broker-import.md); keys in
+[configuration](../docs/brd/08-configuration.md#broker-mapping-files-configbrokersbrokeryaml)).
+`brokers/nordnet.yaml` ships with the app. A mapping of your own goes in
+`local/brokers/`, and a file there with the same name replaces the shipped one whole,
+except in the `demo` and `test` profiles, which never read that folder. Only the brokers
+in `enabled` are read, and each is validated at start-up; `config show` lists them.
 
 ### `technicals.yaml`
 

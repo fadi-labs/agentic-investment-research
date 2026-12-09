@@ -14,6 +14,7 @@ ENDPOINT = "https://kirwglwklpkwysnnyktlqnxygysm.openai.azure.com/openai/v1/"
 FAKE_SECRETS = {
     "AIR_DATABASE__USER": "WlRwigpXQJGhxRsMUUmsWVwZlNHl",
     "AIR_DATABASE__PASSWORD": "JMwOmsymiXsJRsSWShJvYNzIXnlS",
+    "AIR_BROKERS__ACCOUNT_HASH_KEY": "RqMvXzpTkWnLsYjQhUuGoPrNwKxZtViMlSyQ",
     "AIR_PROVIDERS__TWELVEDATA_API_KEY": "TsnYxzsKQuoYtTgsqhHVZZzJKTKy",
     "AIR_PROVIDERS__EODHD_API_KEY": "oRjrNYLmOvlYOOKkTNQzMlsxORrh",
     "AIR_PROVIDERS__FINNHUB_API_KEY": "hUnwXJswSOHTwMMZRxYQQRpKRzPG",

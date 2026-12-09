@@ -90,7 +90,7 @@ def check_health(
         "configuration",
         "ok",
         f"profile {loaded.profile}, settings version {SETTINGS_VERSION}, "
-        f"settings hash {settings_hash(settings)}",
+        f"settings hash {settings_hash(settings, loaded.broker_mappings)}",
     )
     try:
         prepare_database(loaded)

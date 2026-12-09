@@ -1,0 +1,96 @@
+broker: nordnet
+version: 1
+
+holdings:
+  detect:
+    headers:
+      - Navn
+      - GAK/gns. kurs
+      - Seneste kurs
+      - Belåningsværdi DKK
+      - Market
+  encoding: auto            # UTF-16 with a byte-order mark
+  separator: "\t"
+  decimal: ","
+  thousands: "."
+  date_format: iso          # no date column; kept for completeness
+  header_row: 1
+  columns:
+    name: Navn
+    currency: Valuta
+    quantity: Antal
+    avg_cost: GAK/gns. kurs
+    last_price: Seneste kurs
+    isin: ISIN
+    exchange: Market
+  currency_of:
+    avg_cost: currency
+    last_price: currency
+
+transactions:
+  detect:
+    headers:
+      - Id
+      - Bogføringsdag
+      - Handelsdag
+      - Valørdag
+      - Transaktionstype
+      - Makuleringsdato
+  encoding: auto            # UTF-8 in the sample
+  separator: "\t"
+  decimal: ","
+  thousands: "."
+  date_format: iso
+  header_row: 1
+  columns:
+    broker_txn_id: Id
+    booking_date: Bogføringsdag
+    trade_date: Handelsdag
+    settle_date: Valørdag
+    account_ref: Depot
+    type: Transaktionstype
+    ticker: Værdipapirer
+    isin: ISIN
+    quantity: Antal
+    price: Kurs
+    fees: Samlede afgifter
+    fees_currency: {position: 13, header: Valuta}
+    amount: Beløb
+    amount_currency: {position: 15, header: Valuta}
+    cost_basis: Indkøbsværdi
+    cost_basis_currency: {position: 17, header: Valuta}
+    realised_result: Resultat
+    realised_result_currency: {position: 19, header: Valuta}
+    fx_rate: Vekslingskurs
+    text: Transaktionstekst
+    cancelled_on: Makuleringsdato
+    brokerage: Kurtage
+    brokerage_currency: {position: 28, header: Valuta}
+  currency_of:
+    fees: fees_currency
+    amount: amount_currency
+    cost_basis: cost_basis_currency
+    realised_result: realised_result_currency
+    price: realised_result_currency   # Kurs has no Valuta of its own (spec, Assumptions)
+    brokerage: brokerage_currency
+  types:
+    Indsættelse: deposit
+    Indbetaling: deposit
+    Hævning: withdrawal
+    Købt: buy
+    Solgt: sell
+    Annulleret køb: {type: buy, reversal: true}
+    Depotrente: interest
+    Overbelåningsrente: interest
+    Udbytte: dividend
+    Udbytteskat: tax_withheld
+    Fission indlæg: corporate_action
+  signs:
+    sell: {quantity: negative}
+  fx_direction: amount_per_price    # DKK per unit of the instrument's currency
+  dedup: broker_txn_id
+  cancellation:
+    pair_on: [Notanummer, Verifikationsnummer]
+  sensitive:
+    hash: [Depot]
+    drop: [Saldo]

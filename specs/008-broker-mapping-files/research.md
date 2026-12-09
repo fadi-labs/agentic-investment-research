@@ -30,7 +30,7 @@ Decisions behind [plan.md](plan.md). Each has the decision, the reason and what 
 
 - **Decision**: rules within one mapping are `model_validator`s on the mapping model and raise errors with a location, so the message names the key. Rules across mappings (a signature that is a subset of another enabled one) run in `mapping_files.py` after each mapping is valid, and name both files.
 - **"Same source column bound twice"**: compared as written, by name or by position. A name-bound column and a position-bound column can only be compared against a real header row, so the parser checks that case when it reads the header, as a file error.
-- **`pair_on` and `sensitive`**: a column under `pair_on` is a column the mapping reads, for `pair_ref`, so the parser's header check (REQ-006) catches a misspelt one. A column under `sensitive.hash` must also be bound in `columns`, because otherwise nothing is hashed. A column under `sensitive.drop` must not be bound in `columns` or `pair_on`.
+- **`pair_on` and `sensitive`**: a column under `pair_on` is a column the mapping reads, for `pair_ref`, so the parser's header check (REQ-006) catches a misspelt one. A column under `sensitive.hash` must also be bound in `columns`, because otherwise nothing is hashed. A column under `sensitive.drop` must not be bound in `columns` or `pair_on`, and the parser's header check fails a file whose header lacks it, so a misspelt one is not silently ignored.
 - **`signs` and `fx_direction`** apply only to `transactions`, because holding rows have no type and no FX rate. Both keys under `holdings` are unknown keys.
 
 ## R6. Decoding
@@ -64,7 +64,7 @@ Decisions behind [plan.md](plan.md). Each has the decision, the reason and what 
 
 ## R11. Unclassified types and warnings
 
-- **Decision**: a type is matched after `str.strip()` and `str.casefold()`. Mapping validation applies the same normalisation to the keys of `types` and rejects two that become equal. A warning names the type only if it matches `[\w .-]{1,40}` after trimming, with letters from any alphabet; otherwise it says `unreadable type`.
+- **Decision**: a type is matched after `str.strip()` and `str.casefold()`. Mapping validation applies the same normalisation to the keys of `types` and rejects two that become equal. A warning names the type only if, after trimming, it is 1 to 40 characters, each a letter from any alphabet (`str.isalpha()`), a space, `-` or `.`, so no digits of any kind and no `_`; otherwise it says `unreadable type`.
 
 ## R12. Logging and tracing
 

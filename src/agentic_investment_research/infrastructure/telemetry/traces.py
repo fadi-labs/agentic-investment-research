@@ -143,7 +143,7 @@ class CommandSpan:
         self, loaded: LoadedSettings[Settings], run_id: str, command: Command
     ) -> None:
         self._tracing = Tracing(loaded.settings.logging, run_id)
-        self._settings_hash = settings_hash(loaded.settings)
+        self._settings_hash = settings_hash(loaded.settings, loaded.broker_mappings)
         self._span = self._tracing.provider.get_tracer(__name__).start_span(
             command, attributes={"command": command, "profile": loaded.profile}
         )

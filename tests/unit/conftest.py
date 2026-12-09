@@ -76,6 +76,7 @@ def documented() -> dict[str, dict[str, Any]]:
             "failed_folder": "data/imports/failed",
             "max_file_mb": 20,
             "stale_after_days": 7,
+            "account_hash_key": None,
         },
         "providers": {
             "prices": {

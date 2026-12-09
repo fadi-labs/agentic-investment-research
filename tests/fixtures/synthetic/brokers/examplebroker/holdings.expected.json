@@ -1,0 +1,56 @@
+[
+  {
+    "row_number": 4,
+    "account_ref": "462b72537a09d3f1415da11f76b144c220bc4e46c2f07a9fad9ffdab9050b3cf",
+    "name": "Synthetic Motors; Class A",
+    "isin": "US0000000003",
+    "ticker": "SYNM",
+    "exchange": "Synthetic NYSE",
+    "currency": "USD",
+    "quantity": "1005",
+    "avg_cost": {
+      "value": "210.40",
+      "currency": "USD"
+    },
+    "last_price": {
+      "value": "1225.10",
+      "currency": "USD"
+    },
+    "as_of": "2026-03-31"
+  },
+  {
+    "row_number": 5,
+    "account_ref": "462b72537a09d3f1415da11f76b144c220bc4e46c2f07a9fad9ffdab9050b3cf",
+    "name": "Synthetic Euro Bond Fund",
+    "isin": "LU0000000004",
+    "ticker": "SYNB",
+    "exchange": "Synthetic Paris",
+    "currency": "EUR",
+    "quantity": "250",
+    "avg_cost": {
+      "value": "98.75",
+      "currency": "EUR"
+    },
+    "last_price": {
+      "value": "101.20",
+      "currency": "EUR"
+    },
+    "as_of": "2026-03-31"
+  },
+  {
+    "row_number": 6,
+    "account_ref": "462b72537a09d3f1415da11f76b144c220bc4e46c2f07a9fad9ffdab9050b3cf",
+    "name": "Synthetic Small Cap",
+    "isin": null,
+    "ticker": "SYNS",
+    "exchange": "Synthetic Stockholm",
+    "currency": "SEK",
+    "quantity": "40",
+    "avg_cost": {
+      "value": "85.10",
+      "currency": "SEK"
+    },
+    "last_price": null,
+    "as_of": "2026-03-31"
+  }
+]

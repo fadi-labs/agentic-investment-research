@@ -1,0 +1,87 @@
+# A made-up broker, to prove that a new format needs only a mapping (spec 008, User
+# Story 3). It lives in the test fixtures so that no installation can enable it, and
+# every header name is invented. It differs from Nordnet in every setting.
+broker: examplebroker
+version: 1
+
+holdings:
+  detect:
+    headers:
+      - Account no.
+      - Security name
+      - Position
+      - Average price
+  encoding: utf-8           # without a byte-order mark
+  separator: ";"
+  decimal: "."
+  thousands: ","
+  date_format: "%d/%m/%Y"
+  header_row: 3             # after two lines of preamble
+  columns:
+    account_ref: Account no.
+    as_of: Valuation date
+    name: Security name
+    ticker: Symbol
+    isin: ISIN code
+    exchange: Venue
+    currency: Currency
+    quantity: Position
+    avg_cost: Average price
+    last_price: Last price
+  currency_of:
+    avg_cost: currency
+    last_price: currency
+  sensitive:
+    hash: [Account no.]
+
+transactions:
+  detect:
+    headers:
+      - Account no.
+      - Trade date
+      - Transaction kind
+      - Net amount
+  encoding: auto            # UTF-16 big-endian with a byte-order mark
+  separator: ";"
+  decimal: "."
+  thousands: ","
+  date_format: "%d/%m/%Y"
+  header_row: 3
+  columns:
+    trade_date: Trade date
+    settle_date: Settlement date
+    account_ref: Account no.
+    type: Transaction kind
+    name: Security name
+    isin: ISIN code
+    ticker: Symbol
+    quantity: Units
+    price: Unit price
+    price_currency: Price currency
+    fees: Commission
+    amount: Net amount
+    amount_currency: Account currency
+    fx_rate: Exchange rate
+    text: Description
+  currency_of:
+    price: price_currency
+    fees: amount_currency
+    amount: amount_currency
+  types:
+    Buy: buy
+    Sell: sell
+    Dividend: dividend
+    Fee: fee
+    Interest: interest
+    Cash in: deposit
+    Cash out: withdrawal
+  signs:                    # amounts are unsigned in the file
+    buy: {amount: negative}
+    sell: {amount: positive, quantity: negative}
+    fee: {amount: negative}
+    withdrawal: {amount: negative}
+  fx_direction: price_per_amount   # units of the price currency for one of the amount's
+  dedup:
+    fingerprint: [account_ref, trade_date, type, isin, quantity, amount]
+  sensitive:
+    hash: [Account no.]
