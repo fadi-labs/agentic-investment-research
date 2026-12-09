@@ -59,6 +59,14 @@ AIR_DATABASE__USER='research'
 AIR_DATABASE__PASSWORD='choose-a-long-password'
 ```
 
+Also in `.env`, set the key that replaces your broker account number by a hash when exports are read. See [broker mappings](#broker-mappings) for how to create it, and keep it: it must never change.
+
+Install the git hook that refuses to commit a real broker export, once per clone:
+
+```shell
+git config core.hooksPath .githooks
+```
+
 Then:
 
 ```shell
@@ -143,7 +151,30 @@ How to write values, in YAML and in variables:
 - A key with nothing after it, or only a comment, such as `max_broad_etf_weight: # 0.3`, is an error, even if a later source overrides it. Write `null` or `~` to set null.
 - Write `AIR_` names in capitals. On Linux and in `.env`, a name such as `air_profile` is an error.
 
-Any mistake, including an unknown setting or `AIR_` variable, stops every command with a message that says what to fix. Messages leave out values, and names that could contain a secret or a held instrument. An unknown name in `portfolio`, `watchlist`, `providers` or `models`, or in place of an area, is therefore reported only by its file and parent setting, or its line in `.env`.
+Any mistake, including an unknown setting or `AIR_` variable, stops every command with a message that says what to fix. Messages leave out values, and names that could contain a secret or a held instrument. An unknown name in `portfolio`, `watchlist`, `brokers`, `providers` or `models`, or in place of an area, is therefore reported only by its file and parent setting, or its line in `.env`.
+
+## Broker mappings
+
+Your broker's exports are read through a mapping file, which describes the format of each export: encoding, separator, number and date style, which column holds which value, the transaction types, and the columns to hash or drop. `config/brokers/nordnet.yaml` ships with the app. `config show` lists each mapping in use with its version and file.
+
+To add a broker without changing code:
+
+1. Export the holdings and transactions files from your broker, and look at their format on your own machine. Never commit them, nor copy them into the repository: the hook and CI refuse any file with the header of a known export outside `tests/fixtures/synthetic/`.
+2. Write `config/local/brokers/<broker>.yaml`, with `broker: <broker>`. The keys are in [brd/08](docs/brd/08-configuration.md#broker-mapping-files-configbrokersbrokeryaml), and `config/brokers/nordnet.yaml` and `tests/fixtures/synthetic/brokers/examplebroker/examplebroker.yaml` are examples. A file there named like a shipped one replaces it whole.
+3. Enable it in `config/local/brokers.yaml`, for example `enabled: [nordnet, <broker>]`.
+4. Run `uv run agentic-investment-research config show`. A mistake in the mapping stops every command with a message that names the file and the key.
+
+To ship a mapping with the app instead, put it in `config/brokers/`, with synthetic samples and their expected rows in `tests/fixtures/synthetic/brokers/<broker>/` and a case in `tests/contract/test_broker_mappings.py`. The `demo` and `test` profiles read only shipped mappings.
+
+### Account hash key
+
+Account numbers are replaced by a keyed hash as soon as an export is read, so the number itself is never stored, logged or shown. The key is `AIR_BROKERS__ACCOUNT_HASH_KEY`, at least 32 characters. It is a random value you create once, never a broker password:
+
+```shell
+uv run python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Put the result in `.env` in single quotes, as `AIR_BROKERS__ACCOUNT_HASH_KEY='...'`, and keep it with your other secrets. **Never change or lose it:** with another key, the same account gets another hash, and an import would take it for a different account. Commands that read no export do not need it.
 
 ## Database
 
@@ -234,9 +265,12 @@ uv run ruff format --check .
 uv run mypy src
 uv run lint-imports
 uv run pytest -n auto
+uv run python scripts/check_broker_signatures.py
 ```
 
 `-n auto` runs the tests in parallel. Leave it out when you run only a few.
+
+The last check fails if a tracked file outside `tests/fixtures/synthetic/` holds the header of a broker export, from any mapping in `config/brokers/` or `config/local/brokers/` (threat T5). It names the file, broker and kind, never the content. The git hook runs it on the staged files before each commit, after you install it with `git config core.hooksPath .githooks`; CI runs it on every tracked file.
 
 The integration tests need a running Docker. They start their own throwaway PostgreSQL, never use yours, and remove it afterwards. They also build the app image under their own throwaway name, never `agentic-investment-research:local`, and start the stack, each test as its own Docker Compose project with its own ports, and never read your `.env` or `config/local/`. The first run downloads the images. Without Docker, they fail with a message that says so.
 

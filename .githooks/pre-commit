@@ -1,0 +1,4 @@
+#!/bin/sh
+# Refuse a commit that would add a real broker export (threat T5). Install once per
+# clone with: git config core.hooksPath .githooks
+exec uv run python scripts/check_broker_signatures.py --staged

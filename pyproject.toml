@@ -39,6 +39,7 @@ select = ["E4", "E7", "E9", "F", "I", "B", "UP", "DTZ", "INP"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["INP001"]
+"scripts/**" = ["INP001"]
 
 [tool.mypy]
 strict = true
