@@ -110,7 +110,7 @@ Before User Story 4, because the stack needs the image.
   - With `config/local/policy.yaml`, `config show` in the container shows its value, and writing into `/app/config` fails; without `config/local/`, `health` passes and no such folder is created (US4-AS4)
   - `AIR_DATABASE__PORT` set to a free port: the host reaches PostgreSQL there, and `health` in the container passes (US4-AS5)
   - With `postgres` stopped, `run --rm --no-deps app` exits non-zero with the database message (US4-AS6)
-- [ ] T014 [US4] Raise `timeout-minutes` of the `checks` job in `.github/workflows/ci.yml` to 20 (REQ-009; research.md R8). Verify US5-AS3 after the push: the CI test step runs `tests/integration/test_image.py` and `tests/integration/test_stack.py` with 0 skipped, and no workflow step pushes an image
+- [X] T014 [US4] Raise `timeout-minutes` of the `checks` job in `.github/workflows/ci.yml` to 20 (REQ-009; research.md R8). Verify US5-AS3 after the push: the CI test step runs `tests/integration/test_image.py` and `tests/integration/test_stack.py` with 0 skipped, and no workflow step pushes an image
 
 **Checkpoint**: User Stories 4 and 5 pass
 
@@ -138,7 +138,7 @@ Before User Story 4, because the stack needs the image.
 - [X] T017 [P] Update `docs/architecture/test-strategy.md` with the image and stack tests among the integration tests, and in `docs/phases/phase-01-foundation.md` note in the coverage table that FR-093's token check stays in Phase 3 (REQ-012)
 - [X] T018 Run every check listed in `CLAUDE.md`. No test is skipped
 - [X] T019 Run `quickstart.md` steps 2 to 4 by hand, with `COMPOSE_PROJECT_NAME` set to a name of its own
-- [ ] T020 [US7] The maintainer runs `quickstart.md` step 1 on a clean clone and records the minutes, machine and network in the completion record of `docs/phases/phase-01-foundation.md` (US7-AS1, SC-006)
+- [X] T020 [US7] The maintainer runs `quickstart.md` step 1 on a clean clone and records the minutes, machine and network in the completion record of `docs/phases/phase-01-foundation.md` (US7-AS1, SC-006)
 
 ---
 
