@@ -360,4 +360,13 @@ def documented() -> dict[str, dict[str, Any]]:
             },
         },
         "retention": {"reports_days": 365, "imports_days": 365, "backups_days": 14},
+        "database": {
+            "host": "127.0.0.1",
+            "port": 5432,
+            "name": "research_dev",  # the profile that is used without AIR_PROFILE
+            "connect_timeout_seconds": 5,
+            "migration_timeout_seconds": 60,
+            "user": None,
+            "password": None,
+        },
     }

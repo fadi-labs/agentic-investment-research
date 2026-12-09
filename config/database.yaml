@@ -1,0 +1,10 @@
+# Defaults. Put your own values in config/local/database.yaml, but a changed port in .env
+# as AIR_DATABASE__PORT, because Docker Compose does not read config/.
+# AIR_DATABASE__USER and AIR_DATABASE__PASSWORD set the user name and password.
+host: 127.0.0.1 # not localhost, which can be slow on Windows
+port: 5432
+# Used by prod. Each other profile has its own in config/profiles/. A name that you set
+# yourself applies to both dev and prod, so leave it as it is.
+name: research
+connect_timeout_seconds: 5
+migration_timeout_seconds: 60 # everything after connecting

@@ -143,7 +143,7 @@ OnlyFalse = Annotated[bool, _only(False)]
 T = TypeVar("T")
 UniqueOrEmpty = Annotated[list[T], AfterValidator(_without_repeats)]
 Unique = Annotated[list[T], Field(min_length=1), AfterValidator(_without_repeats)]
-# A secret, or a value that identifies the investor's Azure setup. Fields of this type
+# A secret, or a value that identifies the investor's Azure or database setup. Fields of this type
 # are None when not set, and only a variable can set them.
 EnvironmentOnly = SecretStr | None
 Sleeve = Literal["core", "core_stock", "opportunity"]
@@ -822,6 +822,58 @@ class RetentionSettings(SettingsModel):
     backups_days: Positive
 
 
+class DatabaseSettings(SettingsModel):
+    # Without commas, slashes and "@", which would make it a list of hosts or a socket
+    host: Annotated[
+        str,
+        _text(
+            "[A-Za-z0-9._:-]+", "database_host", "must be one host name or IP address"
+        ),
+    ]
+    port: Annotated[
+        int,
+        _number(
+            lambda n: 1 <= n <= 65535,
+            "must be a whole number from 1 to 65535",
+            whole=True,
+        ),
+    ]
+    name: Annotated[
+        str,
+        _text(
+            "[a-z][a-z0-9_]{0,62}",
+            "database_name",
+            "must be 1 to 63 lowercase letters, digits and underscores, starting with "
+            "a letter",
+        ),
+    ]
+    connect_timeout_seconds: Positive
+    migration_timeout_seconds: Positive
+    user: EnvironmentOnly = None
+    password: EnvironmentOnly = None
+
+    @field_validator("name")
+    @classmethod
+    def _demo_has_its_own_database(cls, value: str, info: ValidationInfo) -> str:
+        """Keep a demo away from real data, whichever source set the name (T10).
+
+        The loader gives the profile. Without it, only the form of the name is checked.
+        """
+        profile = (info.context or {}).get("profile")
+        if profile is None:
+            return value
+        is_demo = profile == "demo"
+        if is_demo and not value.endswith("_demo"):
+            raise PydanticCustomError(
+                "demo_database", "must end in _demo in the demo profile"
+            )
+        if not is_demo and value.endswith("_demo"):
+            raise PydanticCustomError(
+                "demo_database", "must not end in _demo outside the demo profile"
+            )
+        return value
+
+
 class Settings(SettingsModel):
     portfolio: PortfolioSettings
     policy: PolicySettings
@@ -841,6 +893,7 @@ class Settings(SettingsModel):
     reports: ReportsSettings
     logging: LoggingSettings
     retention: RetentionSettings
+    database: DatabaseSettings
 
 
 def is_secret(annotation: object) -> bool:

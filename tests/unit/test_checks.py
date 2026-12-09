@@ -22,6 +22,8 @@ FRAMEWORKS = (
     "azure",
     "openai",
     "sqlalchemy",
+    "alembic",
+    "psycopg",
     "httpx",
     "opentelemetry",
 )

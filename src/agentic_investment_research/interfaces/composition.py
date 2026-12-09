@@ -25,6 +25,17 @@ def prepare_telemetry() -> None:
     silence()
 
 
+def prepare_database(loaded: LoadedSettings[Settings]) -> None:
+    """Create the database if needed and apply pending migrations.
+
+    Raises `DatabaseError`, whose text is safe to print. The database libraries are
+    imported only here, so that commands without a database do not load them.
+    """
+    from agentic_investment_research.infrastructure.database import startup
+
+    startup.prepare_database(loaded.settings.database)
+
+
 def start_command_log(
     loaded: LoadedSettings[Settings],
     run_id: str,

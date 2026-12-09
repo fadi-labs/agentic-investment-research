@@ -21,7 +21,7 @@ def test_lists_every_environment_only_variable_without_a_value() -> None:
         for key, field in fields_of(area_field.annotation).items()
         if is_secret(field.annotation)
     ]
-    assert len(secrets) == 7
+    assert len(secrets) == 9
 
     lines = EXAMPLE.read_text(encoding="utf-8").splitlines()
     assignments = [line for line in lines if line and not line.startswith("#")]

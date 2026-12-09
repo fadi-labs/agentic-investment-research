@@ -234,7 +234,7 @@ Builds the loading mechanism with three files: `portfolio.yaml`, `policy.yaml` a
 ## Open questions
 
 1. **GitHub repository.** Resolved: `fadi-labs/agentic-investment-research`, public.
-2. **Settings missing from brd/08 (blocks slice 5).** Resolved for the trace exporter: `logging.yaml` has `tracing.exporter`, `tracing.otlp_endpoint` and `tracing.otlp_timeout_seconds` (slice 4). Still open: the catalogue has no database connection. Proposal: add `database.yaml` (host, port, name, connect timeout; user and password from the environment). Slice 5 updates brd/08.
+2. **Settings missing from brd/08 (blocks slice 5).** Resolved. The trace exporter: `logging.yaml` has `tracing.exporter`, `tracing.otlp_endpoint` and `tracing.otlp_timeout_seconds` (slice 4). The database connection: `database.yaml` has `host`, `port`, `name`, `connect_timeout_seconds` and `migration_timeout_seconds`, with the user name and password from the environment (slice 5, brd/08).
 
 ## Completion record
 

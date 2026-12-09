@@ -21,6 +21,8 @@ SECRETS = [
     "models.client_id",
     "models.tenant_id",
     "models.certificate_path",
+    "database.user",
+    "database.password",
 ]
 FREE_MAPS = [
     "portfolio.sleeve_rules",
@@ -208,6 +210,8 @@ POSITIVE = [
     "retention.reports_days",
     "retention.imports_days",
     "retention.backups_days",
+    "database.connect_timeout_seconds",
+    "database.migration_timeout_seconds",
 ]
 # Whole numbers with a rule of their own, with the lowest accepted value
 LOWEST = {
@@ -401,6 +405,12 @@ ROUTING = {"XCSE": "eodhd", "fallback": "holdings_export"}
                 "http://[::1]",
             )
         ],
+        *[
+            ("database.host", value)
+            for value in ("localhost", "10.0.0.1", "::1", "db-1.example_a.com")
+        ],
+        *[("database.port", value) for value in (1, 65535)],
+        *[("database.name", value) for value in ("a", "research_2", "a" * 63)],
     ],
 )
 def test_catalogue_accepts(documented: Values, setting: str, value: object) -> None:
@@ -533,6 +543,19 @@ def test_catalogue_accepts(documented: Values, setting: str, value: object) -> N
                 None,
             )
         ],
+        *[
+            ("database.host", value)
+            for value in ("a,b", "/tmp", "@x", "", "a\n", "a b", "ø", 1, None)
+        ],
+        *[
+            ("database.port", value)
+            for value in (*NOT_NUMBERS, None, Decimal("5432.0"), 0, -1, 65536)
+        ],
+        *[
+            ("database.name", value)
+            for value in ("Research", "1a", "_a", "a-b", "a" * 64, "a\n", "", "ø")
+        ],
+        *[("database.name", value) for value in (1, None)],
         ("models.auth.token_scope", "https://example.com/.default"),
         ("models.auth.role", "Owner"),
         ("models.deployment_type", "us_data_zone"),
@@ -700,6 +723,14 @@ def test_rule_between_settings(
         ("guardrails.evidence_as_documents", False, "must be true"),
         ("providers.eodhd.max_retries", 11, "must be a whole number from 0 to 10"),
         ("evaluation.thresholds.relevance", 6, "must be a number from 1 to 5"),
+        ("database.host", "a,b", "must be one host name or IP address"),
+        ("database.port", 0, "must be a whole number from 1 to 65535"),
+        (
+            "database.name",
+            "Research",
+            "must be 1 to 63 lowercase letters, digits and underscores, starting with "
+            "a letter",
+        ),
     ],
 )
 def test_catalogue_error_says_what_is_expected(
@@ -750,7 +781,7 @@ def test_every_setting_is_required(documented: Values) -> None:
         for key in documented[area]
         if f"{area}.{key}" not in SECRETS
     ]
-    assert len(missing) == 106
+    assert len(missing) == 111
 
 
 @pytest.mark.parametrize(
