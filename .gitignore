@@ -28,3 +28,7 @@ __pycache__/
 .claude/settings.local.json
 .claude/worktrees/
 CLAUDE.local.md
+
+# Editor settings, personal
+.vscode/
+.idea/
