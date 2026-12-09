@@ -127,7 +127,7 @@ Short paths: `application/`, `infrastructure/` and `interfaces/` are under `src/
 **Independent Test**: steps 6 and 7 of `quickstart.md`.
 
 - [X] T016 [US5] Test the test set-up in `tests/unit/test_database_setup.py`, with pytest in a subprocess. Without a reachable Docker (`DOCKER_HOST` set to a closed local port) and without `TEST_POSTGRES_PORT`, an integration test fails, is not skipped, and says "Integration tests need Docker", while a unit test in the same run passes (US5-AS4). In `tests/integration/test_database_startup.py`, one integration test run in a subprocess, with `AIR_DATABASE__*` variables that point at a local listener, passes without connecting to it (US5-AS3)
-- [ ] T017 [US5] Add a PostgreSQL service container with a health check, and `TEST_POSTGRES_PORT`, to the `checks` job in `.github/workflows/ci.yml` (REQ-009). In `tests/unit/test_compose.py`, check that its image is the one in `docker-compose.yml` (REQ-010). Verify US5-AS2 after the push: the CI test step passes with 0 skipped
+- [x] T017 [US5] Add a PostgreSQL service container with a health check, and `TEST_POSTGRES_PORT`, to the `checks` job in `.github/workflows/ci.yml` (REQ-009). In `tests/unit/test_compose.py`, check that its image is the one in `docker-compose.yml` (REQ-010). Verify US5-AS2 after the push: the CI test step passes with 0 skipped
 
 **Checkpoint**: all tests pass
 
