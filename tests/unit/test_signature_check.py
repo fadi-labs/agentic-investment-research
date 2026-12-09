@@ -315,8 +315,10 @@ def test_hook_refuses_a_commit_with_a_signature(repo: Path) -> None:
     (repo / ".githooks").mkdir()
     shutil.copy2(ROOT / ".githooks/pre-commit", repo / ".githooks")
     git(repo, "config", "core.hooksPath", ".githooks")
-    # The hook's `uv run` uses this project's environment, which has the package
-    environment = {**os.environ, "UV_PROJECT": str(ROOT), "UV_FROZEN": "1"}
+    # The hook's `uv run` uses this project's environment, which has the package.
+    # UV_FROZEN cannot be combined with UV_LOCKED, which CI sets.
+    environment = {k: v for k, v in os.environ.items() if k != "UV_LOCKED"}
+    environment |= {"UV_PROJECT": str(ROOT), "UV_FROZEN": "1"}
 
     def commit() -> subprocess.CompletedProcess[str]:
         return subprocess.run(
