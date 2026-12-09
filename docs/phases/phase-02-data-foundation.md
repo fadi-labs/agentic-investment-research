@@ -28,7 +28,7 @@ Filings, announcements, news and agents. This also leaves out:
 | # | Name | FRs | Depends on | Status | Spec |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Broker mapping files | FR-003, FR-007, FR-008 | Phase 1 slices 1 to 6 | done | [008](../../specs/008-broker-mapping-files/) |
-| 2 | Import command and ledger storage | FR-001, FR-002, FR-004, FR-005, FR-009 (`import` part) | 1 | planned | |
+| 2 | Import command and ledger storage | FR-001, FR-002, FR-004, FR-005, FR-009 (`import` part) | 1 | in progress | [009](../../specs/009-import-ledger-storage/) |
 | 3 | Instruments | FR-006, FR-021 (reference data part) | 2 | planned | |
 | 4 | Prices and FX | FR-010 to FR-014 | 3, Phase 1 slice 7 | planned | |
 | 5 | Price history and technical indicators | FR-024 to FR-026 | 4 | planned | |
@@ -81,7 +81,7 @@ Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status`
 7. Only the file hash is stored, never the file name or contents. Each file goes to its broker's account in `portfolio.accounts` (open question 1), and the account number is kept only as its hash. A second account for the same broker stops the import with a clear message.
 8. `import` deletes files in `processed/` and `failed/` that are older than `retention.imports_days`.
 9. `status` shows, per account and export kind, the last import, its age and its new and duplicate row counts. It works with an empty database.
-10. A synthetic demo portfolio exists for later end-to-end tests: Nordnet holdings and transactions exports for two accounts, with stocks and ETFs in DKK, USD and EUR. An integration test imports it, and the second broker's sample, into the database.
+10. A synthetic demo portfolio exists for later end-to-end tests: holdings and transactions exports for two accounts, one at Nordnet and one at the made-up second broker (one account per broker, open question 1), with stocks and ETFs in DKK, USD and EUR. An integration test imports it, and the second broker's sample, into the database.
 
 **Non-goals:** instrument resolution (instrument hints are stored as the broker gave them), positions, prices.
 
