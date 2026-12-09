@@ -46,7 +46,7 @@ Claude updates these as part of the loop. Only the maintainer's approval sets `A
 
 | When | Update |
 | --- | --- |
-| Spec approved | `Status: Approved` in `spec.md`; slice `in progress` in the phase file |
+| Spec approved | `Status: Approved` in `spec.md`; slice `in progress` in the phase file, with a link to its spec folder in the Spec column |
 | Plan and tasks approved | `Status: Approved` in `tasks.md` |
 | An approved spec, plan or task list changes (other than ticking tasks) | Back to `Status: Draft` in the changed `spec.md`, and in `tasks.md`, until approved again |
 | Reviewer gives `PASS` for the whole slice, or for the fixes to its last findings | Slice `done` in the phase file, included in the slice's PR |

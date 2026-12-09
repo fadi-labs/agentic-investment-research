@@ -25,16 +25,16 @@ Filings, announcements, news and agents. This also leaves out:
 
 ## Slices
 
-| # | Name | FRs | Depends on | Status |
-| --- | --- | --- | --- | --- |
-| 1 | Broker mapping files | FR-003, FR-007, FR-008 | Phase 1 slices 1 to 6 | planned |
-| 2 | Import command and ledger storage | FR-001, FR-002, FR-004, FR-005, FR-009 (`import` part) | 1 | planned |
-| 3 | Instruments | FR-006, FR-021 (reference data part) | 2 | planned |
-| 4 | Prices and FX | FR-010 to FR-014 | 3, Phase 1 slice 7 | planned |
-| 5 | Price history and technical indicators | FR-024 to FR-026 | 4 | planned |
-| 6 | Ledger rebuild, lots and cost basis | FR-052, FR-053 | 3 | planned |
-| 7 | Valuation, exposure and concentration | FR-020, FR-021, FR-054 | 4, 6 | planned |
-| 8 | Policy checks and purchase simulation | FR-022, FR-023 (purchases) | 5, 7 | planned |
+| # | Name | FRs | Depends on | Status | Spec |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Broker mapping files | FR-003, FR-007, FR-008 | Phase 1 slices 1 to 6 | in progress | [008](../../specs/008-broker-mapping-files/) |
+| 2 | Import command and ledger storage | FR-001, FR-002, FR-004, FR-005, FR-009 (`import` part) | 1 | planned | |
+| 3 | Instruments | FR-006, FR-021 (reference data part) | 2 | planned | |
+| 4 | Prices and FX | FR-010 to FR-014 | 3, Phase 1 slice 7 | planned | |
+| 5 | Price history and technical indicators | FR-024 to FR-026 | 4 | planned | |
+| 6 | Ledger rebuild, lots and cost basis | FR-052, FR-053 | 3 | planned | |
+| 7 | Valuation, exposure and concentration | FR-020, FR-021, FR-054 | 4, 6 | planned | |
+| 8 | Policy checks and purchase simulation | FR-022, FR-023 (purchases) | 5, 7 | planned | |
 
 Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status` starts in slice 2 and each later slice adds its own section. Everything `status` prints is local terminal output: the logging rules from Phase 1 still keep holdings, quantities, values and account numbers out of logs and traces.
 

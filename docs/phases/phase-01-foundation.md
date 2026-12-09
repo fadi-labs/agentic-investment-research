@@ -17,15 +17,15 @@ Business logic, providers and agents. This also leaves out:
 
 ## Slices
 
-| # | Name | FRs | Depends on | Status |
-| --- | --- | --- | --- | --- |
-| 1 | Developer tooling and CI | FR-095 | none | done |
-| 2 | Typed settings | FR-091, FR-096, FR-097 (part) | 1 | done |
-| 3 | Settings catalogue | FR-091, FR-096 (rest) | 2 | done |
-| 4 | CLI stubs, logging and tracing | FR-081 (stubs), FR-094, FR-097 (part) | 3 | done |
-| 5 | Database and migrations | FR-092 | 4 | done |
-| 6 | Health and one-command stack | FR-090, FR-093 | 5 | done |
-| 7 | Replay clients and frozen clock | none (prepares FR-082) | 4 | done |
+| # | Name | FRs | Depends on | Status | Spec |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Developer tooling and CI | FR-095 | none | done | [001](../../specs/001-developer-tooling-ci/) |
+| 2 | Typed settings | FR-091, FR-096, FR-097 (part) | 1 | done | [002](../../specs/002-typed-settings/) |
+| 3 | Settings catalogue | FR-091, FR-096 (rest) | 2 | done | [003](../../specs/003-settings-catalogue/) |
+| 4 | CLI stubs, logging and tracing | FR-081 (stubs), FR-094, FR-097 (part) | 3 | done | [004](../../specs/004-cli-logging-tracing/) |
+| 5 | Database and migrations | FR-092 | 4 | done | [005](../../specs/005-database-migrations/) |
+| 6 | Health and one-command stack | FR-090, FR-093 | 5 | done | [006](../../specs/006-health-compose-stack/) |
+| 7 | Replay clients and frozen clock | none (prepares FR-082) | 4 | done | [007](../../specs/007-replay-frozen-clock/) |
 
 **Changed after slice 4 (ADR-0018):** runs are on demand, so the `schedule` and `notifications` settings, the SMTP credentials and the file-watcher settings are gone, and `sell-check` is a seventh stub. The settings version was 4 then; slice 5 raised it to 5. The slices below and their specs describe what was built at the time; `brd/08` is current.
 
