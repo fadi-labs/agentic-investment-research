@@ -11,6 +11,7 @@ from uuid import uuid4
 import yaml
 from pydantic import BaseModel
 
+from agentic_investment_research.application.health import check_health
 from agentic_investment_research.application.log_fields import (
     Command,
     Outcome,
@@ -26,6 +27,7 @@ from agentic_investment_research.application.settings import (
 from agentic_investment_research.application.settings_models import Settings
 from agentic_investment_research.interfaces.composition import (
     load_settings,
+    prepare_database,
     prepare_telemetry,
     start_command_log,
     start_command_span,
@@ -79,14 +81,17 @@ def _execute(command: Command, loaded: LoadedSettings[Settings]) -> Outcome:
     if command in _STUBS:
         print(f"{command} is not implemented yet", file=sys.stderr)
         return "not_implemented"
+    outcome: Outcome = "ok"
     if command == "config show":
         _show_config(loaded)
     else:
-        # Skeleton only: the real checks (FR-093) arrive in Phase 1.
-        print("ok")
+        report = check_health(loaded, prepare_database)
+        for check in report.checks:
+            print(check.line())
+        outcome = "ok" if report.passed else "failed"
     # Otherwise Python writes the output at exit, too late to report an error
     sys.stdout.flush()
-    return "ok"
+    return outcome
 
 
 def _drop_unwritable_output() -> None:
@@ -157,7 +162,10 @@ def main() -> int:
         commands.add_parser(
             stub, help=f"{description} (not implemented yet)", add_help=False
         )
-    commands.add_parser("health", help="check that the app starts")
+    commands.add_parser(
+        "health",
+        help="check the settings, the database, the provider keys and Foundry",
+    )
     config = commands.add_parser("config", help="work with the settings")
     config_commands = config.add_subparsers(dest="config_command", required=True)
     config_commands.add_parser("show", help="print the effective settings")

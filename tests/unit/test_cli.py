@@ -14,20 +14,26 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from types import FrameType
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 from pydantic import SecretStr
 
 from agentic_investment_research.application import log_fields
+from agentic_investment_research.application.database import (
+    DatabaseError,
+    DatabaseFailure,
+)
 from agentic_investment_research.application.settings import LoadedSettings, masked
 from agentic_investment_research.application.settings_models import (
     LoggingSettings,
+    Settings,
     SettingsModel,
 )
 from agentic_investment_research.infrastructure.settings.yaml_values import parse_yaml
 from agentic_investment_research.infrastructure.telemetry import logs
 from agentic_investment_research.interfaces.cli.main import main
+from tests.secrets import ENDPOINT, assert_no_secret
 
 DEFAULTS = """\
 portfolio:
@@ -76,6 +82,40 @@ def isolated(
             monkeypatch.delenv(name)
 
 
+class DatabaseStep:
+    """Replaces the start-up step, so that `health` needs no PostgreSQL."""
+
+    def __init__(self) -> None:
+        self.failure: DatabaseFailure | None = None
+        self.calls = 0
+
+    def __call__(self, loaded: LoadedSettings[Settings]) -> None:
+        self.calls += 1
+        if self.failure:
+            migration = "0002" if self.failure == "migration_failed" else None
+            raise DatabaseError(self.failure, migration)
+
+
+@pytest.fixture(autouse=True)
+def database(monkeypatch: pytest.MonkeyPatch) -> DatabaseStep:
+    """A step that succeeds. Set `failure` to make it raise that kind."""
+    step = DatabaseStep()
+    monkeypatch.setattr(f"{main.__module__}.prepare_database", step)
+    return step
+
+
+# The output of `health` with the defaults, a ready database and nothing else set
+HEALTH = re.compile(
+    r"configuration: ok \(profile dev, settings version 5, settings hash "
+    r"[0-9a-f]{64}\)\n"
+    r"database: ok \(research_dev is at the latest migration\)\n"
+    r"twelvedata key: missing, set AIR_PROVIDERS__TWELVEDATA_API_KEY\n"
+    r"eodhd key: missing, set AIR_PROVIDERS__EODHD_API_KEY\n"
+    r"finnhub key: missing, set AIR_PROVIDERS__FINNHUB_API_KEY\n"
+    r"foundry: not configured, set AIR_MODELS__ENDPOINT\n"
+)
+
+
 def run(monkeypatch: pytest.MonkeyPatch, *arguments: str) -> int:
     monkeypatch.setattr("sys.argv", ["agentic-investment-research", *arguments])
     return main()
@@ -99,11 +139,226 @@ def log_lines(error_output: str, command: str = "") -> list[dict[str, Any]]:
     return [json.loads(line) for line in lines]
 
 
-def test_health_prints_ok_and_returns_zero(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def test_health_prints_six_lines_and_returns_zero(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    database: DatabaseStep,
 ) -> None:
     assert run(monkeypatch, "health") == 0
-    assert capsys.readouterr().out == "ok\n"
+
+    output = capsys.readouterr()
+    assert HEALTH.fullmatch(output.out)
+    assert database.calls == 1
+    lines = log_lines(output.err)
+    assert [line["event"] for line in lines] == ["command_started", "command_finished"]
+    assert lines[-1]["outcome"] == "ok"
+
+
+def test_health_shows_the_hash_of_config_show(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("AIR_PROFILE", "prod")
+    run(monkeypatch, "config", "show")
+    shown = capsys.readouterr().out.splitlines()[:3]
+
+    run(monkeypatch, "health")
+
+    first = capsys.readouterr().out.splitlines()[0]
+    assert shown == [
+        "# profile: prod",
+        "# settings version: 5",
+        f"# settings hash: {first.split()[-1].rstrip(')')}",
+    ]
+    assert first.startswith("configuration: ok (profile prod, settings version 5, ")
+
+
+def test_health_with_keys_and_foundry_set(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fake_secrets: dict[str, str],
+) -> None:
+    for name, value in fake_secrets.items():
+        monkeypatch.setenv(name, value)
+
+    assert run(monkeypatch, "health") == 0
+
+    assert capsys.readouterr().out.splitlines()[2:] == [
+        "twelvedata key: set",
+        "eodhd key: set",
+        "finnhub key: set",
+        "foundry: configured, not checked",
+    ]
+
+
+@pytest.mark.parametrize("failure", get_args(DatabaseFailure))
+def test_health_fails_when_the_database_cannot_be_used(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    database: DatabaseStep,
+    failure: DatabaseFailure,
+) -> None:
+    database.failure = failure
+    text = str(DatabaseError(failure, "0002"))
+
+    assert run(monkeypatch, "health") == 1
+
+    output = capsys.readouterr()
+    first, line, *others = output.out.splitlines()
+    assert first.startswith("configuration: ok (profile dev, ")
+    assert line == f"database: failed. {text}"
+    assert others == [
+        "twelvedata key: missing, set AIR_PROVIDERS__TWELVEDATA_API_KEY",
+        "eodhd key: missing, set AIR_PROVIDERS__EODHD_API_KEY",
+        "finnhub key: missing, set AIR_PROVIDERS__FINNHUB_API_KEY",
+        "foundry: not configured, set AIR_MODELS__ENDPOINT",
+    ]
+    lines = log_lines(output.err)
+    assert [line["event"] for line in lines] == ["command_started", "command_finished"]
+    assert lines[-1]["outcome"] == "failed"
+    assert "error_type" not in lines[-1]
+
+
+WEIGHT = "AIR_POLICY__MAX_SINGLE_STOCK_WEIGHT"
+TYPO = "AIR_POLICY__MAX_SINGLE_STOCK_WIEGHT"
+WEIGHT_RANGE = "must be a number from 0 to 1"
+
+
+@pytest.mark.parametrize(
+    ("source", "line", "problem"),
+    [
+        (
+            "yaml",
+            "max_single_stock_weight: 7",
+            f"max_single_stock_weight: {WEIGHT_RANGE}",
+        ),
+        (
+            "yaml",
+            "max_single_stock_wieght: 0.05",
+            "max_single_stock_wieght: unknown setting",
+        ),
+        (".env", f"{WEIGHT}=7", f"{WEIGHT} (.env): {WEIGHT_RANGE}"),
+        (".env", f"{TYPO}=0.05", f"{TYPO} (.env): unknown setting"),
+        ("variable", f"{WEIGHT}=7", f"{WEIGHT}: {WEIGHT_RANGE}"),
+        ("variable", f"{TYPO}=0.05", f"{TYPO}: unknown setting"),
+    ],
+    ids=[
+        "invalid in yaml",
+        "unknown in yaml",
+        "invalid in .env",
+        "unknown in .env",
+        "invalid variable",
+        "unknown variable",
+    ],
+)
+def test_invalid_settings_stop_health_before_the_database(
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    database: DatabaseStep,
+    source: str,
+    line: str,
+    problem: str,
+) -> None:
+    if source == "yaml":
+        (root / "config/local").mkdir()
+        (root / "config/local/policy.yaml").write_text(line, encoding="utf-8")
+        problem = f"config/local/policy.yaml: {problem}"
+    elif source == ".env":
+        (root / ".env").write_text(line, encoding="utf-8")
+    else:
+        monkeypatch.setenv(*line.split("="))
+
+    assert run(monkeypatch, "health") == 1
+
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err == f"Invalid settings:\n- {problem}\n"
+    assert database.calls == 0
+
+
+@pytest.mark.parametrize(
+    ("failure", "invalid"),
+    [
+        (None, {}),
+        *((failure, {}) for failure in get_args(DatabaseFailure)),
+        (None, {WEIGHT: "7"}),
+        # Without the fixed parts of an endpoint, which the message names
+        (
+            None,
+            {"AIR_MODELS__ENDPOINT": ENDPOINT.split(".")[0].removeprefix("https://")},
+        ),
+    ],
+    ids=[
+        "ready",
+        *get_args(DatabaseFailure),
+        "invalid setting",
+        "invalid endpoint",
+    ],
+)
+def test_health_shows_no_secret(
+    monkeypatch: pytest.MonkeyPatch,
+    fake_secrets: dict[str, str],
+    failure: DatabaseFailure | None,
+    invalid: dict[str, str],
+) -> None:
+    fake_secrets.update(invalid)
+    for name, value in fake_secrets.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("AIR_LOGGING__LEVEL", "DEBUG")
+    monkeypatch.setenv("AIR_LOGGING__TRACING", "{exporter: console}")
+
+    result = run_process("health", failure=failure)
+
+    assert_no_secret(result.stdout + result.stderr, fake_secrets.values())
+    if invalid:
+        assert result.returncode == 1
+        assert result.stderr.startswith("Invalid settings:\n")
+        return
+    assert result.returncode == (1 if failure else 0)
+    assert len(result.stdout.splitlines()) == 6
+    started, span, finished = log_lines(result.stderr)
+    assert span["name"] == "health"
+    assert finished["outcome"] == ("failed" if failure else "ok")
+
+
+def test_health_with_the_real_step_writes_only_its_own_log_lines() -> None:
+    real_step = (
+        "from agentic_investment_research.interfaces import composition\n"
+        "cli.prepare_database = composition.prepare_database"
+    )
+
+    # Without credentials, so the step stops before it connects
+    result = run_process("health", setup=real_step)
+
+    assert result.returncode == 1
+    assert result.stdout.splitlines()[1].startswith(
+        "database: failed. The database user name or password is not set."
+    )
+    events = [line["event"] for line in log_lines(result.stderr)]
+    assert events == ["command_started", "command_finished"]
+
+
+def test_health_contacts_nothing_but_the_database_step(
+    monkeypatch: pytest.MonkeyPatch, fake_secrets: dict[str, str]
+) -> None:
+    for name, value in fake_secrets.items():
+        monkeypatch.setenv(name, value)
+    refuse_connections = """
+import socket
+def refuse(*arguments, **options):
+    print("connection attempt", file=sys.stderr)
+    raise ConnectionRefusedError
+socket.getaddrinfo = socket.create_connection = refuse
+socket.socket.connect = socket.socket.connect_ex = refuse
+"""
+
+    result = run_process("health", setup=refuse_connections)
+
+    assert result.returncode == 0
+    assert "connection attempt" not in result.stderr
+    assert result.stdout.splitlines()[-1] == "foundry: configured, not checked"
+    events = [line["event"] for line in log_lines(result.stderr)]
+    assert events == ["command_started", "command_finished"]
 
 
 def test_config_show_prints_the_defaults(
@@ -490,11 +745,29 @@ def test_wrong_usage_gives_only_the_usage_message(
     assert "run_id" not in output.err
 
 
+# The child process replaces the start-up step as the `database` fixture does
+STEP = f"""
+from {DatabaseError.__module__} import DatabaseError
+def step(loaded):
+    if {{failure!r}}:
+        raise DatabaseError({{failure!r}}, "0002")
+cli.prepare_database = step
+"""
+
+
 def run_process(
-    *command: str, setup: str = "", stdout: int = subprocess.PIPE
+    *command: str,
+    setup: str = "",
+    stdout: int = subprocess.PIPE,
+    failure: DatabaseFailure | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Run a command in its own process, after changing its code with `setup`."""
-    lines = [f"import sys, {main.__module__} as cli", setup, "sys.exit(cli.main())"]
+    lines = [
+        f"import sys, {main.__module__} as cli",
+        STEP.format(failure=failure),
+        setup,
+        "sys.exit(cli.main())",
+    ]
     return subprocess.run(
         [sys.executable, "-c", "\n".join(lines), *command],
         check=False,
@@ -509,7 +782,7 @@ def test_process_writes_only_log_lines_to_standard_error() -> None:
     result = run_process("health")
 
     assert result.returncode == 0
-    assert result.stdout == "ok\n"
+    assert HEALTH.fullmatch(result.stdout)
     events = [line["event"] for line in log_lines(result.stderr)]
     assert events == ["command_started", "command_finished"]
 
@@ -886,7 +1159,7 @@ def test_process_ends_in_time_when_the_receiver_never_answers(
 
     assert times[1] - times[0] < 2
     assert result.returncode == 0
-    assert result.stdout == "ok\n"
+    assert HEALTH.fullmatch(result.stdout)
     _, failed, finished = log_lines(result.stderr)
     assert failed["event"] == "trace_export_failed"
     assert finished["event"] == "command_finished"
@@ -922,7 +1195,10 @@ def test_ctrl_c_while_tracing_still_writes_the_last_line(
 
     finished.set()
     output = capsys.readouterr()
-    assert output.out == ("ok\n" if place == "export" else "")
+    if place == "export":
+        assert HEALTH.fullmatch(output.out)
+    else:
+        assert output.out == ""
     lines = log_lines(output.err)
     assert [line["event"] for line in lines] == ["command_started", "command_finished"]
     assert lines[-1]["outcome"] == "failed"
@@ -958,7 +1234,7 @@ def test_failed_export_does_not_change_the_result(
         assert run(monkeypatch, "health") == 0
 
     output = capsys.readouterr()
-    assert output.out == "ok\n"
+    assert HEALTH.fullmatch(output.out)
     _, failed, finished = log_lines(output.err)
     assert failed["event"] == "trace_export_failed"
     assert finished["event"] == "command_finished"
@@ -990,7 +1266,7 @@ def test_invalid_opentelemetry_variable_prints_no_stack_trace(
     result = run_process("health")
 
     assert result.returncode == 0
-    assert result.stdout == "ok\n"
+    assert HEALTH.fullmatch(result.stdout)
     events = [line["event"] for line in log_lines(result.stderr)]
     assert events == ["command_started", "command_finished"]
 

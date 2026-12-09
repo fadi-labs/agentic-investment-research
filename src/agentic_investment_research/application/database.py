@@ -21,7 +21,7 @@ _TEXTS: dict[DatabaseFailure, str] = {
     "not_set": "The database user name or password is not set. Set "
     "AIR_DATABASE__USER and AIR_DATABASE__PASSWORD, for example in .env.",
     "unreachable": 'The database cannot be reached. Start it with "docker compose up '
-    '--wait", or check database.host and database.port.',
+    '--wait postgres", or check database.host and database.port.',
     "refused": "The database refused the sign-in. Check AIR_DATABASE__USER and "
     "AIR_DATABASE__PASSWORD.",
     "not_allowed": "The database does not exist, and the database user may not "

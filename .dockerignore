@@ -1,0 +1,15 @@
+# An allow-list: a new file stays out of the image unless it is allowed here
+*
+!pyproject.toml
+!uv.lock
+!src/
+!config/
+
+# Personal settings, secrets and caches, also inside the allowed folders
+config/local/
+**/.env
+**/.env.*
+**/*.pem
+**/*.pfx
+**/*.key
+**/__pycache__/

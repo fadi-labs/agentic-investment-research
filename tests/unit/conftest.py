@@ -1,24 +1,7 @@
-import logging
-import os
-import shutil
-import sys
-import threading
-import warnings
-from collections.abc import Iterator
 from decimal import Decimal
-from pathlib import Path
 from typing import Any
 
 import pytest
-
-CONFIG = Path(__file__).parents[2] / "config"
-
-
-@pytest.fixture
-def root(tmp_path: Path) -> Path:
-    """A folder with the real `config/`, but never the maintainer's own settings."""
-    shutil.copytree(CONFIG, tmp_path / "config", ignore=shutil.ignore_patterns("local"))
-    return tmp_path
 
 
 @pytest.fixture
@@ -34,27 +17,6 @@ def fake_values() -> dict[str, str]:
         "amount": "48213572.50 DKK",
         "token": "FakeTokenZq7Xw9",
     }
-
-
-@pytest.fixture
-def restored_process() -> Iterator[None]:
-    """Undo what telemetry changes in the process, which the app itself never does."""
-    root = logging.getLogger()
-    handlers, level = root.handlers[:], root.level
-    hooks = sys.excepthook, threading.excepthook, sys.unraisablehook
-    # Pytest's own hooks would hide what Python prints
-    sys.excepthook = sys.__excepthook__
-    threading.excepthook = threading.__excepthook__
-    sys.unraisablehook = sys.__unraisablehook__
-    environment = dict(os.environ)
-    with warnings.catch_warnings():
-        yield
-        logging.captureWarnings(False)
-    root.handlers[:] = handlers
-    root.setLevel(level)
-    sys.excepthook, threading.excepthook, sys.unraisablehook = hooks
-    os.environ.clear()
-    os.environ.update(environment)
 
 
 @pytest.fixture

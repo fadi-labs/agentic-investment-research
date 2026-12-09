@@ -4,7 +4,6 @@ Every failure becomes one of the fixed kinds in `DatabaseError`. The text of an 
 from the database or its libraries is never read, kept or shown.
 """
 
-import logging
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -27,9 +26,6 @@ from agentic_investment_research.infrastructure.database.connection import (
     connect,
     remove_libpq_variables,
 )
-
-# At INFO, Alembic would add several lines without content to every command
-logging.getLogger("alembic").setLevel(logging.WARNING)
 
 MIGRATIONS = Path(__file__).parent / "migrations"
 _SERVER_DATABASE = "postgres"  # not a setting: every PostgreSQL server has it
