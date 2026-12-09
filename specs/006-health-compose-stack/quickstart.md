@@ -27,7 +27,7 @@ Stop the timer. Record the minutes, the machine and the network in the completio
 | Try | Expected (see [contracts/health.md](contracts/health.md)) |
 | --- | --- |
 | No provider keys in `.env` | Three `missing, set AIR_PROVIDERS__...` lines; exit 0 |
-| `AIR_PROVIDERS__FINNHUB_API_KEY='qwertyuiopqwertyuiop'` | `finnhub key: set`; the value appears nowhere in the output or logs |
+| `AIR_PROVIDERS__FINNHUB_API_KEY='fake-finnhub-key-0001'` | `finnhub key: set`; the value appears nowhere in the output or logs |
 | No `AIR_MODELS__ENDPOINT` | `foundry: not configured, set AIR_MODELS__ENDPOINT` |
 | An endpoint, default credential chain | `foundry: configured, not checked` |
 | `docker compose stop postgres`, then `health` on the host | `database: failed. The database cannot be reached...`; exit 1 within `connect_timeout_seconds` + 1 s, plus Python start-up (about 1 s) when timed as a whole process |
