@@ -12,7 +12,8 @@ env:
 jobs:
   checks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # The tests also build the app image and start the stack (no image is pushed)
+    timeout-minutes: 20
     # A throwaway PostgreSQL for the integration tests, with the image in docker-compose.yml
     services:
       postgres:

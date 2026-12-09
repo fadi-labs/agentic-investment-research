@@ -1,5 +1,6 @@
 import os
 import shutil
+import subprocess
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from uuid import uuid4
@@ -13,6 +14,7 @@ from agentic_investment_research.application.settings_models import DatabaseSett
 from agentic_investment_research.infrastructure.database import (
     migrations as migrations_package,
 )
+from tests.integration.stack import Compose, copy_project, docker
 
 type Query = Callable[..., list[tuple[object, ...]]]
 
@@ -111,3 +113,67 @@ def migrations(tmp_path: Path) -> Migrations:
         return folder
 
     return make
+
+
+@pytest.fixture
+def project(tmp_path: Path) -> Path:
+    """A copy of the project, where each test writes its own `.env` and `config/local/`.
+
+    Compose resolves the build context and the app's mounts against this folder, so
+    the repository's own `.env` and `config/local/` are never read.
+    """
+    return copy_project(tmp_path / "project")
+
+
+@pytest.fixture
+def app_image() -> Iterator[str]:
+    """A name for this test's own app image, removed afterwards.
+
+    Unique per test, so parallel workers never share or replace one, and the
+    developer's own `agentic-investment-research:local` is never touched.
+    """
+    name = f"air-test-{uuid4().hex[:12]}:local"
+    yield name
+    docker("image", "rm", "--force", name)
+
+
+@pytest.fixture
+def compose(project: Path, app_image: str) -> Iterator[Compose]:
+    """Run Docker Compose with this test's own project and `.env`, then remove both."""
+    name = f"air-test-{uuid4().hex[:12]}"
+    environ = {
+        variable: value
+        for variable, value in os.environ.items()
+        if not variable.upper().startswith(("AIR_", "COMPOSE_", "DASHBOARD_"))
+    }
+    # Overrides .env too
+    environ["APP_IMAGE"] = app_image
+
+    def run(*arguments: str, timeout: int = 600) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [
+                "docker",
+                "compose",
+                "--project-name",
+                name,
+                "--project-directory",
+                str(project),
+                "--file",
+                str(project / "docker-compose.yml"),
+                "--env-file",
+                str(project / ".env"),
+                *arguments,
+            ],
+            env=environ,
+            capture_output=True,
+            encoding="utf-8",
+            timeout=timeout,
+            check=False,
+        )
+
+    yield run
+    # Its own containers and volume only. Needs credentials to read the file
+    (project / ".env").write_text(
+        "AIR_DATABASE__USER=x\nAIR_DATABASE__PASSWORD=x\n", encoding="utf-8"
+    )
+    run("--profile", "dashboard", "down", "--volumes", "--timeout", "1")

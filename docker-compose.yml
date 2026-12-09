@@ -2,6 +2,9 @@ services:
   postgres:
     # Keep the same image in .github/workflows/ci.yml. The tests read it from here
     image: postgres:16.16-trixie@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+    # Without its logs, "docker compose up" returns when the app exits, and the
+    # database keeps running
+    attach: false
     environment:
       # Used only at the first start, on an empty volume
       POSTGRES_USER: ${AIR_DATABASE__USER:?set AIR_DATABASE__USER in .env}
@@ -21,6 +24,58 @@ services:
       retries: 5
       start_period: 60s
       start_interval: 1s
+
+  # Runs one command and exits (ADR-0018): "health" with "docker compose up", any
+  # other with "docker compose run --rm app <command>"
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    # APP_IMAGE only for the tests, which build their own. No AIR_ prefix: the app
+    # refuses unknown AIR_ names in .env
+    image: ${APP_IMAGE:-agentic-investment-research:local}
+    command: ["health"]
+    environment:
+      AIR_PROFILE: ${AIR_PROFILE:-prod}
+      # Inside the Compose network. These override .env
+      AIR_DATABASE__HOST: postgres
+      AIR_DATABASE__PORT: "5432"
+    volumes:
+      # Read by the app's own parser, as on the host
+      - type: bind
+        source: ./.env
+        target: /app/.env
+        read_only: true
+        bind:
+          create_host_path: false
+      # The defaults, the profiles and config/local/ if it exists
+      - type: bind
+        source: ./config
+        target: /app/config
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  # Optional trace viewer. Start it with "docker compose up -d aspire-dashboard"
+  aspire-dashboard:
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:13.6.5@sha256:e2b7cf9a4ead932de46c6fa2a289c7d6159cfcf06a51aa65f38253a8fae75407
+    profiles: [dashboard]
+    environment:
+      # Without sign-in: only this machine can connect, and traces hold only the
+      # allowed fields
+      ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS: "true"
+    ports:
+      # The web page, and the OTLP over HTTP receiver at the app's default
+      # otlp_endpoint. No AIR_ prefix: the app refuses unknown AIR_ names in .env
+      - "127.0.0.1:${DASHBOARD_PORT:-18888}:18888"
+      - "127.0.0.1:${DASHBOARD_OTLP_PORT:-4318}:18890"
 
 volumes:
   postgres-data:
