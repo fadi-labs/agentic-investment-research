@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "model",
+  "description": "A made-up completed research answer about the made-up event E1",
+  "request": {
+    "deployment": "gpt-5-mini",
+    "json": {
+      "model": "gpt-5-mini",
+      "store": false,
+      "max_output_tokens": 8000,
+      "input": [
+        {"role": "system", "content": "You research made-up events."},
+        {"role": "user", "content": "Research the made-up event E1 for SYNTH."}
+      ]
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {"content-type": "application/json", "x-request-id": "synthetic-1"},
+      "json": {
+        "id": "resp_synthetic_research_1",
+        "object": "response",
+        "status": "completed",
+        "model": "gpt-5-mini",
+        "output": [
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": [{"type": "output_text", "text": "Made-up finding: E1 is a synthetic event."}]
+          }
+        ],
+        "usage": {"input_tokens": 42, "output_tokens": 12, "total_tokens": 54}
+      }
+    }
+  ]
+}

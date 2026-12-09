@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A made-up rate limit answer for the made-up ticker SYNTH",
+  "request": {
+    "provider": "twelvedata",
+    "method": "GET",
+    "path": "/quote",
+    "parameters": {"symbol": "SYNTH"}
+  },
+  "responses": [
+    {
+      "status": 429,
+      "headers": {"content-type": "application/json", "retry-after": "60"},
+      "json": {"code": 429, "message": "Made-up limit: too many requests", "status": "error"}
+    }
+  ]
+}

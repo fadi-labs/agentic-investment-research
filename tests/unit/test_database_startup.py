@@ -114,6 +114,16 @@ def test_unreachable_server_stops_in_time(
         "unknown host": ("unknown-host.invalid", 5432),
         "silent server": ("127.0.0.1", silent_server),
     }[place]
+    if place == "unknown host":
+        # Fails the lookup here, as the resolver would, so nothing is sent out
+        lookup = socket.getaddrinfo
+
+        def unknown(name: object, *arguments: object, **options: object) -> object:
+            if name == host:
+                raise socket.gaierror(socket.EAI_NONAME, "unknown host")
+            return lookup(name, *arguments, **options)  # type: ignore[arg-type]
+
+        monkeypatch.setattr(socket, "getaddrinfo", unknown)
     started = time.monotonic()
 
     error = failure(

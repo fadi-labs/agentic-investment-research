@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A made-up server error for the made-up ticker SYNTH on Copenhagen",
+  "request": {
+    "provider": "eodhd",
+    "method": "GET",
+    "path": "/eod/SYNTH.CO",
+    "parameters": {"fmt": "json", "from": "2026-06-01"}
+  },
+  "responses": [
+    {
+      "status": 500,
+      "headers": {"content-type": "application/json"},
+      "body": "{\"error\": \"Made-up internal server error\"}"
+    }
+  ]
+}

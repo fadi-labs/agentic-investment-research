@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A made-up timeout of the exchange rate provider",
+  "request": {
+    "provider": "frankfurter",
+    "method": "GET",
+    "path": "/latest",
+    "parameters": {"base": "USD", "symbols": "DKK"}
+  },
+  "responses": [{"timeout": true}]
+}

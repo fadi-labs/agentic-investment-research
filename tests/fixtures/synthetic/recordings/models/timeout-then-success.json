@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "model",
+  "request": {
+    "deployment": "gpt-5-mini",
+    "json": {"model": "gpt-5-mini", "store": false, "input": "Summarise the made-up event E1."}
+  },
+  "responses": [
+    {"timeout": true},
+    {"status": 200, "json": {"id": "resp_synthetic_1", "status": "completed", "output": []}}
+  ]
+}
