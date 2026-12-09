@@ -14,6 +14,9 @@ import yaml
 
 from tests.secrets import FAKE_SECRETS
 
+# Every test runs with the network guard (docs/architecture/test-strategy.md)
+pytest_plugins = ["tests.network_guard.plugin"]
+
 ROOT = Path(__file__).parents[1]
 INTEGRATION = Path(__file__).parent / "integration"
 PORT = "TEST_POSTGRES_PORT"
