@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "Made-up daily closes for the made-up ticker SYNTH",
+  "request": {
+    "provider": "twelvedata",
+    "method": "GET",
+    "path": "/time_series",
+    "parameters": {"symbol": "SYNTH", "interval": "1day", "outputsize": "2"}
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {"content-type": "application/json"},
+      "json": {"meta": {"symbol": "SYNTH"}, "values": [{"datetime": "2026-06-12", "close": "101.25"}]}
+    }
+  ]
+}

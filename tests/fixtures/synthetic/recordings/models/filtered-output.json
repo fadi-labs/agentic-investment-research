@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "model",
+  "description": "A made-up answer whose output was filtered (ADR-0012, Responses format)",
+  "request": {
+    "deployment": "gpt-5-mini",
+    "json": {
+      "model": "gpt-5-mini",
+      "store": false,
+      "input": "Research the made-up news item N3 for SYNTH."
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {"content-type": "application/json"},
+      "json": {
+        "id": "resp_synthetic_filtered_1",
+        "object": "response",
+        "status": "incomplete",
+        "incomplete_details": {"reason": "content_filter"},
+        "model": "gpt-5-mini",
+        "output": []
+      }
+    }
+  ]
+}

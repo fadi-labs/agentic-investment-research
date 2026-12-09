@@ -27,7 +27,7 @@ Any other key is refused, at every level except inside `request.body`, `request.
 | --- | --- | --- |
 | `provider` | yes | Provider name as in `providers.yaml`, for example `twelvedata` |
 | `method` | yes | `GET` or `POST` |
-| `path` | yes | Path on the provider's base address, starting with `/` |
+| `path` | yes | Path on the provider's base address, starting with `/`, without `?` or `#`. Query parameters go in `parameters` |
 | `parameters` | no | Object of text to text. Default `{}`. Order does not matter |
 | `body` | no | Request body as text. Default none |
 
@@ -73,6 +73,7 @@ Loading is all or nothing: one bad file refuses the folder. Each message names t
 | A credential field (research R13) | `<key path>: credentials must not be recorded` |
 | Two files with the same request | `<file>: same request as <other file>` |
 | A file that is not `.json` | `not a recording file; only .json files are allowed here` |
+| `request.path` with `?` or `#` | `request.path: put query parameters in "parameters", not in the path` |
 
 ## Errors when replaying
 
@@ -82,7 +83,7 @@ Loading is all or nothing: one bad file refuses the folder. Each message names t
 | `RecordingUsedUp` | A sequence is used up | `recording <file> has <n> responses and all were used` |
 | `TransportTimeout` | A `{"timeout": true}` response | `<provider or deployment> timed out (recorded)` |
 
-No message holds a request body, parameter value, prompt or response content.
+No message holds a request body, parameter value, prompt or response content. The provider path is shown, because without it a missing recording is hard to find; it may contain an instrument code, such as `/eod/SYNTH.CO`, but never a query string or a credential. If a request sent at replay time has `?` or `#` in its path, the message shows the path only up to that character, followed by `(query removed)`.
 
 ## Example: a provider success
 

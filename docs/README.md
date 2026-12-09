@@ -28,6 +28,7 @@ Read in this order.
 | [architecture/domain-model.md](architecture/domain-model.md) | Entities and value objects |
 | [architecture/agents.md](architecture/agents.md) | The 4-agent pipeline and its contracts |
 | [architecture/test-strategy.md](architecture/test-strategy.md) | Test layers, CI vs manual, the end-to-end workflow test |
+| [architecture/recordings.md](architecture/recordings.md) | The format of recorded provider and model responses for replay |
 | [architecture/threat-model.md](architecture/threat-model.md) | Threats and mitigations |
 | [decisions/](decisions/) | Architecture decision records (ADR-0001 to ADR-0018) |
 | [roadmap.md](roadmap.md) | Roadmap with a brief per phase (scope, FRs, acceptance criteria, non-goals) for Phases 1 to 5 and outlines for the optional extensions |

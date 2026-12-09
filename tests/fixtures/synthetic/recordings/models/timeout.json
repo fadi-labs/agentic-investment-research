@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "model",
+  "description": "A made-up timeout of the triage model",
+  "request": {
+    "deployment": "gpt-5-nano",
+    "json": {
+      "model": "gpt-5-nano",
+      "store": false,
+      "input": "Triage the made-up events E1 and E2."
+    }
+  },
+  "responses": [{"timeout": true}]
+}

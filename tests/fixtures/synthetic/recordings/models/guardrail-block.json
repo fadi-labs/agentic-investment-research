@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "model",
+  "description": "A made-up guardrail block of a made-up news item (ADR-0012)",
+  "request": {
+    "deployment": "gpt-5-mini",
+    "json": {
+      "model": "gpt-5-mini",
+      "store": false,
+      "input": "Research the made-up news item N2 for SYNTH."
+    }
+  },
+  "responses": [
+    {
+      "status": 400,
+      "headers": {"content-type": "application/json"},
+      "json": {
+        "error": {
+          "code": "content_filter",
+          "message": "Made-up: the prompt was blocked by the content filter.",
+          "param": "prompt",
+          "type": "invalid_request_error"
+        }
+      }
+    }
+  ]
+}
