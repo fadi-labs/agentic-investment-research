@@ -1,0 +1,257 @@
+"""The checks of `health`, with a fake database step."""
+
+import json
+import re
+from collections.abc import Mapping
+from pathlib import Path
+from typing import get_args
+
+import pytest
+
+from agentic_investment_research.application.database import (
+    DatabaseError,
+    DatabaseFailure,
+)
+from agentic_investment_research.application.health import (
+    HealthReport,
+    check_health,
+)
+from agentic_investment_research.application.settings import (
+    LoadedSettings,
+    settings_hash,
+)
+from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.infrastructure.settings.loader import load
+from tests.secrets import ENDPOINT
+
+EXAMPLE = Path(__file__).parents[2] / ".env.example"
+KEYS = {
+    "twelvedata": "AIR_PROVIDERS__TWELVEDATA_API_KEY",
+    "eodhd": "AIR_PROVIDERS__EODHD_API_KEY",
+    "finnhub": "AIR_PROVIDERS__FINNHUB_API_KEY",
+}
+IDENTITY = {
+    "AIR_MODELS__CLIENT_ID": "fake-client",
+    "AIR_MODELS__TENANT_ID": "fake-tenant",
+    "AIR_MODELS__CERTIFICATE_PATH": "/fake/cert.pem",
+}
+# The texts of slice 5's contract
+DATABASE_TEXTS: dict[DatabaseFailure, str] = {
+    "not_set": "The database user name or password is not set. Set "
+    "AIR_DATABASE__USER and AIR_DATABASE__PASSWORD, for example in .env.",
+    "unreachable": 'The database cannot be reached. Start it with "docker compose up '
+    '--wait postgres", or check database.host and database.port.',
+    "refused": "The database refused the sign-in. Check AIR_DATABASE__USER and "
+    "AIR_DATABASE__PASSWORD.",
+    "not_allowed": "The database does not exist, and the database user may not "
+    "create it. Give the user that right, or check database.name.",
+    "migration_failed": "Database migration 0002 failed. No migration was applied.",
+    "too_slow": "Preparing the database took too long. No migration was applied. Try "
+    "again, or raise database.migration_timeout_seconds.",
+    "newer": "The database was made by a newer version of the app. Update the app.",
+    "other": "The database could not be prepared. No migration was applied.",
+}
+
+
+class Step:
+    """A fake database step that records its calls."""
+
+    def __init__(self, error: BaseException | None = None) -> None:
+        self.error = error
+        self.calls: list[LoadedSettings[Settings]] = []
+
+    def __call__(self, loaded: LoadedSettings[Settings]) -> None:
+        self.calls.append(loaded)
+        if self.error:
+            raise self.error
+
+
+def lines(report: HealthReport) -> list[str]:
+    return [check.line() for check in report.checks]
+
+
+def loaded_with(root: Path, **variables: str) -> LoadedSettings[Settings]:
+    return load(Settings, root, variables)
+
+
+def test_all_six_checks_in_order(root: Path) -> None:
+    loaded = loaded_with(
+        root,
+        AIR_PROFILE="prod",
+        AIR_PROVIDERS__TWELVEDATA_API_KEY="fake-key-1",
+        AIR_PROVIDERS__FINNHUB_API_KEY="fake-key-3",
+        AIR_MODELS__ENDPOINT=ENDPOINT,
+    )
+    step = Step()
+
+    report = check_health(loaded, step)
+
+    digest = settings_hash(loaded.settings)
+    assert re.fullmatch("[0-9a-f]{64}", digest)
+    assert lines(report) == [
+        f"configuration: ok (profile prod, settings version 5, settings hash {digest})",
+        "database: ok (research is at the latest migration)",
+        "twelvedata key: set",
+        "eodhd key: missing, set AIR_PROVIDERS__EODHD_API_KEY",
+        "finnhub key: set",
+        "foundry: configured, not checked",
+    ]
+    assert [check.name for check in report.checks] == [
+        "configuration",
+        "database",
+        "twelvedata key",
+        "eodhd key",
+        "finnhub key",
+        "foundry",
+    ]
+    assert report.passed
+    assert step.calls == [loaded]
+
+
+def test_configuration_line_has_the_values_of_config_show(root: Path) -> None:
+    loaded = loaded_with(root, AIR_PROFILE="demo")
+
+    configuration = check_health(loaded, Step()).checks[0]
+
+    assert configuration.status == "ok"
+    assert configuration.detail == (
+        f"profile demo, settings version 5, settings hash "
+        f"{settings_hash(loaded.settings)}"
+    )
+
+
+def test_no_keys_are_missing_and_health_still_passes(root: Path) -> None:
+    report = check_health(loaded_with(root), Step())
+
+    assert lines(report)[2:5] == [
+        f"{name} key: missing, set {variable}" for name, variable in KEYS.items()
+    ]
+    assert report.passed
+
+
+@pytest.mark.parametrize("value", ["", "  ", " # a comment"])
+def test_blank_key_counts_as_missing(root: Path, value: str) -> None:
+    (root / ".env").write_text(
+        f"AIR_PROVIDERS__EODHD_API_KEY={value}\n", encoding="utf-8"
+    )
+
+    report = check_health(load(Settings, root, {}), Step())
+
+    assert report.checks[3].status == "missing"
+
+
+@pytest.mark.parametrize("kind", get_args(DatabaseFailure))
+def test_each_database_failure_fails_with_its_text(
+    root: Path, kind: DatabaseFailure
+) -> None:
+    error = DatabaseError(kind, "0002" if kind == "migration_failed" else None)
+
+    report = check_health(loaded_with(root), Step(error))
+
+    assert not report.passed
+    assert lines(report)[1] == f"database: failed. {DATABASE_TEXTS[kind]}"
+    assert [check.name for check in report.checks] == [
+        "configuration",
+        "database",
+        "twelvedata key",
+        "eodhd key",
+        "finnhub key",
+        "foundry",
+    ]
+    assert report.checks[0].status == "ok"
+
+
+def test_every_failure_kind_has_an_expected_text() -> None:
+    assert set(DATABASE_TEXTS) == set(get_args(DatabaseFailure))
+
+
+def test_other_error_of_the_step_propagates(root: Path) -> None:
+    with pytest.raises(ValueError, match="planted"):
+        check_health(loaded_with(root), Step(ValueError("planted")))
+
+
+FOUNDRY_CASES: list[tuple[str, Mapping[str, str], str]] = [
+    ("no endpoint", {}, "not configured, set AIR_MODELS__ENDPOINT"),
+    (
+        "no endpoint, identity set",
+        IDENTITY,
+        "not configured, set AIR_MODELS__ENDPOINT",
+    ),
+    ("default chain", {"AIR_MODELS__ENDPOINT": ENDPOINT}, "configured, not checked"),
+    (
+        "only azure_cli",
+        {
+            "AIR_MODELS__ENDPOINT": ENDPOINT,
+            "AIR_MODELS__AUTH": "{credential_chain: [azure_cli]}",
+        },
+        "configured, not checked",
+    ),
+    (
+        "azure_cli first",
+        {
+            "AIR_MODELS__ENDPOINT": ENDPOINT,
+            "AIR_MODELS__AUTH": "{credential_chain: [azure_cli, environment]}",
+        },
+        "configured, not checked",
+    ),
+    (
+        "only environment, all set",
+        {
+            "AIR_MODELS__ENDPOINT": ENDPOINT,
+            "AIR_MODELS__AUTH": "{credential_chain: [environment]}",
+            **IDENTITY,
+        },
+        "configured, not checked",
+    ),
+]
+# Each subset of the identity variables that is missing, in the contract's order
+_ORDER = list(IDENTITY)
+for _mask in range(1, 8):
+    _missing = [name for index, name in enumerate(_ORDER) if _mask & (1 << index)]
+    FOUNDRY_CASES.append(
+        (
+            f"only environment, missing {' '.join(_missing)}",
+            {
+                "AIR_MODELS__ENDPOINT": ENDPOINT,
+                "AIR_MODELS__AUTH": "{credential_chain: [environment]}",
+                **{n: v for n, v in IDENTITY.items() if n not in _missing},
+            },
+            f"not configured, set {', '.join(_missing)}",
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    ("variables", "expected"),
+    [(variables, expected) for _, variables, expected in FOUNDRY_CASES],
+    ids=[case for case, _, _ in FOUNDRY_CASES],
+)
+def test_foundry_line(root: Path, variables: Mapping[str, str], expected: str) -> None:
+    report = check_health(loaded_with(root, **variables), Step())
+
+    assert lines(report)[5] == f"foundry: {expected}"
+    assert report.passed
+
+
+def test_every_variable_named_is_in_env_example(root: Path) -> None:
+    example = EXAMPLE.read_text(encoding="utf-8")
+    listed = set(re.findall(r"^(AIR_\w+)=$", example, re.MULTILINE))
+    named = set()
+    for variables in (
+        {},
+        {
+            "AIR_MODELS__ENDPOINT": ENDPOINT,
+            "AIR_MODELS__AUTH": json.dumps({"credential_chain": ["environment"]}),
+        },
+    ):
+        report = check_health(loaded_with(root, **variables), Step())
+        for check in report.checks:
+            if check.status in ("missing", "not configured"):
+                named.update(check.detail.split(", "))
+
+    assert named == {
+        *KEYS.values(),
+        "AIR_MODELS__ENDPOINT",
+        *IDENTITY,
+    }
+    assert named <= listed

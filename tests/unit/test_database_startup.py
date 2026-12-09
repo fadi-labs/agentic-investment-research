@@ -23,8 +23,8 @@ NOT_SET = (
     "AIR_DATABASE__PASSWORD, for example in .env."
 )
 UNREACHABLE = (
-    'The database cannot be reached. Start it with "docker compose up --wait", or '
-    "check database.host and database.port."
+    'The database cannot be reached. Start it with "docker compose up --wait '
+    'postgres", or check database.host and database.port.'
 )
 
 
