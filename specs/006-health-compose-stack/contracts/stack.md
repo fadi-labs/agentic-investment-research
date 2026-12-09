@@ -12,7 +12,7 @@
 
 | Item | Value |
 | --- | --- |
-| Build | `.` with `Dockerfile`; image name `agentic-investment-research:local` |
+| Build | `.` with `Dockerfile`; image name `${APP_IMAGE:-agentic-investment-research:local}`. Leave `APP_IMAGE` unset in normal use; the tests set it to a throwaway name so they never touch the developer's image |
 | Command | `health` by default; any CLI command through `docker compose run --rm app <command>` |
 | `AIR_PROFILE` | `${AIR_PROFILE:-prod}` |
 | `AIR_DATABASE__HOST`, `AIR_DATABASE__PORT` | `postgres`, `5432`, whatever `.env` says |

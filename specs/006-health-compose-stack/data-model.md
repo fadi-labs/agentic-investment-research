@@ -43,4 +43,4 @@ Inputs: `models.endpoint`, `models.client_id`, `models.tenant_id`, `models.certi
 
 ## Database step
 
-`health` receives the start-up step as a callable taking the database settings and returning nothing. It raises `DatabaseError` (slice 5) on failure. Any other exception is not caught by `health` and reaches the CLI's existing unexpected-error handling.
+`health` receives the start-up step as a callable taking the loaded settings (`LoadedSettings[Settings]`, the same signature as `composition.prepare_database` from slice 5) and returning nothing. The step reads the database settings from them. It raises `DatabaseError` (slice 5) on failure. Any other exception is not caught by `health` and reaches the CLI's existing unexpected-error handling.

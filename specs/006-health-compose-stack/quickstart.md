@@ -30,7 +30,7 @@ Stop the timer. Record the minutes, the machine and the network in the completio
 | `AIR_PROVIDERS__FINNHUB_API_KEY='qwertyuiopqwertyuiop'` | `finnhub key: set`; the value appears nowhere in the output or logs |
 | No `AIR_MODELS__ENDPOINT` | `foundry: not configured, set AIR_MODELS__ENDPOINT` |
 | An endpoint, default credential chain | `foundry: configured, not checked` |
-| `docker compose stop postgres`, then `health` on the host | `database: failed. The database cannot be reached...`; exit 1 within `connect_timeout_seconds` + 1 s |
+| `docker compose stop postgres`, then `health` on the host | `database: failed. The database cannot be reached...`; exit 1 within `connect_timeout_seconds` + 1 s, plus Python start-up (about 1 s) when timed as a whole process |
 | `AIR_POLICY__NOPE=1` in `.env` | Only the settings message; exit 1 |
 
 ## 3. The stack
@@ -44,7 +44,7 @@ Stop the timer. Record the minutes, the machine and the network in the completio
 | Remove `config/local/`, then `docker compose up` | Starts; no `config/local/` created on the host |
 | `docker compose run --rm --entrypoint sh app -c "touch /app/config/x"` | Fails: read-only |
 | `docker compose run --rm --entrypoint id app` | `uid=10001(app)` |
-| `docker compose run --rm --entrypoint ls app -a /app` | `.venv` and `config` only |
+| `docker compose run --rm --entrypoint ls app -A /app` | `.venv`, `config` and `.env`. `.env` is mounted read-only by Compose at run time; the image alone holds only `.venv` and `config` |
 
 ## 4. Traces
 

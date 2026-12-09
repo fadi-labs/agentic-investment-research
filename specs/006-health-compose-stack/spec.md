@@ -37,7 +37,7 @@ The investor runs `health` and sees, one line per check, whether the configurati
 
 2. **Given** a database that does not exist yet or is behind, **When** `health` runs, **Then** the start-up step brings it to the latest migration and the database line says ok.
 3. **Given** no provider key set, **When** `health` runs, **Then** each key line says `missing` and the exit code is still 0.
-4. **Given** each database failure in slice 5, User Story 2 (credentials not set, unreachable, sign-in refused, not allowed to create, migration failed, too slow, newer version), **When** `health` runs, **Then** it prints the configuration line, then the slice 5 message for that failure, and exits non-zero within the slice 5 time limits plus one second. The provider and Foundry lines are still printed.
+4. **Given** each database failure in slice 5, User Story 2 (credentials not set, unreachable, sign-in refused, not allowed to create, migration failed, too slow, newer version), **When** `health` runs, **Then** it prints the configuration line, then the slice 5 message for that failure, and exits non-zero within the slice 5 time limits plus one second, counted from when `health` starts its checks (interpreter start-up is not counted). The provider and Foundry lines are still printed.
 5. **Given** these Foundry settings, **When** `health` runs, **Then** the Foundry line says what the table gives, and it never makes the exit code non-zero.
 
    | Settings | The line says |
