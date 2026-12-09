@@ -13,6 +13,25 @@ All layers except live evaluations run in CI on every push and pull request, for
 | Evaluation layer 2 | Reasoning quality with Foundry evaluators (including the agent evaluators Intent Resolution, Task Adherence and Tool Call Accuracy) and a custom rubric evaluator, logged to the Foundry project; planted document attacks must be blocked and normal Danish and English announcements must pass (ADR-0010, ADR-0012) | Live Foundry models | Manual, before prompt or model changes | Phase 3 |
 | Live provider smoke | Each real provider still answers as recorded | Live providers | Manual | Phase 2 |
 
+## Replay clients, frozen clock and network guard
+
+Introduced in Phase 1, and used by the contract, evaluation layer 1 and end-to-end layers.
+
+**Replay clients.** `ReplayProviderTransport` and `ReplayModelTransport` (`infrastructure/replay/`) stand in for the real provider and model clients. Each request gets its recorded response unchanged, including recorded errors, timeouts, guardrail blocks and filtered outputs. A request without a recording fails at once with a "no recording" error that names the provider and operation, or the deployment, and a fingerprint of the request, never its content, and it never falls back to the network. Each client lists the requests it received, for privacy assertions on prompts. Recordings are synthetic JSON files under `tests/fixtures/synthetic/recordings/`, in the format described in [recordings.md](recordings.md).
+
+**Frozen clock.** Application code gets the time from a `Clock` (`application/clock.py`): `SystemClock` in the app, `FrozenClock` in tests, which can be set and advanced and keeps its time in UTC (`infrastructure/clock.py`). Local dates come from the timezone the caller passes in (`markets.timezone`). `tests/unit/test_clock_reads.py` fails if code in `domain`, `application`, `agents` or `orchestration` reads the current date or time directly. Measuring elapsed time for timeouts, and timestamps in logs and traces, use real time.
+
+**Network guard.** Every test runs with a guard (`tests/network_guard/`, registered in `tests/conftest.py`) that fails it if it opens a connection, or looks up a name, beyond the local host. Local means a Unix socket, or a host that is `localhost` or a loopback address (`127.0.0.0/8`, `::1`, or IPv4-mapped loopback). Everything else is external, including `0.0.0.0`, an empty host and the machine's own name. The guard is a Python audit hook, so code under test cannot remove it by replacing socket functions. A blocked attempt raises an error where it happens and is also written down, so the setup, call or teardown phase that made it fails even if the code caught the error; the failure names each host and port. Python child processes that inherit the test's environment are guarded too: the guard puts a `sitecustomize.py` first on `PYTHONPATH` and names a report file in `NETWORK_GUARD_REPORT`, so attempts in a child fail the test that started it. The same holds in each pytest-xdist worker.
+
+Limits:
+
+- `sock.connect(("name", port))` with a host name resolves the name before the guard sees the connection. The connection is still stopped, but one name lookup may leave the machine. Libraries use `socket.create_connection`, which the guard stops before the lookup.
+- Compiled libraries that open their own sockets, such as libpq under psycopg, are not seen. The database settings limit where they connect.
+- Windows named pipes, such as Docker Desktop's, are not sockets and are not seen. They are local.
+- A child started with a replaced `PYTHONPATH`, such as the linter runs in `tests/unit/test_checks.py`, or Python started with `-I` or `-S`, is not guarded. Docker and image builds are not Python processes; they may download pinned build dependencies.
+
+There is no way for a test to switch the guard off. Live provider smoke tests (Phase 2) will need a deliberate one.
+
 ## End-to-end workflow test
 
 **Goal:** prove the full journey A path works as one system, deterministically, on every push.

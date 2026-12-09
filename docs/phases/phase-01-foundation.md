@@ -25,7 +25,7 @@ Business logic, providers and agents. This also leaves out:
 | 4 | CLI stubs, logging and tracing | FR-081 (stubs), FR-094, FR-097 (part) | 3 | done |
 | 5 | Database and migrations | FR-092 | 4 | done |
 | 6 | Health and one-command stack | FR-090, FR-093 | 5 | done |
-| 7 | Replay clients and frozen clock | none (prepares FR-082) | 4 | in progress |
+| 7 | Replay clients and frozen clock | none (prepares FR-082) | 4 | done |
 
 **Changed after slice 4 (ADR-0018):** runs are on demand, so the `schedule` and `notifications` settings, the SMTP credentials and the file-watcher settings are gone, and `sell-check` is a seventh stub. The settings version was 4 then; slice 5 raised it to 5. The slices below and their specs describe what was built at the time; `brd/08` is current.
 

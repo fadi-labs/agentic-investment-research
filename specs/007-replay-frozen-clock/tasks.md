@@ -1,6 +1,6 @@
 # Tasks: Replay clients and frozen clock
 
-**Status**: Draft <!-- set to Approved only when the maintainer approves the plan and tasks -->
+**Status**: Approved <!-- set to Approved only when the maintainer approves the plan and tasks -->
 
 **Input**: Design documents from `specs/007-replay-frozen-clock/`
 
@@ -29,8 +29,8 @@ None. No new dependency, setting or configuration file.
 
 **Purpose**: the ports and the recording loader, which the replay stories (US1, US2, US3, US6) all need. US4 and US5 do not depend on this phase.
 
-- [ ] T001 Add `application/transport.py` with `JsonValue`, `ProviderRequest`, `ModelRequest`, `Response`, `TransportTimeout` (a `TimeoutError`), `ProviderTransport` and `ModelTransport`, exactly as in the ports contract. Frozen dataclasses and protocols only, no I/O (REQ-001, research.md R2) (verify: `uv run mypy src` and `uv run lint-imports` pass)
-- [ ] T002 Implement `load(folder, kind)` in `infrastructure/replay/recordings.py`, with `RecordingError` and `ReplayError` in `infrastructure/replay/__init__.py` (ports contract). It reads every file under the folder, sub-folders included, and returns a map from canonical request text to recording (data-model.md `Recording.format`, `Recording.kind`, `Recording.request`, `Recording.responses`, `Recording.Source file`; `RecordedResponse`). Canonical form and fingerprint as in the format contract, "Matching". Leave the `synthetic` and credential checks to T013, but accept and require the key. In `tests/unit/test_recordings.py`, writing files to `tmp_path`, test each row of the format contract's "Refused when loading" table except the `synthetic` and credential rows, each message naming the file:
+- [X] T001 Add `application/transport.py` with `JsonValue`, `ProviderRequest`, `ModelRequest`, `Response`, `TransportTimeout` (a `TimeoutError`), `ProviderTransport` and `ModelTransport`, exactly as in the ports contract. Frozen dataclasses and protocols only, no I/O (REQ-001, research.md R2) (verify: `uv run mypy src` and `uv run lint-imports` pass)
+- [X] T002 Implement `load(folder, kind)` in `infrastructure/replay/recordings.py`, with `RecordingError` and `ReplayError` in `infrastructure/replay/__init__.py` (ports contract). It reads every file under the folder, sub-folders included, and returns a map from canonical request text to recording (data-model.md `Recording.format`, `Recording.kind`, `Recording.request`, `Recording.responses`, `Recording.Source file`; `RecordedResponse`). Canonical form and fingerprint as in the format contract, "Matching". Leave the `synthetic` and credential checks to T013, but accept and require the key. In `tests/unit/test_recordings.py`, writing files to `tmp_path`, test each row of the format contract's "Refused when loading" table except the `synthetic` and credential rows, each message naming the file:
   - Invalid JSON, wrong `format`, wrong `kind`, an unknown key at each level, a wrongly typed key, empty `responses`, `body` and `json` together or neither, `timeout` with another key, a status outside 100 to 599, a non-`.json` file
   - Two files with the same request after key reordering are refused, naming both
   - One bad file among good ones refuses the whole folder (all or nothing)
@@ -48,7 +48,7 @@ None. No new dependency, setting or configuration file.
 
 **Independent Test**: `uv run pytest tests/unit/test_replay.py -k "replays or sequence or received"`.
 
-- [ ] T003 [US1] Implement `ReplayProviderTransport` and `ReplayModelTransport` in `infrastructure/replay/clients.py`, exported from `infrastructure/replay/__init__.py` (ports contract; plan.md "Replay flow"; data-model.md "Replay state, per client"). Sequences keep one position per recording behind a lock. `received` returns every request, in order, including failed ones. Add these fixtures: `providers/twelvedata-time-series.json` (the format contract's first example) and `models/research-success.json` (a made-up `completed` Responses body). In `tests/unit/test_replay.py`, test:
+- [X] T003 [US1] Implement `ReplayProviderTransport` and `ReplayModelTransport` in `infrastructure/replay/clients.py`, exported from `infrastructure/replay/__init__.py` (ports contract; plan.md "Replay flow"; data-model.md "Replay state, per client"). Sequences keep one position per recording behind a lock. `received` returns every request, in order, including failed ones. Add these fixtures: `providers/twelvedata-time-series.json` (the format contract's first example) and `models/research-success.json` (a made-up `completed` Responses body). In `tests/unit/test_replay.py`, test:
   - The provider fixture returns its status, headers and body unchanged; a `json` body comes back as compact JSON text (US1-AS1)
   - The model fixture returns its response unchanged (US1-AS2)
   - Reordered parameters and reordered JSON keys match (US1-AS3)
@@ -57,7 +57,7 @@ None. No new dependency, setting or configuration file.
   - `received` lists every request in order, including one with no recording (US1-AS7, REQ-006)
   - Each client satisfies its protocol (a mypy-checked assignment to `ProviderTransport` and `ModelTransport`)
   - A model recording in the provider client's folder is refused, and the other way round
-- [ ] T004 [P] [US1] Write `docs/architecture/recordings.md` from the format contract, as the maintained copy (REQ-002). Add a test in `tests/unit/test_recordings.py` that extracts every `json` code block from that file, writes each to `tmp_path`, and loads it with the loader for its `kind`, so the documented provider and model examples follow the one format the code reads (US1-AS6)
+- [X] T004 [P] [US1] Write `docs/architecture/recordings.md` from the format contract, as the maintained copy (REQ-002). Add a test in `tests/unit/test_recordings.py` that extracts every `json` code block from that file, writes each to `tmp_path`, and loads it with the loader for its `kind`, so the documented provider and model examples follow the one format the code reads (US1-AS6)
 
 **Checkpoint**: User Story 1 works on its own and all tests pass
 
@@ -69,7 +69,7 @@ None. No new dependency, setting or configuration file.
 
 **Independent Test**: `uv run pytest tests/unit/test_replay.py -k "no_recording or used_up"`.
 
-- [ ] T005 [US2] TEST-FIRST: raise `NoRecording` and `RecordingUsedUp` in `infrastructure/replay/clients.py`, with the messages in the format contract, "Errors when replaying" (REQ-004). Neither error is an `OSError` or `TimeoutError` (ports contract). In `tests/unit/test_replay.py`, test:
+- [X] T005 [US2] TEST-FIRST: raise `NoRecording` and `RecordingUsedUp` in `infrastructure/replay/clients.py`, with the messages in the format contract, "Errors when replaying" (REQ-004). Neither error is an `OSError` or `TimeoutError` (ports contract). In `tests/unit/test_replay.py`, test:
   - A provider request with no recording gives `no recording for <provider> <method> <path> (request <fingerprint>)`, and a model request gives the deployment form (US2-AS1)
   - No socket event happens during the failing call, checked with an audit hook the test installs for the call's duration (US2-AS1)
   - A sequence of two used three times: the third call raises `RecordingUsedUp` naming the file (US2-AS2)
@@ -86,7 +86,7 @@ None. No new dependency, setting or configuration file.
 
 **Independent Test**: `uv run pytest tests/unit/test_replay.py -k "failure or timeout or guardrail or filtered"`.
 
-- [ ] T006 [US3] Add the failure fixtures and the timeout handling in `infrastructure/replay/clients.py` (REQ-005, REQ-011; research.md R12). Fixtures: `providers/eodhd-server-error.json` (HTTP 500), `providers/twelvedata-rate-limited.json` (HTTP 429), `providers/frankfurter-timeout.json`, `models/guardrail-block.json` (HTTP 400, `error.code` `content_filter`), `models/filtered-output.json` (HTTP 200, `status` `incomplete`, `incomplete_details.reason` `content_filter`), `models/timeout.json`, and `models/timeout-then-success.json` (the format contract's second example). All content is made up. In `tests/unit/test_replay.py`, test:
+- [X] T006 [US3] Add the failure fixtures and the timeout handling in `infrastructure/replay/clients.py` (REQ-005, REQ-011; research.md R12). Fixtures: `providers/eodhd-server-error.json` (HTTP 500), `providers/twelvedata-rate-limited.json` (HTTP 429), `providers/frankfurter-timeout.json`, `models/guardrail-block.json` (HTTP 400, `error.code` `content_filter`), `models/filtered-output.json` (HTTP 200, `status` `incomplete`, `incomplete_details.reason` `content_filter`), `models/timeout.json`, and `models/timeout-then-success.json` (the format contract's second example). All content is made up. In `tests/unit/test_replay.py`, test:
   - HTTP 500 and HTTP 429 come back with their status and body (US3-AS1)
   - A recorded timeout raises `TransportTimeout`, for a provider and for a model, in under 1 second each, with the message in the format contract (US3-AS2, SC-003)
   - The guardrail block comes back as HTTP 400 with its body unchanged (US3-AS3)
@@ -103,7 +103,7 @@ None. No new dependency, setting or configuration file.
 
 **Independent Test**: `uv run pytest tests/unit/test_clock.py tests/unit/test_clock_reads.py`.
 
-- [ ] T007 [P] [US4] Add the `Clock` protocol and `local_date(clock, zone)` in `application/clock.py`, and `SystemClock` and `FrozenClock` in `infrastructure/clock.py`, as in the ports contract and data-model.md `Clock` (REQ-007, research.md R10). In `tests/unit/test_clock.py`, using `ZoneInfo("Europe/Copenhagen")` as a test value, test:
+- [X] T007 [P] [US4] Add the `Clock` protocol and `local_date(clock, zone)` in `application/clock.py`, and `SystemClock` and `FrozenClock` in `infrastructure/clock.py`, as in the ports contract and data-model.md `Clock` (REQ-007, research.md R10). In `tests/unit/test_clock.py`, using `ZoneInfo("Europe/Copenhagen")` as a test value, test:
   - `SystemClock.now()` is aware, in UTC, and between two readings of the real time taken around it (US4-AS1)
   - Frozen at 2026-06-15 14:00 UTC, two readings with real time between are equal (US4-AS2)
   - Advance by 2 days 3 hours, then `set` to another aware time (US4-AS3)
@@ -113,7 +113,7 @@ None. No new dependency, setting or configuration file.
   - A naive time is refused by the constructor and `set`; a negative `advance` is refused; zero changes nothing (US4-AS7)
   - 2026-03-29 02:30 Copenhagen is refused as non-existent; 2026-10-25 02:30 is accepted with `fold=0` as 00:30 UTC and `fold=1` as 01:30 UTC (Edge Cases)
   - `now()` returns `tzinfo=UTC` when set with a Copenhagen time
-- [ ] T008 [P] [US4] Add the direct clock-read check in `tests/unit/test_clock_reads.py`, following research.md R11 (REQ-008). It parses every module in `domain`, `application`, `agents` and `orchestration`, follows `datetime` and `time` imports and aliases, and reports `file: line` per read. Test:
+- [X] T008 [P] [US4] Add the direct clock-read check in `tests/unit/test_clock_reads.py`, following research.md R11 (REQ-008). It parses every module in `domain`, `application`, `agents` and `orchestration`, follows `datetime` and `time` imports and aliases, and reports `file: line` per read. Test:
   - The real package has no reads (US4-AS8)
   - In a copy of the package in `tmp_path`, one planted read per layer is reported with its file and line, using `datetime.now(UTC)`, `date.today()`, `import datetime as dt; dt.datetime.now(dt.UTC)` and `from time import time` (US4-AS8, SC-004)
   - `clock.now()`, `time.monotonic()` and `time.perf_counter()` are not reported
@@ -128,16 +128,16 @@ None. No new dependency, setting or configuration file.
 
 **Independent Test**: `uv run pytest tests/unit/test_network_guard.py`, then the whole suite.
 
-- [ ] T009 [US5] TEST-FIRST: implement the guard core in `tests/network_guard/__init__.py`: `is_local`, `install(report)`, `attempts()` and `ExternalConnectionError`, as an audit hook on the events in research.md R6, with the failure message in the ports contract, "Network guard" (REQ-009). In `tests/unit/test_network_guard.py`, test `is_local` for: a Unix socket path, `None`, `localhost`, `127.0.0.1`, `127.1.2.3`, `::1`, `::ffff:127.0.0.1` (all local); `0.0.0.0`, an empty host, `192.0.2.1`, `example.invalid` and the machine's own name (all external). Test that with the guard installed in the test process, a connection to `192.0.2.1:443` raises `ExternalConnectionError` and is listed in `attempts()`
-- [ ] T010 [US5] TEST-FIRST: implement the pytest plugin in `tests/network_guard/plugin.py` and register it from `tests/conftest.py`: install the guard at `pytest_configure` in every process, and fail the setup, call or teardown phase that added attempts (plan.md "Guard flow", steps 1, 3 and 4; research.md R7). In `tests/unit/test_network_guard.py`, write planted test files to `tmp_path` and run them in a child pytest with `-p tests.network_guard.plugin`, once in one process and once with `-n 2` (research.md R9). Check per planted test:
+- [X] T009 [US5] TEST-FIRST: implement the guard core in `tests/network_guard/__init__.py`: `is_local`, `install(report)`, `attempts()` and `ExternalConnectionError`, as an audit hook on the events in research.md R6, with the failure message in the ports contract, "Network guard" (REQ-009). In `tests/unit/test_network_guard.py`, test `is_local` for: a Unix socket path, `None`, `localhost`, `127.0.0.1`, `127.1.2.3`, `::1`, `::ffff:127.0.0.1` (all local); `0.0.0.0`, an empty host, `192.0.2.1`, `example.invalid` and the machine's own name (all external). Test that with the guard installed in the test process, a connection to `192.0.2.1:443` raises `ExternalConnectionError` and is listed in `attempts()`
+- [X] T010 [US5] TEST-FIRST: implement the pytest plugin in `tests/network_guard/plugin.py` and register it from `tests/conftest.py`: install the guard at `pytest_configure` in every process, and fail the setup, call or teardown phase that added attempts (plan.md "Guard flow", steps 1, 3 and 4; research.md R7). In `tests/unit/test_network_guard.py`, write planted test files to `tmp_path` and run them in a child pytest with `-p tests.network_guard.plugin`, once in one process and once with `-n 2` (research.md R9). Check per planted test:
   - A test that does nothing with the network passes, with the guard active without asking (US5-AS1)
   - Connecting to a planted network target fails, naming host and port (US5-AS2)
   - Looking up `example.invalid` fails the same way (US5-AS3)
   - Either of the above with the error caught and ignored still fails (US5-AS4)
   - Connecting to a listener on `127.0.0.1` and on `localhost` passes (US5-AS5)
   - An attempt made in a fixture fails that test's setup
-- [ ] T011 [US5] TEST-FIRST: implement `tests/network_guard/child/sitecustomize.py` (the only file in its folder) and the `PYTHONPATH` and `NETWORK_GUARD_REPORT` setup in the plugin (plan.md "Guard flow", step 2; research.md R8). Extend the planted tests of T010: a test whose Python child process connects to a planted network target, with the error caught in the child, fails and names host and port (US5-AS6). A child that connects only to `127.0.0.1` passes
-- [ ] T012 [US5] Run the whole suite with the guard (US5-AS7, SC-005). If a test reaches the network, stop and report it to the maintainer instead of allowing its address (verify: `uv run pytest -n auto` and `uv run pytest tests/unit tests/integration -p no:xdist` both pass, with Docker running)
+- [X] T011 [US5] TEST-FIRST: implement `tests/network_guard/child/sitecustomize.py` (the only file in its folder) and the `PYTHONPATH` and `NETWORK_GUARD_REPORT` setup in the plugin (plan.md "Guard flow", step 2; research.md R8). Extend the planted tests of T010: a test whose Python child process connects to a planted network target, with the error caught in the child, fails and names host and port (US5-AS6). A child that connects only to `127.0.0.1` passes
+- [X] T012 [US5] Run the whole suite with the guard (US5-AS7, SC-005). If a test reaches the network, stop and report it to the maintainer instead of allowing its address (verify: `uv run pytest -n auto` and `uv run pytest tests/unit tests/integration -p no:xdist` both pass, with Docker running)
 
 **Checkpoint**: User Story 5 works and the whole suite passes with the guard on
 
@@ -149,8 +149,8 @@ None. No new dependency, setting or configuration file.
 
 **Independent Test**: `uv run pytest tests/unit/test_recordings.py -k "synthetic or credential or fixtures"`.
 
-- [ ] T013 [US6] TEST-FIRST: in `infrastructure/replay/recordings.py`, refuse a recording whose `synthetic` is missing or not `true`, and one with a credential field name anywhere in its request or responses, as in research.md R13 and the format contract's refusal table (REQ-010; data-model.md `Recording.synthetic`, `Recording.request`). In `tests/unit/test_recordings.py`, test: `synthetic` missing, `false` and `"true"` are refused naming the file (US6-AS2); each listed name, in a header, a parameter, a model request's `json` and a response's `json`, with `-`, `_` and mixed case, is refused with `credentials must not be recorded` (US6-AS3, US6-AS4); a harmless key such as `tokens_used` is accepted
-- [ ] T014 [P] [US6] Add the fixture checks in `tests/unit/test_recordings.py` (REQ-010, SC-006): every file under the fixtures loads with its folder's client kind; no fixture contains any value from `tests/secrets.py` (US6-AS4); no `.json` file under `tests/` or `src/` outside the fixtures has the top-level keys `format`, `kind` and `responses` (US6-AS1); every fixture has `"synthetic": true` (US6-AS1)
+- [X] T013 [US6] TEST-FIRST: in `infrastructure/replay/recordings.py`, refuse a recording whose `synthetic` is missing or not `true`, and one with a credential field name anywhere in its request or responses, as in research.md R13 and the format contract's refusal table (REQ-010; data-model.md `Recording.synthetic`, `Recording.request`). In `tests/unit/test_recordings.py`, test: `synthetic` missing, `false` and `"true"` are refused naming the file (US6-AS2); each listed name, in a header, a parameter, a model request's `json` and a response's `json`, with `-`, `_` and mixed case, is refused with `credentials must not be recorded` (US6-AS3, US6-AS4); a harmless key such as `tokens_used` is accepted
+- [X] T014 [P] [US6] Add the fixture checks in `tests/unit/test_recordings.py` (REQ-010, SC-006): every file under the fixtures loads with its folder's client kind; no fixture contains any value from `tests/secrets.py` (US6-AS4); no `.json` file under `tests/` or `src/` outside the fixtures has the top-level keys `format`, `kind` and `responses` (US6-AS1); every fixture has `"synthetic": true` (US6-AS1)
 
 **Checkpoint**: all user stories work and all tests pass
 
@@ -158,9 +158,9 @@ None. No new dependency, setting or configuration file.
 
 ## Phase 9: Polish
 
-- [ ] T015 Update `docs/architecture/test-strategy.md`: a paragraph on the network guard (what is local, that a caught error still fails, child processes, the limits in research.md R6 and R8), a link to `recordings.md`, and the replay clients and frozen clock as introduced in Phase 1 (REQ-012)
-- [ ] T016 Run every check listed in `CLAUDE.md` (verify: all pass)
-- [ ] T017 Run the [quickstart.md](quickstart.md) validation, steps 2 to 5
+- [X] T015 Update `docs/architecture/test-strategy.md`: a paragraph on the network guard (what is local, that a caught error still fails, child processes, the limits in research.md R6 and R8), a link to `recordings.md`, and the replay clients and frozen clock as introduced in Phase 1 (REQ-012)
+- [X] T016 Run every check listed in `CLAUDE.md` (verify: all pass)
+- [X] T017 Run the [quickstart.md](quickstart.md) validation, steps 2 to 5
 
 ---
 
