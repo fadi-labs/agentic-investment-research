@@ -2,11 +2,15 @@
 
 import logging
 import os
+from dataclasses import replace
 from pathlib import Path
 
 from agentic_investment_research.application.log_fields import Command
 from agentic_investment_research.application.settings import LoadedSettings
 from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.infrastructure.brokers.mapping_files import (
+    load_mappings,
+)
 from agentic_investment_research.infrastructure.settings.loader import load
 from agentic_investment_research.infrastructure.telemetry.logs import (
     CommandLog,
@@ -16,8 +20,13 @@ from agentic_investment_research.infrastructure.telemetry.traces import CommandS
 
 
 def load_settings() -> LoadedSettings[Settings]:
-    """Load the settings from the current folder and the environment."""
-    return load(Settings, Path.cwd(), os.environ)
+    """Load the settings from the current folder and the environment, then the
+    mapping of every enabled broker. Raises `SettingsError` for either.
+    """
+    root = Path.cwd()
+    loaded = load(Settings, root, os.environ)
+    mappings = load_mappings(root, loaded.settings.brokers, loaded.profile)
+    return replace(loaded, broker_mappings=mappings)
 
 
 def prepare_telemetry() -> None:

@@ -65,7 +65,7 @@ def pytest_sessionstart(session: pytest.Session) -> None:
 
 @pytest.fixture
 def fake_secrets() -> dict[str, str]:
-    """The nine environment-only settings, each with a distinct fake value."""
+    """The ten environment-only settings, each with a distinct fake value."""
     return dict(FAKE_SECRETS)
 
 

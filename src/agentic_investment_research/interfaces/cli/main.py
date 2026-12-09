@@ -66,10 +66,15 @@ def _show_config(loaded: LoadedSettings[BaseModel]) -> None:
     values = yaml.dump(
         masked(loaded.settings), Dumper=_Dumper, allow_unicode=True, sort_keys=False
     )
+    mappings = "".join(
+        f"# broker mapping: {m.broker}, version {m.mapping.version}, {m.source}\n"
+        for m in loaded.broker_mappings
+    )
     text = (
         f"# profile: {loaded.profile}\n"
         f"# settings version: {SETTINGS_VERSION}\n"
-        f"# settings hash: {settings_hash(loaded.settings)}\n"
+        f"# settings hash: {settings_hash(loaded.settings, loaded.broker_mappings)}\n"
+        f"{mappings}"
         f"{values}"
     )
     # Escape characters the terminal cannot show

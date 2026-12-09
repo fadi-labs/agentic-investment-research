@@ -30,7 +30,7 @@ Aim for 3 to 8 slices. An FR may span slices; say which part each one covers.
 If the file exists, update it and keep the status of slices that are done. Use `extension-eX-<name>.md` for an extension.
 
 - **Goal** and **Non-goals**, from the brief
-- **Slices** table: number, name, FRs, depends on, status (`planned`, `in progress` or `done`)
+- **Slices** table: number, name, FRs, depends on, status (`planned`, `in progress` or `done`), and spec (empty until `/speckit-specify` creates the folder, then a link to it)
 - One section per slice: what it delivers, FR and ADR ids, acceptance criteria, non-goals, and a ready-to-paste `/speckit-specify` prompt that names this file and the slice number
 - **Coverage**: every FR and every acceptance criterion in the brief, mapped to a slice
 - **Open questions**: only those that block a slice

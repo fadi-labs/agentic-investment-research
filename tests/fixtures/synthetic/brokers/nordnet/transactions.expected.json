@@ -1,0 +1,477 @@
+[
+  {
+    "row_number": 2,
+    "dedup_key": "nordnet:id:100000001",
+    "broker_txn_id": "100000001",
+    "account_ref": "3b590a2b4925331a013121bf8ac3470d43779aef7cc93ecbd72de91cfc2bfddc",
+    "trade_date": "2026-01-05",
+    "settle_date": "2026-01-05",
+    "booking_date": "2026-01-05",
+    "type": "deposit",
+    "reversal": false,
+    "isin": null,
+    "ticker": null,
+    "name": null,
+    "quantity": null,
+    "price": null,
+    "fees": null,
+    "brokerage": null,
+    "cost_basis": null,
+    "realised_result": null,
+    "amount": {
+      "value": "50000.00",
+      "currency": "DKK"
+    },
+    "fx_rate": null,
+    "fx_direction": null,
+    "cancelled_on": null,
+    "pair_ref": null,
+    "text": "Synthetic deposit"
+  },
+  {
+    "row_number": 3,
+    "dedup_key": "nordnet:id:100000002",
+    "broker_txn_id": "100000002",
+    "account_ref": "3b590a2b4925331a013121bf8ac3470d43779aef7cc93ecbd72de91cfc2bfddc",
+    "trade_date": "2026-01-06",
+    "settle_date": "2026-01-06",
+    "booking_date": "2026-01-06",
+    "type": "deposit",
+    "reversal": false,
+    "isin": null,
+    "ticker": null,
+    "name": null,
+    "quantity": null,
+    "price": null,
+    "fees": null,
+    "brokerage": null,
+    "cost_basis": null,
+    "realised_result": null,
+    "amount": {
+      "value": "1000.00",
+      "currency": "DKK"
+    },
+    "fx_rate": null,
+    "fx_direction": null,
+    "cancelled_on": null,
+    "pair_ref": null,
+    "text": "Synthetic transfer in"
+  },
+  {
+    "row_number": 4,
+    "dedup_key": "nordnet:id:100000003",
+    "broker_txn_id": "100000003",
+    "account_ref": "3b590a2b4925331a013121bf8ac3470d43779aef7cc93ecbd72de91cfc2bfddc",
+    "trade_date": "2026-01-12",
+    "settle_date": "2026-01-14",
+    "booking_date": "2026-01-14",
+    "type": "buy",
+    "reversal": false,
+    "isin": "US0000000001",
+    "ticker": "SYNUS",
+    "name": null,
+    "quantity": "20",
+    "price": {
+      "value": "150.25",
+      "currency": "USD"
+    },
+    "fees": {
+      "value": "29.00",
+      "currency": "DKK"
+    },
+    "brokerage": {
+      "value": "29.00",
+      "currency": "DKK"
+    },
+    "cost_basis": null,
+    "realised_result": null,
+    "amount": {
+      "value": "-20737.06",
+      "currency": "DKK"
+    },
+    "fx_rate": "6.8912",
+    "fx_direction": "amount_per_price",
+    "cancelled_on": null,
+    "pair_ref": [
+      "300000001",
+      "400000001"
+    ],
+    "text": "Synthetic US purchase"
+  },
+  {
+    "row_number": 5,
+    "dedup_key": "nordnet:id:100000004",
+    "broker_txn_id": "100000004",
+    "account_ref": "3b590a2b4925331a013121bf8ac3470d43779aef7cc93ecbd72de91cfc2bfddc",
+    "trade_date": "2026-01-15",
+    "settle_date": "2026-01-19",
+    "booking_date": "2026-01-15",
+    "type": "buy",
+    "reversal": false,
+    "isin": "DK0000000001",
+    "ticker": "SYNDK",
+    "name": null,
+    "quantity": "5",
+    "price": {
+      "value": "250.00",
+      "currency": "DKK"
+    },
+    "fees": {
+      "value": "29.00",
+      "currency": "DKK"
+    },
+    "brokerage": {
+      "value": "29.00",
+      "currency": "DKK"
+    },
+    "cost_basis": null,
+    "realised_result": null,
+    "amount": {
+      "value": "-1279.00",
+      "currency": "DKK"
+    },
+    "fx_rate": "1",
+    "fx_direction": "amount_per_price",
+    "cancelled_on": "2026-01-16",
+    "pair_ref": [
+      "300000002",
+      "400000002"
+    ],
+    "text": "Synthetic purchase, cancelled"
+  },
+  {
+    "row_number": 6,
+    "dedup_key": "nordnet:id:100000005",
+    "broker_txn_id": "100000005",
+    "account_ref": "3b590a2b4925331a013121bf8ac3470d43779aef7cc93ecbd72de91cfc2bfddc",
+    "trade_date": "2026-01-15",
+    "settle_date": "2026-01-19",
+    "booking_date": "2026-01-16",
+    "type": "buy",
+    "reversal": true,
+    "isin": "DK0000000001",
+    "ticker": "SYNDK",
+    "name": null,
+    "quantity": "5",
+    "price": {
+      "value": "250.00",
+      "currency": "DKK"
+    },
+    "fees": {
+      "value": "29.00",
+      "currency": "DKK"
+    },
+    "brokerage": {
+      "value": "29.00",
+      "currency": "DKK"
+    },
+    "cost_basis": null,
+    "realised_result": null,
+    "amount": {
+      "value": "1279.00",
+      "currency": "DKK"
+    },
+    "fx_rate": "1",
+    "fx_direction": "amount_per_price",
+    "cancelled_on": "2026-01-16",
+    "pair_ref": [
+      "300000002",
+      "400000002"
+    ],
+    "text": "Synthetic cancellation"
+  },
+  {
+    "row_number": 7,
+    "dedup_key": "nordnet:id:100000006",
+    "broker_txn_id": "100000006",
+    "account_ref": "3b590a2b4925331a013121bf8ac3470d43779aef7cc93ecbd72de91cfc2bfddc",
+    "trade_date": "2026-02-02",
+    "settle_date": "2026-02-04",
+    "booking_date": "2026-02-04",
+    "type": "sell",
+    "reversal": false,
+    "isin": "US0000000001",
+    "ticker": "SYNUS",
+    "name": null,
+    "quantity": "-8",
+    "price": {
+      "value": "160.00",
+      "currency": "USD"
+    },
+    "fees": {
+      "value": "29.00",
+      "currency": "DKK"
+    },
+    "brokerage": {
+      "value": "29.00",
+      "currency": "DKK"
+    },
+    "cost_basis": {
+      "value": "1202.00",
+      "currency": "USD"
+    },
+    "realised_result": {
+      "value": "78.00",
+      "currency": "USD"
+    },
+    "amount": {
+      "value": "8791.23",
+      "currency": "DKK"
+    },
+    "fx_rate": "6.8912",
+    "fx_direction": "amount_per_price",
+    "cancelled_on": null,
+    "pair_ref": [
+      "300000003",
+      "400000003"
+    ],
+    "text": "Synthetic US sale"
+  },
+  {
+    "row_number": 8,
+    "dedup_key": "nordnet:id:100000007",
+    "broker_txn_id": "100000007",
+    "account_ref": "3b590a2b4925331a013121bf8ac3470d43779aef7cc93ecbd72de91cfc2bfddc",
+    "trade_date": "2026-03-09",
+    "settle_date": "2026-03-10",
+    "booking_date": "2026-03-10",
+    "type": "dividend",
+    "reversal": false,
+    "isin": "DK0000000001",
+    "ticker": "SYNDK",
+    "name": null,
+    "quantity": "5",
+    "price": {
+      "value": "7.50",
+      "currency": "DKK"
+    },
+    "fees": null,
+    "brokerage": null,
+    "cost_basis": null,
+    "realised_result": null,
+    "amount": {
+      "value": "37.50",
+      "currency": "DKK"
+    },
+    "fx_rate": null,
+    "fx_direction": null,
+    "cancelled_on": null,
+    "pair_ref": null,
+    "text": "Synthetic dividend"
+  },
+  {
+    "row_number": 9,
+    "dedup_key": "nordnet:id:100000008",
+    "broker_txn_id": "100000008",
+    "account_ref": "3b590a2b4925331a013121bf8ac3470d43779aef7cc93ecbd72de91cfc2bfddc",
+    "trade_date": "2026-03-09",
+    "settle_date": "2026-03-10",
+    "booking_date": "2026-03-10",
+    "type": "tax_withheld",
+    "reversal": false,
+    "isin": "DK0000000001",
+    "ticker": "SYNDK",
+    "name": null,
+    "quantity": "5",
+    "price": null,
+    "fees": null,
+    "brokerage": null,
+    "cost_basis": null,
+    "realised_result": null,
+    "amount": {
+      "value": "-10.13",
+      "currency": "DKK"
+    },
+    "fx_rate": null,
+    "fx_direction": null,
+    "cancelled_on": null,
+    "pair_ref": null,
+    "text": "Synthetic dividend tax"
+  },
+  {
+    "row_number": 10,
+    "dedup_key": "nordnet:id:100000009",
+    "broker_txn_id": "100000009",
+    "account_ref": "3b590a2b4925331a013121bf8ac3470d43779aef7cc93ecbd72de91cfc2bfddc",
+    "trade_date": "2026-03-31",
+    "settle_date": "2026-03-31",
+    "booking_date": "2026-03-31",
+    "type": "interest",
+    "reversal": false,
+    "isin": null,
+    "ticker": null,
+    "name": null,
+    "quantity": null,
+    "price": null,
+    "fees": null,
+    "brokerage": null,
+    "cost_basis": null,
+    "realised_result": null,
+    "amount": {
+      "value": "0.42",
+      "currency": "DKK"
+    },
+    "fx_rate": null,
+    "fx_direction": null,
+    "cancelled_on": null,
+    "pair_ref": null,
+    "text": "Synthetic interest"
+  },
+  {
+    "row_number": 11,
+    "dedup_key": "nordnet:id:100000010",
+    "broker_txn_id": "100000010",
+    "account_ref": "3b590a2b4925331a013121bf8ac3470d43779aef7cc93ecbd72de91cfc2bfddc",
+    "trade_date": "2026-03-31",
+    "settle_date": "2026-03-31",
+    "booking_date": "2026-03-31",
+    "type": "interest",
+    "reversal": false,
+    "isin": null,
+    "ticker": null,
+    "name": null,
+    "quantity": null,
+    "price": null,
+    "fees": null,
+    "brokerage": null,
+    "cost_basis": null,
+    "realised_result": null,
+    "amount": {
+      "value": "-3.17",
+      "currency": "DKK"
+    },
+    "fx_rate": null,
+    "fx_direction": null,
+    "cancelled_on": null,
+    "pair_ref": null,
+    "text": "Synthetic margin interest"
+  },
+  {
+    "row_number": 12,
+    "dedup_key": "nordnet:id:100000011",
+    "broker_txn_id": "100000011",
+    "account_ref": "3b590a2b4925331a013121bf8ac3470d43779aef7cc93ecbd72de91cfc2bfddc",
+    "trade_date": "2026-04-01",
+    "settle_date": "2026-04-01",
+    "booking_date": "2026-04-01",
+    "type": "withdrawal",
+    "reversal": false,
+    "isin": null,
+    "ticker": null,
+    "name": null,
+    "quantity": null,
+    "price": null,
+    "fees": null,
+    "brokerage": null,
+    "cost_basis": null,
+    "realised_result": null,
+    "amount": {
+      "value": "-2500.00",
+      "currency": "DKK"
+    },
+    "fx_rate": null,
+    "fx_direction": null,
+    "cancelled_on": null,
+    "pair_ref": null,
+    "text": "Synthetic withdrawal"
+  },
+  {
+    "row_number": 13,
+    "dedup_key": "nordnet:id:100000012",
+    "broker_txn_id": "100000012",
+    "account_ref": "3b590a2b4925331a013121bf8ac3470d43779aef7cc93ecbd72de91cfc2bfddc",
+    "trade_date": "2026-04-07",
+    "settle_date": "2026-04-07",
+    "booking_date": "2026-04-07",
+    "type": "corporate_action",
+    "reversal": false,
+    "isin": null,
+    "ticker": "SYNSP",
+    "name": null,
+    "quantity": "2",
+    "price": null,
+    "fees": null,
+    "brokerage": null,
+    "cost_basis": null,
+    "realised_result": null,
+    "amount": {
+      "value": "0.00",
+      "currency": "DKK"
+    },
+    "fx_rate": null,
+    "fx_direction": null,
+    "cancelled_on": null,
+    "pair_ref": null,
+    "text": "Synthetic spin-off"
+  },
+  {
+    "row_number": 14,
+    "dedup_key": "nordnet:id:100000013",
+    "broker_txn_id": "100000013",
+    "account_ref": "3b590a2b4925331a013121bf8ac3470d43779aef7cc93ecbd72de91cfc2bfddc",
+    "trade_date": "2026-04-08",
+    "settle_date": "2026-04-08",
+    "booking_date": "2026-04-08",
+    "type": "unclassified",
+    "reversal": false,
+    "isin": "DK0000000001",
+    "ticker": "SYNDK",
+    "name": null,
+    "quantity": "5",
+    "price": null,
+    "fees": null,
+    "brokerage": null,
+    "cost_basis": null,
+    "realised_result": null,
+    "amount": {
+      "value": "0.00",
+      "currency": "DKK"
+    },
+    "fx_rate": null,
+    "fx_direction": null,
+    "cancelled_on": null,
+    "pair_ref": null,
+    "text": "Synthetic conversion"
+  },
+  {
+    "row_number": 15,
+    "dedup_key": "nordnet:id:100000014",
+    "broker_txn_id": "100000014",
+    "account_ref": "3b590a2b4925331a013121bf8ac3470d43779aef7cc93ecbd72de91cfc2bfddc",
+    "trade_date": "2026-04-13",
+    "settle_date": "2026-04-15",
+    "booking_date": "2026-04-15",
+    "type": "buy",
+    "reversal": false,
+    "isin": "IE0000000001",
+    "ticker": "SYNEU",
+    "name": null,
+    "quantity": "12",
+    "price": {
+      "value": "85.40",
+      "currency": "EUR"
+    },
+    "fees": {
+      "value": "19.00",
+      "currency": "DKK"
+    },
+    "brokerage": {
+      "value": "19.00",
+      "currency": "DKK"
+    },
+    "cost_basis": null,
+    "realised_result": null,
+    "amount": {
+      "value": "-7665.40",
+      "currency": "DKK"
+    },
+    "fx_rate": "7.4612",
+    "fx_direction": "amount_per_price",
+    "cancelled_on": null,
+    "pair_ref": [
+      "300000004",
+      "400000004"
+    ],
+    "text": "Synthetic fund purchase"
+  }
+]

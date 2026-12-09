@@ -519,6 +519,7 @@ ENVIRONMENT_ONLY = [
     "models.certificate_path",
     "database.user",
     "database.password",
+    "brokers.account_hash_key",
 ]
 
 
@@ -1276,6 +1277,8 @@ def variable_of(setting: str) -> str:
 FAKE_ENDPOINT = "https://fake-resource.openai.azure.com/openai/v1/"
 # Starts with "#" and holds a space, "#" and a backslash, which .env could change
 FAKE_SECRET = "#fake " + "\\" + "new #123"
+# The account hash key must have at least 32 characters
+FAKE_HASH_KEY = FAKE_SECRET * 3
 
 
 @pytest.mark.parametrize("source", ["process", ".env"])
@@ -1284,7 +1287,10 @@ def test_environment_only_settings_are_loaded_masked_and_not_hashed(
 ) -> None:
     before = settings_hash(load(Settings, root, {}).settings)
     secrets = {
-        setting: FAKE_ENDPOINT if setting == "models.endpoint" else FAKE_SECRET
+        setting: {
+            "models.endpoint": FAKE_ENDPOINT,
+            "brokers.account_hash_key": FAKE_HASH_KEY,
+        }.get(setting, FAKE_SECRET)
         for setting in ENVIRONMENT_ONLY
     }
     environ = {variable_of(setting): secret for setting, secret in secrets.items()}

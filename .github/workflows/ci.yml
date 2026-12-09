@@ -45,6 +45,10 @@ jobs:
       - name: Lint
         if: ${{ !cancelled() }}
         run: uv run ruff check .
+      # Threat T5: a real export saved by mistake must not reach the repository
+      - name: Broker export headers
+        if: ${{ !cancelled() }}
+        run: uv run python scripts/check_broker_signatures.py
       - name: Format
         if: ${{ !cancelled() }}
         run: uv run ruff format --check .

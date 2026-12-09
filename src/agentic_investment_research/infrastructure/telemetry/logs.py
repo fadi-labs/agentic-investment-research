@@ -94,7 +94,7 @@ class CommandLog:
             "command_started",
             {"command": command, "profile": loaded.profile},
             {
-                "settings_hash": settings_hash(loaded.settings),
+                "settings_hash": settings_hash(loaded.settings, loaded.broker_mappings),
                 "settings_version": SETTINGS_VERSION,
             },
         )

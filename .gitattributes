@@ -1,2 +1,4 @@
 # LF everywhere, so checks give the same result on Windows and Linux and bash can run the scripts
 * text=auto eol=lf
+# Synthetic broker exports keep their exact bytes: UTF-16, byte-order marks and CRLF
+tests/fixtures/synthetic/brokers/**/*.csv -text

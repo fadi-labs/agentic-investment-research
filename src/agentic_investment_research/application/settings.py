@@ -9,11 +9,12 @@ from typing import Literal, get_args
 
 from pydantic import BaseModel
 
+from agentic_investment_research.application.broker_mapping import BrokerMapping
 from agentic_investment_research.application.settings_models import fields_of, is_secret
 
 # The structure of the settings. Raise it when a setting is added, removed, renamed
 # or changes meaning, not when a value changes.
-SETTINGS_VERSION = 5  # not a setting: identifies the structure
+SETTINGS_VERSION = 6  # not a setting: identifies the structure
 
 _MASK = "********"
 
@@ -29,9 +30,19 @@ class SettingsError(Exception):
 
 
 @dataclass(frozen=True)
+class LoadedMapping:
+    """A valid mapping of an enabled broker, and the file it came from."""
+
+    broker: str
+    source: str  # relative to the repository root, such as config/brokers/nordnet.yaml
+    mapping: BrokerMapping
+
+
+@dataclass(frozen=True)
 class LoadedSettings[M: BaseModel]:
     settings: M
     profile: Profile
+    broker_mappings: tuple[LoadedMapping, ...] = ()
 
 
 def _plain(value: object, *, with_masks: bool) -> object:
@@ -60,7 +71,7 @@ def masked(settings: BaseModel) -> object:
     return _plain(settings, with_masks=True)
 
 
-def _decimal_text(value: Decimal) -> str:
+def decimal_text(value: Decimal) -> str:
     """Write 0.10 and 0.1 the same way. `normalize()` would round long values."""
     if not value:
         return "0"  # also for -0
@@ -68,11 +79,22 @@ def _decimal_text(value: Decimal) -> str:
     return text.rstrip("0").rstrip(".") if "." in text else text
 
 
-def settings_hash(settings: BaseModel) -> str:
-    """Identify the effective settings, whatever their source, order or secrets."""
+def settings_hash(settings: BaseModel, mappings: Sequence[LoadedMapping] = ()) -> str:
+    """Identify the effective settings, whatever their source, order or secrets.
+
+    The broker mappings count too, by broker and not by file, because a change in one
+    can change every imported row.
+    """
+    values = _plain(settings, with_masks=False)
+    if mappings:
+        assert isinstance(values, dict)
+        values["broker_mappings"] = {
+            loaded.broker: _plain(loaded.mapping, with_masks=False)
+            for loaded in mappings
+        }
     text = json.dumps(
-        _plain(settings, with_masks=False),
-        default=_decimal_text,
+        values,
+        default=decimal_text,
         separators=(",", ":"),
         sort_keys=True,
     )
