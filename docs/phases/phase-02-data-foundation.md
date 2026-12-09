@@ -1,0 +1,332 @@
+# Phase 2: Data foundation
+
+Source: the Phase 2 brief in [roadmap.md](../roadmap.md). Depends on Phase 1, which is not complete yet: slice 7 (replay clients and frozen clock) is in progress. Slices 1 to 3 below do not need it. Slice 4 needs it merged first, because its contract tests run on recorded provider responses and the network guard.
+
+## Goal
+
+Trustworthy portfolio and market data before any agent exists.
+
+## Non-goals
+
+Filings, announcements, news and agents. This also leaves out:
+
+- the shared update step for `run`, `allocate` and `sell-check`, and the period and gap tracking that goes with it (FR-009 update-step part, FR-085, Phase 4)
+- simulating a sale (FR-023 sales part, Phase 4), recommendation categories and the downgrade to "Watch" (Phase 4)
+- returns and risk: time-weighted and money-weighted returns, volatility, drawdown, beta, correlation (FR-055, FR-056, Phase 4)
+- agent tools, including `get_technicals` and the %-only serializers (FR-027, FR-028, FR-057, Phases 3 and 4)
+- technical triggers and paper-trade stops (Phase 5), the stale-portfolio warning in reports (FR-066, Phase 5), backups (NFR-023, Phase 5), demo mode (FR-082, Phase 5)
+- reference data fetched from a provider (`ReferenceDataProvider`). In Phase 2, sector, country and ETF type come from settings only (open question 2)
+- code adapters for brokers whose formats a mapping cannot describe
+
+## Roadmap notes
+
+- The roadmap table and the brief list the same FRs: FR-001 to FR-026 and FR-052 to FR-054. Inside that range, FR-015 to FR-019 do not exist. The FR-009 update-step part and the FR-023 sales part are Phase 4 (Phase 4 brief), and FR-027 and FR-028 are Phase 3.
+- Some of the brief's scope has no FR in the list. The `status` command is FR-081, and Phase 1 built it as a stub. The provider terms and coverage check is Phase 0 open item 1. The commit check for broker header signatures is threat T5, deferred from Phase 1. Deleting old raw exports is NFR-013. Each one is placed in a slice below.
+
+## Slices
+
+| # | Name | FRs | Depends on | Status |
+| --- | --- | --- | --- | --- |
+| 1 | Broker mapping files | FR-003, FR-007, FR-008 | Phase 1 slices 1 to 6 | planned |
+| 2 | Import command and ledger storage | FR-001, FR-002, FR-004, FR-005, FR-009 (`import` part) | 1 | planned |
+| 3 | Instruments | FR-006, FR-021 (reference data part) | 2 | planned |
+| 4 | Prices and FX | FR-010 to FR-014 | 3, Phase 1 slice 7 | planned |
+| 5 | Price history and technical indicators | FR-024 to FR-026 | 4 | planned |
+| 6 | Ledger rebuild, lots and cost basis | FR-052, FR-053 | 3 | planned |
+| 7 | Valuation, exposure and concentration | FR-020, FR-021, FR-054 | 4, 6 | planned |
+| 8 | Policy checks and purchase simulation | FR-022, FR-023 (purchases) | 5, 7 | planned |
+
+Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status` starts in slice 2 and each later slice adds its own section. Everything `status` prints is local terminal output: the logging rules from Phase 1 still keep holdings, quantities, values and account numbers out of logs and traces.
+
+## Slice 1: Broker mapping files
+
+**Delivers:** Nordnet exports, and those of a made-up second broker, parse into canonical holding and transaction rows through mapping files. A broken mapping stops start-up.
+
+**Refs:** FR-003, FR-007, FR-008, NFR-083, ADR-0011, threats T5 and T13, brd/07
+
+**Acceptance criteria**
+
+1. `config/brokers/nordnet.yaml` describes the Nordnet holdings and transactions exports in brd/07, and maps every type in open question 5. The account number in `Depot` is hashed on read. A user's own mapping in `config/local/brokers/` also loads, except in the `demo` and `test` profiles. `brokers.enabled` decides which mappings are active.
+2. Every enabled mapping is validated at start-up: the schema, every required canonical field mapped, every amount bound to its currency column, every listed broker type mapped to a canonical type, and a header signature for each kind. An invalid mapping stops start-up with a message that names the file and key and shows no values.
+3. One generic parser handles each mapping's format settings: encoding (`auto` reads the byte-order mark, or `utf-8` or `utf-16`), separator, decimal and thousands style, date format, header row, and columns by name or by position. Nordnet's six `Valuta` columns bind by position. Sign rules, FX direction, cancellation and sensitive columns apply on read. Amounts become `Decimal` with their currency, and nothing is converted.
+4. A broker type the mapping does not list becomes `unclassified` with a warning. No row is dropped.
+5. The account number is hashed on read. It never appears in canonical rows, logs, traces or error messages.
+6. Each mapping ships with a synthetic sample in `tests/fixtures/synthetic/brokers/<broker>/` and its expected canonical rows, and a contract test compares them. The Nordnet holdings sample is UTF-16 with a byte-order mark and tab-separated; the transactions sample is UTF-8 and tab-separated, both with Danish decimal commas.
+7. A made-up second broker mapping parses its synthetic sample with no code change. It has a different encoding, separator, number style and date style, and no transaction id, so it de-duplicates on a row fingerprint.
+8. A row error, such as a bad number, a bad date or a missing required field, names the export kind, the row number and the column, never the cell value.
+9. A check in CI fails when a file outside `tests/fixtures/synthetic/` contains the header signature of any mapping (T5). It also runs as a pre-commit hook.
+
+**Non-goals:** the database, the import folder, instrument resolution, code adapters.
+
+**Assumption:** account numbers have few digits, so an unkeyed hash of one can be reversed by trying every number. The spec chooses the hash method and says whether it needs a local key. A key would be a new environment-only setting.
+
+```text
+/speckit-specify Phase 2, slice 1 "Broker mapping files" from docs/phases/phase-02-data-foundation.md. Add broker mapping files (config/brokers/<broker>.yaml, plus user mappings in config/local/brokers/) validated at start-up, and a generic parser that turns a delimited export into canonical holding and transaction rows as described in docs/brd/07-broker-import.md. Ship the Nordnet mapping, a made-up second broker mapping, synthetic samples with expected rows, contract tests, and a check that fails when a broker header signature appears outside tests/fixtures/synthetic/. No database yet. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-003, FR-007, FR-008, NFR-083, ADR-0011.
+```
+
+## Slice 2: Import command and ledger storage
+
+**Delivers:** `import` reads the import folder, stores holdings snapshots and an append-only transaction ledger in PostgreSQL, and moves each file to `processed/` or `failed/`.
+
+**Refs:** FR-001, FR-002, FR-004, FR-005, FR-009 (`import` part), FR-081 (`import`, and the first part of `status`), NFR-013, NFR-022, NFR-055, ADR-0003, ADR-0011, threat T13
+
+**Acceptance criteria**
+
+1. The domain has `Account`, `ImportFile`, `PortfolioSnapshot` with its holding rows, and `Transaction` (architecture/domain-model.md). A migration adds their tables, and repositories have integration tests against PostgreSQL.
+2. `import` finds the broker and export kind of each file in `brokers.import_folder` from the header signature. A file larger than `brokers.max_file_mb`, or one that matches no mapping, moves to `failed/` with an error report, and nothing past its header is read. An imported file moves to `processed/`.
+3. A holdings export creates a new, immutable, timestamped snapshot. Without a date in the export, the snapshot date is the file time, which the user confirms or replaces.
+4. Transactions are appended only, and de-duplicated by broker and transaction id, or by the mapping's row fingerprint plus the row's occurrence number. A cancelled row is stored as a reversal.
+5. Importing the same file twice changes nothing, and the second `ImportFile` is recorded as `duplicate`. Overlapping exports add only new rows. A property test shows that any import order gives the same ledger.
+6. A file with any row error is rejected whole: nothing is stored, the current snapshot stays, and the file moves to `failed/` with an error report that gives row numbers and columns but no values.
+7. Only the file hash is stored, never the file name or contents. Each file goes to its broker's account in `portfolio.accounts` (open question 1), and the account number is kept only as its hash. A second account for the same broker stops the import with a clear message.
+8. `import` deletes files in `processed/` and `failed/` that are older than `retention.imports_days`.
+9. `status` shows, per account and export kind, the last import, its age and its new and duplicate row counts. It works with an empty database.
+10. A synthetic demo portfolio exists for later end-to-end tests: Nordnet holdings and transactions exports for two accounts, with stocks and ETFs in DKK, USD and EUR. An integration test imports it, and the second broker's sample, into the database.
+
+**Non-goals:** instrument resolution (instrument hints are stored as the broker gave them), positions, prices.
+
+```text
+/speckit-specify Phase 2, slice 2 "Import command and ledger storage" from docs/phases/phase-02-data-foundation.md. Make the import command read the import folder, detect broker and export kind from the header signature, and store immutable holdings snapshots and an append-only, de-duplicated transaction ledger in PostgreSQL, moving files to processed/ or failed/ with an error report. Add the domain entities, migration and repositories, the first part of the status command, retention of old export files, and a synthetic demo portfolio. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-001, FR-002, FR-004, FR-005, FR-009, FR-081, NFR-013, NFR-022, NFR-055, ADR-0011.
+```
+
+## Slice 3: Instruments
+
+**Delivers:** every holding, transaction, watchlist entry and benchmark points to a canonical instrument with a sleeve. Anything that cannot be resolved is listed, with what to add to the overrides file.
+
+**Refs:** FR-006, FR-021 (reference data part), brd/07 (instrument mapping rules), brd/08 (`portfolio.sleeve_rules`, `watchlist`, `markets`)
+
+**Acceptance criteria**
+
+1. An instrument's identity is ISIN plus exchange (MIC) plus currency. A ticker is only a hint. Instrument ids stay the same when resolution runs again.
+2. Each mapping file maps the broker's market names to MICs.
+3. A holding without an ISIN gets one from the transactions, matched by name or ticker. If that fails, it is flagged as unresolved.
+4. A new settings file, `config/instrument_overrides.yaml`, matches instruments by name or ticker and sets their ISIN and exchange, plus the reference fields decided in open question 2. The settings version goes up, `config show` lists the file, and brd/08 documents it.
+5. Watchlist instruments and the benchmarks in `markets.benchmark_per_market` become instruments too. Instruments on `markets.tracked_only_markets` are marked tracked-only.
+6. Each held instrument gets a sleeve from `portfolio.sleeve_rules`, matched by instrument, then tag, then instrument type, and the spec fixes that order.
+7. Resolution runs after each import and when the overrides change. Running it again with nothing new changes nothing.
+8. `status` lists unresolved instruments with the name and ticker the broker gave, and the override that would resolve each one.
+
+**Non-goals:** reference data from a provider, prices, positions.
+
+```text
+/speckit-specify Phase 2, slice 3 "Instruments" from docs/phases/phase-02-data-foundation.md. Resolve holdings, transactions, watchlist entries and benchmarks to canonical instruments (ISIN + exchange + currency), fill missing ISINs from transactions, add config/instrument_overrides.yaml for manual mapping and reference fields, assign sleeves from portfolio.sleeve_rules, and list unresolved instruments in status. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-006, FR-021, brd/07.
+```
+
+## Slice 4: Prices and FX
+
+**Delivers:** end-of-day prices for holdings, watchlist and benchmarks, and daily FX rates, are fetched through replaceable providers and stored with their source and point-in-time timestamps. Missing or stale values are shown.
+
+**Refs:** FR-010, FR-011, FR-012, FR-013, FR-014, NFR-020, ADR-0006, ADR-0013, threat T11, Phase 0 open item 1, brd/05
+
+**Acceptance criteria**
+
+1. `PriceProvider` and `FxProvider` are ports in `application`. Twelve Data, EODHD and Frankfurter are adapters in `infrastructure`, and each declares its coverage, freshness and rate limit.
+2. A router picks the price provider for each instrument from `providers.prices.routing`. The `holdings_export` fallback uses the last price in the latest holdings snapshot and is labelled with that source.
+3. Each `PricePoint` and `FxRate` stores its source, retrieval time, as-of date, market close time, currency and whether it is adjusted. Freshness is worked out from the market's calendar (`markets.exchange_calendars`) and `policy.max_data_age_trading_days`.
+4. Rate limits hold across commands, because request counts are kept per window. When a limit binds, holdings are fetched first, then benchmarks, then the watchlist, and whatever is left is reported as not fetched.
+5. A price is not fetched again within `providers.cache_ttl.prices_hours` unless a newer close is due. Nothing is stored twice.
+6. Calls have timeouts and bounded retries with backoff. A failure leaves an explicit failed state. A missing or stale value is shown as such, never invented or silently carried forward.
+7. Each adapter has contract tests on synthetic recorded responses, served by the Phase 1 replay client. Each also has a live smoke test, run by hand and never in CI.
+8. A benchmark is fetched like a holding once it is set. A benchmark that is not set is reported as "not chosen".
+9. `import` fetches market data after importing files, through one application use case that Phase 4 turns into the shared update step (open question 3). `status` shows, per instrument and currency pair, the latest value's date, source and freshness.
+10. brd/05 records, for each provider in its shortlist, that its terms of use were read, plus the Copenhagen coverage, adjusted prices, volume and history depth found by the price providers' live smoke tests. The maintainer runs these with their own keys. Coverage of the news and announcement feeds is tested in Phase 3, when their adapters exist.
+
+**Non-goals:** history backfill (slice 5), filings, announcements and news (Phase 3), reference data from a provider, the update step's period and gap tracking (Phase 4).
+
+**Assumption:** if the spec needs more than 25 tasks, the EODHD adapter and the Copenhagen coverage check move to the start of slice 5.
+
+```text
+/speckit-specify Phase 2, slice 4 "Prices and FX" from docs/phases/phase-02-data-foundation.md. Add price and FX ports with Twelve Data, EODHD and Frankfurter adapters, a router by market with the holdings-export fallback, persisted rate limits, caching, timeouts and retries, and storage of prices and rates with source, retrieval time, as-of date and freshness from exchange calendars. Fetch holdings, benchmarks and watchlist, show freshness in status, and record the provider terms and coverage check in docs/brd/05-data-sources.md. Contract tests use recorded synthetic responses. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-010, FR-011, FR-012, FR-013, FR-014, NFR-020, ADR-0006, ADR-0013.
+```
+
+## Slice 5: Price history and technical indicators
+
+**Delivers:** each instrument has the price history the indicators need, and every configured indicator is computed in code and stored, or shown as "unavailable".
+
+**Refs:** FR-024, FR-025, FR-026, NFR-033, ADR-0005, brd/08 (`technicals.yaml`)
+
+**Acceptance criteria**
+
+1. Backfill fetches split-adjusted end-of-day prices and volume up to `technicals.history_days` trading days per instrument. It stays within rate limits, runs after current prices and resumes where it stopped.
+2. Each indicator in `technicals.indicators` is computed in code from stored prices, with parameters from settings only: SMA, EMA, MACD, RSI, ATR, distance from the 52-week high and low, volume ratio, and relative strength against the market's benchmark.
+3. Each `IndicatorValue` is stored with its as-of date, parameters, the price series it came from, and its status.
+4. With too little history, or no benchmark for relative strength, the value is "unavailable" and never estimated.
+5. Every indicator matches reference values on fixtures, using documented formulas such as Wilder smoothing for RSI and ATR. The reference values come from an independent source, not from the code under test.
+6. Computing again from the same prices gives the same values, stored once.
+7. `status` shows how complete each instrument's history is.
+
+**Non-goals:** the `get_technicals` tool (Phase 3), technical triggers and paper-trade stops (Phase 5).
+
+```text
+/speckit-specify Phase 2, slice 5 "Price history and technical indicators" from docs/phases/phase-02-data-foundation.md. Backfill split-adjusted end-of-day prices and volume up to technicals.history_days within provider rate limits, then compute every indicator in technicals.yaml in code, store each value with its as-of date, parameters and source series, and return "unavailable" when history is too short. Test every indicator against independent reference values. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-024, FR-025, FR-026, NFR-033, ADR-0005.
+```
+
+## Slice 6: Ledger rebuild, lots and cost basis
+
+**Delivers:** daily positions, cash and cost basis are rebuilt from the transaction ledger and reconciled with the latest holdings export, and any difference is flagged.
+
+**Refs:** FR-052, FR-053, NFR-030, NFR-031, ADR-0005, brd/08 (`analytics.yaml`)
+
+**Acceptance criteria**
+
+1. Daily positions (quantity and cost basis) and cash per account are rebuilt from buys, sells, dividends, interest, fees, withheld tax, deposits, withdrawals, transfers, splits and cancellations. Corporate actions and `unclassified` rows are listed as not applied, never guessed.
+2. Each purchase keeps one lot, with its trade date, quantity, price, fees, FX rate and remaining quantity. Cost basis per instrument follows `analytics.cost_basis_method` (average by default, or FIFO), and realised results use the same method.
+3. Average cost and realised results match hand-calculated reference cases: partial sales, fees, a split, a purchase in a foreign currency, and a cancelled trade. Wherever they are shown, they are labelled "not a tax calculation".
+4. Reconciliation compares the rebuilt positions with the latest holdings snapshot and flags a quantity or value difference above `analytics.reconcile_tolerance`. A difference planted in the synthetic fixtures is flagged.
+5. Property tests: positions equal the sum of open lots, the same transactions in any import order give the same positions, and a rebuild is deterministic.
+6. `status` shows the reconciliation result for each account.
+
+**Non-goals:** values in the base currency (slice 7), returns and risk (Phase 4), tax.
+
+```text
+/speckit-specify Phase 2, slice 6 "Ledger rebuild, lots and cost basis" from docs/phases/phase-02-data-foundation.md. Rebuild daily positions, cash and cost basis from the transaction ledger, keep one lot per purchase with average cost (default) or FIFO from analytics.yaml, compute realised results labelled "not a tax calculation", and reconcile against the latest holdings snapshot within analytics.reconcile_tolerance. Test against hand-calculated cases and with property tests. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-052, FR-053, NFR-030, NFR-031, ADR-0005.
+```
+
+## Slice 7: Valuation, exposure and concentration
+
+**Delivers:** the portfolio is valued in the base currency, with weights, returns, exposure, concentration and the currency effect, and each figure shows its as-of date and whether it is stale.
+
+**Refs:** FR-020, FR-021, FR-054, NFR-030, NFR-031, ADR-0005
+
+**Acceptance criteria**
+
+1. Market value per holding and in total is in `portfolio.base_currency`, from the latest price and FX rate. When a price is missing, the holdings export's last price is used and labelled. When an FX rate is missing, the value is "unavailable", never invented.
+2. Weights are computed, and a property test shows they sum to 100% under the documented rounding rule.
+3. Unrealised and realised return, dividends and fees are shown in the base currency.
+4. Exposure is shown by instrument, currency, sector and geography, with "unknown" where reference data is missing.
+5. Concentration: the top-N weight (`analytics.concentration.top_n`), the effective number of holdings (inverse Herfindahl index), and exposure by trading currency.
+6. Each holding's return splits into a local price effect and a currency effect, matching hand-calculated cases.
+7. Unit and property tests cover rounding, missing prices, FX (including round-trips and cross rates through the base currency) and duplicates. The spec documents the currency, rounding and timezone conventions (NFR-030).
+8. `status` shows the portfolio summary, with as-of times and stale values marked.
+
+**Non-goals:** time- and money-weighted returns and risk (Phase 4), agent tool output in % (Phases 3 and 4).
+
+```text
+/speckit-specify Phase 2, slice 7 "Valuation, exposure and concentration" from docs/phases/phase-02-data-foundation.md. Value the rebuilt positions in the base currency from stored prices and FX, compute weights, unrealised and realised return, dividends and fees, exposure by instrument, currency, sector and geography, top-N weight, effective number of holdings and the split of each holding's return into price and currency effect. Missing values are shown, never invented. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-020, FR-021, FR-054, NFR-030, NFR-031, ADR-0005.
+```
+
+## Slice 8: Policy checks and purchase simulation
+
+**Delivers:** the investment policy is checked against the portfolio, and a candidate purchase can be simulated, with `limit_scope` applied as in brd/02.
+
+**Refs:** FR-022, FR-023 (purchases), brd/02, ADR-0005
+
+**Acceptance criteria**
+
+1. An `InvestmentPolicy` value is built from `policy.yaml` and passed into the domain. Each `PolicyResult` covers one rule: the single-stock cap, the broad and narrow ETF caps, the opportunity-sleeve cap, and the review drop. The drop is measured from the purchase price or from the highest close since entry, set per sleeve by `review_drop_basis`.
+2. With `limit_scope: new_positions`, an existing holding above a cap is `over_limit_existing`, shown as info. With `all_positions`, it is a breach.
+3. A purchase of an amount in the base currency can be simulated. The result says whether it is a new position or a top-up, and gives every policy result before and after.
+4. With the synthetic fixtures and default settings: the 7% cap, the 15% sleeve cap and the 10% review drop flag the right cases. A holding above 7% shows as `over_limit_existing`, as info only. A simulated new position above 7% is flagged. A simulated top-up of that holding is allowed, with an info note.
+5. With `all_positions`, a simulated top-up that would end above a cap is flagged.
+6. A result that depends on a price or FX rate older than `policy.max_data_age_trading_days` is marked stale.
+7. The same inputs give the same results. `status` shows the policy results, with existing holdings above a cap as info ("above cap").
+8. The synthetic demo portfolio covers every case above and is documented for the Phase 3 and 5 end-to-end tests.
+
+**Non-goals:** simulating a sale (Phase 4), recommendation categories and the downgrade to "Watch" (Phase 4), the `allocate` command (Phase 4).
+
+```text
+/speckit-specify Phase 2, slice 8 "Policy checks and purchase simulation" from docs/phases/phase-02-data-foundation.md. Evaluate the investment policy from policy.yaml (single-stock, ETF and opportunity-sleeve caps, review drop by sleeve basis) with limit_scope as in docs/brd/02-investment-policy.md, simulate a candidate purchase as a new position or a top-up with before and after results, mark results that rest on stale data, and show policy results in status. Complete the synthetic demo portfolio so every case is covered. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-022, FR-023, ADR-0005.
+```
+
+## Coverage
+
+| FR | Slice |
+| --- | --- |
+| FR-001 | 2 |
+| FR-002 | 1 (parse, fingerprint), 2 (store, de-duplicate) |
+| FR-003 | 1 |
+| FR-004 | 1 (row errors), 2 (whole file rejected, snapshot kept) |
+| FR-005 | 2 |
+| FR-006 | 3 |
+| FR-007 | 1 |
+| FR-008 | 1 |
+| FR-009 | 2 (`import` command; the update-step part is Phase 4) |
+| FR-010 | 4 |
+| FR-011 | 4 |
+| FR-012 | 4 (prices and rates; filings, announcements and news get `published_at` in Phase 3) |
+| FR-013 | 4 |
+| FR-014 | 4 |
+| FR-020 | 7 |
+| FR-021 | 3 (reference data), 7 (exposure) |
+| FR-022 | 8 |
+| FR-023 | 8 (purchases; sales are Phase 4) |
+| FR-024 | 5 |
+| FR-025 | 5 |
+| FR-026 | 5 |
+| FR-052 | 6 |
+| FR-053 | 6 |
+| FR-054 | 7 |
+
+| Acceptance criterion in the brief | Slice |
+| --- | --- |
+| Positions rebuilt from synthetic transactions match the synthetic holdings export, and a planted difference is flagged | 6 |
+| Average cost and realised results match hand-calculated cases and are labelled "not a tax calculation" | 6 |
+| Re-import is idempotent | 2 |
+| Overlapping exports give the same ledger in any import order | 2 |
+| A second, made-up broker mapping imports its synthetic sample with no code change | 1 (parse), 2 (into the database) |
+| Malformed files give actionable errors and leave the current snapshot untouched | 1, 2 |
+| Every price and rate carries source and timestamps | 4 |
+| Calculations covered by unit and property tests (rounding, missing prices, FX, duplicates) | 6, 7 |
+| The 7% cap, 15% sleeve cap and 10% review rules flag the right synthetic cases | 8 |
+| With `limit_scope: new_positions`: existing holding above 7% is info only, a simulated new position above 7% is flagged, a simulated top-up is allowed with an info note | 8 |
+| Stale data is visible | 4 (prices, FX), 7 (values), 8 (policy results) |
+| Integration tests cover import to database and repositories against PostgreSQL | 2, and every slice that adds a repository |
+| Synthetic demo portfolio fixtures exist for later end-to-end tests | 2 (exports), 6 (planted difference), 8 (policy cases, documented) |
+| Every indicator matches reference values on fixtures | 5 |
+| Too-short history yields "unavailable" | 5 |
+
+| Other scope in the brief | Slice |
+| --- | --- |
+| Domain model (architecture/domain-model.md) | 2 to 8, each adding the entities it needs |
+| Canonical import model and generic mapping importer, Nordnet mapping, mapping validation at start-up | 1 |
+| Import folder with `processed/` and `failed/`, de-duplication across overlapping exports | 2 |
+| Instrument resolution and overrides | 3 |
+| Ports and adapters for Twelve Data, EODHD and Frankfurter, provider router with coverage and rate limits, caching | 4 |
+| Point-in-time timestamps on stored data and benchmark prices (ADR-0013) | 4 |
+| Price-history backfill and technical indicator service | 5 |
+| Ledger rebuild with reconciliation, lots and average cost | 6 |
+| Portfolio calculations, concentration and currency exposure with currency effect | 7 |
+| Policy evaluation and purchase simulation | 8 |
+| `import` and `status` commands working | 2 (`import`, first part of `status`), 3 to 8 (a `status` section each) |
+| Provider terms and Copenhagen coverage check recorded in brd/05 | 4 |
+| Commit check for broker header signatures (T5, deferred from Phase 1) | 1 |
+| Raw exports deleted after `retention.imports_days` (NFR-013) | 2 |
+
+## Open questions
+
+1. **Accounts and the holdings export.** Resolved: the maintainer has one Nordnet account. Every file from a broker goes to that broker's one account in `portfolio.accounts`, so the holdings export needs no account column. Files go straight into the import folder, and the broker is recognised from the file's column headers. Several accounts per broker (decision-log row 8) are left for later: slice 2 stops with a clear message if it finds a second account number.
+2. **Where ETF type, sector and country come from.** Resolved: `instrument_overrides.yaml` and watchlist entries can set `etf_kind` (broad or narrow), `sector` and `country`. An ETF without `etf_kind` is treated as narrow (the stricter cap) and listed in `status`.
+3. **How market data is fetched before the Phase 4 update step.** Resolved: `import` fetches prices, FX, benchmarks and the history backfill after importing files, through one application use case that Phase 4 turns into the shared update step.
+4. **Provider keys for the coverage check (blocks finishing slice 4).** The terms and coverage check needs free Twelve Data and EODHD keys in `.env`, and the real watchlist in `config/local/`. The maintainer runs the live smoke tests. Only the results go into brd/05, never the watchlist.
+5. **Nordnet transaction types and cancellations (Phase 0 open item 3).** Resolved. The maintainer reported Nordnet's full list of types and one cancelled row with its values removed. Slice 1 maps the types and updates brd/07:
+
+    | Nordnet type | Group | Canonical type |
+    | --- | --- | --- |
+    | Indsættelse | Ind- og udbetalinger | deposit |
+    | Indbetaling | Ind- og udbetalinger | deposit |
+    | Hævning | Ind- og udbetalinger | withdrawal |
+    | Købt | Køb og salg | buy |
+    | Solgt | Køb og salg | sell |
+    | Annulleret køb | Køb og salg | reversal of a buy (see below) |
+    | Depotrente | Renter og gebyrer | interest (the amount's sign says which way) |
+    | Overbelåningsrente | Renter og gebyrer | interest (charged on borrowing above the collateral value) |
+    | Udbytte | Udbytte | dividend |
+    | Udbytteskat | Udbytte | tax_withheld, on its own row |
+    | Fission indlæg | Corporate actions | corporate_action (spin-off shares received); slice 6 lists it as not applied |
+
+    The export writes the types in capitals (`KØBT`, `ANNULLERET KØB`), so the slice 1 spec decides whether names match regardless of case. Any other type is imported as `unclassified` with a warning.
+
+    The column list matches brd/07, with six `Valuta` columns.
+
+    How a cancelled purchase looks, from the maintainer's real export (values not recorded here):
+
+    - The original `KØBT` row stays in the export, and its `Makuleringsdato` is set.
+    - The cancellation is a separate row with its own `Id` and type `ANNULLERET KØB`. It has the same trade date, value date, instrument and quantity (positive) as the purchase, a booking date a few days later, and `Makuleringsdato` set.
+    - The purchase and its cancellation share `Notanummer` and `Verifikationsnummer`. Slice 6 pairs them on those numbers, and the pair cancels out once: the trade counts neither as bought nor as cancelled twice. A cancelled row without its partner is flagged, never guessed. The slice 1 spec fixes how the mapping describes this pairing.
+    - An order cancelled before it was filled leaves nothing in the export.
+
+Phase 0 open items 2 (narrow-ETF cap), 4 (EU Data Zone pricing) and 5 (demo watchlist) do not block Phase 2.
+
+## Completion record
+
+The phase is not done yet.
