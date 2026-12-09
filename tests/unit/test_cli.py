@@ -114,10 +114,10 @@ def test_config_show_prints_the_defaults(
     assert run(monkeypatch, "config", "show") == 0
 
     output = capsys.readouterr().out
-    header = "# profile: dev\n# settings version: 4\n# settings hash: [0-9a-f]{64}\n"
+    header = "# profile: dev\n# settings version: 5\n# settings hash: [0-9a-f]{64}\n"
     assert re.match(header + re.escape(DEFAULTS), output)
     assert parse_yaml(output) == documented
-    assert len(documented) == 18
+    assert len(documented) == 19
     for name in (
         "twelvedata_api_key",
         "eodhd_api_key",
@@ -126,6 +126,8 @@ def test_config_show_prints_the_defaults(
         "client_id",
         "tenant_id",
         "certificate_path",
+        "user",
+        "password",
     ):
         assert f"\n  {name}: null\n" in output
 
@@ -991,3 +993,22 @@ def test_invalid_opentelemetry_variable_prints_no_stack_trace(
     assert result.stdout == "ok\n"
     events = [line["event"] for line in log_lines(result.stderr)]
     assert events == ["command_started", "command_finished"]
+
+
+@pytest.mark.parametrize("command", COMMANDS, ids=" ".join)
+def test_demo_with_another_database_stops_every_command(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: tuple[str, ...],
+) -> None:
+    monkeypatch.setenv("AIR_PROFILE", "demo")
+    monkeypatch.setenv("AIR_DATABASE__NAME", "research")
+
+    assert run(monkeypatch, *command) == 1
+
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err == (
+        "Invalid settings:\n"
+        "- AIR_DATABASE__NAME: must end in _demo in the demo profile\n"
+    )

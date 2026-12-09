@@ -1,1 +1,3 @@
-# Overrides for the dev profile, grouped by area. None yet.
+# Overrides for the dev profile, grouped by area.
+database:
+  name: research_dev

@@ -100,7 +100,10 @@ class _Loader[M: BaseModel]:
         if self._incomplete:
             raise self._error()
         try:
-            settings = self._model.model_validate(self._values)
+            # Some rules depend on the profile
+            settings = self._model.model_validate(
+                self._values, context={"profile": profile}
+            )
         except ValidationError as error:
             self._problems += [
                 problem

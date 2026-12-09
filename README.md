@@ -41,7 +41,7 @@ All three first import new broker files and fetch the latest prices and news. No
 ## Prerequisites
 
 - git
-- Docker, only for the [secret scan](#secret-scan)
+- [Docker](https://docs.docker.com/get-started/get-docker/), for the [database](#database), the full test run and the [secret scan](#secret-scan)
 - [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.13.10 or later. It installs Python 3.13 if needed.
 
 ## Set up
@@ -108,6 +108,30 @@ How to write values, in YAML and in variables:
 
 Any mistake, including an unknown setting or `AIR_` variable, stops every command with a message that says what to fix. Messages leave out values, and names that could contain a secret or a held instrument. An unknown name in `portfolio`, `watchlist`, `providers` or `models`, or in place of an area, is therefore reported only by its file and parent setting, or its line in `.env`.
 
+## Database
+
+The app keeps its data in PostgreSQL 16, which Docker Compose runs on your machine. Only your own machine can connect to it.
+
+Choose a user name and password, and put them in `.env`, in single quotes:
+
+```text
+AIR_DATABASE__USER='research'
+AIR_DATABASE__PASSWORD='choose-a-long-password'
+```
+
+| Task | Command |
+| --- | --- |
+| Start it, and wait until it is ready | `docker compose up --wait` |
+| Stop it, and keep the data | `docker compose down` |
+| Reset it: **delete all its data**, of every profile | `docker compose down --volumes` |
+
+Docker Compose stops with a message if the user name or password is missing. The app creates its database and brings it up to date itself, when a command needs it. You never run a migration by hand.
+
+- **Port.** PostgreSQL uses port 5432. If another program already uses it, Docker Compose says so. Choose another port in `.env`, such as `AIR_DATABASE__PORT=5433`. Docker Compose and the app both read it there, but Docker Compose does not read `config/`.
+- **One database per profile.** `prod` uses `research`, `dev` uses `research_dev`, `demo` uses `research_demo` and `test` uses `research_test`, all on the same server. Your real data belongs in `prod`, so it is only visible with `AIR_PROFILE=prod`. A demo can never use a database whose name does not end in `_demo`.
+- **Do not set `database.name` in `.env` or `config/local/`.** Both apply to `dev` and `prod` alike, so development code could then change your real data.
+- **Changing the password.** PostgreSQL stores the user name and password at its first start. A new password in `.env` does not change it, and sign-in is then refused. Change it in PostgreSQL too, or reset the database.
+
 ## Logs and traces
 
 Every command writes its logs to standard error, one JSON object per line. They never contain amounts, holdings, account numbers, error messages or command arguments, so you can share them. All lines of one command have the same `run_id`.
@@ -145,6 +169,8 @@ uv run pytest -n auto
 ```
 
 `-n auto` runs the tests in parallel. Leave it out when you run only a few.
+
+The integration tests need a running Docker. They start their own throwaway PostgreSQL, never use yours, and remove it afterwards. The first run downloads the PostgreSQL image. Without Docker, they fail with a message that says so.
 
 To fix formatting, run `uv run ruff format .`.
 

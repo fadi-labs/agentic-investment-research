@@ -249,3 +249,18 @@ leaving out `timestamp`, `event`, `run_id`, `correlation_id`, `settings_hash` or
 | `reports_days` | Days to retain generated reports. | `365` |
 | `imports_days` | Days to retain imported files. | `365` |
 | `backups_days` | Days to retain database backups. | `14` |
+
+### `database.yaml`
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| `host` | Host name or IP address of the PostgreSQL server. | `127.0.0.1` |
+| `port` | Its port, 1 to 65535. Set it in `.env` as `AIR_DATABASE__PORT`, because Docker Compose uses the same variable. | `5432` |
+| `name` | The database, 1 to 63 lowercase letters, digits and underscores, starting with a letter. It must end in `_demo` in the `demo` profile, and only there. | `research` in `prod`, `research_dev` in `dev`, `research_demo` in `demo`, `research_test` in `test` |
+| `connect_timeout_seconds` | Seconds that connecting may take. | `5` |
+| `migration_timeout_seconds` | Seconds for everything after connecting, including waiting for another start-up. | `60` |
+| `user`, `password` | Environment-only: `AIR_DATABASE__USER` and `AIR_DATABASE__PASSWORD`. | not set |
+
+The app creates the database if it is missing and applies pending migrations, all
+together or none. A name set in `.env` or `config/local/` applies to both `dev` and
+`prod`, so leave it as it is.

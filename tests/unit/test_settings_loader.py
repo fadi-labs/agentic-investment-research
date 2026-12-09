@@ -142,7 +142,10 @@ def test_profile_and_local_files_override_in_order(
     del documented["policy"]["max_single_stock_weight"]
     assert weight_and_others() == (Decimal("0.07"), documented)
 
-    write(root, "config/profiles/dev.yaml", "policy: {max_single_stock_weight: 0.06}")
+    profile = (
+        "{database: {name: research_dev}, policy: {max_single_stock_weight: 0.06}}"
+    )
+    write(root, "config/profiles/dev.yaml", profile)
     assert weight_and_others() == (Decimal("0.06"), documented)
 
     write(root, "config/local/policy.yaml", "max_single_stock_weight: 0.05")
@@ -169,6 +172,7 @@ def test_empty_override_files_change_nothing(
 ) -> None:
     write(root, "config/profiles/dev.yaml", text)
     write(root, "config/local/policy.yaml", text)
+    documented["database"]["name"] = "research"  # the default without a profile's own
 
     assert load(Settings, root, {}).settings.model_dump(by_alias=True) == documented
 
@@ -294,7 +298,9 @@ def test_profile_is_selected(root: Path, profile: str, source: str) -> None:
         write(
             root,
             f"config/profiles/{name}.yaml",
-            f"policy: {{max_critic_rounds: {number}}}",
+            # The demo profile needs its own database
+            f"policy: {{max_critic_rounds: {number}}}\n"
+            f"database: {{name: research_{name}}}\n",
         )
     write(root, ".env", f"AIR_PROFILE={profile if source == '.env' else 'dev'}\n")
     environ = {"AIR_PROFILE": profile} if source == "process" else {}
@@ -511,6 +517,8 @@ ENVIRONMENT_ONLY = [
     "models.client_id",
     "models.tenant_id",
     "models.certificate_path",
+    "database.user",
+    "database.password",
 ]
 
 
@@ -527,6 +535,8 @@ def test_every_removed_default_is_reported(
     root: Path, documented: dict[str, dict[str, Any]]
 ) -> None:
     removed = 0
+    # Its database name would replace the removed default
+    write(root, "config/profiles/dev.yaml", "")
 
     def remove_each(area: str, values: dict[str, Any], path: str) -> None:
         nonlocal removed
@@ -556,8 +566,8 @@ def test_every_removed_default_is_reported(
         }
         remove_each(area, whole, "")
         write(root, f"config/{area}.yaml", original)
-    # 106 top-level settings and 123 below them
-    assert removed == 229
+    # 111 top-level settings and 123 below them
+    assert removed == 234
 
 
 def test_empty_default_file_reports_each_setting(root: Path) -> None:
@@ -693,17 +703,22 @@ def test_unknown_names_do_not_hide_invalid_values(root: Path) -> None:
 
 
 def test_hash_does_not_depend_on_the_source_or_profile(root: Path) -> None:
-    hashes = {
-        settings_hash(load(Settings, root, {"AIR_PROFILE": profile}).settings)
-        for profile in ("dev", "test", "demo", "prod")
-    }
+    def hash_of(profile: str, **environ: str) -> str:
+        environ["AIR_PROFILE"] = profile
+        return settings_hash(load(Settings, root, environ).settings)
+
+    # Each profile has its own database name
+    assert len({hash_of(profile) for profile in ("dev", "test", "demo", "prod")}) == 4
+
+    same_name = {"AIR_DATABASE__NAME": "research"}
+    hashes = {hash_of(profile, **same_name) for profile in ("dev", "test", "prod")}
     assert len(hashes) == 1
 
-    changed = {settings_hash(load(Settings, root, {WEIGHT: "0.050"}).settings)}
+    changed = {hash_of("dev", **same_name, **{WEIGHT: "0.050"})}
     write(root, "config/profiles/prod.yaml", "policy: {max_single_stock_weight: 0.05}")
-    changed.add(settings_hash(load(Settings, root, {"AIR_PROFILE": "prod"}).settings))
+    changed.add(hash_of("prod"))
     write(root, "config/local/policy.yaml", "max_single_stock_weight: 0.0500")
-    changed.add(settings_hash(load(Settings, root, {}).settings))
+    changed.add(hash_of("dev", **same_name))
     assert len(changed) == 1
     assert changed != hashes
 
@@ -1938,3 +1953,81 @@ def test_map_where_a_list_belongs_does_not_show_its_keys(
     expect(f"{name}{inside}", {name: value})
     write(root, ".env", f"{name}={value}")
     expect(f"{name} (.env){inside}")
+
+
+DATABASE_NAME = "AIR_DATABASE__NAME"
+IN_DEMO = "must end in _demo in the demo profile"
+OUTSIDE_DEMO = "must not end in _demo outside the demo profile"
+
+
+def test_each_profile_has_its_own_database_by_default(root: Path) -> None:
+    names = {
+        profile: load(Settings, root, {"AIR_PROFILE": profile}).settings.database.name
+        for profile in ("dev", "test", "demo", "prod")
+    }
+
+    assert names == {
+        "dev": "research_dev",
+        "test": "research_test",
+        "demo": "research_demo",
+        "prod": "research",
+    }
+
+
+def test_demo_refuses_a_name_without_demo_from_every_source(root: Path) -> None:
+    demo = {"AIR_PROFILE": "demo"}
+
+    assert problems(root, {**demo, DATABASE_NAME: "research"}) == [
+        f"{DATABASE_NAME}: {IN_DEMO}"
+    ]
+
+    write(root, ".env", f"{DATABASE_NAME}=research")
+    assert problems(root, demo) == [f"{DATABASE_NAME} (.env): {IN_DEMO}"]
+    (root / ".env").unlink()
+
+    write(root, "config/profiles/demo.yaml", "database: {name: research}")
+    assert problems(root, demo) == [
+        f"config/profiles/demo.yaml: database.name: {IN_DEMO}"
+    ]
+
+
+@pytest.mark.parametrize("profile", ["dev", "test", "prod"])
+def test_other_profiles_refuse_a_demo_name_from_every_source(
+    root: Path, profile: str
+) -> None:
+    chosen = {"AIR_PROFILE": profile}
+    profile_file = f"config/profiles/{profile}.yaml"
+    # So that the default file sets the name
+    write(root, profile_file, "")
+    default = (root / "config/database.yaml").read_text(encoding="utf-8")
+    sources = [
+        (
+            "config/database.yaml",
+            default.replace("\nname: research\n", "\nname: research_demo\n"),
+            "name",
+        ),
+        (profile_file, "database: {name: research_demo}", "database.name"),
+    ]
+    if profile != "test":  # it ignores config/local/
+        sources.append(("config/local/database.yaml", "name: a_demo", "name"))
+    for path, text, place in sources:
+        file = root / path
+        original = file.read_text(encoding="utf-8") if file.exists() else ""
+        assert text != original
+        write(root, path, text)
+        assert problems(root, chosen) == [f"{path}: {place}: {OUTSIDE_DEMO}"]
+        write(root, path, original)
+
+    write(root, ".env", f"{DATABASE_NAME}=research_demo")
+    assert problems(root, chosen) == [f"{DATABASE_NAME} (.env): {OUTSIDE_DEMO}"]
+
+    environ = {**chosen, DATABASE_NAME: "a_demo"}
+    assert problems(root, environ) == [f"{DATABASE_NAME}: {OUTSIDE_DEMO}"]
+
+
+def test_name_alone_is_checked_without_a_profile(
+    documented: dict[str, dict[str, Any]],
+) -> None:
+    documented["database"]["name"] = "research_demo"
+
+    Settings.model_validate(documented)

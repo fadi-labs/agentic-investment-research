@@ -4,11 +4,14 @@ version = "0.1.0"
 description = "Self-hosted research assistant for self-directed investors"
 requires-python = "==3.13.*"
 dependencies = [
+    "alembic==1.20.1",
     "opentelemetry-exporter-otlp-proto-common==1.46.1",
     "opentelemetry-sdk==1.46.1",
+    "psycopg[binary]==3.3.9",
     "pydantic==2.14.4",
     "python-dotenv==1.2.4",
     "pyyaml==6.0.4",
+    "sqlalchemy==2.1.10",
     "tzdata==2026.6",
 ]
 
@@ -19,6 +22,7 @@ dev = [
     "pytest==9.2.0",
     "pytest-xdist==3.8.0",
     "ruff==0.17.6",
+    "testcontainers==4.15.0",
     "types-pyyaml==6.0.12.20261206",
 ]
 
@@ -80,6 +84,8 @@ forbidden_modules = [
     "azure",
     "openai",
     "sqlalchemy",
+    "alembic",
+    "psycopg",
     "httpx",
     "opentelemetry",
 ]

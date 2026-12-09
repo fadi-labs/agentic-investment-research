@@ -5,16 +5,16 @@
 ## How settings work
 
 - **Files:** `config/*.yaml`, one file per area (below), checked into the repository with the defaults shown here.
-- **Profiles:** `dev`, `test`, `demo`, `prod`. A profile file (`config/profiles/<name>.yaml`) overrides only what differs. The `demo` profile uses the synthetic portfolio, a separate database and recorded responses.
+- **Profiles:** `dev`, `test`, `demo`, `prod`. A profile file (`config/profiles/<name>.yaml`) overrides only what differs. The `demo` profile uses the synthetic portfolio, a separate database and recorded responses. Each profile has its own database (`database.name`), so development code never changes real data. In the `demo` profile the name must end in `_demo`, and in every other profile it must not, whichever source sets it; a violation stops start-up.
 - **Local overrides:** `config/local/*.yaml` (git-ignored) for the user's own values, for example their watchlist and policy limits. The `demo` and `test` profiles ignore this folder, so real accounts and limits cannot show up in a demo or affect a test.
-- **Secrets:** environment variables or a `.env` file (git-ignored) only: data-provider API keys. Never in YAML. There is no Foundry key: the app signs in with Entra ID (ADR-0015). The Foundry endpoint and the service principal's client id, tenant id and certificate path are environment variables; the certificate file itself is mounted read-only from outside the repository. These seven settings are **environment-only** (table below): an error in any YAML file, masked in `config show`, left out of the settings hash and null when not set. `.env.example` lists them.
+- **Secrets:** environment variables or a `.env` file (git-ignored) only: data-provider API keys and the database user name and password. Never in YAML. There is no Foundry key: the app signs in with Entra ID (ADR-0015). The Foundry endpoint and the service principal's client id, tenant id and certificate path are environment variables; the certificate file itself is mounted read-only from outside the repository. These nine settings are **environment-only** (table below): an error in any YAML file, masked in `config show`, left out of the settings hash and null when not set. `.env.example` lists them.
 - **Precedence:** defaults < profile < local overrides < environment variables. A process variable wins over the same one in `.env`. Maps merge key by key; lists and single values are replaced. An area in a profile file, and a setting that is a map, needs at least one entry in every source that sets it, so a map cannot be emptied or replaced by another kind of value. This holds at every depth. No map may be null.
 - **Environment variables:** `AIR_PROFILE` selects the profile (`dev` when unset). `AIR_<AREA>__<KEY>` sets one setting, for example `AIR_POLICY__MAX_SINGLE_STOCK_WEIGHT=0.05`, with the value written as in YAML, except that environment-only settings are plain text. Nested keys are set with a map, such as `AIR_MODELS__RUN={max_research_items: 5}`. A known variable that is empty or holds only a comment counts as not set. Names are in capitals; an `AIR_` name with small letters is an error. An unknown `AIR_` variable is always an error, even if it is blank, holds only a comment or is repeated in `.env`, because it can be a mistyped secret or a secret joined to its name.
 - **`.env` format:** every line is blank, a comment or `NAME=value` on one line, with only letters, digits and underscores in the name and optionally `export` first. Any other line is an error. Secrets belong in single quotes, because unquoted text after a space and `#` is a comment, and double quotes change backslashes.
 - **Empty values:** a key with nothing after it, or only a comment, is an error in every source, even if a later source overrides it. Only a written `null` or `~` sets null. An empty or comment-only profile or local file changes nothing.
 - **Number format:** numbers are written plainly, such as `50` or `0.07`, and load exactly. Other forms, such as `.5`, `050`, `1_000`, `1:30` or `1.5e+3`, are errors, so text that looks like a number needs quotes.
 - **Validation:** all settings are Pydantic models, validated at start-up; an invalid value stops the app with a clear message. Unknown keys, `AIR_` variables and file names are errors. A settings file or folder, or `.env`, that exists but cannot be read is an error too, also if it is a broken link.
-- **Error messages:** they contain no values and no part of a secret. An unknown name is shown only inside an area that holds neither environment-only settings nor instruments. It is hidden in `portfolio`, `watchlist`, `providers` and `models`, and where an area name belongs. The message then gives the source and the closest setting, or the line in `.env`. Entries of maps whose keys the user chooses are never named.
+- **Error messages:** they contain no values and no part of a secret. An unknown name is shown only inside an area that holds neither environment-only settings nor instruments. It is hidden in `portfolio`, `watchlist`, `providers`, `models` and `database`, and where an area name belongs. The message then gives the source and the closest setting, or the line in `.env`. Entries of maps whose keys the user chooses are never named.
 - **Locked settings:** "only" in the tables below marks a setting that accepts a single value, because an FR, NFR or ADR requires it. Changing one needs a decision and a code change.
 - **Hard-coded values:** a test searches `domain/` and `application/` for numbers, times and the names used in `config/`. A value that is not a setting gets `# not a setting: <reason>` at the end of its line.
 - **Traceability:** each run records a hash and version of the effective settings (secrets excluded), so results can be reproduced.
@@ -31,10 +31,12 @@
 | `models.client_id` | `AIR_MODELS__CLIENT_ID` |
 | `models.tenant_id` | `AIR_MODELS__TENANT_ID` |
 | `models.certificate_path` | `AIR_MODELS__CERTIFICATE_PATH` |
+| `database.user` | `AIR_DATABASE__USER` |
+| `database.password` | `AIR_DATABASE__PASSWORD` |
 
 ## Settings catalogue (defaults)
 
-Accepted values and the rules between settings are in `specs/002-typed-settings/spec.md` and `specs/003-settings-catalogue/spec.md`, except where this page differs: ADR-0018 removed the `schedule` and `notifications` areas and changed a few settings (settings version 4).
+Accepted values and the rules between settings are in `specs/002-typed-settings/spec.md` and `specs/003-settings-catalogue/spec.md`, except where this page differs: ADR-0018 removed the `schedule` and `notifications` areas and changed a few settings (settings version 4). Slice 5 added `database.yaml` (settings version 5; `specs/005-database-migrations/spec.md`).
 
 ### `portfolio.yaml`
 
@@ -252,6 +254,17 @@ The guardrail itself lives in Azure on each Foundry deployment (ADR-0012); these
 | `share_with_models.weights` | true |
 
 These settings can only narrow what is sent; fields outside the allowlist in brd/09-data-sent-to-models.md cannot be enabled.
+
+### `database.yaml`
+
+| Setting | Default |
+| --- | --- |
+| `host` | 127.0.0.1 (host name or IP address; not `localhost`, which can be slow on Windows) |
+| `port` | 5432 (whole number, 1 to 65535; set it as `AIR_DATABASE__PORT` in `.env`, which Docker Compose reads too) |
+| `name` | research, used by `prod`; `research_dev` in `dev`, `research_demo` in `demo`, `research_test` in `test` (1 to 63 lowercase letters, digits and underscores, starting with a letter; ends in `_demo` in `demo` and only there) |
+| `connect_timeout_seconds` | 5 (whole number, 1 or more) |
+| `migration_timeout_seconds` | 60 (whole number, 1 or more; everything after connecting, including waiting for another start-up step) |
+| `user`, `password` | environment-only, null when not set |
 
 ### `reports.yaml`, `logging.yaml` and `retention.yaml`
 
