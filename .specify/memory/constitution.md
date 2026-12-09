@@ -8,7 +8,7 @@ Short gates for specs, plans and reviews. The linked documents hold the detail. 
 Money, weights, FX, policy checks and scoring MUST be deterministic domain code using `Decimal`. LLMs MUST NOT produce numbers. (ADR-0005)
 
 ### II. Tested behaviour (NON-NEGOTIABLE)
-Every acceptance scenario MUST have an automated test that would fail if the behaviour were removed, written in the same task as its code. The test MUST be written first and seen failing for high-risk behaviour: money, weights, FX and policy rules; privacy filtering (what may reach logs, traces or models); and bug fixes. Only pure configuration with no behaviour of its own, such as linter or CI setup, may use a named verification command instead, with its expected result. CI tests MUST run without paid services or external network access. (`docs/architecture/test-strategy.md`)
+Every acceptance scenario MUST have an automated test that would fail if the behaviour were removed, written in the same task as its code. The test MUST be written first and seen failing for high-risk behaviour: money, weights, FX and policy rules; privacy filtering (what may reach logs, traces or models); and bug fixes. Only pure configuration with no behaviour of its own, such as linter or CI setup, may use a named verification command instead, with its expected result. CI tests MUST run without paid services, and MUST NOT call data providers, models or other external services. Build dependencies pinned by version and digest, or by lock-file hash, may be fetched. (`docs/architecture/test-strategy.md`)
 
 ### III. Private by default
 Real portfolio data MUST NOT reach git, logs or fixtures. Models MUST receive only the fields allowed by `docs/brd/09-data-sent-to-models.md`. Secrets MUST stay out of the repository. (ADR-0015)
@@ -48,4 +48,4 @@ Definition of done: `docs/engineering-principles.md`, section 4.
 
 The maintainer approves every amendment. A change that contradicts an accepted ADR needs a new ADR first. Versions follow semantic versioning: MAJOR removes or redefines a principle, MINOR adds one, PATCH clarifies.
 
-**Version**: 2.0.0 | **Ratified**: 2026-12-07 | **Last Amended**: 2026-12-08
+**Version**: 2.0.1 | **Ratified**: 2026-12-07 | **Last Amended**: 2026-12-09
