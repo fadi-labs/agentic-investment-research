@@ -32,6 +32,7 @@ from agentic_investment_research.application.importing import (
 from agentic_investment_research.application.importing import (
     Outcome as FileResult,
 )
+from agentic_investment_research.application.instruments import ResolutionSummary
 from agentic_investment_research.application.log_fields import (
     Command,
     Outcome,
@@ -51,6 +52,7 @@ from agentic_investment_research.application.settings_models import (
 from agentic_investment_research.application.status import KindStatus, StatusReport
 from agentic_investment_research.domain.portfolio import AsOfSource, FailureReason
 from agentic_investment_research.interfaces.composition import (
+    CommandSpan,
     load_settings,
     make_clock,
     prepare_database,
@@ -221,6 +223,19 @@ def _file_line(outcome: FileOutcome, brokers: BrokersSettings) -> str:
     return f"{_shown(outcome.name)}: {', '.join([*parts, text])}{notes}"
 
 
+def _instruments_line(found: ResolutionSummary) -> str:
+    text = f"Instruments: {found.in_use} in use"
+    if found.changed:
+        text += f", {found.new} new, {found.completed} completed"
+    else:
+        text += ", no changes"
+    if found.unresolved:
+        text += f", {found.unresolved} unresolved. Run status for details."
+    else:
+        text += "."
+    return text
+
+
 def _print_summary(summary: ImportSummary, brokers: BrokersSettings) -> None:
     if summary.folder_created:
         _say(
@@ -231,6 +246,10 @@ def _print_summary(summary: ImportSummary, brokers: BrokersSettings) -> None:
         _say(_file_line(outcome, brokers))
         for warning in outcome.warnings:
             _say(f"  {warning}")
+    if summary.instruments_failed:
+        _say("Instruments could not be resolved.")
+    elif summary.instruments is not None:
+        _say(_instruments_line(summary.instruments))
     if summary.outcomes:
         line = (
             f"Imported {summary.count(FileResult.IMPORTED)}, "
@@ -248,7 +267,11 @@ def _print_summary(summary: ImportSummary, brokers: BrokersSettings) -> None:
         _say(f"Could not delete {retention.not_deleted} old files.")
 
 
-def _import(loaded: LoadedSettings[Settings], options: _ImportOptions) -> Outcome:
+def _import(
+    loaded: LoadedSettings[Settings],
+    options: _ImportOptions,
+    span: CommandSpan | None = None,
+) -> Outcome:
     clock = make_clock()
     today = local_date(clock, ZoneInfo(loaded.settings.markets.timezone))
     if options.as_of is not None and options.as_of > today:
@@ -266,6 +289,8 @@ def _import(loaded: LoadedSettings[Settings], options: _ImportOptions) -> Outcom
     except HashKeyMissing as error:
         print(error, file=sys.stderr)
         return "failed"
+    if span is not None and summary.instruments is not None:
+        span.set_counts(summary.instruments.counts)
     _print_summary(summary, loaded.settings.brokers)
     return "ok" if summary.succeeded else "failed"
 
@@ -322,6 +347,7 @@ def _execute(
     command: Command,
     loaded: LoadedSettings[Settings],
     options: _ImportOptions | None = None,
+    span: CommandSpan | None = None,
 ) -> Outcome:
     if command in _STUBS:
         print(f"{command} is not implemented yet", file=sys.stderr)
@@ -331,7 +357,7 @@ def _execute(
         _show_config(loaded)
     elif command == "import":
         assert options is not None
-        outcome = _import(loaded, options)
+        outcome = _import(loaded, options, span)
     elif command == "status":
         outcome = _status(loaded)
     else:
@@ -384,7 +410,7 @@ def _run(command: Command, run_id: str, options: _ImportOptions | None = None) -
         span = start_command_span(loaded, run_id, command)
         with log.timed():
             try:
-                outcome = _execute(command, loaded, options)
+                outcome = _execute(command, loaded, options, span)
             except BaseException:
                 _drop_unwritable_output()
                 raise

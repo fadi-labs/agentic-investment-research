@@ -76,7 +76,7 @@ def test_shipped_mapping_loads(root: Path) -> None:
 
     assert isinstance(loaded, LoadedMapping)
     assert (loaded.broker, loaded.source) == ("nordnet", SHIPPED)
-    assert loaded.mapping.version == 1
+    assert loaded.mapping.version == 2
     assert loaded.mapping.transactions is not None
 
 
@@ -89,6 +89,41 @@ def test_shipped_file_is_the_contract_mapping(root: Path) -> None:
 
 
 PLANTED_COLUMN = {"position": 31, "header": PLANTED}
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (REMOVE, "markets: missing"),
+        ({}, "markets: must have at least 1 entries"),
+        (
+            {PLANTED: "not a mic"},
+            "markets: contains an entry that must be four capital letters or digits",
+        ),
+        (
+            {PLANTED: "XCSE", PLANTED.upper() + " ": "XNAS"},
+            "markets: must not hold two market texts that differ only in case or "
+            "spaces",
+        ),
+    ],
+)
+def test_markets_mistake_names_the_file_and_the_key(
+    root: Path, value: object, expected: str
+) -> None:
+    write(root, SHIPPED, dump(changed(nordnet(), "markets", value)))
+
+    found = problems(root)
+
+    assert found == [f"{SHIPPED}: {expected}"]
+    assert PLANTED not in "\n".join(found)
+    assert PLANTED.upper() not in "\n".join(found)
+
+
+def test_every_mapping_in_the_repository_has_markets_of_mics(root: Path) -> None:
+    (loaded,) = load_mappings(root, brokers(root), "dev")
+
+    assert loaded.mapping.markets
+    assert set(loaded.mapping.markets.values()) == {"XNAS", "XCSE", "XETR", "XASE"}
 
 
 @pytest.mark.parametrize(

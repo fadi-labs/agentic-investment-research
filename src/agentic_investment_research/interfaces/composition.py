@@ -14,7 +14,8 @@ from agentic_investment_research.application.importing import (
     hash_key_missing,
     import_exports,
 )
-from agentic_investment_research.application.log_fields import Command
+from agentic_investment_research.application.instruments import resolve_instruments
+from agentic_investment_research.application.log_fields import Command, Event
 from agentic_investment_research.application.settings import LoadedSettings
 from agentic_investment_research.application.settings_models import Settings
 from agentic_investment_research.application.status import StatusReport, import_status
@@ -34,6 +35,20 @@ from agentic_investment_research.infrastructure.telemetry.logs import (
     silence,
 )
 from agentic_investment_research.infrastructure.telemetry.traces import CommandSpan
+
+__all__ = [
+    "CommandSpan",
+    "load_settings",
+    "make_clock",
+    "prepare_database",
+    "prepare_telemetry",
+    "read_status",
+    "run_import",
+    "start_command_log",
+    "start_command_span",
+]
+_logger = logging.getLogger(__name__)
+_UNEXPECTED_ERROR: Event = "unexpected_error"
 
 
 def load_settings() -> LoadedSettings[Settings]:
@@ -75,6 +90,9 @@ def run_import(
     Stops before touching any file with `HashKeyMissing`, or with `ImportRunning`
     while another import holds the lock.
     """
+    from agentic_investment_research.infrastructure.database.instruments import (
+        PostgresInstrumentStore,
+    )
     from agentic_investment_research.infrastructure.database.ledger import (
         PostgresLedger,
     )
@@ -93,7 +111,7 @@ def run_import(
     )
     reader = MappingExportReader(loaded.broker_mappings, brokers.account_hash_key)
     with store.exclusive():
-        return import_exports(
+        summary = import_exports(
             folder=folder,
             reader=reader,
             store=store,
@@ -104,6 +122,17 @@ def run_import(
             max_file_mb=brokers.max_file_mb,
             imports_days=settings.retention.imports_days,
         )
+        # Also when no file was imported: the settings may have changed
+        markets = {m.broker: dict(m.mapping.markets) for m in loaded.broker_mappings}
+        try:
+            resolved = resolve_instruments(
+                PostgresInstrumentStore(settings.database), clock, markets=markets
+            )
+        except Exception as error:
+            # Only the type and place are logged. The imports stay stored
+            _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))
+            return replace(summary, instruments_failed=True)
+        return replace(summary, instruments=resolved)
 
 
 def read_status(loaded: LoadedSettings[Settings], clock: Clock) -> StatusReport:

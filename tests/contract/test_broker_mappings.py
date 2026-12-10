@@ -39,7 +39,17 @@ MAPPINGS = {
 }
 CASES = [(broker, kind) for broker in MAPPINGS for kind in ("holdings", "transactions")]
 WARNINGS = {
-    ("nordnet", "holdings"): [],
+    # The sample's markets are made up, so the shipped mapping does not list them
+    ("nordnet", "holdings"): [
+        f"holdings, row {row}: market Synthetic {market} is not in the mapping; the "
+        "holding has no instrument until it is added"
+        for row, market in (
+            (2, "Copenhagen"),
+            (3, "Nasdaq"),
+            (4, "Xetra"),
+            (5, "Copenhagen"),
+        )
+    ],
     ("nordnet", "transactions"): [
         "transactions, row 14: type KONVERTERING is not in the mapping; imported as "
         "unclassified"

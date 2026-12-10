@@ -31,7 +31,7 @@ from agentic_investment_research.infrastructure.settings.yaml_values import (
 
 _PREFIX = "AIR_"
 _PROFILE = f"{_PREFIX}PROFILE"
-_AREAS_WITH_INSTRUMENTS = ("portfolio", "watchlist")
+_AREAS_WITH_INSTRUMENTS = ("portfolio", "watchlist", "markets", "instrument_overrides")
 # python-dotenv also accepts lines without "=", other names and values over many lines
 _ENV_LINE = re.compile(r"(export[ \t]+)?\w+[ \t]*=.*")
 
@@ -428,6 +428,9 @@ class _Loader[M: BaseModel]:
         return error["type"] != "extra_forbidden" and error["input"] is EMPTY
 
     def _describe(self, error: ErrorDetails) -> list[str]:
+        if error["type"] == "cross_conflict":
+            # A rule between areas, from the whole settings: its paths are absolute
+            return self._describe_cross_conflict(error["msg"], **error["ctx"])
         path = error["loc"]
         source = self._source_of(path)
         reason = _REASONS.get(error["type"], error["msg"])
@@ -444,6 +447,20 @@ class _Loader[M: BaseModel]:
                 return [_problem(source, free_map, "contains an incomplete entry")]
             reason = reason.replace("Input should", "must").replace("'", "")
         return [self._problem_at(path, source, reason)]
+
+    def _describe_cross_conflict(
+        self, reason: str, at: list[_Path], other: str
+    ) -> list[str]:
+        """Return a problem for each path in `at`, with the source of `other`."""
+        other_source = self._source_of(tuple(other.split(".")))
+        return [
+            _problem(
+                self._source_of(tuple(path)),
+                tuple(path),
+                reason + f" ({other_source.name})",
+            )
+            for path in at
+        ]
 
     def _describe_conflict(
         self, area: str | int, reason: str, at: list[str], other: str

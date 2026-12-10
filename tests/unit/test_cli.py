@@ -35,6 +35,7 @@ from agentic_investment_research.application.importing import (
     Outcome,
     RetentionResult,
 )
+from agentic_investment_research.application.instruments import ResolutionSummary
 from agentic_investment_research.application.settings import LoadedSettings, masked
 from agentic_investment_research.application.settings_models import (
     LoggingSettings,
@@ -188,7 +189,7 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> FrozenClock:
 
 # The output of `health` with the defaults, a ready database and nothing else set
 HEALTH = re.compile(
-    r"configuration: ok \(profile dev, settings version 6, settings hash "
+    r"configuration: ok \(profile dev, settings version 7, settings hash "
     r"[0-9a-f]{64}\)\n"
     r"database: ok \(research_dev is at the latest migration\)\n"
     r"twelvedata key: missing, set AIR_PROVIDERS__TWELVEDATA_API_KEY\n"
@@ -248,10 +249,10 @@ def test_health_shows_the_hash_of_config_show(
     first = capsys.readouterr().out.splitlines()[0]
     assert shown == [
         "# profile: prod",
-        "# settings version: 6",
+        "# settings version: 7",
         f"# settings hash: {first.split()[-1].rstrip(')')}",
     ]
-    assert first.startswith("configuration: ok (profile prod, settings version 6, ")
+    assert first.startswith("configuration: ok (profile prod, settings version 7, ")
 
 
 def test_health_with_keys_and_foundry_set(
@@ -452,12 +453,12 @@ def test_config_show_prints_the_defaults(
 
     output = capsys.readouterr().out
     header = (
-        "# profile: dev\n# settings version: 6\n# settings hash: [0-9a-f]{64}\n"
-        "# broker mapping: nordnet, version 1, config/brokers/nordnet[.]yaml\n"
+        "# profile: dev\n# settings version: 7\n# settings hash: [0-9a-f]{64}\n"
+        "# broker mapping: nordnet, version 2, config/brokers/nordnet[.]yaml\n"
     )
     assert re.match(header + re.escape(DEFAULTS), output)
     assert parse_yaml(output) == documented
-    assert len(documented) == 19
+    assert len(documented) == 20
     for name in (
         "twelvedata_api_key",
         "eodhd_api_key",
@@ -470,6 +471,16 @@ def test_config_show_prints_the_defaults(
         "password",
     ):
         assert f"\n  {name}: null\n" in output
+
+
+def test_config_show_lists_the_instrument_overrides(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(monkeypatch, "config", "show") == 0
+
+    output = capsys.readouterr().out
+    assert "\n# settings version: 7\n" in output
+    assert "\ninstrument_overrides:\n  instruments: []\n" in output
 
 
 def test_config_show_masks_secrets(
@@ -1411,7 +1422,7 @@ def test_config_show_lists_the_mapping_after_the_hash(
 
     lines = capsys.readouterr().out.splitlines()
     assert lines[2].startswith("# settings hash: ")
-    assert lines[3] == "# broker mapping: nordnet, version 1, " + MAPPING
+    assert lines[3] == "# broker mapping: nordnet, version 2, " + MAPPING
     assert not lines[4].startswith("#")
     assert "  account_hash_key: null" in lines
 
@@ -1463,7 +1474,7 @@ def test_hash_of_health_includes_the_mapping(
     before = capsys.readouterr().out.splitlines()[0]
     path = root / MAPPING
     text = path.read_text(encoding="utf-8")
-    path.write_text(text.replace("version: 1", "version: 2"), encoding="utf-8")
+    path.write_text(text.replace("version: 2", "version: 3"), encoding="utf-8")
 
     run(monkeypatch, "health")
 
@@ -1506,7 +1517,7 @@ def test_config_show_lists_a_local_mapping(
 
     output = capsys.readouterr().out
     assert shown_mappings(output) == [
-        "# broker mapping: nordnet, version 1, config/brokers/nordnet.yaml",
+        "# broker mapping: nordnet, version 2, config/brokers/nordnet.yaml",
         "# broker mapping: examplebroker, version 1, "
         "config/local/brokers/examplebroker.yaml",
     ]
@@ -1527,7 +1538,7 @@ def test_demo_and_test_load_only_shipped_mappings(
     assert run(monkeypatch, "config", "show") == 0
 
     assert shown_mappings(capsys.readouterr().out) == [
-        "# broker mapping: nordnet, version 1, config/brokers/nordnet.yaml"
+        "# broker mapping: nordnet, version 2, config/brokers/nordnet.yaml"
     ]
 
 
@@ -2120,3 +2131,159 @@ def test_the_prompt_escapes_what_the_console_cannot_show(
     shown = console.getvalue().decode("cp1252")
     prompt = "Snapshot date for holdings-\\u2713.csv [2026-12-08]: "
     assert shown.startswith(prompt + INVALID.replace("\n", os.linesep) + prompt)
+
+
+# Spec 010: the Instruments line of `import` (contracts/cli.md)
+
+
+def instruments_summary(**changes: int | bool) -> ResolutionSummary:
+    values: dict[str, Any] = {
+        "in_use": 14,
+        "new": 2,
+        "completed": 1,
+        "unresolved": 3,
+        "links_changed": 9,
+        "changed": True,
+    }
+    return ResolutionSummary(**{**values, **changes})
+
+
+@pytest.mark.parametrize(
+    ("changes", "line"),
+    [
+        (
+            {},
+            "Instruments: 14 in use, 2 new, 1 completed, 3 unresolved. Run status for details.\n",
+        ),
+        (
+            {"new": 0, "completed": 0},
+            "Instruments: 14 in use, 0 new, 0 completed, 3 unresolved. Run status for details.\n",
+        ),
+        (
+            {"unresolved": 0},
+            "Instruments: 14 in use, 2 new, 1 completed.\n",
+        ),
+        (
+            {
+                "new": 0,
+                "completed": 0,
+                "unresolved": 0,
+                "links_changed": 0,
+                "changed": False,
+            },
+            "Instruments: 14 in use, no changes.\n",
+        ),
+        (
+            {
+                "new": 0,
+                "completed": 0,
+                "unresolved": 3,
+                "links_changed": 0,
+                "changed": False,
+            },
+            "Instruments: 14 in use, no changes, 3 unresolved. Run status for details.\n",
+        ),
+    ],
+    ids=["all", "zeros", "none unresolved", "no changes", "no changes, unresolved"],
+)
+def test_the_instruments_line_follows_the_file_lines(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+    changes: dict[str, int | bool],
+    line: str,
+) -> None:
+    importer.summary = ImportSummary(
+        EVERY_OUTCOME[:1],
+        retention=RetentionResult(0, 0),
+        instruments=instruments_summary(**changes),
+    )
+
+    assert run(monkeypatch, "import") == 0
+
+    output, _ = import_output(capsys)
+    assert output == (
+        "holdings.csv: nordnet holdings, imported, 14 new\n"
+        f"{line}"
+        "Imported 1, duplicate 0, failed 0, held back 0. Deleted 0 old files.\n"
+    )
+
+
+def test_the_instruments_line_is_shown_without_files(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    importer.summary = ImportSummary(
+        (),
+        retention=RetentionResult(0, 0),
+        instruments=instruments_summary(
+            unresolved=0, changed=False, new=0, completed=0
+        ),
+    )
+
+    assert run(monkeypatch, "import") == 0
+
+    output, _ = import_output(capsys)
+    assert output == (
+        "Instruments: 14 in use, no changes.\n"
+        "Nothing to import in data/imports. Deleted 0 old files.\n"
+    )
+
+
+def test_a_failed_resolution_is_said_and_gives_exit_one(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    importer.summary = ImportSummary(
+        EVERY_OUTCOME[:1], retention=RetentionResult(0, 0), instruments_failed=True
+    )
+
+    assert run(monkeypatch, "import") == 1
+
+    output, _ = import_output(capsys)
+    assert output == (
+        "holdings.csv: nordnet holdings, imported, 14 new\n"
+        "Instruments could not be resolved.\n"
+        "Imported 1, duplicate 0, failed 0, held back 0. Deleted 0 old files.\n"
+    )
+
+
+def test_the_counts_of_the_run_are_on_the_span(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+    documented: dict[str, dict[str, Any]],
+) -> None:
+    tracing = {**documented["logging"]["tracing"], "exporter": "console"}
+    monkeypatch.setenv("AIR_LOGGING__TRACING", json.dumps(tracing))
+    importer.summary = ImportSummary(
+        (), retention=RetentionResult(0, 0), instruments=instruments_summary()
+    )
+
+    assert run(monkeypatch, "import") == 0
+
+    spans = [
+        json.loads(line)
+        for line in capsys.readouterr().err.splitlines()
+        if "event" not in json.loads(line)
+    ]
+    (span,) = spans
+    attributes = span["attributes"]
+    assert {
+        name: attributes[name]
+        for name in (
+            "instruments",
+            "instruments_new",
+            "instruments_completed",
+            "instruments_unresolved",
+            "links_changed",
+        )
+    } == {
+        "instruments": 14,
+        "instruments_new": 2,
+        "instruments_completed": 1,
+        "instruments_unresolved": 3,
+        "links_changed": 9,
+    }

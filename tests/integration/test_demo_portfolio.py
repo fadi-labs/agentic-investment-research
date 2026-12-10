@@ -137,10 +137,10 @@ def test_the_demo_and_the_samples_import_without_errors_and_add_up(
     assert len(transactions) == 14
     assert {h.isin: h.quantity for h in holdings} == positions(transactions, "isin")
     assert {h.isin: h.quantity for h in holdings} == {
-        "DK0000000011": Decimal(40),
-        "DK0000000012": Decimal(100),
-        "US0000000011": Decimal(15),
-        "IE0000000011": Decimal(30),
+        "DK0000000118": Decimal(40),
+        "DK0000000126": Decimal(100),
+        "US0000000119": Decimal(15),
+        "IE0000000111": Decimal(30),
     }
     assert {h.currency for h in holdings} == {"DKK", "USD", "EUR"}
     cancelled = [t for t in transactions if t.cancelled_on is not None]
@@ -161,6 +161,18 @@ def test_the_demo_and_the_samples_import_without_errors_and_add_up(
     # The sample's two identical purchases stay two rows
     keys = [t.dedup_key for t in transactions if t.type is TransactionType.BUY]
     assert len(keys) == len(set(keys)) == 3
+
+
+def test_the_demo_holdings_name_markets_the_shipped_mapping_lists(
+    root: Path, loaded: LoadedSettings[Settings]
+) -> None:
+    give(root, DEMO / "nordnet/holdings.csv")
+
+    summary = run(loaded)
+
+    (outcome,) = summary.outcomes
+    assert outcome.outcome is Outcome.IMPORTED
+    assert [str(w) for w in outcome.warnings] == []
 
 
 def test_every_demo_file_is_under_the_synthetic_fixtures() -> None:

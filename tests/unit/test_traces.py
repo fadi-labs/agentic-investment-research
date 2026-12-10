@@ -615,3 +615,46 @@ def test_the_import_command_span_holds_only_known_fields(
     assert events.count("import_file_failed") == 3
     for value in planted.secrets:
         assert value not in output.err, value
+
+
+# Spec 010, research R13: the counts of a resolution run on the span
+
+
+def test_the_counts_of_a_resolution_run_are_on_the_span_and_nothing_private(
+    start: Start, lines: Lines, fake_values: dict[str, str]
+) -> None:
+    counts = {
+        "instruments": 14,
+        "instruments_new": 2,
+        "instruments_completed": 1,
+        "instruments_unresolved": 3,
+        "links_changed": 9,
+    }
+    private = {"name": "Planted Name Ltd", "isin": "DK0000000019", **fake_values}
+
+    span = start().provider.get_tracer(APP).start_span("import")
+    span.set_attributes({"command": "import", **counts, **private})
+    span.end()
+
+    (line,) = lines()
+    assert line["attributes"] == {**IDS, "command": "import", **counts}
+
+
+def test_a_count_that_is_text_is_not_on_the_span(start: Start, lines: Lines) -> None:
+    span = start().provider.get_tracer(APP).start_span("import")
+    span.set_attributes({"instruments": "Planted Name Ltd", "links_changed": -1})
+    span.end()
+
+    (line,) = lines()
+    assert line["attributes"] == IDS
+
+
+def test_a_count_removed_from_the_setting_is_not_on_the_span(
+    start: Start, lines: Lines
+) -> None:
+    span = start(without="instruments").provider.get_tracer(APP).start_span("import")
+    span.set_attributes({"instruments": 3, "instruments_new": 1})
+    span.end()
+
+    (line,) = lines()
+    assert line["attributes"] == {**IDS, "instruments_new": 1}

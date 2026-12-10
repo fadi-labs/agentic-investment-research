@@ -66,7 +66,7 @@ def test_shipped_mapping_is_valid() -> None:
     mapping = BrokerMapping.model_validate(nordnet())
 
     assert mapping.broker == "nordnet"
-    assert mapping.version == 1
+    assert mapping.version == 2
     transactions = mapping.transactions
     assert transactions is not None
     assert transactions.columns["amount_currency"] == ColumnByPosition(
@@ -572,3 +572,69 @@ def test_holdings_with_a_hashed_account_column_is_valid() -> None:
     values = changed(values, "holdings.sensitive", {"hash": ["Konto"]})
 
     BrokerMapping.model_validate(values)
+
+
+def test_shipped_mapping_has_the_markets_of_the_nordnet_export() -> None:
+    mapping = BrokerMapping.model_validate(nordnet())
+
+    assert mapping.markets == {
+        "Nasdaq": "XNAS",
+        "Nasdaq Copenhagen A/S": "XCSE",
+        "Xetra": "XETR",
+        "American Stock Exchange": "XASE",
+    }
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        {"Synthetic Copenhagen": "XCSE"},
+        {"Synthetic Copenhagen": "XCSE", "Synthetic Nasdaq": "XNAS"},
+        {PLANTED: "X1Y2"},  # any text is a market text, and a MIC may hold digits
+        {"Nasdaq": "XNAS", "Nasdaq Copenhagen": "XCSE"},  # not equal as matching text
+    ],
+)
+def test_accepted_markets(value: object) -> None:
+    BrokerMapping.model_validate(changed(nordnet(), "markets", value))
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        (REMOVE, "markets: missing"),
+        ({}, "markets: must have at least 1 entries"),
+        (None, "markets: must be a map"),
+        (["XCSE"], "markets: must be a map"),
+        ({PLANTED: "xcse"}, "markets: contains an entry that must be four capital "
+         "letters or digits"),
+        ({PLANTED: "XCS"}, "markets: contains an entry that must be four capital "
+         "letters or digits"),
+        ({PLANTED: "XCSEX"}, "markets: contains an entry that must be four capital "
+         "letters or digits"),
+        ({PLANTED: ""}, "markets: contains an entry that must be four capital "
+         "letters or digits"),
+        ({PLANTED: 5}, "markets: contains an entry that must be text"),
+        ({PLANTED: None}, "markets: contains an entry that must be text"),
+        ({"": "XCSE"}, "markets: contains an entry that must not be empty"),
+        (
+            {"Nasdaq": "XNAS", "NASDAQ": "XNAS"},
+            "markets: must not hold two market texts that differ only in case or spaces",
+        ),
+        (
+            {"Synthetic Paris": "XPAR", " synthetic   paris ": "XPAR"},
+            "markets: must not hold two market texts that differ only in case or spaces",
+        ),
+        (
+            {"Synthetic Blå": "XPAR", "synthetic bla\u030a": "XCSE"},
+            "markets: must not hold two market texts that differ only in case or spaces",
+        ),
+    ],
+)  # fmt: skip
+def test_rejected_markets(value: object, message: str) -> None:
+    assert messages(changed(nordnet(), "markets", value)) == [message]
+
+
+def test_a_market_text_is_never_in_a_message() -> None:
+    values = changed(nordnet(), "markets", {PLANTED: "bad", PLANTED.upper(): "XCSE"})
+
+    assert PLANTED not in "\n".join(messages(values))

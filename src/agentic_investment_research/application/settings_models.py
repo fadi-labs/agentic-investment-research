@@ -20,9 +20,20 @@ from pydantic import (
     SecretStr,
     ValidationInfo,
     field_validator,
+    model_validator,
 )
 from pydantic.fields import FieldInfo
 from pydantic_core import PydanticCustomError
+
+from agentic_investment_research.domain.instruments import (
+    BROAD_ETF,
+    ETF,
+    NARROW_ETF,
+    STOCK,
+    has_isin_form,
+    isin_is_valid,
+    match_text,
+)
 
 
 def _number(
@@ -90,6 +101,28 @@ def _only(accepted: bool) -> AfterValidator:
     return AfterValidator(validate)
 
 
+def _isin(value: str) -> str:
+    if not isin_is_valid(value):
+        raise PydanticCustomError("isin", "must be an ISIN with a valid check digit")
+    return value
+
+
+def _etf_kind_is_for_an_etf(value: str | None, info: ValidationInfo) -> str | None:
+    """An ETF has a kind and a stock has none."""
+    if value is not None and info.data.get("type") == STOCK:
+        raise PydanticCustomError("etf_kind", "must not be set with type stock")
+    return value
+
+
+def _not_a_type_key(value: list[str]) -> list[str]:
+    """A tag may not be named like a sleeve rule's type key, so the steps never mix."""
+    if {STOCK, BROAD_ETF, NARROW_ETF} & set(value):
+        raise PydanticCustomError(
+            "reserved_tag", "must not use the names stock, broad_etf or narrow_etf"
+        )
+    return value
+
+
 def _currency_code(value: str) -> str:
     if not (
         len(value) == 3 and value.isascii() and value.isalpha() and value.isupper()
@@ -134,14 +167,18 @@ RoutingKey = Annotated[
     str,
     _text("[A-Z0-9]{4}|fallback", "market", "must be a market or fallback"),
 ]
-Isin = Annotated[
-    str, _text("[A-Z0-9]{12}", "isin", "must be 12 capital letters or digits")
-]
+Isin = Annotated[str, AfterValidator(_isin)]
 Timezone = Annotated[str, AfterValidator(_timezone)]
 OnlyTrue = Annotated[bool, _only(True)]
 OnlyFalse = Annotated[bool, _only(False)]
 T = TypeVar("T")
 UniqueOrEmpty = Annotated[list[T], AfterValidator(_without_repeats)]
+Tags = Annotated[UniqueOrEmpty[Text], AfterValidator(_not_a_type_key)]
+InstrumentType = Literal["stock", "etf"]
+# After `type`, which its check needs
+EtfKind = Annotated[
+    Literal["broad", "narrow"] | None, AfterValidator(_etf_kind_is_for_an_etf)
+]
 Unique = Annotated[list[T], Field(min_length=1), AfterValidator(_without_repeats)]
 # A secret, or a value that identifies the investor's Azure or database setup. Fields of this type
 # are None when not set, and only a variable can set them.
@@ -175,6 +212,18 @@ class PortfolioSettings(SettingsModel):
     base_currency: CurrencyCode  # after `currencies`, which its check needs
     accounts: list[AccountSettings]
     sleeve_rules: dict[str, Sleeve]
+
+    @field_validator("sleeve_rules")
+    @classmethod
+    def _isin_keys_pass_the_check_digit(cls, value: dict[str, str]) -> dict[str, str]:
+        # A key in the form of an ISIN names an instrument, so a typo must not pass
+        # for a tag. The message cannot show the key
+        if any(has_isin_form(key) and not isin_is_valid(key) for key in value):
+            raise PydanticCustomError(
+                "sleeve_rule_isin",
+                "must not hold a key that looks like an ISIN with a wrong check digit",
+            )
+        return value
 
     @field_validator("currencies")
     @classmethod
@@ -243,6 +292,19 @@ class BudgetSettings(SettingsModel):
         return value
 
 
+class BenchmarkSettings(SettingsModel):
+    """A market's benchmark: an instrument, which may be listed on another exchange."""
+
+    name: Text
+    isin: Isin
+    exchange: Market
+    currency: CurrencyCode
+    type: InstrumentType | None = None
+    etf_kind: EtfKind = None
+    sector: Text | None = None
+    country: Text | None = None
+
+
 class MarketsSettings(SettingsModel):
     research_markets: Unique[Market]
     tracked_only_markets: UniqueOrEmpty[Market]
@@ -250,7 +312,7 @@ class MarketsSettings(SettingsModel):
     # After the market lists, which their checks need
     exchange_calendars: dict[Market, Text]
     timezone: Timezone
-    benchmark_per_market: dict[Market, Text | None]
+    benchmark_per_market: dict[Market, BenchmarkSettings | None]
 
     @field_validator("tracked_only_markets")
     @classmethod
@@ -282,8 +344,8 @@ class MarketsSettings(SettingsModel):
     @field_validator("benchmark_per_market")
     @classmethod
     def _every_research_market_has_an_entry(
-        cls, value: dict[str, str | None], info: ValidationInfo
-    ) -> dict[str, str | None]:
+        cls, value: dict[str, BenchmarkSettings | None], info: ValidationInfo
+    ) -> dict[str, BenchmarkSettings | None]:
         if not value.keys() >= set(info.data.get("research_markets", [])):
             raise _conflict(
                 ["benchmark_per_market"],
@@ -298,7 +360,12 @@ class InstrumentSettings(SettingsModel):
     isin: Isin
     exchange: Market
     currency: CurrencyCode
-    tags: UniqueOrEmpty[Text]
+    tags: Tags
+    # What the investor says it is. Unset stays unknown, never guessed
+    type: InstrumentType | None = None
+    etf_kind: EtfKind = None
+    sector: Text | None = None
+    country: Text | None = None
 
 
 class WatchlistSettings(SettingsModel):
@@ -319,6 +386,76 @@ class WatchlistSettings(SettingsModel):
             raise _conflict(
                 ["instruments"], "must not be longer than {other}", "max_size"
             )
+        return value
+
+
+class OverrideMatch(SettingsModel):
+    """What an override matches: exactly one of a name, a ticker or an ISIN."""
+
+    name: Text | None = None
+    ticker: Text | None = None
+    isin: Isin | None = None
+
+    @model_validator(mode="after")
+    def _exactly_one(self) -> "OverrideMatch":
+        given = [v for v in (self.name, self.ticker, self.isin) if v is not None]
+        if len(given) != 1:
+            raise PydanticCustomError(
+                "match", "must have exactly one of name, ticker and isin"
+            )
+        return self
+
+
+class InstrumentOverride(SettingsModel):
+    match: OverrideMatch
+    isin: Isin | None = None
+    exchange: Market | None = None
+    type: InstrumentType | None = None
+    etf_kind: EtfKind = None
+    sector: Text | None = None
+    country: Text | None = None
+    tags: Tags | None = None
+
+    @model_validator(mode="after")
+    def _sets_something(self) -> "InstrumentOverride":
+        settings = (
+            self.isin,
+            self.exchange,
+            self.type,
+            self.etf_kind,
+            self.sector,
+            self.country,
+            self.tags,
+        )
+        if all(value is None for value in settings):
+            raise PydanticCustomError(
+                "nothing_to_set",
+                "must set at least one of isin, exchange, type, etf_kind, sector, "
+                "country and tags",
+            )
+        return self
+
+    def match_key(self) -> tuple[str, str]:
+        """The field matched and its value, as matching text for names and tickers."""
+        match = self.match
+        if match.name is not None:
+            return "name", match_text(match.name)
+        if match.ticker is not None:
+            return "ticker", match_text(match.ticker)
+        assert match.isin is not None
+        return "isin", match.isin
+
+
+class InstrumentOverridesSettings(SettingsModel):
+    instruments: list[InstrumentOverride]
+
+    @field_validator("instruments")
+    @classmethod
+    def _one_entry_per_match(
+        cls, value: list[InstrumentOverride]
+    ) -> list[InstrumentOverride]:
+        if len({entry.match_key() for entry in value}) < len(value):
+            raise PydanticCustomError("duplicate", "must not repeat a match")
         return value
 
 
@@ -743,6 +880,11 @@ LogFieldName = Literal[
     "settings_version",
     "duration_ms",
     "outcome",
+    "instruments",
+    "instruments_new",
+    "instruments_completed",
+    "instruments_unresolved",
+    "links_changed",
     "error_type",
     "error_location",
 ]
@@ -892,6 +1034,7 @@ class Settings(SettingsModel):
     budget: BudgetSettings
     markets: MarketsSettings
     watchlist: WatchlistSettings
+    instrument_overrides: InstrumentOverridesSettings
     brokers: BrokersSettings
     providers: ProvidersSettings
     models: ModelsSettings
@@ -906,6 +1049,42 @@ class Settings(SettingsModel):
     logging: LoggingSettings
     retention: RetentionSettings
     database: DatabaseSettings
+
+    @model_validator(mode="after")
+    def _types_are_instrument_types(self) -> "Settings":
+        """Every instrument type set anywhere is one of `markets.instrument_types`.
+
+        The first rule across areas. The paths are absolute, and name no entry.
+        """
+        allowed = set(self.markets.instrument_types)
+        found: list[list[str | int]] = []
+
+        def check(path: list[str | int], type: str | None, kind: str | None) -> None:
+            # A kind alone means an ETF
+            if type is not None and type not in allowed:
+                found.append([*path, "type"])
+            elif type is None and kind is not None and ETF not in allowed:
+                found.append([*path, "etf_kind"])
+
+        for number, listed in enumerate(self.watchlist.instruments):
+            check(["watchlist", "instruments", number], listed.type, listed.etf_kind)
+        for market, benchmark in self.markets.benchmark_per_market.items():
+            if benchmark is not None:
+                check(
+                    ["markets", "benchmark_per_market", market],
+                    benchmark.type,
+                    benchmark.etf_kind,
+                )
+        for number, override in enumerate(self.instrument_overrides.instruments):
+            path: list[str | int] = ["instrument_overrides", "instruments", number]
+            check(path, override.type, override.etf_kind)
+        if found:
+            raise PydanticCustomError(
+                "cross_conflict",
+                "must be one of {other}",
+                {"at": found, "other": "markets.instrument_types"},
+            )
+        return self
 
 
 def is_secret(annotation: object) -> bool:

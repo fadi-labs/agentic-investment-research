@@ -136,8 +136,8 @@ def test_holdings_become_canonical_rows() -> None:
             "I dag %": "1,2",
             "Seneste kurs": "1.300,25",
             "Belåningsværdi DKK": "1.000,00",
-            "ISIN": "DK0000000001",
-            "Market": "Synthetic Exchange",
+            "ISIN": "DK0000000019",
+            "Market": "Nasdaq Copenhagen A/S",
         },
         {
             "Navn": "Synthetic Tech Inc",
@@ -145,7 +145,7 @@ def test_holdings_become_canonical_rows() -> None:
             "Antal": "3",
             "GAK/gns. kurs": "98,10",
             "ISIN": "",
-            "Market": "Synthetic US",
+            "Market": "Nasdaq",
         },
     )
 
@@ -154,7 +154,7 @@ def test_holdings_become_canonical_rows() -> None:
     assert (result.broker, result.kind, result.mapping_version) == (
         "nordnet",
         HOLDINGS,
-        1,
+        2,
     )
     assert result.warnings == ()
     assert only_rows(result) == (
@@ -162,9 +162,9 @@ def test_holdings_become_canonical_rows() -> None:
             row_number=2,
             account_ref=None,
             name="Synthetic Bank A/S",
-            isin="DK0000000001",
+            isin="DK0000000019",
             ticker=None,
-            exchange="Synthetic Exchange",
+            exchange="Nasdaq Copenhagen A/S",
             currency="DKK",
             quantity=Decimal("1250"),
             avg_cost=Amount(Decimal("1234.5"), "DKK"),
@@ -177,7 +177,7 @@ def test_holdings_become_canonical_rows() -> None:
             name="Synthetic Tech Inc",
             isin=None,
             ticker=None,
-            exchange="Synthetic US",
+            exchange="Nasdaq",
             currency="USD",
             quantity=Decimal("3"),
             avg_cost=Amount(Decimal("98.10"), "USD"),
@@ -1198,8 +1198,8 @@ HOLDING: dict[str | int, str] = {
     "Valuta": "DKK",
     "Antal": "10",
     "GAK/gns. kurs": "98,10",
-    "ISIN": "DK0000000001",
-    "Market": "Synthetic Exchange",
+    "ISIN": "DK0000000019",
+    "Market": "Nasdaq Copenhagen A/S",
 }
 
 
@@ -1284,3 +1284,82 @@ def test_a_file_without_errors_gives_the_same_rows_to_read_and_store() -> None:
     result = parse(transactions(PURCHASE))
 
     assert result.readable_rows == result.rows != ()
+
+
+# T009: a market that is not in the mapping (spec 010, research R13a)
+
+
+def holding_in(market: str) -> dict[str | int, str]:
+    return {**HOLDING, "Market": market}
+
+
+def test_a_market_that_is_not_in_the_mapping_is_a_warning_and_the_row_is_kept() -> None:
+    result = parse(holdings(holding_in("Synthetic Paris")), HOLDINGS, key=None)
+
+    (row,) = only_rows(result)
+    assert row.exchange == "Synthetic Paris"
+    assert [str(w) for w in result.warnings] == [
+        "holdings, row 2: market Synthetic Paris is not in the mapping; the holding "
+        "has no instrument until it is added"
+    ]
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        "X" * 61,
+        "=HYPERLINK(1)",
+        "Market; with, marks",
+        "Mar\u202eket",
+        "1234567890",  # no letter: could be an account number
+        "12-34 56/78",
+        "Market_Name",  # "_" is not in the vocabulary of REQ-003
+        "Market\u00b2",  # a superscript is not a digit
+        "\u0663\u0664",  # Arabic-Indic digits, no letter
+    ],
+)
+def test_an_unreadable_market_is_not_named(written: str) -> None:
+    result = parse(holdings(holding_in(written)), HOLDINGS, key=None)
+
+    assert [str(w) for w in result.warnings] == [
+        "holdings, row 2: unreadable market is not in the mapping; the holding has "
+        "no instrument until it is added"
+    ]
+
+
+@pytest.mark.parametrize(
+    "written", ["Nasdaq", "  nasdaq ", "NASDAQ   COPENHAGEN A/S", "Xetra", ""]
+)
+def test_a_known_or_empty_market_gets_no_warning(written: str) -> None:
+    result = parse(holdings(holding_in(written)), HOLDINGS, key=None)
+
+    assert result.warnings == ()
+
+
+@pytest.mark.parametrize(
+    "written", ["Nasdaq 100", "Børs København A/S", "Bourse de Paris - 1", "Xetra.2"]
+)
+def test_a_market_of_letters_digits_and_marks_is_named(written: str) -> None:
+    result = parse(holdings(holding_in(written)), HOLDINGS, key=None)
+
+    assert [str(w) for w in result.warnings] == [
+        f"holdings, row 2: market {written} is not in the mapping; the holding has "
+        "no instrument until it is added"
+    ]
+
+
+def test_a_market_of_60_characters_is_named() -> None:
+    written = "Synthetic & Co. " + "x" * 44
+
+    result = parse(holdings(holding_in(written)), HOLDINGS, key=None)
+
+    assert [str(w) for w in result.warnings] == [
+        f"holdings, row 2: market {written} is not in the mapping; the holding has "
+        "no instrument until it is added"
+    ]
+
+
+def test_transactions_get_no_market_warning() -> None:
+    result = parse(transactions(PURCHASE), values=without_account())
+
+    assert result.warnings == ()

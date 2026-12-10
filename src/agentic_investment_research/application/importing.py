@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 
 from agentic_investment_research.application.clock import Clock
 from agentic_investment_research.application.health import variable_name
+from agentic_investment_research.application.instruments import ResolutionSummary
 from agentic_investment_research.application.log_fields import Event
 from agentic_investment_research.application.settings import LoadedMapping
 from agentic_investment_research.application.settings_models import AccountSettings
@@ -257,11 +258,15 @@ class ImportSummary:
     outcomes: tuple[FileOutcome, ...]
     folder_created: bool = False
     retention: RetentionResult | None = None
+    # What resolution found after the files (spec 010), None where it was not run
+    instruments: ResolutionSummary | None = None
+    instruments_failed: bool = False
 
     @property
     def succeeded(self) -> bool:
-        """Every file was imported or a duplicate, or there was none."""
-        return all(
+        """Every file was imported or a duplicate, or there was none, and the
+        instruments could be resolved."""
+        return not self.instruments_failed and all(
             o.outcome in (Outcome.IMPORTED, Outcome.DUPLICATE) for o in self.outcomes
         )
 

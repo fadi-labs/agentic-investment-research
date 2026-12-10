@@ -1,4 +1,7 @@
 # Defaults. Put your own list in config/local/watchlist.yaml.
 max_size: 40
-# Each instrument has a name, isin, exchange, currency and tags. Tags may be [].
+# Each instrument has a name, isin, exchange, currency and tags. Tags may be [], and
+# must not be stock, broad_etf or narrow_etf. It may also have type (stock or etf),
+# etf_kind (broad or narrow, for an etf), sector and country: type, etf_kind, sector
+# and country are never guessed, so say what you know.
 instruments: []

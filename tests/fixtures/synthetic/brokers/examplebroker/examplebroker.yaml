@@ -4,6 +4,12 @@
 broker: examplebroker
 version: 1
 
+# Made-up market names, as the sample files write them
+markets:
+  Synthetic NYSE: XNYS
+  Synthetic Paris: XPAR
+  Synthetic Stockholm: XSTO
+
 holdings:
   detect:
     headers:

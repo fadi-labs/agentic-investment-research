@@ -107,7 +107,11 @@ class Tracing:
         scope = span.instrumentation_scope
         # Only app code can supply a name and fields
         is_app_span = scope is not None and is_in_app(scope.name)
-        name = safe_fields({"command": span.name} if is_app_span else {}, ["command"])
+        name = str(
+            safe_fields({"command": span.name} if is_app_span else {}, ["command"]).get(
+                "command", _LIBRARY_SPAN
+            )
+        )
         supplied = {
             key: value
             for key, value in span.attributes.items()
@@ -120,7 +124,7 @@ class Tracing:
             **self.own_fields.get(span.context.span_id, {}),
         }
         return ReadableSpan(
-            name=name.get("command", _LIBRARY_SPAN),
+            name=name,
             context=_rebuilt_context(span.context),
             parent=_rebuilt_context(span.parent),
             resource=self._resource,
@@ -147,6 +151,10 @@ class CommandSpan:
         self._span = self._tracing.provider.get_tracer(__name__).start_span(
             command, attributes={"command": command, "profile": loaded.profile}
         )
+
+    def set_counts(self, counts: Mapping[str, int]) -> None:
+        """Add counts of a run. Only whole numbers under known names are exported."""
+        self._span.set_attributes(dict(counts))
 
     def end(self, outcome: Outcome, error: BaseException | None) -> None:
         """End the span, which exports it. The error is what ended the command."""

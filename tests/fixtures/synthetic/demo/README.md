@@ -2,7 +2,7 @@
 
 Made-up exports for two accounts, for tests and demos (spec 009, User Story 7). Every
 account number, instrument, ISIN, price and amount is invented. The ISINs follow the
-pattern of the spec 008 samples (`DK0000000011`) and name no real security.
+pattern of the spec 008 samples (`DK0000000118`) and name no real security.
 
 ## Accounts
 
@@ -39,10 +39,12 @@ importing both stores 14 transactions.
 
 | Instrument | ISIN | Currency | Kind |
 |---|---|---|---|
-| Synthetic Shipping A/S | DK0000000011 | DKK | stock |
-| Synthetic Danish Index ETF | DK0000000012 | DKK | ETF |
-| Synthetic Software Inc | US0000000011 | USD | stock |
-| Synthetic Europe ETF | IE0000000011 | EUR | ETF |
+| Synthetic Shipping A/S | DK0000000118 | DKK | stock |
+| Synthetic Danish Index ETF | DK0000000126 | DKK | ETF |
+| Synthetic Software Inc | US0000000119 | USD | stock |
+| Synthetic Europe ETF | IE0000000111 | EUR | ETF |
+
+The `Market` column of the holdings uses market names that the shipped `config/brokers/nordnet.yaml` lists (`Nasdaq Copenhagen A/S`, `Nasdaq`, `Xetra`), so importing the demo gives no unknown market warning. The holdings sample under `brokers/nordnet/` keeps made-up market names on purpose, to test that warning.
 
 The transactions hold:
 

@@ -26,6 +26,8 @@ Event = Literal[
     "import_retention_failed",
     # A moved file or report whose modification time could not be set
     "import_file_time_not_set",
+    # One per resolution run of instruments, with counts only
+    "instruments_resolved",
 ]
 Command = Literal[
     "import",
@@ -50,13 +52,28 @@ _ACCEPTED: dict[LogFieldName, tuple[str, ...]] = {
     "profile": PROFILES,
     "outcome": get_args(Outcome),
 }
+# The counts of one resolution run. A count is a plain whole number, which holds no
+# name, ISIN or amount; anything else under these names is left out.
+COUNT_FIELDS: tuple[LogFieldName, ...] = (
+    "instruments",
+    "instruments_new",
+    "instruments_completed",
+    "instruments_unresolved",
+    "links_changed",
+)
+_MAX_COUNT = 1_000_000  # not a setting: the largest number that is taken for a count
 
 
 def safe_fields(
     values: Mapping[str, object], allowed: Collection[str]
-) -> dict[LogFieldName, str]:
+) -> dict[LogFieldName, str | int]:
     """Return the supplied fields that are allowed and have an accepted value."""
-    fields: dict[LogFieldName, str] = {}
+    fields: dict[LogFieldName, str | int] = {}
+    for name in COUNT_FIELDS:
+        if name in allowed and name in values:
+            value = values[name]
+            if type(value) is int and 0 <= value <= _MAX_COUNT:
+                fields[name] = value
     for name, accepted in _ACCEPTED.items():
         if name not in allowed or name not in values:
             continue
