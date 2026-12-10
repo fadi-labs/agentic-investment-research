@@ -906,6 +906,30 @@ def test_price_without_a_currency_is_left_out_with_a_warning(
     assert DROPPED in [str(warning) for warning in result.warnings]
 
 
+@pytest.mark.parametrize(
+    ("written", "kind", "reversal", "quantity"),
+    [
+        ("BYTTE INDLÆG  VP", "transfer_in", False, "10"),
+        ("BYTTE OVERF. VP", "transfer_out", False, "-10"),
+        ("SPLIT INDLÆG  VP", "transfer_in", False, "10"),
+        ("SPLIT OVERF.  VP", "transfer_out", False, "-10"),
+        ("INDLØSNING OVERF. VP", "transfer_out", False, "-10"),
+        ("INDLØSNING VÆRDIPAPIR LIKVID", "corporate_action", False, "10"),
+        ("ANNULERING AF UDBYTTE", "dividend", True, "10"),
+        ("ANNULLERING UDBYTTESKAT", "tax_withheld", True, "10"),
+    ],
+)
+def test_corporate_and_cancelled_types_keep_their_direction(
+    written: str, kind: str, reversal: bool, quantity: str
+) -> None:
+    result = parse(transactions({**NO_RESULT, "Transaktionstype": written}))
+
+    (row,) = only_rows(result)
+    assert (row.type.value, row.reversal) == (kind, reversal)
+    assert row.quantity == Decimal(quantity)
+    assert [str(warning) for warning in result.warnings] == [DROPPED]
+
+
 def test_reversal_still_needs_its_price_cell() -> None:
     change = {"Transaktionstype": "Annulleret køb", "Kurs": ""}
 

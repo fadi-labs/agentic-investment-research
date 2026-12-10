@@ -57,8 +57,8 @@ def mapping(broker: str) -> BrokerMapping:
     return BrokerMapping.model_validate(values)
 
 
-def parsed(broker: str, kind: str) -> ParseResult:
-    data = (SAMPLES / broker / f"{kind}.csv").read_bytes()
+def parsed(broker: str, kind: str, name: str | None = None) -> ParseResult:
+    data = (SAMPLES / broker / (name or f"{kind}.csv")).read_bytes()
     return parse_export(mapping(broker), ExportKind(kind), data, SecretStr(HASH_KEY))
 
 
@@ -131,6 +131,15 @@ def test_transactions_sample_holds_every_mapped_type(broker: str) -> None:
     column = records[0].index(str(section.columns["type"]))
     written = {type_key(record[column]) for record in records[1:] if record}
 
+    # Nordnet's later types have a sample of their own
+    extra = SAMPLES / broker / "transactions-corporate.csv"
+    if extra.exists():
+        later = extra.read_text(encoding="utf-8").splitlines()[1:]
+        written |= {
+            type_key(line.split("\t")[records[0].index("Transaktionstype")])
+            for line in later
+        }
+
     assert {type_key(name) for name in section.types} <= written
     # And one the mapping does not list, which becomes unclassified with a warning
     assert written - {type_key(name) for name in section.types}
@@ -167,3 +176,20 @@ def test_no_code_is_specific_to_a_broker() -> None:
     for path in package.rglob("*.py"):
         text = path.read_text(encoding="utf-8").casefold()
         assert "examplebroker" not in text, path
+
+
+def test_corporate_sample_keeps_the_direction_of_each_type() -> None:
+    result = parsed("nordnet", "transactions", "transactions-corporate.csv")
+
+    assert result.errors == ()
+    assert result.warnings == ()
+    assert [(r.type.value, r.reversal, str(r.quantity)) for r in result.rows] == [
+        ("transfer_in", False, "5"),
+        ("transfer_out", False, "-5"),
+        ("transfer_in", False, "5"),
+        ("transfer_out", False, "-5"),
+        ("transfer_out", False, "-5"),
+        ("corporate_action", False, "5"),
+        ("dividend", True, "5"),
+        ("tax_withheld", True, "5"),
+    ]

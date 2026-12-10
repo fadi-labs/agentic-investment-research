@@ -1,0 +1,9 @@
+Id	Bogføringsdag	Handelsdag	Valørdag	Depot	Transaktionstype	Værdipapirer	ISIN	Antal	Kurs	Rente	Samlede afgifter	Valuta	Beløb	Valuta	Indkøbsværdi	Valuta	Resultat	Valuta	Totalt antal	Saldo	Vekslingskurs	Transaktionstekst	Makuleringsdato	Notanummer	Verifikationsnummer	Kurtage	Valuta	Middelkurs	Oprindelig rente
+100000015	2026-04-20	2026-04-20	2026-04-20	12345678	BYTTE INDLÆG  VP	SYNDK	DK0000000001	5					0,00	DKK								Synthetic exchange in							
+100000016	2026-04-20	2026-04-20	2026-04-20	12345678	BYTTE OVERF. VP	SYNDK	DK0000000001	5					0,00	DKK								Synthetic exchange out							
+100000017	2026-04-20	2026-04-20	2026-04-20	12345678	SPLIT INDLÆG  VP	SYNDK	DK0000000001	5					0,00	DKK								Synthetic split in							
+100000018	2026-04-20	2026-04-20	2026-04-20	12345678	SPLIT OVERF.  VP	SYNDK	DK0000000001	5					0,00	DKK								Synthetic split out							
+100000019	2026-04-20	2026-04-20	2026-04-20	12345678	INDLØSNING OVERF. VP	SYNDK	DK0000000001	5					0,00	DKK								Synthetic redemption							
+100000020	2026-04-20	2026-04-20	2026-04-20	12345678	INDLØSNING VÆRDIPAPIR LIKVID	SYNDK	DK0000000001	5					0,00	DKK								Synthetic redemption cash							
+100000021	2026-04-20	2026-04-20	2026-04-20	12345678	ANNULERING AF UDBYTTE	SYNDK	DK0000000001	5					-37,50	DKK								Synthetic dividend cancelled							
+100000022	2026-04-20	2026-04-20	2026-04-20	12345678	ANNULLERING UDBYTTESKAT	SYNDK	DK0000000001	5					10,13	DKK								Synthetic dividend tax cancelled							
