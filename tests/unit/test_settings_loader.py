@@ -2037,3 +2037,16 @@ def test_name_alone_is_checked_without_a_profile(
     documented["database"]["name"] = "research_demo"
 
     Settings.model_validate(documented)
+
+
+def test_two_accounts_of_one_broker_fail_naming_the_setting(root: Path) -> None:
+    """Spec 009, US4-AS5: one account per broker for now."""
+    accounts = (
+        "accounts: [{id: depot-9182736455, broker: nordnet, type: regular, label: a},"
+        " {id: pension, broker: nordnet, type: pension, label: b}]"
+    )
+    write(root, "config/local/portfolio.yaml", accounts)
+
+    assert problems(root) == [
+        "config/local/portfolio.yaml: accounts: must not repeat a broker"
+    ]

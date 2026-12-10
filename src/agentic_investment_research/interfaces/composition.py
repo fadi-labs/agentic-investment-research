@@ -4,13 +4,30 @@ import logging
 import os
 from dataclasses import replace
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
+from agentic_investment_research.application.clock import Clock
+from agentic_investment_research.application.importing import (
+    ConfirmAsOf,
+    HashKeyMissing,
+    ImportSummary,
+    hash_key_missing,
+    import_exports,
+)
 from agentic_investment_research.application.log_fields import Command
 from agentic_investment_research.application.settings import LoadedSettings
 from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.application.status import StatusReport, import_status
+from agentic_investment_research.infrastructure.brokers.export_reader import (
+    MappingExportReader,
+)
+from agentic_investment_research.infrastructure.brokers.import_folder import (
+    FileSystemImportFolder,
+)
 from agentic_investment_research.infrastructure.brokers.mapping_files import (
     load_mappings,
 )
+from agentic_investment_research.infrastructure.clock import SystemClock
 from agentic_investment_research.infrastructure.settings.loader import load
 from agentic_investment_research.infrastructure.telemetry.logs import (
     CommandLog,
@@ -43,6 +60,67 @@ def prepare_database(loaded: LoadedSettings[Settings]) -> None:
     from agentic_investment_research.infrastructure.database import startup
 
     startup.prepare_database(loaded.settings.database)
+
+
+def make_clock() -> Clock:
+    """The clock that commands read the time from."""
+    return SystemClock()
+
+
+def run_import(
+    loaded: LoadedSettings[Settings], confirm_as_of: ConfirmAsOf, clock: Clock
+) -> ImportSummary:
+    """Import the files in the import folder. Call `prepare_database` first.
+
+    Stops before touching any file with `HashKeyMissing`, or with `ImportRunning`
+    while another import holds the lock.
+    """
+    from agentic_investment_research.infrastructure.database.ledger import (
+        PostgresLedger,
+    )
+
+    settings = loaded.settings
+    brokers = settings.brokers
+    if hash_key_missing(loaded.broker_mappings, brokers.account_hash_key):
+        raise HashKeyMissing
+    store = PostgresLedger(settings.database)
+    folder = FileSystemImportFolder(
+        Path.cwd(),
+        brokers.import_folder,
+        brokers.processed_folder,
+        brokers.failed_folder,
+        clock,
+    )
+    reader = MappingExportReader(loaded.broker_mappings, brokers.account_hash_key)
+    with store.exclusive():
+        return import_exports(
+            folder=folder,
+            reader=reader,
+            store=store,
+            clock=clock,
+            zone=ZoneInfo(settings.markets.timezone),
+            confirm_as_of=confirm_as_of,
+            accounts=settings.portfolio.accounts,
+            max_file_mb=brokers.max_file_mb,
+            imports_days=settings.retention.imports_days,
+        )
+
+
+def read_status(loaded: LoadedSettings[Settings], clock: Clock) -> StatusReport:
+    """The import status of each account. Call `prepare_database` first."""
+    from agentic_investment_research.infrastructure.database.ledger import (
+        PostgresLedger,
+    )
+
+    settings = loaded.settings
+    with PostgresLedger(settings.database).unit_of_work() as session:
+        return import_status(
+            session,
+            settings.portfolio.accounts,
+            loaded.broker_mappings,
+            clock,
+            ZoneInfo(settings.markets.timezone),
+        )
 
 
 def start_command_log(

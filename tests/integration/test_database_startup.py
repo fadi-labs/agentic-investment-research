@@ -106,6 +106,15 @@ TABLES = """
     where schemaname not in ('pg_catalog', 'information_schema')
     order by 1
 """
+# The tables of every migration up to the latest, 0002
+MIGRATED = [
+    ("public.accounts",),
+    ("public.alembic_version",),
+    ("public.import_files",),
+    ("public.portfolio_snapshots",),
+    ("public.snapshot_holdings",),
+    ("public.transactions",),
+]
 # Everything in the database that is not part of PostgreSQL itself
 OBJECTS = """
     select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -127,8 +136,8 @@ def test_missing_database_is_created_and_migrated(
 ) -> None:
     prepare_database(settings)
 
-    assert query(settings.name, TABLES) == [("public.alembic_version",)]
-    assert query(settings.name, "table alembic_version") == [("0001",)]
+    assert query(settings.name, TABLES) == MIGRATED
+    assert query(settings.name, "table alembic_version") == [("0002",)]
 
 
 def test_database_name_may_be_a_reserved_word(
@@ -138,7 +147,7 @@ def test_database_name_may_be_a_reserved_word(
     try:
         prepare_database(reserved)
 
-        assert query("select", "table alembic_version") == [("0001",)]
+        assert query("select", "table alembic_version") == [("0002",)]
     finally:
         query("postgres", 'drop database if exists "select" with (force)')
 
@@ -162,8 +171,8 @@ def test_only_the_missing_migration_is_applied(
     later = 'op.execute("create table added (id int)")'
     prepare_database(settings, migrations(f'op.execute("{table}")', later))
 
-    # Applying 0002 again would fail, because the table exists
-    assert query(settings.name, "table alembic_version") == [("0003",)]
+    # Applying 0003 again would fail, because the table exists
+    assert query(settings.name, "table alembic_version") == [("0004",)]
     assert query(settings.name, "table kept") == [(1,)]
     assert ("public.added",) in query(settings.name, TABLES)
 
@@ -188,13 +197,20 @@ def migrate(settings: DatabaseSettings, postgres_port: int, revision: str) -> No
         command.downgrade(config, revision)
 
 
-def test_baseline_upgrades_and_downgrades_cleanly(
+FUNCTIONS = """
+    select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' order by 1
+"""
+
+
+def test_migrations_upgrade_and_downgrade_cleanly(
     query: Query, settings: DatabaseSettings, postgres_port: int
 ) -> None:
     prepare_database(settings)
-    assert query(settings.name, OBJECTS) == [
-        ("alembic_version",),
-        ("alembic_version_pkc",),
+    assert query(settings.name, TABLES) == MIGRATED
+    assert query(settings.name, FUNCTIONS) == [
+        ("account_ref_once",),
+        ("refuse_change",),
     ]
 
     migrate(settings, postgres_port, "base")
@@ -204,6 +220,7 @@ def test_baseline_upgrades_and_downgrades_cleanly(
         ("alembic_version",),
         ("alembic_version_pkc",),
     ]
+    assert query(settings.name, FUNCTIONS) == []
 
 
 # Runs the step in its own process, from a JSON argument, and prints the error's kind
@@ -267,7 +284,7 @@ def test_two_steps_at_once_apply_each_migration_once(
 
     assert results == [(0, ""), (0, "")]
     assert query(settings.name, "table counted") == [(1,)]
-    assert query(settings.name, "table alembic_version") == [("0002",)]
+    assert query(settings.name, "table alembic_version") == [("0003",)]
 
 
 NOT_ALLOWED = (
@@ -306,13 +323,13 @@ FIRST = 'op.execute("create table first (id int)")'
 def kept(
     query: Query, settings: DatabaseSettings, migrations: Migrations
 ) -> DatabaseSettings:
-    """A database at migration 0002, with one row in the table `kept`."""
+    """A database at migration 0003, with one row in the table `kept`."""
     prepare_database(settings, migrations(KEPT))
     return settings
 
 
 def assert_unchanged(query: Query, settings: DatabaseSettings) -> None:
-    assert query(settings.name, "table alembic_version") == [("0002",)]
+    assert query(settings.name, "table alembic_version") == [("0003",)]
     assert query(settings.name, "table kept") == [(1,)]
     assert ("public.first",) not in query(settings.name, TABLES)
 
@@ -345,7 +362,7 @@ def test_failed_migration_applies_nothing(
 ) -> None:
     error, _ = failure_in(kept, migrations(KEPT, FIRST, failing))
 
-    assert str(error) == "Database migration 0004 failed. No migration was applied."
+    assert str(error) == "Database migration 0005 failed. No migration was applied."
     assert error.kind == "migration_failed"
     assert_unchanged(query, kept)
 
@@ -581,7 +598,7 @@ def test_output_is_safe_at_every_level(
 
     failing = f"op.execute('select * from \"{FAKE_USER} {FAKE_PASSWORD}\"')"
     failed = run_command(tmp_path, settings, migrations(failing), level)
-    assert_safe(failed, "Database migration 0002 failed. No migration was applied.")
+    assert_safe(failed, "Database migration 0003 failed. No migration was applied.")
 
 
 def test_successful_step_adds_no_library_lines_at_info(
@@ -684,7 +701,7 @@ def test_demo_and_dev_never_see_the_prod_database(
         step("dev")
 
         for name in ("research_demo", "research_dev"):
-            assert query(name, TABLES) == [("public.alembic_version",)]
+            assert query(name, TABLES) == MIGRATED
         assert state(query, "research") == before
         assert query("research", "table holdings") == [(7,)]
     finally:

@@ -5,9 +5,22 @@ synthetic.
 """
 
 import copy
+from pathlib import Path
 from typing import Any
 
+from agentic_investment_research.application.broker_mapping import BrokerMapping
+from agentic_investment_research.application.settings import LoadedMapping
+from agentic_investment_research.infrastructure.settings.yaml_values import parse_yaml
+
 HASH_KEY = "synthetic-hash-key-for-tests-only-0001"
+
+ROOT = Path(__file__).parents[1]
+SAMPLES = ROOT / "tests/fixtures/synthetic/brokers"
+MAPPING_FILES = {
+    "nordnet": "config/brokers/nordnet.yaml",
+    # Made up, so that it can never be enabled: only in the fixtures
+    "examplebroker": "tests/fixtures/synthetic/brokers/examplebroker/examplebroker.yaml",
+}
 
 type Values = dict[str, Any]
 
@@ -183,3 +196,10 @@ HOLDING_HEADER = [
     "ISIN",
     "Market",
 ]
+
+
+def loaded_mapping(broker: str) -> LoadedMapping:
+    """The shipped Nordnet mapping, or the examplebroker mapping of the fixtures."""
+    source = MAPPING_FILES[broker]
+    values = parse_yaml((ROOT / source).read_text(encoding="utf-8"))
+    return LoadedMapping(broker, source, BrokerMapping.model_validate(values))

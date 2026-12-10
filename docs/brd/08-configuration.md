@@ -45,7 +45,7 @@ Accepted values and the rules between settings are in `specs/002-typed-settings/
 | --- | --- |
 | `base_currency` | DKK |
 | `currencies` | [DKK, USD, EUR] |
-| `accounts` | list of {id, broker, type, label}; type examples: regular, tax-advantaged, pension |
+| `accounts` | list of {id, broker, type, label}; type examples: regular, tax-advantaged, pension. At most one account per broker for now: an import matches an export to its account by the broker, and two accounts of one broker fail with `must not repeat a broker` (spec 009). The `id` can be renamed later without losing the imported history |
 | `sleeve_rules` | map of instrument or tag to sleeve (core, core_stock, opportunity); default by instrument type: broad ETF = core, stock = core_stock |
 
 ### `policy.yaml`

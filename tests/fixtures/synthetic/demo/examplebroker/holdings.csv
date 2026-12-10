@@ -1,0 +1,5 @@
+Example Broker holdings report
+"Valuation in each security's currency; synthetic"
+Account no.;Valuation date;Security name;Symbol;ISIN code;Venue;Currency;Position;Average price;Last price;Market value
+87654321;30/06/2026;Synthetic Motors Inc;SYNM;US0000000003;Synthetic NYSE;USD;25;168.32;231.80;"5,795.00"
+87654321;30/06/2026;Synthetic Euro Bond Fund;SYNB;LU0000000004;Synthetic Paris;EUR;40;98.75;100.10;"4,004.00"

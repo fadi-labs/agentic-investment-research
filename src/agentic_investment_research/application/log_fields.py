@@ -17,6 +17,15 @@ Event = Literal[
     "trace_export_failed",
     "library_message",
     "unknown_event",
+    # One per file handled by `import`, and its retention step
+    "import_file_imported",
+    "import_file_duplicate",
+    "import_file_failed",
+    "import_file_held",
+    "import_retention_finished",
+    "import_retention_failed",
+    # A moved file or report whose modification time could not be set
+    "import_file_time_not_set",
 ]
 Command = Literal[
     "import",

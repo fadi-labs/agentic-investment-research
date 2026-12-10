@@ -6,18 +6,25 @@ import sys
 import threading
 import warnings
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from types import FrameType
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 
-from agentic_investment_research.application.settings_models import LoggingSettings
+from agentic_investment_research.application.importing import import_exports
+from agentic_investment_research.application.settings_models import (
+    AccountSettings,
+    LoggingSettings,
+)
+from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.telemetry.logs import (
     silence,
     start_logging,
 )
 from agentic_investment_research.interfaces.cli.main import main
+from tests.importing import planted_import
 
 pytestmark = pytest.mark.usefixtures("restored_process")
 
@@ -575,3 +582,46 @@ def test_opentelemetry_variables_are_removed(monkeypatch: pytest.MonkeyPatch) ->
 
     assert dict(os.environ) == others
     assert "HOTEL_NAME" in os.environ
+
+
+# Spec 009: a whole import logs events and outcomes only (US3-AS7, SC-005)
+
+IMPORT_NOW = datetime(2026, 12, 9, 20, 15, tzinfo=UTC)
+
+
+@both_levels
+def test_a_whole_import_logs_no_name_hash_account_or_cell(
+    start: Start, lines: Lines, level: str
+) -> None:
+    planted = planted_import(IMPORT_NOW)
+    start(level)
+
+    summary = import_exports(
+        folder=planted.folder,
+        reader=planted.reader,
+        store=planted.store,
+        clock=FrozenClock(IMPORT_NOW),
+        zone=ZoneInfo("Europe/Copenhagen"),
+        confirm_as_of=lambda name, day: None,
+        accounts=[
+            AccountSettings(id="depot", broker="nordnet", type="regular", label="A")
+        ],
+        max_file_mb=1,
+        imports_days=30,
+    )
+
+    written = lines()
+    assert len(summary.outcomes) == 5
+    assert [line["event"] for line in written] == [
+        "import_file_imported",
+        "import_file_failed",
+        "import_file_held",
+        "import_file_failed",
+        "import_file_failed",
+        "import_retention_finished",
+    ]
+    for line in written:
+        assert set(line) == STANDARD | {"outcome"}, line
+    text = json.dumps(written)
+    for value in planted.secrets:
+        assert value not in text, value
