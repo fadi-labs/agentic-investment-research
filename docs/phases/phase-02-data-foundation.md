@@ -29,7 +29,7 @@ Filings, announcements, news and agents. This also leaves out:
 | --- | --- | --- | --- | --- | --- |
 | 1 | Broker mapping files | FR-003, FR-007, FR-008 | Phase 1 slices 1 to 6 | done | [008](../../specs/008-broker-mapping-files/) |
 | 2 | Import command and ledger storage | FR-001, FR-002, FR-004, FR-005, FR-009 (`import` part) | 1 | done | [009](../../specs/009-import-ledger-storage/) |
-| 3 | Instruments | FR-006, FR-021 (reference data part) | 2 | planned | |
+| 3 | Instruments | FR-006, FR-021 (reference data part) | 2 | in progress | [010](../../specs/010-instrument-resolution/) |
 | 4 | Prices and FX | FR-010 to FR-014 | 3, Phase 1 slice 7 | planned | |
 | 5 | Price history and technical indicators | FR-024 to FR-026 | 4 | planned | |
 | 6 | Ledger rebuild, lots and cost basis | FR-052, FR-053 | 3 | planned | |
