@@ -80,8 +80,12 @@ transactions:
     amount: amount_currency
     cost_basis: cost_basis_currency
     realised_result: realised_result_currency
-    price: realised_result_currency   # Kurs has no Valuta of its own (spec, Assumptions)
+    # Kurs has no Valuta of its own. Resultat's holds the trading currency, and
+    # Indkøbsværdi's does on the purchases where Resultat's is empty
+    price: [realised_result_currency, cost_basis_currency]
     brokerage: brokerage_currency
+  # Dividends, taxes, redemptions and cancellations can name neither
+  drop_without_currency: [price]
   types:
     Indsættelse: deposit
     Indbetaling: deposit
@@ -105,7 +109,7 @@ transactions:
     drop: [Saldo]
 ```
 
-`price` takes its currency from `realised_result_currency` through `currency_of`, so no column is bound twice. `Totalt antal`, `Rente`, `Middelkurs` and `Oprindelig rente` are not read.
+`price` takes its currency from `realised_result_currency`, or else `cost_basis_currency`, through `currency_of`, so no column is bound twice. `Totalt antal`, `Rente`, `Middelkurs` and `Oprindelig rente` are not read.
 
 ## `tests/fixtures/synthetic/brokers/examplebroker/examplebroker.yaml`
 

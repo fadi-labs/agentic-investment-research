@@ -65,7 +65,8 @@ One file per broker in `config/brokers/<broker>.yaml` (folder set by `brokers.ma
 | `<kind>.date_format` | `iso`, or a pattern such as `%d-%m-%Y` |
 | `<kind>.header_row` | Row number of the header, from 1; rows before it are skipped |
 | `<kind>.columns` | Canonical field to source column, by name or as `{position, header}` where a name repeats (positions from 1) |
-| `<kind>.currency_of` | The currency field of each amount field |
+| `<kind>.currency_of` | The currency field of each amount field, or several to try in order |
+| `<kind>.drop_without_currency` | Optional amounts to leave out, with a warning, when no currency field is filled |
 | `<kind>.types` | Broker transaction type to canonical type, or `{type, reversal: true}` for a cancelling row |
 | `<kind>.signs` | Sign rules per type and field: `as_is`, `negate`, `positive` or `negative` |
 | `<kind>.fx_direction` | `amount_per_price` or `price_per_amount` |
@@ -127,7 +128,7 @@ Each file directly in the folder is handled on its own, in name order, and store
 - Tab-separated, UTF-8 in the sample, Danish decimal commas with `.` as thousands separator, ISO dates.
 - Columns (in order, 30): `Id`, `Bogføringsdag` (booking date), `Handelsdag` (trade date), `Valørdag` (settlement date), `Depot` (account number), `Transaktionstype`, `Værdipapirer` (ticker), `ISIN`, `Antal`, `Kurs`, `Rente`, `Samlede afgifter` (total fees), `Valuta`, `Beløb` (amount), `Valuta`, `Indkøbsværdi` (purchase value), `Valuta`, `Resultat` (realised result), `Valuta`, `Totalt antal` (position after), `Saldo` (cash balance), `Vekslingskurs` (FX rate), `Transaktionstekst`, `Makuleringsdato` (cancellation date), `Notanummer`, `Verifikationsnummer`, `Kurtage` (brokerage), `Valuta`, `Middelkurs`, `Oprindelig rente`.
 - **`Valuta` appears five times** (positions 13, 15, 17, 19 and 28): the mapping binds each by position, as the currency of the amount before it (`fees`, `amount`, `cost_basis`, `realised_result`, `brokerage`). Fees, amount and brokerage are in DKK; `Indkøbsværdi` and `Resultat` are in the instrument's trading currency.
-- `Kurs` has no `Valuta` of its own: the price takes the currency of the `Valuta` after `Resultat`, which holds the trading currency even on a sale.
+- `Kurs` has no `Valuta` of its own: the price takes the currency of the `Valuta` after `Resultat`, which holds the trading currency even on a sale, or else of the one after `Indkøbsværdi`. A row with neither, such as a dividend, is imported without a price and with a warning.
 - `Vekslingskurs` is DKK per unit of the instrument's currency (`fx_direction: amount_per_price`).
 - `Antal` is positive on a sale in the file; the mapping's sign rule makes it negative.
 - `Saldo` is dropped on read; `Rente`, `Totalt antal`, `Middelkurs` and `Oprindelig rente` are not read.

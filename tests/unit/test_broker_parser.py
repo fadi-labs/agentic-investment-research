@@ -862,6 +862,58 @@ def test_row_rule(change: dict[str | int, str], error: str) -> None:
     assert [str(e) for e in result.errors] == [f"transactions, row 2{place}{error}"]
 
 
+# A row with a price whose `Valuta` after `Resultat` is empty
+NO_RESULT: dict[str | int, str] = {**PURCHASE, 19: ""}
+DROPPED = "transactions, row 2: price has no currency; imported without it"
+
+
+def test_price_takes_the_cost_basis_currency_without_a_result_currency() -> None:
+    purchase = {**NO_RESULT, "Indkøbsværdi": "1.234,50", 17: "SEK"}
+
+    result = parse(transactions(purchase))
+
+    (row,) = only_rows(result)
+    assert row.price == Amount(Decimal("123.45"), "SEK")
+    assert result.warnings == ()
+
+
+def test_result_currency_comes_before_the_cost_basis_currency() -> None:
+    purchase = {**PURCHASE, "Indkøbsværdi": "1.234,50", 17: "SEK"}
+
+    (row,) = only_rows(parse(transactions(purchase)))
+
+    assert row.price.currency == "USD"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"Transaktionstype": "Udbytte"},
+        {"Transaktionstype": "Udbytteskat"},
+        {"Transaktionstype": "Annulleret køb"},
+        {"Transaktionstype": "Indløsning"},
+    ],
+)
+def test_price_without_a_currency_is_left_out_with_a_warning(
+    change: dict[str | int, str],
+) -> None:
+    result = parse(transactions({**NO_RESULT, **change}))
+
+    (row,) = only_rows(result)
+    assert row.price is None
+    assert row.amount == Amount(Decimal("-12345.67"), "DKK")
+    assert row.quantity == Decimal(10)
+    assert DROPPED in [str(warning) for warning in result.warnings]
+
+
+def test_reversal_still_needs_its_price_cell() -> None:
+    change = {"Transaktionstype": "Annulleret køb", "Kurs": ""}
+
+    result = parse(transactions({**NO_RESULT, **change}))
+
+    assert [str(e) for e in result.errors] == ["transactions, row 2: buy needs price"]
+
+
 def test_cash_type_needs_no_instrument_and_an_empty_amount_no_currency() -> None:
     deposit = {
         "Id": "900000050",

@@ -54,7 +54,7 @@ All models use the `SettingsModel` configuration: frozen, strict, no extra keys,
 | `Sensitive` | `hash: list[Column]`, `drop: list[Column]`, each defaulting to empty |
 | `Fingerprint` | `fingerprint: list[str]` of canonical field names |
 | `Cancellation` | `pair_on: list[Column]` (1 or more) |
-| `HoldingsMapping` | `detect`, `encoding: Literal["auto", "utf-8", "utf-16"]`, `separator`, `decimal`, `thousands`, `date_format`, `header_row`, `columns: dict[str, Column]`, `currency_of: dict[str, str]`, `sensitive: Sensitive \| None` |
+| `HoldingsMapping` | `detect`, `encoding: Literal["auto", "utf-8", "utf-16"]`, `separator`, `decimal`, `thousands`, `date_format`, `header_row`, `columns: dict[str, Column]`, `currency_of: dict[str, str \| list[str]]`, `drop_without_currency: list[str]`, `sensitive: Sensitive \| None` |
 | `TransactionsMapping` | the `HoldingsMapping` fields, plus `types: dict[str, TypeTarget]`, `signs: dict[TransactionType, dict[str, SignRule]] \| None`, `fx_direction: FxDirection \| None`, `dedup: Literal["broker_txn_id"] \| Fingerprint`, `cancellation: Cancellation \| None` |
 | `BrokerMapping` | `broker: str` (`[a-z0-9_]+`), `version: int` (1 or more), `holdings: HoldingsMapping \| None`, `transactions: TransactionsMapping \| None`, at least one of the two |
 | `SignRule` | `Literal["as_is", "negate", "positive", "negative"]` |
@@ -64,7 +64,7 @@ The value lists for `separator`, `decimal`, `thousands` and `date_format` are in
 Validators on a kind (each error located at the key the spec names):
 
 1. Every name in `columns` is a canonical field of that kind; every required field is bound.
-2. Every bound amount field has a `currency_of` entry, and its target is a bound currency field of the same kind. No `currency_of` entry names an unbound amount field.
+2. Every bound amount field has a `currency_of` entry, and each of its targets is a bound currency field of the same kind. No `currency_of` entry names an unbound amount field.
 3. `thousands` differs from `decimal` and `separator`.
 4. No two fields bind the same column as written (same name, or same position).
 5. `account_ref`, if bound, binds a column listed under `sensitive.hash`. Every `sensitive.hash` column is bound in `columns`. No `sensitive.drop` column is bound in `columns` or `cancellation.pair_on`.

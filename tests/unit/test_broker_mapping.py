@@ -384,6 +384,33 @@ def test_rule_between_keys(path: str, value: object, message: str) -> None:
     assert messages(changed(nordnet(), path, value)) == [message]
 
 
+@pytest.mark.parametrize(
+    ("path", "value", "message"),
+    [
+        (
+            "transactions.currency_of.price",
+            ["realised_result_currency", "price_currency"],
+            "transactions.currency_of.price: must name a currency field that is "
+            "bound in columns",
+        ),
+        (
+            "transactions.drop_without_currency",
+            ["amount"],
+            "transactions.drop_without_currency: must list only optional amount "
+            "fields that are in currency_of",
+        ),
+        (
+            "holdings.drop_without_currency",
+            ["avg_cost"],
+            "holdings.drop_without_currency: must list only optional amount "
+            "fields that are in currency_of",
+        ),
+    ],
+)
+def test_currency_fallback_rules(path: str, value: object, message: str) -> None:
+    assert messages(changed(nordnet(), path, value)) == [message]
+
+
 def test_english_number_style_is_accepted() -> None:
     values = changed(nordnet(), "holdings.decimal", ".")
     values = changed(values, "holdings.thousands", ",")

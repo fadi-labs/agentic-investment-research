@@ -71,8 +71,12 @@ transactions:
     amount: amount_currency
     cost_basis: cost_basis_currency
     realised_result: realised_result_currency
-    price: realised_result_currency   # Kurs has no Valuta of its own (spec, Assumptions)
+    # Kurs has no Valuta of its own. Resultat's holds the trading currency, and
+    # Indkøbsværdi's does on the purchases where Resultat's is empty
+    price: [realised_result_currency, cost_basis_currency]
     brokerage: brokerage_currency
+  # Dividends, taxes, redemptions and cancellations can name neither
+  drop_without_currency: [price]
   types:
     Indsættelse: deposit
     Indbetaling: deposit
