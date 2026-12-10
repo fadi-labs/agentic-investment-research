@@ -13,7 +13,7 @@ IMPORTANT: YOU MUST NOT commit, push, merge, tag, or create or change a PR unles
 ## Before every commit
 
 1. **Branch**: never commit on `main`. Create a conforming branch first.
-2. **Checks**: run those listed in `CLAUDE.md`. If one fails, STOP and report it.
+2. **Checks**: run those listed in `CLAUDE.md` once per commit request, not once per commit. Add `--ignore` for `tests/integration/test_stack.py`, `test_image.py` and `test_compose.py` unless the changes touch the Dockerfile, Compose or packaging. If only Markdown outside `config/` and `tests/` changed, skip the tests. If a check fails, STOP and report it.
 3. **Sensitive data**: STOP if the changes may contain a secret, certificate, real broker export, account number or real holdings.
 4. **Staging**: add files by name, never `git add -A` or `git add .`.
 
