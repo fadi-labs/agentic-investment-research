@@ -59,12 +59,22 @@ def histories(draw: st.DrawFn) -> tuple[int, list[Entry]]:
     return days, sorted(entries, key=lambda e: (e.day, e.number))
 
 
+MAX_FREE_EXPORTS = 4  # bounds what one example draws, so it stays small
+
+
 @st.composite
 def splits(draw: st.DrawFn, days: int) -> list[tuple[int, int]]:
-    """Ranges of days that cover the history, each overlapping or touching the last."""
+    """Ranges of days that cover the history, each overlapping or touching the last.
+
+    At most `MAX_FREE_EXPORTS` ranges are drawn freely; if the history is still not
+    covered, one last range that touches the previous one closes it.
+    """
     ranges = [(0, draw(st.integers(0, days - 1)))]
     while ranges[-1][1] < days - 1:
         start, end = ranges[-1]
+        if len(ranges) == MAX_FREE_EXPORTS:
+            ranges.append((end + 1, days - 1))
+            break
         new_start = draw(st.integers(start, end + 1))
         ranges.append((new_start, draw(st.integers(max(new_start, end), days - 1))))
     return ranges
