@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-10
 
-**Status**: Draft <!-- set to Approved only when the maintainer approves -->
+**Status**: Approved <!-- set to Approved only when the maintainer approves -->
 
 **Source**: Phase 2, slice 3 in `docs/phases/phase-02-data-foundation.md` | **BRD**: FR-006, FR-021 (reference data part), FR-081 (instruments part of `status`), NFR-055, NFR-081 | **ADRs**: ADR-0005, ADR-0011
 
@@ -175,7 +175,7 @@ Resolution runs at the end of every `import`, and again when its settings change
 
 **Acceptance Scenarios**:
 
-1. **Given** new files are imported, **When** `import` ends, **Then** resolution has run over the new rows and the command's summary gives the number of new instruments and of unresolved sources.
+1. **Given** new files are imported, **When** `import` ends, **Then** resolution has run over the new rows and the command's summary gives the number of new instruments and of unresolved sources. That number counts the rows of current snapshots and the transactions, not rows of older snapshots (Edge Case "An older snapshot").
 2. **Given** an override is added and no export is new, **When** `import` (with an empty import folder) or `status` runs, **Then** resolution runs again and the affected sources are linked.
 3. **Given** neither the stored rows nor the settings resolution reads have changed since it last ran, **When** `import` or `status` runs, **Then** resolution does not write anything.
 4. **Given** an override changes a source's ISIN, **When** resolution runs, **Then** the source links to the new instrument, and the old instrument keeps its id and stays stored.
@@ -188,7 +188,7 @@ Resolution runs at the end of every `import`, and again when its settings change
 - **A transaction's price currency is missing**: it takes the currency of the one known listing with its ISIN; with none or several, it is unresolved.
 - **An override matches rows of several accounts or brokers**: it applies to all of them.
 - **An override matched by name also sets `isin`, and the broker gave none**: the override fills it; transactions are not searched.
-- **An older snapshot**: its rows are resolved too, but only rows of current snapshots count as held and are listed in `status`.
+- **An older snapshot**: its rows are resolved too, but only rows of current snapshots count as held, are listed in `status` and are counted as unresolved in the `import` summary and the logs. A gap in an old snapshot, such as a sold holding without an ISIN, is therefore never counted, and one gap seen in twelve monthly snapshots counts once.
 - **A source changes its instrument** (after an override): only its link changes; instruments are never merged, renamed or deleted, so ids in later slices stay valid.
 - **Database down**: `status` shows the database message from `health`, as in spec 009; `import` stops before touching any file.
 - **Changed `markets` map in a mapping**: rows of that broker resolve again on the next run. Warnings already stored with earlier imports stay as they were; `status` shows the current state.
@@ -202,7 +202,7 @@ Resolution runs at the end of every `import`, and again when its settings change
 
 - **REQ-001** (FR-006): The domain MUST have `Instrument` (id, ISIN, exchange MIC, currency, name, ticker, type, `etf_kind`, sector, country, tags, tracked-only mark, and where its ISIN and exchange came from: broker, transactions, mapping, watchlist, benchmark or override) and `InstrumentOverride`, as in `docs/architecture/domain-model.md`. Identity MUST be ISIN + exchange + currency, and no two instruments MUST share one. A past instrument MUST have an ISIN and a currency, no exchange, and be unique on those two among past instruments.
 - **REQ-002** (FR-006): An instrument's id MUST never change or be reused. Resolution MUST NOT delete, merge or change the identity of a stored instrument, except to complete a past instrument once with its exchange (REQ-006).
-- **REQ-003** (FR-006, FR-007): Every broker mapping MUST have a `markets` map from the broker's market text to a MIC, matched as matching text. The shipped Nordnet mapping MUST map the market names of the Nordnet holdings export, and its version MUST go up. A mapping without the map, or with a value that is not a MIC, MUST fail start-up validation (FR-008). On import, each holding row whose market text is not empty and not in the map MUST get a row warning (User Story 1, scenario 7), which names the text only when it is plain broker vocabulary (letters, digits, spaces and `.`, `-`, `/`, `&`, at most 60 characters), else says `unreadable market`, as type warnings do (spec 008).
+- **REQ-003** (FR-006, FR-007): Every broker mapping MUST have a `markets` map from the broker's market text to a MIC, matched as matching text. The shipped Nordnet mapping MUST map the market names of the Nordnet holdings export, and its version MUST go up. A mapping without the map, or with a value that is not a MIC, MUST fail start-up validation (FR-008). On import, each holding row whose market text is not empty and not in the map MUST get a row warning (User Story 1, scenario 7), which names the text only when it is plain broker vocabulary (at most 60 characters, each a letter of any alphabet, an ASCII digit, a space or one of `.`, `-`, `/`, `&`, and at least one letter, so a text of digits only is never shown), else says `unreadable market`, as type warnings do (spec 008).
 - **REQ-004** (FR-006): A holding row MUST resolve to the instrument of its ISIN, its market's MIC and its currency, each taken in this order: an override matching the row; the row itself (with the market through the mapping); for the ISIN only, the same account's transactions (REQ-005). A row whose ISIN, exchange or currency stays unknown MUST be unresolved with a reason.
 - **REQ-005** (FR-006): A missing or invalid ISIN MUST be filled from the same account's transactions whose name or ticker matches the row's as matching text and whose price currency equals the row's currency, only when exactly one ISIN fits. Otherwise the row MUST be unresolved (`missing_isin` or `ambiguous_isin`).
 - **REQ-006** (FR-006): A transaction that needs an instrument MUST resolve with the ISIN from an override or the row, the currency from the row's price currency, and the exchange from an override or the one known listing with that ISIN and currency. With no override and no listing, it MUST link to the past instrument of its ISIN and currency, made on first need. A past instrument MUST be completed with an exchange, keeping its id, as soon as an override or exactly one listing gives it; with two or more listings and no override it MUST stay past and be listed. Past instruments MUST NOT be held, get a sleeve or be marked tracked-only.
@@ -248,7 +248,7 @@ Resolution runs at the end of every `import`, and again when its settings change
 
 ### Measurable Outcomes
 
-- **SC-001**: The synthetic Nordnet and examplebroker samples and the demo portfolio, with their synthetic overrides, resolve with 0 unresolved sources, and every held instrument has a sleeve.
+- **SC-001**: The synthetic Nordnet and examplebroker samples and the demo portfolio, with their synthetic overrides, resolve with 0 unresolved sources (counted over current snapshots and transactions), and every held instrument has a sleeve.
 - **SC-002**: Running resolution twice in a row writes 0 rows the second time, and every instrument id is the same after each run, in a property test over any order of the same sources.
 - **SC-003**: Every planted gap (no ISIN, two candidate ISINs, unknown market, invalid ISIN, two listings for a transaction, no type, ETF without `etf_kind`, conflicting tag rules, no sleeve rule) is listed in `status` with its reason and an override to copy, and 0 of them get a guessed value.
 - **SC-004**: Each invalid override file in User Story 3, scenario 4 stops start-up with a message naming the file and key, and 0 planted names, tickers or ISINs appear in the message.
@@ -260,11 +260,11 @@ Resolution runs at the end of every `import`, and again when its settings change
 
 - **Exact matching only.** Names and tickers match as matching text. A near miss is listed, never guessed (ADR-0005: numbers and identities are deterministic).
 - **Nordnet often needs an override for a blank ISIN.** Nordnet's holdings export gives a name but no ticker, and its transactions export gives a ticker (`Værdipapirer`) but no name, so name-to-name and ticker-to-ticker matches will often fail for Nordnet. Matching a name to a ticker is not done, because it is a guess. The examplebroker samples test the fill.
-- **The Nordnet `markets` map is filled from the maintainer's export.** Only the market names (such as the text of the `Market` column) go into `config/brokers/nordnet.yaml`, never a holding. The synthetic samples use made-up market names, mapped in test mappings, not in the shipped file.
+- **The Nordnet `markets` map is filled from the maintainer's export.** Only the market names (such as the text of the `Market` column) go into `config/brokers/nordnet.yaml`, never a holding. The synthetic samples under `tests/fixtures/synthetic/brokers/` use made-up market names, mapped in test mappings, not in the shipped file, which also keeps the unknown market warning tested. The demo portfolio's Nordnet holdings use market names that the shipped mapping lists, so importing the demo gives no market warning (decided by the maintainer on 2026-12-10).
 - **The source order is override, then broker row, then inference.** The override is the investor's own correction, so it beats the broker, and the broker's own data beats what the system infers from transactions.
 - **Sleeve rule keys need no prefix.** An ISIN has a fixed form (two letters, nine letters or digits, a check digit), so it cannot be mistaken for a tag or type key. A tag named `stock`, `broad_etf` or `narrow_etf` is refused, so the steps never overlap. This decides the point spec 002 left open ("how rules match instruments is decided in Phase 2").
 - **There is no default rule for narrow ETFs.** brd/02 does not say which sleeve a narrow ETF belongs to, so it is listed until the investor adds a rule.
-- **Old snapshots are resolved but not listed.** Their rows need instruments for history, but only the current snapshot's gaps are actionable.
+- **Old snapshots are resolved but neither listed nor counted as unresolved.** Their rows need instruments for history, but only the current snapshot's gaps are actionable (decided by the maintainer on 2026-12-10).
 - **Resolution runs inside the commands that already exist.** No new command is added; `import` and `status` run it when needed (REQ-013).
 - **Market warnings at import** were asked for by the maintainer on 2026-12-10, so a new exchange shows up when the export is imported, not only in `status`.
 - **Decided by the maintainer on 2026-12-10** (clarification questions on this spec):

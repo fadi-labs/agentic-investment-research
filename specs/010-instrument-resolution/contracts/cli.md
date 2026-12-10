@@ -20,8 +20,8 @@ Instruments: 14 in use, 2 new, 1 completed, 3 unresolved. Run status for details
 ```
 
 - `in use`: instruments with at least one link, watchlist mark or benchmark. `completed`: past instruments that got an exchange in this run.
-- `, 3 unresolved. Run status for details.` is left out when nothing is unresolved.
-- When nothing changed: `Instruments: 14 in use, no changes.`
+- `unresolved` counts the rows of current snapshots and the transactions that have no instrument; rows of older snapshots are not counted, as `status` does not list them. `, 3 unresolved. Run status for details.` is left out when nothing is unresolved.
+- When nothing changed: `Instruments: 14 in use, no changes.` With unresolved sources and no changes: `Instruments: 14 in use, no changes, 3 unresolved. Run status for details.`
 - Resolution runs even when no file was imported. A failure in resolution prints `Instruments could not be resolved.`, is logged by error type only, and makes the exit code 1; stored imports are kept.
 
 ## `status`
