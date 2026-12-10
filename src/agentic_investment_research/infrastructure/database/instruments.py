@@ -36,6 +36,7 @@ from agentic_investment_research.infrastructure.database.connection import conne
 from agentic_investment_research.infrastructure.database.tables import (
     accounts,
     benchmarks,
+    import_files,
     instrument_links,
     instrument_resolution,
     instruments,
@@ -113,6 +114,11 @@ class PostgresInstrumentStore:
     def run_marker(self) -> RunMarker | None:
         with self._connect() as connection:
             return _stored_marker(connection)
+
+    def latest_import_file_id(self) -> int | None:
+        with self._connect() as connection:
+            found = connection.execute(select(func.max(import_files.c.id))).scalar()
+            return None if found is None else int(found)
 
     # Write
 
@@ -286,6 +292,7 @@ def _stored_marker(connection: Connection) -> RunMarker | None:
         inputs_hash=row.inputs_hash,
         last_import_file_id=row.last_import_file_id,
         resolved_at=_utc(row.resolved_at),
+        markets={broker: dict(table) for broker, table in row.markets.items()},
     )
 
 
@@ -473,14 +480,16 @@ class _Write:
             "inputs_hash": marker.inputs_hash,
             "last_import_file_id": marker.last_import_file_id,
             "resolved_at": _utc(marker.resolved_at),
+            "markets": {b: dict(t) for b, t in marker.markets.items()},
         }
         if stored is None:
             connection.execute(
                 insert(instrument_resolution).values(id=_MARKER_ID, **values)
             )
-        elif (stored.inputs_hash, stored.last_import_file_id) != (
+        elif (stored.inputs_hash, stored.last_import_file_id, stored.markets) != (
             marker.inputs_hash,
             marker.last_import_file_id,
+            marker.markets,
         ):
             connection.execute(
                 update(instrument_resolution)

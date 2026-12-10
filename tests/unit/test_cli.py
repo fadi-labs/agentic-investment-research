@@ -35,7 +35,18 @@ from agentic_investment_research.application.importing import (
     Outcome,
     RetentionResult,
 )
-from agentic_investment_research.application.instruments import ResolutionSummary
+from agentic_investment_research.application.instruments import (
+    Disagreement,
+    InstrumentLine,
+    InstrumentStatus,
+    InvalidIsinGroup,
+    KindGap,
+    PastGap,
+    ResolutionSummary,
+    SleeveGap,
+    StatusFiles,
+    UnresolvedGroup,
+)
 from agentic_investment_research.application.settings import LoadedSettings, masked
 from agentic_investment_research.application.settings_models import (
     LoggingSettings,
@@ -48,6 +59,7 @@ from agentic_investment_research.application.status import (
     StatusReport,
 )
 from agentic_investment_research.domain.broker_export import ExportKind, RowWarning
+from agentic_investment_research.domain.instruments import SleeveProblem, Unresolved
 from agentic_investment_research.domain.portfolio import AsOfSource, FailureReason
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.settings.yaml_values import parse_yaml
@@ -2259,7 +2271,9 @@ def test_the_counts_of_the_run_are_on_the_span(
     tracing = {**documented["logging"]["tracing"], "exporter": "console"}
     monkeypatch.setenv("AIR_LOGGING__TRACING", json.dumps(tracing))
     importer.summary = ImportSummary(
-        (), retention=RetentionResult(0, 0), instruments=instruments_summary()
+        (),
+        retention=RetentionResult(0, 0),
+        instruments=instruments_summary(skipped=True),
     )
 
     assert run(monkeypatch, "import") == 0
@@ -2279,6 +2293,7 @@ def test_the_counts_of_the_run_are_on_the_span(
             "instruments_completed",
             "instruments_unresolved",
             "links_changed",
+            "skipped",
         )
     } == {
         "instruments": 14,
@@ -2286,4 +2301,373 @@ def test_the_counts_of_the_run_are_on_the_span(
         "instruments_completed": 1,
         "instruments_unresolved": 3,
         "links_changed": 9,
+        "skipped": 1,
     }
+
+
+# status: the instruments section (specs/010-instrument-resolution/contracts/cli.md)
+
+
+def show_instruments(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+    found: InstrumentStatus,
+) -> str:
+    status_step.report = StatusReport((), 0, no_accounts=True, instruments=found)
+    assert run(monkeypatch, "status") == 0
+    output, errors = import_output(capsys)
+    assert errors == []
+    assert output.startswith("Imports\n  No accounts in portfolio.accounts.\n")
+    return output.removeprefix("Imports\n  No accounts in portfolio.accounts.\n")
+
+
+def test_status_on_an_empty_database_says_there_are_no_instruments_yet(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    shown = show_instruments(
+        monkeypatch, capsys, status_step, InstrumentStatus(empty=True, files=FILES)
+    )
+
+    assert shown == "Instruments\n  none yet\n"  # US7-AS1
+
+
+def test_status_with_everything_resolved_shows_only_the_counts(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    found = InstrumentStatus(
+        empty=False, files=FILES, held=12, on_watchlist=4, benchmarks=1, past=6
+    )
+
+    shown = show_instruments(monkeypatch, capsys, status_step, found)
+
+    assert shown == (
+        "Instruments\n  12 held, 4 on the watchlist, 1 benchmark, 6 past instruments\n"
+    )  # US7-AS5
+
+
+FILES = StatusFiles(
+    overrides="config/local/instrument_overrides.yaml",
+    mappings_folder="config/brokers",
+    mappings={"nordnet": "config/brokers/nordnet.yaml"},
+)
+BANK = InstrumentLine("Synthetic Bank A/S", "DK0000000019", "XCSE", "DKK")
+THEME = InstrumentLine("Synthetic Theme ETF", "IE0000000111", "XETR", "EUR")
+OVERRIDE = "{match: {name: Synthetic Tech Inc}, isin: <ISIN>, exchange: <MIC>}"
+
+
+def test_status_shows_each_gap_under_its_own_heading(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    found = InstrumentStatus(
+        empty=False,
+        files=FILES,
+        held=12,
+        on_watchlist=4,
+        benchmarks=2,
+        past=6,
+        unresolved=(
+            UnresolvedGroup(
+                "nordnet",
+                "holdings",
+                "Synthetic Tech Inc",
+                None,
+                "USD",
+                Unresolved.MISSING_ISIN,
+                1,
+                12,
+                None,
+                OVERRIDE,
+            ),
+            UnresolvedGroup(
+                "nordnet",
+                "holdings",
+                "Synthetic Fund",
+                None,
+                "EUR",
+                Unresolved.UNKNOWN_MARKET,
+                1,
+                0,
+                "Synthetic Paris",
+                "{match: {name: Synthetic Fund}, exchange: <MIC>}",
+            ),
+            UnresolvedGroup(
+                "nordnet",
+                "transactions",
+                None,
+                "SYNSP",
+                None,
+                Unresolved.MISSING_CURRENCY,
+                0,
+                1,
+                None,
+                None,
+                "no override sets a currency",
+            ),
+        ),
+        invalid_isins=(InvalidIsinGroup("nordnet", "holdings", "Synthetic Fund"),),
+        replaced_isins=(BANK,),
+        no_sleeve=(
+            SleeveGap(
+                BANK,
+                SleeveProblem.MISSING_TYPE,
+                (),
+                None,
+                "{match: {isin: DK0000000019}, type: <stock or etf>}",
+            ),
+            SleeveGap(THEME, SleeveProblem.NO_SLEEVE_RULE, (), "narrow_etf", None),
+            SleeveGap(
+                BANK,
+                SleeveProblem.CONFLICTING_SLEEVE_RULES,
+                ("ai", "energy"),
+                None,
+                None,
+            ),
+        ),
+        etf_without_kind=(
+            KindGap(
+                THEME, "{match: {isin: IE0000000111}, etf_kind: <broad or narrow>}"
+            ),
+        ),
+        past_needing_exchange=(
+            PastGap(
+                "DK0000000092",
+                "DKK",
+                ("XCSE", "XSTO"),
+                "{match: {isin: DK0000000092}, exchange: <MIC>}",
+            ),
+        ),
+        conflicting_overrides=(1, 2),
+        unused_overrides=(3,),
+        disagreements=(Disagreement(BANK, "sector", ("isin override", "watchlist")),),
+        unlisted_markets=(("XLON", 1), ("XASE", 3)),
+        markets_without_benchmark=("XNAS", "XNYS"),
+    )
+
+    shown = show_instruments(monkeypatch, capsys, status_step, found)
+
+    assert shown == (
+        "Instruments\n"
+        "  12 held, 4 on the watchlist, 2 benchmarks, 6 past instruments\n"
+        "  Unresolved (3):\n"
+        '    nordnet holdings  "Synthetic Tech Inc"  USD  missing_isin'
+        "  (1 holding row, 12 transactions)\n"
+        "      add to config/local/instrument_overrides.yaml:\n"
+        "        - {match: {name: Synthetic Tech Inc}, isin: <ISIN>, exchange: <MIC>}\n"
+        '    nordnet holdings  "Synthetic Fund"  EUR  unknown_market "Synthetic Paris"\n'
+        '      add "Synthetic Paris" to the markets map of config/brokers/nordnet.yaml,'
+        " or:\n"
+        "        - {match: {name: Synthetic Fund}, exchange: <MIC>}\n"
+        "    nordnet transactions  SYNSP  missing_currency\n"
+        "      no override sets a currency\n"
+        "  Not valid ISIN from the broker (1):\n"
+        '    nordnet holdings  "Synthetic Fund"\n'
+        "  Overrides that replaced a broker ISIN (1):\n"
+        '    "Synthetic Bank A/S"  DK0000000019 XCSE\n'
+        "  No sleeve (3):\n"
+        '    "Synthetic Bank A/S"  DK0000000019 XCSE  missing_type\n'
+        "        - {match: {isin: DK0000000019}, type: <stock or etf>}\n"
+        '    "Synthetic Theme ETF"  IE0000000111 XETR  no_sleeve_rule:'
+        " add narrow_etf to portfolio.sleeve_rules\n"
+        '    "Synthetic Bank A/S"  DK0000000019 XCSE  conflicting_sleeve_rules:'
+        " ai and energy\n"
+        "  ETF without etf_kind, treated as narrow (1):\n"
+        '    "Synthetic Theme ETF"  IE0000000111 XETR\n'
+        "        - {match: {isin: IE0000000111}, etf_kind: <broad or narrow>}\n"
+        "  Past instruments that need an exchange (1):\n"
+        "    DK0000000092 DKK  listed on XCSE and XSTO\n"
+        "        - {match: {isin: DK0000000092}, exchange: <MIC>}\n"
+        "  Overrides that conflict (2): entry 1, entry 2\n"
+        "  Overrides that match nothing (1): entry 3\n"
+        "  Fields that two sources set differently (1):\n"
+        '    "Synthetic Bank A/S"  DK0000000019 XCSE  sector: isin override differs'
+        " from watchlist\n"
+        "  Markets not in the settings (2): XLON (1 instrument), XASE (3 instruments)\n"
+        "  Markets without a benchmark: XNAS, XNYS\n"
+    )  # US7-AS4
+
+
+def test_status_names_every_source_that_differs_from_the_one_that_decides(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    found = InstrumentStatus(
+        empty=False,
+        files=FILES,
+        held=1,
+        disagreements=(
+            Disagreement(BANK, "sector", ("benchmark", "watchlist")),
+            Disagreement(
+                THEME, "type", ("isin override", "name override", "watchlist")
+            ),
+        ),
+    )
+
+    shown = show_instruments(monkeypatch, capsys, status_step, found)
+
+    assert shown.splitlines()[2:] == [
+        "  Fields that two sources set differently (2):",
+        '    "Synthetic Bank A/S"  DK0000000019 XCSE  sector: benchmark differs from'
+        " watchlist",
+        '    "Synthetic Theme ETF"  IE0000000111 XETR  type: isin override differs'
+        " from name override and watchlist",
+    ]
+
+
+def test_status_names_the_files_that_were_read_and_not_fixed_paths(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    files = StatusFiles(
+        overrides="settings/overrides.yaml",
+        mappings_folder="maps/",
+        mappings={"nordnet": "config/local/brokers/nordnet.yaml"},
+    )
+
+    def unknown(broker: str) -> UnresolvedGroup:
+        return UnresolvedGroup(
+            broker,
+            "holdings",
+            "Synthetic Fund",
+            None,
+            "EUR",
+            Unresolved.UNKNOWN_MARKET,
+            1,
+            0,
+            "Synthetic Paris",
+            "{match: {name: Synthetic Fund}, exchange: <MIC>}",
+        )
+
+    missing = UnresolvedGroup(
+        "nordnet",
+        "holdings",
+        "Synthetic Tech Inc",
+        None,
+        "USD",
+        Unresolved.MISSING_ISIN,
+        1,
+        0,
+        None,
+        OVERRIDE,
+    )
+    found = InstrumentStatus(
+        empty=False,
+        files=files,
+        held=1,
+        # An enabled broker (its loaded file), and one that is not enabled
+        unresolved=(unknown("nordnet"), unknown("oldbroker"), missing),
+    )
+
+    shown = show_instruments(monkeypatch, capsys, status_step, found)
+
+    assert (
+        'add "Synthetic Paris" to the markets map of config/local/brokers/nordnet.yaml,'
+        " or:" in shown
+    )
+    assert "maps/oldbroker.yaml" not in shown  # not enabled: the override only
+    assert "add to settings/overrides.yaml:" in shown
+    assert "config/brokers" not in shown
+    assert "config/local/instrument_overrides" not in shown
+
+
+def test_status_offers_a_disabled_broker_only_the_override_and_says_when_it_applies(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    group = UnresolvedGroup(
+        "oldbroker",
+        "holdings",
+        "Synthetic Fund",
+        None,
+        "EUR",
+        Unresolved.UNKNOWN_MARKET,
+        1,
+        0,
+        "Synthetic Paris",
+        "{match: {name: Synthetic Fund}, exchange: <MIC>}",
+    )
+    found = InstrumentStatus(empty=False, files=FILES, held=1, unresolved=(group,))
+
+    shown = show_instruments(monkeypatch, capsys, status_step, found)
+
+    assert shown.splitlines()[3:] == [
+        '    oldbroker holdings  "Synthetic Fund"  EUR  unknown_market "Synthetic Paris"',
+        "      add to config/local/instrument_overrides.yaml:",
+        "        - {match: {name: Synthetic Fund}, exchange: <MIC>}",
+        "      oldbroker is not enabled: its mapping applies once it is enabled again",
+    ]
+    assert "markets map" not in shown
+
+
+def test_status_leaves_out_every_heading_with_nothing_under_it(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    found = InstrumentStatus(
+        empty=False,
+        files=FILES,
+        held=1,
+        unused_overrides=(2,),
+        markets_without_benchmark=("XNAS",),
+    )
+
+    shown = show_instruments(monkeypatch, capsys, status_step, found)
+
+    assert shown == (
+        "Instruments\n"
+        "  1 held, 0 on the watchlist, 0 benchmarks, 0 past instruments\n"
+        "  Overrides that match nothing (1): entry 2\n"
+        "  Markets without a benchmark: XNAS\n"
+    )
+
+
+def test_status_notes_that_an_import_is_running(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    found = InstrumentStatus(empty=False, files=FILES, held=1, import_running=True)
+
+    shown = show_instruments(monkeypatch, capsys, status_step, found)
+
+    assert shown.splitlines()[:2] == [
+        "Instruments",
+        "  Import running: instruments may be out of date.",
+    ]
+
+
+def test_status_shows_a_broker_text_with_its_control_characters_escaped(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    group = UnresolvedGroup(
+        "nordnet",
+        "holdings",
+        "Fund\x1b[31m red",
+        "T\x07CK",
+        "EUR",
+        Unresolved.UNKNOWN_MARKET,
+        1,
+        0,
+        "Mark\x1b[2Jet",
+        None,
+    )
+    found = InstrumentStatus(empty=False, files=FILES, held=1, unresolved=(group,))
+
+    shown = show_instruments(monkeypatch, capsys, status_step, found)
+
+    assert "\x1b" not in shown
+    assert "\x07" not in shown
+    assert "Fund\\x1b[31m red" in shown
+    assert "Mark\\x1b[2Jet" in shown

@@ -21,7 +21,7 @@ from agentic_investment_research.application.settings_models import (
     Settings,
     SettingsModel,
 )
-from agentic_investment_research.infrastructure.settings.loader import load
+from agentic_investment_research.infrastructure.settings.loader import area_file, load
 from agentic_investment_research.infrastructure.settings.yaml_values import (
     EMPTY,
     YamlError,
@@ -1447,7 +1447,7 @@ LOG_FIELDS = (
     "timestamp, level, logger, event, run_id, correlation_id, command, profile, "
     "settings_hash, settings_version, duration_ms, outcome, instruments, "
     "instruments_new, instruments_completed, instruments_unresolved, links_changed, "
-    "error_type"
+    "skipped, error_type"
 )
 REQUIRED_LOG_FIELDS = [
     "timestamp",
@@ -2164,6 +2164,27 @@ def test_local_overrides_are_read_in_the_dev_and_prod_profiles(
     (override,) = settings.instrument_overrides.instruments
     assert override.match.name == "Synthetic Tech Inc"
     assert (override.isin, override.exchange) == ("US0000000010", "XNAS")
+
+
+@pytest.mark.parametrize(
+    ("profile", "expected"),
+    [
+        ("dev", "config/local/instrument_overrides.yaml"),
+        ("prod", "config/local/instrument_overrides.yaml"),
+        ("demo", "config/instrument_overrides.yaml"),
+        ("test", "config/instrument_overrides.yaml"),
+    ],
+)
+def test_the_area_file_to_edit_is_one_that_the_profile_reads(
+    root: Path, profile: Any, expected: str
+) -> None:
+    path = area_file("instrument_overrides", profile)
+
+    assert path == expected
+    write(root, path, "instruments: [{match: {name: Synthetic Tech Inc}, sector: E}]")
+    settings = load(Settings, root, {"AIR_PROFILE": profile}).settings
+    (override,) = settings.instrument_overrides.instruments
+    assert override.match.name == "Synthetic Tech Inc"
 
 
 def test_a_profile_file_replaces_the_list_of_overrides(root: Path) -> None:

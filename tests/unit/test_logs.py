@@ -636,6 +636,7 @@ COUNTS = {
     "instruments_completed": 1,
     "instruments_unresolved": 3,
     "links_changed": 9,
+    "skipped": 1,
 }
 
 

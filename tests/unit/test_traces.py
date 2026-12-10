@@ -629,6 +629,7 @@ def test_the_counts_of_a_resolution_run_are_on_the_span_and_nothing_private(
         "instruments_completed": 1,
         "instruments_unresolved": 3,
         "links_changed": 9,
+        "skipped": 1,
     }
     private = {"name": "Planted Name Ltd", "isin": "DK0000000019", **fake_values}
 

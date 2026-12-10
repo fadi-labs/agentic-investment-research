@@ -41,7 +41,7 @@ After `import`, each row of the current holdings snapshot is linked to an instru
 3. **Given** the same ISIN listed on `XCSE` in `DKK` and on `XETR` in `EUR`, **When** resolution runs, **Then** there are two instruments.
 4. **Given** instruments already resolved, **When** resolution runs again with no new rows and no changed settings, **Then** no instrument, id or link changes, and nothing is written.
 5. **Given** a holding row whose market text is not in the mapping's `markets` map, **When** resolution runs, **Then** the row is unresolved with reason `unknown_market`, and other rows still resolve.
-6. **Given** a holding row with an ISIN whose check digit is wrong, **When** resolution runs, **Then** it is treated as a row without an ISIN (User Story 2), and `status` says the broker's ISIN was not valid.
+6. **Given** a holding row with an ISIN whose check digit is wrong, **When** resolution runs, **Then** it is treated as a row without an ISIN (User Story 2), and `status` says the broker's ISIN was not valid. When an override supplies the ISIN, `status` does not show the not-valid note; the note `override_replaced_isin` records the replacement instead, and `status` lists it under `Overrides that replaced a broker ISIN`.
 7. **Given** a Nordnet holdings export with a row whose market text `Synthetic Paris` is not in the mapping's `markets` map, **When** `import` runs, **Then** the file is still imported, its line counts `1 warning`, and the warning `holdings, row 4: market Synthetic Paris is not in the mapping; the holding has no instrument until it is added` is listed under the file and stored with the import record, like the warning for a price without a currency. A row with an empty market gets no warning; `status` lists it (`missing_market`), because an override, not the mapping, fixes it.
 
 ---
@@ -75,8 +75,8 @@ The investor adds an entry to `config/local/instrument_overrides.yaml` that matc
 **Acceptance Scenarios**:
 
 1. **Given** the unresolved holding of User Story 2, scenario 4, **When** an override `{match: {name: Synthetic Tech Inc}, isin: US0000000001, exchange: XNAS}` is added and resolution runs, **Then** the holding links to `US0000000001` + `XNAS` + `USD`, and the instrument records that its ISIN and exchange came from an override.
-2. **Given** an override `{match: {isin: IE0000000001}, type: etf, etf_kind: broad, sector: Diversified, country: IE}`, **When** resolution runs, **Then** every instrument with that ISIN has those reference fields.
-3. **Given** an override whose ISIN differs from the ISIN the broker gave for a matched row, **When** resolution runs, **Then** the override wins and `status` shows that it replaced the broker's ISIN.
+2. **Given** an override `{match: {isin: IE0000000001}, type: etf, etf_kind: broad, sector: Diversified, country: IE}`, **When** resolution runs, **Then** every instrument with that ISIN has those reference fields. When the override also sets another `isin`, the instrument that its matched rows link to has them too.
+3. **Given** an override whose ISIN differs from the ISIN the broker gave for a matched row, whether the broker's was valid or not, **When** resolution runs, **Then** the override wins and `status` shows that it replaced the broker's ISIN.
 4. **Given** an override file with an unknown key, an ISIN with a wrong check digit, an exchange that is not four capital letters or digits, a type not in `markets.instrument_types`, `etf_kind` with `type: stock`, an entry with no field to set, a `match` with none or more than one of `name`, `ticker` and `isin`, or two entries with the same match, **When** any command starts, **Then** it exits non-zero and the message names the file and the key, never an entry's name, ticker or ISIN (NFR-081).
 5. **Given** an override that matches no source, **When** `status` runs, **Then** it lists the override as unused, by its position in the file.
 6. **Given** the `demo` or `test` profile and a `config/local/instrument_overrides.yaml`, **When** settings load, **Then** the local file is ignored, as for every other local file.
@@ -182,7 +182,9 @@ Resolution runs at the end of every `import`, and again when its settings change
 
 ### Edge Cases
 
-- **Two sources disagree on reference fields**: an override wins over a watchlist entry, field by field, and `status` shows the conflict.
+- **Two sources disagree on reference fields**: an override wins over a benchmark entry, a benchmark entry over a watchlist entry, and an override by ISIN over one by ticker or name, field by field, and `status` lists the instrument and field with the kinds of source that differ.
+- **A watchlist entry or benchmark is removed**: its instrument stays stored and still counts as a known listing, so the transactions that linked to it keep that instrument and no past instrument is made beside it.
+- **An override that chose between two listings is removed**: both listings stay stored and known, so the transactions it settled become `ambiguous_exchange` again and `status` lists them until an override names the exchange once more. The same applies when a mistaken exchange override is corrected: the instrument it created stays stored and known, so transactions of that ISIN and currency stay `ambiguous_exchange` (listed by `status`) until an override names the exchange.
 - **A holding's ISIN matches a watchlist entry on another exchange**: they are two instruments; the watchlist entry does not lend its exchange to the holding.
 - **Broker market text that means several exchanges** (such as a market name for all US exchanges): the mapping leaves it out, the rows are `unknown_market`, and an override sets the exchange.
 - **A transaction's price currency is missing**: it takes the currency of the one known listing with its ISIN; with none or several, it is unresolved.
@@ -191,6 +193,7 @@ Resolution runs at the end of every `import`, and again when its settings change
 - **An older snapshot**: its rows are resolved too, but only rows of current snapshots count as held, are listed in `status` and are counted as unresolved in the `import` summary and the logs. A gap in an old snapshot, such as a sold holding without an ISIN, is therefore never counted, and one gap seen in twelve monthly snapshots counts once.
 - **A source changes its instrument** (after an override): only its link changes; instruments are never merged, renamed or deleted, so ids in later slices stay valid.
 - **Database down**: `status` shows the database message from `health`, as in spec 009; `import` stops before touching any file.
+- **A broker is disabled**: that stops new imports only. Its history stays resolved: the last `markets` map used for it is remembered, so rows linked through it keep their instruments in `import` and `status`, and are never turned into `unknown_market` because the mapping is not loaded, whatever overrides came and went in between. A row of that broker that was never resolved stays unresolved, but when its market text is in the remembered map it resolves as soon as an override or a transaction gives it an ISIN; with a text that is not in that map it is `unknown_market`.
 - **Changed `markets` map in a mapping**: rows of that broker resolve again on the next run. Warnings already stored with earlier imports stay as they were; `status` shows the current state.
 - **Unknown market fixed by an override instead of the mapping**: the holding resolves, but each new import of that export still warns that the market is not in the mapping, because the warning describes the mapping.
 - **A past instrument becomes held again** (bought back on a known exchange): it is completed with that exchange, so the old and new transactions share one instrument.
@@ -258,6 +261,7 @@ Resolution runs at the end of every `import`, and again when its settings change
 
 ## Assumptions
 
+- **A failure in resolution inside `status` is an unexpected error.** `import` keeps the stored files and prints `Instruments could not be resolved.`, but `status` has no partial result worth printing, so such a failure ends the command with the unexpected-error message (type and run id only, exit code 1), as any other failure outside the database check.
 - **Exact matching only.** Names and tickers match as matching text. A near miss is listed, never guessed (ADR-0005: numbers and identities are deterministic).
 - **Nordnet often needs an override for a blank ISIN.** Nordnet's holdings export gives a name but no ticker, and its transactions export gives a ticker (`Værdipapirer`) but no name, so name-to-name and ticker-to-ticker matches will often fail for Nordnet. Matching a name to a ticker is not done, because it is a guess. The examplebroker samples test the fill.
 - **The Nordnet `markets` map is filled from the maintainer's export.** Only the market names (such as the text of the `Market` column) go into `config/brokers/nordnet.yaml`, never a holding. The synthetic samples under `tests/fixtures/synthetic/brokers/` use made-up market names, mapped in test mappings, not in the shipped file, which also keeps the unknown market warning tested. The demo portfolio's Nordnet holdings use market names that the shipped mapping lists, so importing the demo gives no market warning (decided by the maintainer on 2026-12-10).

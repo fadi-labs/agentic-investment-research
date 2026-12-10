@@ -725,6 +725,7 @@ def test_nothing_sensitive_reaches_logs_spans_reports_or_other_columns(
             "instruments_completed",
             "instruments_unresolved",
             "links_changed",
+            "skipped",
         }, line
     (command,) = [span for span in spans if span["name"] == "import"]
     assert command["attributes"]["command"] == "import"
@@ -959,12 +960,16 @@ def test_status_shows_the_import_just_made(
 
     assert main() == 0
 
-    assert capsys.readouterr().out == (
+    # The instruments follow the imports (specs/010-instrument-resolution)
+    imports, instruments = capsys.readouterr().out.split("Instruments\n")
+    assert imports == (
         "Imports\n"
         "  depot (A, regular)\n"
         "    holdings      no imports yet\n"
         "    transactions  last 2026-12-09 21:15, 1 day ago, 14 new, 0 duplicate\n"
     )
+    # Only transactions, so every position is a past instrument
+    assert instruments.splitlines()[0].endswith("3 past instruments")
 
 
 def test_a_cancellation_in_a_later_export_names_only_cancelled_on(

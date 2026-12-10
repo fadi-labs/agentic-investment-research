@@ -7,20 +7,28 @@ import re
 from typing import Any
 
 import pytest
+import yaml
 
 from agentic_investment_research.domain.instruments import (
     HoldingRef,
+    HoldingSource,
     Identity,
     Instrument,
     Link,
+    OverrideGap,
     ReferenceFields,
+    SleeveProblem,
     Source,
     TransactionRef,
+    TransactionSource,
     Unresolved,
+    assign_sleeve,
     effective_etf_kind,
+    fill_isin,
     has_isin_form,
     isin_is_valid,
     match_text,
+    suggest_override,
 )
 
 VALID = [
@@ -313,3 +321,382 @@ def test_the_reasons_are_those_of_the_spec() -> None:
         "conflicting_overrides",
     }
     assert all(re.fullmatch(r"[a-z_]+", r.value) for r in Unresolved)
+
+
+# fill_isin (REQ-005, User Story 2)
+
+TECH = "US0000000010"
+OTHER = "US0000000036"
+
+
+def holding_row(**changes: Any) -> HoldingSource:
+    values: dict[str, Any] = {
+        "ref": HoldingRef(snapshot_id=1, row_number=2),
+        "broker": "examplebroker",
+        "account_id": 1,
+        "name": "Synthetic Tech Inc",
+        "isin": None,
+        "ticker": None,
+        "market_text": "Synthetic Nasdaq",
+        "currency": "USD",
+        "is_current": True,
+    }
+    return HoldingSource(**{**values, **changes})
+
+
+def transaction(number: int = 1, **changes: Any) -> TransactionSource:
+    values: dict[str, Any] = {
+        "ref": TransactionRef(transaction_id=number),
+        "broker": "examplebroker",
+        "account_id": 1,
+        "type": "buy",
+        "name": "synthetic tech inc",
+        "isin": TECH,
+        "ticker": None,
+        "price_currency": "USD",
+    }
+    return TransactionSource(**{**values, **changes})
+
+
+def test_the_isin_is_taken_from_a_transaction_with_the_same_name() -> None:
+    assert fill_isin(holding_row(), [transaction()]) == TECH  # US2-AS1
+
+
+def test_the_name_matches_as_matching_text() -> None:
+    found = transaction(name="  SYNTHETIC   Tech\tInc ")
+
+    assert fill_isin(holding_row(), [found]) == TECH
+
+
+def test_the_isin_is_taken_from_a_transaction_with_the_same_ticker() -> None:
+    row = holding_row(name="Synthetic Tech Corp", ticker="SYNT")
+    found = transaction(name=None, ticker="synt")
+
+    assert fill_isin(row, [found]) == TECH  # US2-AS2
+
+
+def test_one_isin_in_many_transactions_is_one_candidate() -> None:
+    many = [transaction(n) for n in range(1, 6)]
+
+    assert fill_isin(holding_row(), many) == TECH
+
+
+def test_two_isins_are_ambiguous_and_none_is_chosen() -> None:
+    two = [transaction(1), transaction(2, isin=OTHER)]
+
+    assert fill_isin(holding_row(), two) is Unresolved.AMBIGUOUS_ISIN  # US2-AS3
+
+
+def test_a_name_and_a_ticker_that_point_to_two_isins_are_ambiguous() -> None:
+    row = holding_row(ticker="SYNT")
+    by_name = transaction(1, ticker=None)
+    by_ticker = transaction(2, name=None, ticker="SYNT", isin=OTHER)
+
+    assert fill_isin(row, [by_name, by_ticker]) is Unresolved.AMBIGUOUS_ISIN  # AS5
+
+
+def test_a_name_and_a_ticker_that_point_to_one_isin_are_one_candidate() -> None:
+    row = holding_row(ticker="SYNT")
+    by_name = transaction(1, ticker=None)
+    by_ticker = transaction(2, name=None, ticker="SYNT")
+
+    assert fill_isin(row, [by_name, by_ticker]) == TECH
+
+
+def test_no_matching_transaction_is_a_missing_isin() -> None:
+    assert fill_isin(holding_row(), []) is Unresolved.MISSING_ISIN  # US2-AS4
+    unrelated = transaction(name="Synthetic Other Inc")
+    assert fill_isin(holding_row(), [unrelated]) is Unresolved.MISSING_ISIN
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"account_id": 2},  # another account never counts
+        {"price_currency": "EUR"},  # another currency never counts
+        {"price_currency": None},  # no currency is not the row's currency
+        {"isin": "US0000000011"},  # a wrong check digit never counts
+        {"isin": None},
+        {"isin": "us0000000010"},
+    ],
+)
+def test_a_transaction_that_does_not_fit_is_not_a_candidate(
+    changes: dict[str, Any],
+) -> None:
+    assert fill_isin(holding_row(), [transaction(**changes)]) is (
+        Unresolved.MISSING_ISIN
+    )
+
+
+def test_a_transaction_of_another_broker_does_not_count_for_the_same_account_id() -> (
+    None
+):
+    # Account ids are unique, so the account decides; the broker adds nothing
+    assert fill_isin(holding_row(), [transaction(broker="otherbroker")]) == TECH
+
+
+@pytest.mark.parametrize(
+    "name", ["Synthetic Tech", "Synthetic Tech Inc.", "Synthetic Tech Incorporated"]
+)
+def test_a_near_miss_of_the_name_is_not_a_match(name: str) -> None:
+    assert fill_isin(holding_row(), [transaction(name=name)]) is (
+        Unresolved.MISSING_ISIN
+    )
+
+
+def test_a_name_is_never_matched_to_a_ticker() -> None:
+    row = holding_row(name="SYNT", ticker=None)
+    found = transaction(name=None, ticker="Synthetic Tech Inc")
+    assert fill_isin(row, [found]) is Unresolved.MISSING_ISIN
+    ticker_is_name = transaction(name=None, ticker="SYNT")
+    assert fill_isin(row, [ticker_is_name]) is Unresolved.MISSING_ISIN
+
+
+def test_nothing_matches_a_blank_name_or_ticker() -> None:
+    row = holding_row(name="  ", ticker=" ")
+    blank = transaction(name="", ticker="  ")
+    missing = transaction(2, name=None, ticker=None)
+
+    assert fill_isin(row, [blank, missing]) is Unresolved.MISSING_ISIN
+
+
+def test_a_blank_name_on_one_side_never_matches_a_present_one() -> None:
+    row = holding_row(name="", ticker="SYNT")
+
+    assert fill_isin(row, [transaction()]) is Unresolved.MISSING_ISIN
+
+
+def test_filling_does_not_depend_on_the_order_of_the_transactions() -> None:
+    sources = [transaction(1), transaction(2, isin=OTHER), transaction(3)]
+
+    assert fill_isin(holding_row(), sources) is Unresolved.AMBIGUOUS_ISIN
+    assert fill_isin(holding_row(), sources[::-1]) is Unresolved.AMBIGUOUS_ISIN
+
+
+# assign_sleeve (REQ-012, User Story 6)
+
+DEFAULT_RULES = {"broad_etf": "core", "stock": "core_stock"}
+
+
+def held(isin: str = "US0000000010", **fields: Any) -> Instrument:
+    return instrument(
+        identity=identity(isin=isin, mic="XNAS", currency="USD"),
+        reference=ReferenceFields(**fields),
+    )
+
+
+def test_a_broad_etf_and_a_stock_get_the_sleeves_of_the_default_rules() -> None:
+    etf = assign_sleeve(held(type="etf", etf_kind="broad"), DEFAULT_RULES)
+    stock = assign_sleeve(held(type="stock"), DEFAULT_RULES)
+
+    assert (etf.sleeve, etf.problem) == ("core", None)  # US6-AS1
+    assert (stock.sleeve, stock.problem) == ("core_stock", None)
+
+
+def test_an_instrument_rule_beats_a_type_rule() -> None:
+    rules = {**DEFAULT_RULES, "US0000000010": "opportunity"}
+
+    assert assign_sleeve(held(type="stock"), rules).sleeve == "opportunity"  # AS2
+
+
+def test_an_instrument_rule_beats_tag_rules_even_in_conflict() -> None:
+    rules = {"US0000000010": "core", "ai": "opportunity", "energy": "core_stock"}
+
+    found = assign_sleeve(held(tags=("ai", "energy")), rules)
+
+    assert (found.sleeve, found.problem) == ("core", None)
+
+
+def test_a_rule_for_another_isin_does_not_apply() -> None:
+    rules = {**DEFAULT_RULES, "US0000000036": "opportunity"}
+
+    assert assign_sleeve(held(type="stock"), rules).sleeve == "core_stock"
+
+
+def test_a_tag_rule_beats_a_type_rule() -> None:
+    rules = {"ai": "opportunity", "stock": "core_stock"}
+
+    found = assign_sleeve(held(type="stock", tags=("ai",)), rules)
+
+    assert found.sleeve == "opportunity"  # US6-AS3
+
+
+def test_tags_without_a_rule_are_ignored() -> None:
+    found = assign_sleeve(held(type="stock", tags=("other",)), DEFAULT_RULES)
+
+    assert found.sleeve == "core_stock"
+
+
+def test_two_tags_with_the_same_sleeve_are_not_a_conflict() -> None:
+    rules = {"ai": "opportunity", "robots": "opportunity", "stock": "core_stock"}
+
+    found = assign_sleeve(held(type="stock", tags=("ai", "robots")), rules)
+
+    assert (found.sleeve, found.problem) == ("opportunity", None)
+
+
+def test_tags_with_different_sleeves_give_no_sleeve_and_name_the_tags() -> None:
+    rules = {"ai": "opportunity", "energy": "core_stock", "stock": "core_stock"}
+
+    found = assign_sleeve(held(type="stock", tags=("energy", "ai", "other")), rules)
+
+    assert found.sleeve is None  # US6-AS4: the type rule does not decide instead
+    assert found.problem is SleeveProblem.CONFLICTING_SLEEVE_RULES
+    assert found.tags == ("ai", "energy")  # only the tags that have a rule, sorted
+
+
+def test_an_etf_without_a_kind_is_narrow_for_the_rules() -> None:
+    plain = assign_sleeve(held(type="etf"), DEFAULT_RULES)
+    with_rule = assign_sleeve(
+        held(type="etf"), {**DEFAULT_RULES, "narrow_etf": "opportunity"}
+    )
+    broad_rule_only = assign_sleeve(held(type="etf"), {"broad_etf": "core"})
+
+    assert (plain.sleeve, plain.problem) == (None, SleeveProblem.NO_SLEEVE_RULE)  # AS5
+    assert with_rule.sleeve == "opportunity"
+    assert broad_rule_only.problem is SleeveProblem.NO_SLEEVE_RULE
+
+
+def test_a_narrow_etf_has_no_default_sleeve() -> None:
+    found = assign_sleeve(held(type="etf", etf_kind="narrow"), DEFAULT_RULES)
+
+    assert (found.sleeve, found.problem) == (None, SleeveProblem.NO_SLEEVE_RULE)
+
+
+def test_a_stock_without_a_stock_rule_has_no_sleeve() -> None:
+    found = assign_sleeve(held(type="stock"), {"broad_etf": "core"})
+
+    assert found.problem is SleeveProblem.NO_SLEEVE_RULE
+
+
+def test_an_unknown_type_is_listed_unless_an_isin_or_tag_rule_decides() -> None:
+    nothing = assign_sleeve(held(), DEFAULT_RULES)
+    by_isin = assign_sleeve(held(), {"US0000000010": "opportunity"})
+    by_tag = assign_sleeve(held(tags=("ai",)), {"ai": "opportunity"})
+
+    assert (nothing.sleeve, nothing.problem) == (None, SleeveProblem.MISSING_TYPE)
+    assert by_isin.sleeve == "opportunity"  # US6-AS6
+    assert by_tag.sleeve == "opportunity"
+
+
+def test_an_unknown_type_is_never_guessed_from_the_rules() -> None:
+    found = assign_sleeve(held(), {"stock": "core_stock", "broad_etf": "core"})
+
+    assert found.sleeve is None
+
+
+def test_a_sleeve_and_a_problem_are_never_both_set() -> None:
+    for fields in ({}, {"type": "stock"}, {"type": "etf"}, {"tags": ("ai",)}):
+        found = assign_sleeve(held(**fields), {"ai": "opportunity", "stock": "x"})
+        assert (found.sleeve is None) or (found.problem is None)
+        assert (found.sleeve is None) != (found.problem is None)
+
+
+def test_a_past_instrument_gets_neither_a_sleeve_nor_a_problem() -> None:
+    past = instrument(
+        identity=identity(mic=None),
+        exchange_source=None,
+        reference=ReferenceFields(type="stock"),
+    )
+
+    found = assign_sleeve(past, DEFAULT_RULES)
+
+    assert (found.sleeve, found.problem, found.tags) == (None, None, ())
+
+
+def test_the_rules_are_read_not_changed() -> None:
+    rules = dict(DEFAULT_RULES)
+
+    assign_sleeve(held(type="stock", tags=("ai",)), rules)
+
+    assert rules == DEFAULT_RULES
+
+
+# suggest_override (research R11, User Story 7)
+
+
+def test_an_override_to_copy_names_the_fields_that_are_missing() -> None:
+    gap = OverrideGap(name="Synthetic Tech Inc", missing=("isin", "exchange"))
+
+    assert suggest_override(gap) == (
+        "{match: {name: Synthetic Tech Inc}, isin: <ISIN>, exchange: <MIC>}"
+    )  # US7-AS2
+
+
+def test_a_field_that_is_known_is_not_in_the_override() -> None:
+    gap = OverrideGap(name="Synthetic Fund", missing=("exchange",))
+
+    assert suggest_override(gap) == "{match: {name: Synthetic Fund}, exchange: <MIC>}"
+
+
+@pytest.mark.parametrize(
+    ("missing", "text"),
+    [
+        (("type",), "type: <stock or etf>"),
+        (("etf_kind",), "etf_kind: <broad or narrow>"),
+        (("isin",), "isin: <ISIN>"),
+        (("type", "etf_kind"), "type: <stock or etf>, etf_kind: <broad or narrow>"),
+    ],
+)
+def test_each_missing_field_has_its_placeholder(
+    missing: tuple[str, ...], text: str
+) -> None:
+    gap = OverrideGap(isin="DK0000000019", missing=missing)
+
+    assert suggest_override(gap) == f"{{match: {{isin: DK0000000019}}, {text}}}"
+
+
+def test_the_match_is_the_name_then_the_ticker_then_the_isin() -> None:
+    both = OverrideGap(name="Synthetic A", ticker="SYNA", isin="DK0000000019")
+    ticker = OverrideGap(ticker="SYNA", isin="DK0000000019")
+    only_isin = OverrideGap(isin="DK0000000019")
+    missing = ("exchange",)
+
+    assert suggest_override(replace_missing(both, missing)) == (
+        "{match: {name: Synthetic A}, exchange: <MIC>}"
+    )
+    assert suggest_override(replace_missing(ticker, missing)) == (
+        "{match: {ticker: SYNA}, exchange: <MIC>}"
+    )
+    assert suggest_override(replace_missing(only_isin, missing)) == (
+        "{match: {isin: DK0000000019}, exchange: <MIC>}"
+    )
+
+
+def replace_missing(gap: OverrideGap, missing: tuple[str, ...]) -> OverrideGap:
+    return OverrideGap(name=gap.name, ticker=gap.ticker, isin=gap.isin, missing=missing)
+
+
+def test_nothing_to_match_or_nothing_missing_gives_no_override() -> None:
+    assert suggest_override(OverrideGap(missing=("isin",))) is None
+    assert suggest_override(OverrideGap(name="  ", missing=("isin",))) is None
+    assert suggest_override(OverrideGap(name="Synthetic A")) is None
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Synthetic Bank A/S",
+        "Synthetic: Odd, Name {x} [y]",
+        'Quote " and \\ backslash',
+        "# not a comment",
+        "null",
+        "123",
+        "Synthetic Brød & Søn A/S",
+        "- dash first",
+        " padded ",
+        "with #hash",
+    ],
+)
+def test_the_override_to_copy_is_valid_yaml_that_reads_back_the_same(
+    name: str,
+) -> None:
+    text = suggest_override(OverrideGap(name=name, missing=("isin", "exchange")))
+
+    assert text is not None
+    (entry,) = yaml.safe_load(f"- {text}")
+    assert entry == {
+        "match": {"name": name},
+        "isin": "<ISIN>",
+        "exchange": "<MIC>",
+    }

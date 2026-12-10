@@ -174,4 +174,5 @@ instrument_resolution = Table(
     Column("inputs_hash", CHAR(64)),
     Column("last_import_file_id", BigInteger, ForeignKey("import_files.id")),
     _time("resolved_at"),
+    Column("markets", JSONB, nullable=False),
 )

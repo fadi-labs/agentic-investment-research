@@ -8,6 +8,7 @@ The ledger tables of migration 0002 are not touched.
 
 import sqlalchemy as sa
 from alembic import op
+from sqlalchemy.dialects import postgresql
 
 revision = "0003"
 down_revision = "0002"
@@ -170,8 +171,11 @@ def upgrade() -> None:
             "last_import_file_id", sa.BigInteger, sa.ForeignKey("import_files.id")
         ),
         sa.Column("resolved_at", _time(), nullable=False),
+        # Each broker's market text to MIC map as the last run used it
+        sa.Column("markets", postgresql.JSONB, nullable=False),
         sa.CheckConstraint("id = 1", name="one_row"),
         sa.CheckConstraint("inputs_hash ~ '^[0-9a-f]{64}$'", name="inputs_hash_form"),
+        sa.CheckConstraint("jsonb_typeof(markets) = 'object'", name="markets_form"),
     )
     op.execute(
         """

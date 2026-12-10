@@ -31,13 +31,18 @@ Below `Imports`:
 ```text
 Instruments
   12 held, 4 on the watchlist, 2 benchmarks, 6 past instruments
-  Unresolved (2):
+  Unresolved (4):
     nordnet holdings  "Synthetic Tech Inc"  USD  missing_isin  (1 holding row, 12 transactions)
       add to config/local/instrument_overrides.yaml:
         - {match: {name: Synthetic Tech Inc}, isin: <ISIN>, exchange: <MIC>}
+    nordnet holdings  "Synthetic Bank B"  DKK  missing_isin
+      add to config/local/instrument_overrides.yaml:
+        - {match: {name: Synthetic Bank B}, isin: <ISIN>}
     nordnet holdings  "Synthetic Fund"  EUR  unknown_market "Synthetic Paris"
       add "Synthetic Paris" to the markets map of config/brokers/nordnet.yaml, or:
         - {match: {name: Synthetic Fund}, exchange: <MIC>}
+    nordnet transactions  SYNSP  missing_currency
+      no override sets a currency: add the instrument to the watchlist, or import the holdings export that has it
   Not valid ISIN from the broker (1):
     nordnet holdings  "Synthetic Fund"
   No sleeve (2):
@@ -46,18 +51,30 @@ Instruments
     "Synthetic Theme ETF"  IE0000000111 XETR  no_sleeve_rule: add narrow_etf to portfolio.sleeve_rules
   ETF without etf_kind, treated as narrow (1):
     "Synthetic Theme ETF"  IE0000000111 XETR
+        - {match: {isin: IE0000000111}, etf_kind: <broad or narrow>}
   Past instruments that need an exchange (1):
     DK0000000092 DKK  listed on XCSE and XSTO
         - {match: {isin: DK0000000092}, exchange: <MIC>}
-  Overrides that conflict (0), overrides that match nothing (1): entry 3
+  Overrides that conflict (2): entry 1, entry 2
+  Overrides that match nothing (1): entry 3
+  Fields that two sources set differently (1):
+    "Synthetic Bank A/S"  DK0000000019 XCSE  sector: isin override differs from watchlist
   Markets not in the settings (1): XLON (1 instrument)
   Markets without a benchmark: XNYS, XNAS
 ```
 
 - Headings with nothing under them are left out, except the first count line.
 - Unresolved groups (research R11) show the broker, kind, the broker's name in quotes, the ticker if any, the currency, the reason, and the number of rows when more than one. A transaction-only group shows `transactions` as the kind.
-- An override replacing a broker's ISIN is listed under `Overrides that replaced a broker ISIN` with the instrument's name.
+- An override replacing a broker's ISIN, whether the broker's was valid or not, is listed under `Overrides that replaced a broker ISIN` with the instrument's name.
+- An override suggestion lists only the fields that are missing, as `<ISIN>`, `<MIC>`, `<stock or etf>` or `<broad or narrow>`, and none that the broker's row or the mapping already gives: `exchange: <MIC>` is left out of a `missing_isin` suggestion when the row's market is in the mapping's `markets` map (the second group above). The `missing_currency` group has no override to copy, as none can set a currency, and shows a hint line instead: `no override sets a currency: add the instrument to the watchlist, or import the holdings export that has it`. A `conflicting_overrides` group shows `overrides that match it disagree: see the entries below`. A group with no name, no ticker and no valid ISIN (such as a transaction with only an invalid ISIN) has nothing an override can match, so it shows the hint `nothing to match an override on: no name, no ticker and no valid ISIN` and no entry.
+- `Overrides that conflict (N): entry …` and `Overrides that match nothing (N): entry …` are two lines, each shown only when N is not 0; entries are numbered by their place in the file.
+- `Fields that two sources set differently (N):` lists the instruments, one per line, with the name of the field and the kinds of source: the one that decides, then each that says something else, as `<field>: <decides> differs from <other> [and <other>]`. The kinds are `isin override`, `ticker override`, `name override`, `benchmark` and `watchlist`, so it covers an override against the watchlist or a benchmark, a benchmark against the watchlist, and an override by ISIN against one by name. No value is shown. Shown only when N is not 0.
+- An ETF without `etf_kind` is listed with the override to copy, `- {match: {isin: …}, etf_kind: <broad or narrow>}`.
+- A broker ISIN that fails its check digit is listed under `Not valid ISIN from the broker`, unless an override supplies the ISIN. Then that note is not shown, and `Overrides that replaced a broker ISIN` records the replacement instead.
+- The files named in the suggestions are the ones the settings are read from. An override goes to `config/local/instrument_overrides.yaml` under the profiles that read local files (`dev`, `prod`) and to `config/instrument_overrides.yaml` under the others. A market text goes to the mapping file that was loaded for the broker (such as `config/local/brokers/nordnet.yaml` when a local file replaces the shipped one); for a broker that is not enabled, `status` offers only the override suggestion (not an edit of `<brokers.mappings_folder>/<broker>.yaml`) and adds the line `<broker> is not enabled: its mapping applies once it is enabled again`.
+- A disabled broker keeps the last `markets` map that was used for it (research R10): rows that resolved through it stay resolved, and no market is turned into `unknown_market` by disabling. A row of it that was never resolved, whose market text is in that map, resolves as soon as an override or a transaction gives it an ISIN.
+- A failure in resolution while `status` runs is an unexpected error: `Unexpected error: <type> (run id <id>)` on standard error, exit code 1, logged by type only. The stored imports and instruments are untouched.
 - Past instruments resolved without trouble are only counted.
 - With an empty database: `Instruments` then `  none yet`.
-- When an import holds the lock: the stored result, with `Import running: instruments may be out of date.` under the heading.
-- Exit codes unchanged: 0 when the database could be read.
+- When `status` needed to resolve and an import holds the lock: `status` writes nothing and shows a fresh result, made in memory from the current settings and the stored sources (not the stored links), with `Import running: instruments may be out of date.` under the heading.
+- Exit codes unchanged: 0 when the database could be read; 1 when it could not, or on an unexpected error.

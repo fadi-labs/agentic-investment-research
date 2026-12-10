@@ -13,14 +13,21 @@ import psycopg
 import pytest
 import sqlalchemy.exc
 from psycopg import errors, sql
+from psycopg.types.json import Jsonb
 
-from agentic_investment_research.application.instruments import RunMarker
+from agentic_investment_research.application.instruments import (
+    ResolutionConfig,
+    RunMarker,
+    resolve_instruments,
+)
 from agentic_investment_research.application.settings_models import DatabaseSettings
 from agentic_investment_research.domain.instruments import (
+    BenchmarkEntry,
     HoldingRef,
     Identity,
     Instrument,
     Link,
+    ListedInstrument,
     ReferenceFields,
     Resolution,
     SleeveProblem,
@@ -28,6 +35,7 @@ from agentic_investment_research.domain.instruments import (
     TransactionRef,
     Unresolved,
 )
+from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.database.instruments import (
     PostgresInstrumentStore,
 )
@@ -149,6 +157,7 @@ COLUMNS = {
         "inputs_hash",
         "last_import_file_id",
         "resolved_at",
+        "markets",
     },
 }
 
@@ -695,6 +704,7 @@ def test_the_run_marker_is_one_row(migrated: DatabaseSettings) -> None:
             inputs_hash="a" * 64,
             last_import_file_id=None,
             resolved_at=NOW,
+            markets=Jsonb({}),
         )
 
         for bad in (
@@ -707,10 +717,15 @@ def test_the_run_marker_is_one_row(migrated: DatabaseSettings) -> None:
                     "instrument_resolution",
                     last_import_file_id=None,
                     resolved_at=NOW,
+                    markets=Jsonb({}),
                     **bad,
                 )
         with pytest.raises(errors.CheckViolation):
             connection.execute("update instrument_resolution set inputs_hash = 'x'")
+        with pytest.raises(errors.CheckViolation):  # the maps are an object
+            connection.execute("update instrument_resolution set markets = '[]'")
+        with pytest.raises(errors.NotNullViolation):
+            connection.execute("update instrument_resolution set markets = null")
         with pytest.raises(errors.NotNullViolation):
             connection.execute("update instrument_resolution set resolved_at = null")
 
@@ -726,6 +741,7 @@ def test_the_run_marker_may_name_the_last_import(migrated: DatabaseSettings) -> 
             inputs_hash=None,
             last_import_file_id=sources.file,
             resolved_at=NOW,
+            markets=Jsonb({}),
         )
         with pytest.raises(errors.ForeignKeyViolation):
             connection.execute(
@@ -1102,6 +1118,35 @@ def test_the_marker_is_replaced_only_when_the_inputs_changed(
     assert store.run_marker() == with_file
 
 
+def test_the_marker_keeps_the_market_maps_and_replaces_them_when_they_change(
+    store: PostgresInstrumentStore,
+) -> None:
+    wanted = resolution()
+    maps = {
+        "nordnet": {"Synthetic Copenhagen": "XCSE", "Nasdaq Ø": "XNAS"},
+        "examplebroker": {},
+    }
+    first = replace(MARKER, markets=maps)
+    store.write(wanted, first)
+    marker = store.run_marker()
+    assert marker is not None
+    assert marker.markets == maps
+    assert marker == first
+
+    # The same maps with a later time: nothing is written
+    same = store.write(
+        replace(wanted, instruments=store.instruments()),
+        replace(first, resolved_at=NOW + timedelta(days=1)),
+    )
+    assert not same.marker_written
+
+    # Only a map differs, with the same hash and import: the marker is replaced
+    other = replace(first, markets={"nordnet": {"Synthetic Copenhagen": "XCSE"}})
+    changed = store.write(replace(wanted, instruments=store.instruments()), other)
+    assert changed.marker_written
+    assert store.run_marker() == other
+
+
 def test_a_changed_field_changes_only_that_instrument(
     migrated: DatabaseSettings, store: PostgresInstrumentStore, ledger: Ledger
 ) -> None:
@@ -1287,3 +1332,45 @@ def test_amounts_and_quantities_are_not_read_by_the_store(
         values = repr(dataclasses.asdict(source))
         for number in (Decimal("152.30"), Decimal("1250"), Decimal("-1552.00")):
             assert str(number) not in values
+
+
+def test_a_benchmark_follows_the_setting_and_its_instrument_is_kept(
+    store: PostgresInstrumentStore,
+) -> None:
+    def config(*benchmarks: tuple[str, Identity]) -> ResolutionConfig:
+        return ResolutionConfig(
+            benchmarks=tuple(
+                BenchmarkEntry(
+                    market=market,
+                    instrument=ListedInstrument(name="Synthetic Index", identity=it),
+                )
+                for market, it in benchmarks
+            )
+        )
+
+    clock = FrozenClock(NOW)
+
+    first = resolve_instruments(
+        store, clock, markets={}, config=config(("XCSE", LISTED))
+    )
+    assert store.benchmarks() == {"XCSE": LISTED}
+    assert (first.new, first.in_use) == (1, 1)
+    kept = {i.identity: i.id for i in store.instruments()}
+
+    # The setting changes to another instrument: the row is replaced
+    replaced = resolve_instruments(
+        store, clock, markets={}, config=config(("XCSE", OTHER))
+    )
+    assert store.benchmarks() == {"XCSE": OTHER}
+    assert replaced.new == 1
+    assert {i.identity: i.id for i in store.instruments()}[LISTED] == kept[LISTED]
+
+    # The setting becomes null: the row goes, and both instruments stay
+    removed = resolve_instruments(store, clock, markets={}, config=config())
+    assert store.benchmarks() == {}
+    assert removed.changed
+    assert {i.identity for i in store.instruments()} == {LISTED, OTHER}
+
+    # Nothing changed: nothing is written
+    again = resolve_instruments(store, clock, markets={}, config=config())
+    assert again.changed is False

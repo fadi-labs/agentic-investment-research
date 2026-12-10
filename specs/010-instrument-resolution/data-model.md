@@ -14,7 +14,7 @@ Entities, pure functions and tables for [spec.md](spec.md). Reasons are in [rese
 | `Unresolved` (reason) | `missing_isin`, `ambiguous_isin`, `missing_market`, `unknown_market`, `ambiguous_exchange`, `missing_currency`, `conflicting_overrides` | |
 | `SleeveProblem` | `missing_type`, `no_sleeve_rule`, `conflicting_sleeve_rules` (with the tags) | |
 | `ResolutionInputs` | holding sources (ref, broker, account, name, isin, ticker, market text, currency, is_current), transaction sources (ref, broker, account, type, name, isin, ticker, price currency), overrides, watchlist entries, benchmarks, markets maps per broker, market lists, sleeve rules, stored instruments | Plain values; no settings object |
-| `Resolution` | instruments (stored ones changed, new ones, completed past ones), links, benchmarks, notes (`invalid_isin`, override replaced broker ISIN, conflicts, unused overrides) | |
+| `Resolution` | instruments (stored ones changed, new ones, completed past ones), links, benchmarks, notes (`invalid_isin`, override replaced broker ISIN (also when the broker's was not valid), conflicts, unused overrides, `reference_disagrees` with the kinds of source that differ) | |
 
 Pure functions, each test-first:
 
@@ -67,7 +67,7 @@ Check: exactly one of (`snapshot_id` with `row_number`) and `transaction_id`; ex
 
 ### `instrument_resolution`
 
-One row (`id` = 1, checked): `inputs_hash` char(64), `last_import_file_id` bigint, `resolved_at` timestamptz.
+One row (`id` = 1, checked): `inputs_hash` char(64), `last_import_file_id` bigint, `resolved_at` timestamptz, `markets` jsonb not null (checked to be an object): broker to market text to MIC, as the last run used each broker's map. A broker that is not enabled keeps its last map here (research R10). It is mapping text from the settings, not holdings. Migration `0003` is not on `main` yet, so it holds this column and no `0004` was added.
 
 ## Unchanged
 

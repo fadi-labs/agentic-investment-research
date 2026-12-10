@@ -885,6 +885,7 @@ LogFieldName = Literal[
     "instruments_completed",
     "instruments_unresolved",
     "links_changed",
+    "skipped",
     "error_type",
     "error_location",
 ]

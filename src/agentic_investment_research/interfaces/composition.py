@@ -10,11 +10,18 @@ from agentic_investment_research.application.clock import Clock
 from agentic_investment_research.application.importing import (
     ConfirmAsOf,
     HashKeyMissing,
+    ImportRunning,
     ImportSummary,
     hash_key_missing,
     import_exports,
 )
-from agentic_investment_research.application.instruments import resolve_instruments
+from agentic_investment_research.application.instruments import (
+    ResolutionConfig,
+    StatusFiles,
+    instrument_status,
+    needs_resolution,
+    resolve_instruments,
+)
 from agentic_investment_research.application.log_fields import Command, Event
 from agentic_investment_research.application.settings import LoadedSettings
 from agentic_investment_research.application.settings_models import Settings
@@ -29,7 +36,7 @@ from agentic_investment_research.infrastructure.brokers.mapping_files import (
     load_mappings,
 )
 from agentic_investment_research.infrastructure.clock import SystemClock
-from agentic_investment_research.infrastructure.settings.loader import load
+from agentic_investment_research.infrastructure.settings.loader import area_file, load
 from agentic_investment_research.infrastructure.telemetry.logs import (
     CommandLog,
     silence,
@@ -82,6 +89,11 @@ def make_clock() -> Clock:
     return SystemClock()
 
 
+def _markets_of(loaded: LoadedSettings[Settings]) -> dict[str, dict[str, str]]:
+    """The market text to MIC map of each enabled broker."""
+    return {m.broker: dict(m.mapping.markets) for m in loaded.broker_mappings}
+
+
 def run_import(
     loaded: LoadedSettings[Settings], confirm_as_of: ConfirmAsOf, clock: Clock
 ) -> ImportSummary:
@@ -123,10 +135,13 @@ def run_import(
             imports_days=settings.retention.imports_days,
         )
         # Also when no file was imported: the settings may have changed
-        markets = {m.broker: dict(m.mapping.markets) for m in loaded.broker_mappings}
+        markets = _markets_of(loaded)
         try:
             resolved = resolve_instruments(
-                PostgresInstrumentStore(settings.database), clock, markets=markets
+                PostgresInstrumentStore(settings.database),
+                clock,
+                markets=markets,
+                config=ResolutionConfig.from_settings(settings),
             )
         except Exception as error:
             # Only the type and place are logged. The imports stay stored
@@ -136,20 +151,49 @@ def run_import(
 
 
 def read_status(loaded: LoadedSettings[Settings], clock: Clock) -> StatusReport:
-    """The import status of each account. Call `prepare_database` first."""
+    """The import status of each account and the instruments. Call `prepare_database`
+    first.
+
+    Resolves instruments first when stored rows or settings changed since the last run
+    (REQ-013). It takes the import lock without waiting. While an import holds it,
+    nothing is written: the instruments shown are made fresh in memory from the
+    current settings and the stored sources, and the section says that an import is
+    running.
+    """
+    from agentic_investment_research.infrastructure.database.instruments import (
+        PostgresInstrumentStore,
+    )
     from agentic_investment_research.infrastructure.database.ledger import (
         PostgresLedger,
     )
 
     settings = loaded.settings
-    with PostgresLedger(settings.database).unit_of_work() as session:
-        return import_status(
+    ledger = PostgresLedger(settings.database)
+    store = PostgresInstrumentStore(settings.database)
+    markets = _markets_of(loaded)
+    config = ResolutionConfig.from_settings(settings)
+    running = False
+    if needs_resolution(store, markets=markets, config=config):
+        try:
+            with ledger.exclusive():
+                resolve_instruments(store, clock, markets=markets, config=config)
+        except ImportRunning:
+            running = True
+    with ledger.unit_of_work() as session:
+        report = import_status(
             session,
             settings.portfolio.accounts,
             loaded.broker_mappings,
             clock,
             ZoneInfo(settings.markets.timezone),
         )
+    files = StatusFiles(
+        overrides=area_file("instrument_overrides", loaded.profile),
+        mappings_folder=settings.brokers.mappings_folder,
+        mappings={m.broker: m.source for m in loaded.broker_mappings},
+    )
+    found = instrument_status(store, markets=markets, files=files, config=config)
+    return replace(report, instruments=replace(found, import_running=running))
 
 
 def start_command_log(

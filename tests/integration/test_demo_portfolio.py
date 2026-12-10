@@ -219,7 +219,9 @@ def test_status_on_an_empty_database(
         "    transactions  no imports yet\n"
         "  pension (Demo, pension)\n"
         "    holdings      no imports yet\n"
-        "    transactions  no imports yet\n",
+        "    transactions  no imports yet\n"
+        "Instruments\n"
+        "  none yet\n",
     )
 
 
@@ -242,7 +244,9 @@ def test_status_after_the_demo_shows_each_account_and_kind(
     assert run(loaded).succeeded
 
     # Imported at 11:00 in Copenhagen on 2 October; each kind shows its last file
-    assert status(loaded, monkeypatch, capsys) == (
+    code, output = status(loaded, monkeypatch, capsys)
+    imports, _, instruments = output.partition("Instruments\n")
+    assert (code, imports) == (
         0,
         "Imports\n"
         "  depot (Demo depot, regular)\n"
@@ -254,3 +258,5 @@ def test_status_after_the_demo_shows_each_account_and_kind(
         "snapshot as of 2026-06-30\n"
         "    transactions  last 2026-10-02 11:00, 3 days ago, 3 new, 9 duplicate\n",
     )
+    # What the instruments section says about the demo is tested with its overrides
+    assert instruments.startswith("  ")

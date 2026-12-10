@@ -31,6 +31,9 @@ from agentic_investment_research.infrastructure.settings.yaml_values import (
 
 _PREFIX = "AIR_"
 _PROFILE = f"{_PREFIX}PROFILE"
+_LOCAL_FOLDER = "config/local"
+# Real accounts and limits must not show up in demos or affect tests
+_PROFILES_WITH_LOCAL_FILES: tuple[Profile, ...] = ("dev", "prod")
 _AREAS_WITH_INSTRUMENTS = ("portfolio", "watchlist", "markets", "instrument_overrides")
 # python-dotenv also accepts lines without "=", other names and values over many lines
 _ENV_LINE = re.compile(r"(export[ \t]+)?\w+[ \t]*=.*")
@@ -53,6 +56,14 @@ class _Variable(NamedTuple):
     text: str
     source: str
     line: int | None = None  # in .env
+
+
+def area_file(area: str, profile: Profile) -> str:
+    """The file to put an area's settings in, relative to the repository root: the
+    local file under `dev` and `prod`, which read it, else the shipped file, which is
+    the one that `demo` and `test` read."""
+    folder = _LOCAL_FOLDER if profile in _PROFILES_WITH_LOCAL_FILES else "config"
+    return f"{folder}/{area}.yaml"
 
 
 def load[M: BaseModel](
@@ -146,17 +157,16 @@ class _Loader[M: BaseModel]:
         if not self._exists(folder) or self._list_folder(folder) is not None:
             path = f"{folder}/{profile}.yaml"
             self._merge_file(self._read_map(path), _Source(path, ()))
-        # Real accounts and limits must not show up in demos or affect tests
-        if profile in ("dev", "prod") and self._exists("config/local"):
+        if profile in _PROFILES_WITH_LOCAL_FILES and self._exists(_LOCAL_FOLDER):
             self._add_local_files(areas)
 
     def _add_local_files(self, areas: list[str]) -> None:
-        files = self._list_folder("config/local")
+        files = self._list_folder(_LOCAL_FOLDER)
         if files is None:
             return
-        self._check_file_names("config/local", files, areas)
+        self._check_file_names(_LOCAL_FOLDER, files, areas)
         for area in areas:
-            path = f"config/local/{area}.yaml"
+            path = f"{_LOCAL_FOLDER}/{area}.yaml"
             if self._exists(path):
                 self._add_area_file(path, area)
 
