@@ -115,7 +115,8 @@ Every key not marked optional is required, and unknown keys are errors. Position
 | `<kind>.date_format` | `iso`, or `%d`, `%m` and `%Y` once each with one separator, such as `%d-%m-%Y` |
 | `<kind>.header_row` | Whole number, 1 or more. Lines before it are skipped unread |
 | `<kind>.columns` | Canonical field to source column: a header name, or `{position: <n>, header: <name>}` where a name repeats. Every required field is bound; no column is bound twice |
-| `<kind>.currency_of` | Each bound amount field to the bound currency field that holds its currency |
+| `<kind>.currency_of` | Each bound amount field to the bound currency field that holds its currency, or a list of them: the first one the row fills is used |
+| `<kind>.drop_without_currency` | Optional. Amount fields in `currency_of`, other than required ones, to leave out with a warning when the row fills none of their currencies. A `buy`, `sell` or `split` that is not a reversal still needs its price |
 | `<kind>.types` | `transactions` only. Broker type to a canonical type (not `unclassified`), or to `{type: <canonical type>, reversal: true}`. Matched regardless of case and surrounding spaces |
 | `<kind>.signs` | Optional, `transactions` only. Canonical type to number field to `as_is`, `negate`, `positive` or `negative` |
 | `<kind>.fx_direction` | `transactions` only, required exactly when `fx_rate` is bound: `amount_per_price` or `price_per_amount` |

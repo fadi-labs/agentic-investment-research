@@ -318,15 +318,24 @@ class _Parser:
             if values[field] is None:
                 self._field_error(row, field, "required field is empty")
                 wrong.add(field)
-        for field, currency in self._section.currency_of.items():
-            if values.get(field) is not None and currency not in wrong:
-                if values.get(currency) is None:
-                    self._field_error(
-                        row, currency, f"the currency of {field} is empty"
-                    )
-                    wrong.add(currency)
+        dropped: list[str] = []  # amounts that no column gives a currency
+        for field in self._section.currency_of:
+            currencies = self._section.currency_fields(field)
+            if values.get(field) is None or wrong.intersection(currencies):
+                continue
+            if any(values.get(name) is not None for name in currencies):
+                continue
+            if field in self._section.drop_without_currency:
+                values[field] = None
+                dropped.append(field)
+            else:
+                self._currency_error(row, field)
+                wrong.add(currencies[0])
         if self._kind is ExportKind.HOLDINGS:
-            return None if wrong else self._holding(row, values)
+            if wrong:
+                return None
+            self._warn_dropped(row, dropped)
+            return self._holding(row, values)
         section = self._section
         assert isinstance(section, TransactionsMapping)
         if section.dedup == "broker_txn_id" and values.get("broker_txn_id") is None:
@@ -338,9 +347,27 @@ class _Parser:
         kind, reversal = self._type(row, values["type"])
         if self._pair_has_nul(row, cells):
             wrong.add("pair_ref")
-        if wrong or self._breaks_type_rules(row, kind, values):
+        # A buy, sell or split cannot lose its price. A reversal can: the row it
+        # cancels holds it
+        needed: frozenset[str] = frozenset()
+        if kind in NEEDS_QUANTITY_AND_PRICE and not reversal:
+            needed = frozenset({"quantity", "price"})
+        for field in [f for f in dropped if f in needed]:
+            self._currency_error(row, field)
+            wrong.add(field)
+        if wrong or self._breaks_type_rules(row, kind, values, dropped):
             return None
+        self._warn_dropped(row, dropped)
         return self._transaction(row, cells, values, kind, reversal)
+
+    def _currency_error(self, row: int, field: str) -> None:
+        first = self._section.currency_fields(field)[0]
+        self._field_error(row, first, f"the currency of {field} is empty")
+
+    def _warn_dropped(self, row: int, fields: list[str]) -> None:
+        for field in fields:
+            reason = f"{field} has no currency; imported without it"
+            self.warnings.append(RowWarning(self._kind, row, reason))
 
     def _pair_has_nul(self, row: int, cells: list[str]) -> bool:
         """Whether a cancellation pair column holds a NUL, recorded as an error."""
@@ -352,12 +379,21 @@ class _Parser:
         return found
 
     def _breaks_type_rules(
-        self, row: int, kind: TransactionType, values: dict[str, Value]
+        self,
+        row: int,
+        kind: TransactionType,
+        values: dict[str, Value],
+        dropped: list[str],
     ) -> bool:
         """Check what a type needs. The row's other fields are valid."""
         broken = False
         if kind in NEEDS_QUANTITY_AND_PRICE:
-            missing = [f for f in ("quantity", "price") if values.get(f) is None]
+            # A price left out above does not count: only a reversal still has one
+            missing = [
+                f
+                for f in ("quantity", "price")
+                if values.get(f) is None and f not in dropped
+            ]
             if missing:
                 self._error(row, None, f"{kind} needs {' and '.join(missing)}")
                 broken = True
@@ -395,7 +431,8 @@ class _Parser:
         if value is None:
             return None
         assert isinstance(value, Decimal)
-        currency = values.get(self._section.currency_of[field])
+        currencies = self._section.currency_fields(field)
+        currency = next((values[c] for c in currencies if values.get(c)), None)
         assert isinstance(currency, str)
         return Amount(value, currency)
 

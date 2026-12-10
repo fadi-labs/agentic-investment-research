@@ -193,7 +193,10 @@ class _KindMapping(SettingsModel):
     date_format: Annotated[str, BeforeValidator(_date_format)]
     header_row: _WholeNumber
     columns: dict[str, Column]
-    currency_of: dict[str, str]
+    # One currency field, or several: the first one the row fills is used
+    currency_of: dict[str, str | Annotated[list[str], Field(min_length=1)]]
+    # Amounts left out, with a warning, when the row fills none of their currencies
+    drop_without_currency: list[str] = []
     sensitive: Sensitive | None = None
 
     @model_validator(mode="after")
@@ -259,17 +262,34 @@ class _KindMapping(SettingsModel):
         for field in sorted(amounts & self.columns.keys()):
             if field not in self.currency_of:
                 yield ("currency_of",), f"must give the currency of {field}"
-        for field, currency in self.currency_of.items():
+        for field in self.currency_of:
             if field not in amounts or field not in self.columns:
                 yield (
                     ("currency_of", field),
                     "must be an amount field that is bound in columns",
                 )
-            elif currency not in CURRENCY_FIELDS or currency not in self.columns:
+            elif not all(
+                name in CURRENCY_FIELDS and name in self.columns
+                for name in self.currency_fields(field)
+            ):
                 yield (
                     ("currency_of", field),
                     "must name a currency field that is bound in columns",
                 )
+        optional = amounts - REQUIRED_FIELDS[self.kind]
+        if any(
+            field not in optional or field not in self.currency_of
+            for field in self.drop_without_currency
+        ):
+            yield (
+                ("drop_without_currency",),
+                "must list only optional amount fields that are in currency_of",
+            )
+
+    def currency_fields(self, field: str) -> list[str]:
+        """The currency fields of an amount field, in the order they are tried."""
+        named = self.currency_of[field]
+        return [named] if isinstance(named, str) else named
 
 
 class HoldingsMapping(_KindMapping):

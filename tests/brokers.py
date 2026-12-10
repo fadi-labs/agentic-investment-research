@@ -104,9 +104,10 @@ def nordnet() -> Values:
                 "amount": "amount_currency",
                 "cost_basis": "cost_basis_currency",
                 "realised_result": "realised_result_currency",
-                "price": "realised_result_currency",
+                "price": ["realised_result_currency", "cost_basis_currency"],
                 "brokerage": "brokerage_currency",
             },
+            "drop_without_currency": ["price"],
             "types": {
                 "Indsættelse": "deposit",
                 "Indbetaling": "deposit",
