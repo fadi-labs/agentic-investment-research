@@ -132,3 +132,12 @@ def test_errors_and_warnings_read_as_in_the_contract() -> None:
     assert str(RowWarning(kind, 21, "unreadable type")) == (
         "transactions, row 21: unreadable type"
     )
+
+
+def test_a_warning_may_be_about_the_whole_file() -> None:
+    """Spec 009: a file-level warning has no row. Row warnings read as before."""
+    whole = RowWarning(ExportKind.HOLDINGS, None, "no holdings: the snapshot is empty")
+
+    assert whole.row is None
+    assert str(whole) == "holdings: no holdings: the snapshot is empty"
+    assert str(RowWarning(ExportKind.HOLDINGS, 3, "x")) == "holdings, row 3: x"

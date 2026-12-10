@@ -1,25 +1,41 @@
 import _thread
 import json
+import os
 import socket
 import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import suppress
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.metadata import version
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 
-from agentic_investment_research.application.settings_models import LoggingSettings
+from agentic_investment_research.application.clock import Clock
+from agentic_investment_research.application.importing import (
+    ConfirmAsOf,
+    ImportSummary,
+    import_exports,
+)
+from agentic_investment_research.application.settings import LoadedSettings
+from agentic_investment_research.application.settings_models import (
+    LoggingSettings,
+    Settings,
+)
+from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.telemetry.logs import (
     silence,
     start_logging,
 )
 from agentic_investment_research.infrastructure.telemetry.traces import Tracing
 from agentic_investment_research.interfaces.cli.main import main
+from tests.importing import planted_import
 
 pytestmark = pytest.mark.usefixtures("restored_process")
 
@@ -530,3 +546,72 @@ def test_ctrl_c_ends_the_wait_at_once(start: Start, receiver: Receiver) -> None:
         span.end()
 
     assert time.perf_counter() - before < 4
+
+
+# Spec 009: the span of a whole import holds no name, hash, account or cell
+# (US3-AS7, SC-005)
+
+IMPORT_NOW = datetime(2026, 12, 9, 20, 15, tzinfo=UTC)
+
+
+def test_the_import_command_span_holds_only_known_fields(
+    root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(root)
+    for name in list(os.environ):
+        if name.upper().startswith("AIR_"):
+            monkeypatch.delenv(name)
+    tracing = {
+        "exporter": "console",
+        "otlp_endpoint": "http://localhost:4318/v1/traces",
+        "otlp_timeout_seconds": 5,
+    }
+    monkeypatch.setenv("AIR_LOGGING__TRACING", json.dumps(tracing))
+    account = {"id": "depot", "broker": "nordnet", "type": "regular", "label": "A"}
+    monkeypatch.setenv("AIR_PORTFOLIO__ACCOUNTS", json.dumps([account]))
+    planted = planted_import(IMPORT_NOW)
+
+    def run_import(
+        loaded: LoadedSettings[Settings], confirm_as_of: ConfirmAsOf, clock: Clock
+    ) -> ImportSummary:
+        return import_exports(
+            folder=planted.folder,
+            reader=planted.reader,
+            store=planted.store,
+            clock=FrozenClock(IMPORT_NOW),
+            zone=ZoneInfo(loaded.settings.markets.timezone),
+            confirm_as_of=confirm_as_of,
+            accounts=loaded.settings.portfolio.accounts,
+            max_file_mb=loaded.settings.brokers.max_file_mb,
+            imports_days=loaded.settings.retention.imports_days,
+        )
+
+    monkeypatch.setattr(f"{APP}.prepare_database", lambda loaded: None)
+    monkeypatch.setattr(f"{APP}.run_import", run_import)
+    monkeypatch.setattr("sys.argv", ["agentic-investment-research", "import"])
+
+    assert main() == 1
+
+    output = capsys.readouterr()
+    written = [json.loads(line) for line in output.err.splitlines()]
+    spans = [line for line in written if "event" not in line]
+    (span,) = spans
+    assert span["name"] == "import"
+    assert span["attributes"]["command"] == "import"
+    assert span["attributes"]["outcome"] == "failed"
+    assert set(span["attributes"]) <= {
+        "command",
+        "profile",
+        "settings_hash",
+        "settings_version",
+        "duration_ms",
+        "outcome",
+        "error_type",
+        "error_location",
+        "run_id",
+        "correlation_id",
+    }
+    events = [line["event"] for line in written if "event" in line]
+    assert events.count("import_file_failed") == 3
+    for value in planted.secrets:
+        assert value not in output.err, value

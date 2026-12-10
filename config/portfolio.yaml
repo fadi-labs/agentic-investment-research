@@ -2,7 +2,8 @@
 currencies: [DKK, USD, EUR]
 base_currency: DKK
 # Each account has an id, broker, type and label. The id is a short name you
-# choose, never the broker's account number.
+# choose, never the broker's account number. For now, at most one account per
+# broker: exports are matched to their account by the broker.
 accounts: []
 # Instrument, tag or instrument type to sleeve: core, core_stock or opportunity
 sleeve_rules:

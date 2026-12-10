@@ -133,7 +133,7 @@ Raw exports do not stay on disk longer than `retention.imports_days` (NFR-013).
 
 **Independent Test**: Plant files with set modification times in `processed/` and `failed/` and run `import` with an empty import folder.
 
-The age of a file in `processed/` or `failed/` counts from when `import` moved it there: the move sets the file's modification time to the move time. A file the investor put there by hand counts from its own modification time.
+The age of a file in `processed/` or `failed/` counts from when `import` moved it there: the move sets the file's modification time to the move time. A file the investor put there by hand counts from its own modification time. A file moved by the current run, and its error report, are never deleted by that run's retention, even when its modification time could not be set.
 
 **Acceptance Scenarios**:
 
@@ -195,7 +195,7 @@ For the maintainer: synthetic exports that later slices and the Phase 3 and 5 en
 - **REQ-015** (FR-081): `import` MUST print a per-file summary (broker, kind, outcome, counts, and the error report's location for a failed file) and exit 0 only when every file was imported or was a duplicate.
 - **REQ-016** (NFR-055): Repositories and the import MUST have integration tests against a real PostgreSQL. The de-duplication and order-independence MUST have a property test.
 - **REQ-017** (supporting): A synthetic demo portfolio MUST exist under `tests/fixtures/synthetic/demo/` as in User Story 7, with a README, and an integration test MUST import it and the examplebroker samples.
-- **REQ-018** (supporting): brd/07, brd/08 (the one-account rule, `--as-of` and `--yes`), the domain model (new fields), the threat model (T13, error reports) and the README (how to import) MUST be updated to match this spec.
+- **REQ-018** (supporting): brd/07 (including `--as-of` and `--yes`), brd/08 (the one-account rule), the domain model (new fields), the threat model (T13, error reports) and the README (how to import) MUST be updated to match this spec.
 
 ### Key Entities
 

@@ -196,6 +196,9 @@ class PortfolioSettings(SettingsModel):
     def _unique_account_ids(cls, value: list[AccountSettings]) -> list[AccountSettings]:
         if len({account.id for account in value}) < len(value):
             raise PydanticCustomError("duplicate", "must not repeat an id")
+        # Several accounts per broker are not supported yet (decision-log row 8)
+        if len({account.broker for account in value}) < len(value):
+            raise PydanticCustomError("duplicate", "must not repeat a broker")
         return value
 
 

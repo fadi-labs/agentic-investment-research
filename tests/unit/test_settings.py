@@ -116,7 +116,10 @@ def test_whole_number_becomes_decimal(
     ("setting", "value"),
     [
         ("portfolio.currencies", ["DKK"]),
-        ("portfolio.accounts", [ACCOUNT, {**ACCOUNT, "id": "pension"}]),
+        (
+            "portfolio.accounts",
+            [ACCOUNT, {**ACCOUNT, "id": "pension", "broker": "other"}],
+        ),
         ("portfolio.sleeve_rules", {}),
         ("portfolio.sleeve_rules", {"synthetic": "opportunity"}),
         ("policy.review_drop_threshold", Decimal("0.0001")),
@@ -802,6 +805,12 @@ def test_every_setting_is_required(documented: Values) -> None:
         ("portfolio.currencies", ["DKK", "x"], "must be three capital letters"),
         ("portfolio.currencies", ["DKK", "DKK"], "must not repeat a currency"),
         ("portfolio.accounts", [ACCOUNT, ACCOUNT], "must not repeat an id"),
+        # One account per broker for now (spec 009, US4-AS5)
+        (
+            "portfolio.accounts",
+            [ACCOUNT, {**ACCOUNT, "id": "second", "label": "Synthetic two"}],
+            "must not repeat a broker",
+        ),
         ("portfolio.base_currency", "SEK", "must be one of currencies"),
         ("budget.model_monthly_cap", 30, "must not be above model_monthly_cap"),
     ],

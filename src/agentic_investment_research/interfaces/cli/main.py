@@ -4,14 +4,34 @@ import argparse
 import logging
 import os
 import sys
+from collections.abc import Callable
 from contextlib import suppress
+from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
+from typing import NoReturn
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import yaml
 from pydantic import BaseModel
 
+from agentic_investment_research.application.clock import local_date
+from agentic_investment_research.application.database import DatabaseError
 from agentic_investment_research.application.health import check_health
+from agentic_investment_research.application.importing import (
+    AsOfAnswer,
+    ConfirmAsOf,
+    FileOutcome,
+    HashKeyMissing,
+    HeldReason,
+    ImportRunning,
+    ImportSummary,
+    Note,
+)
+from agentic_investment_research.application.importing import (
+    Outcome as FileResult,
+)
 from agentic_investment_research.application.log_fields import (
     Command,
     Outcome,
@@ -24,11 +44,19 @@ from agentic_investment_research.application.settings import (
     masked,
     settings_hash,
 )
-from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.application.settings_models import (
+    BrokersSettings,
+    Settings,
+)
+from agentic_investment_research.application.status import KindStatus, StatusReport
+from agentic_investment_research.domain.portfolio import AsOfSource, FailureReason
 from agentic_investment_research.interfaces.composition import (
     load_settings,
+    make_clock,
     prepare_database,
     prepare_telemetry,
+    read_status,
+    run_import,
     start_command_log,
     start_command_span,
 )
@@ -37,12 +65,10 @@ _logger = logging.getLogger(__name__)
 
 # Later phases build these (FR-081)
 _STUBS: dict[Command, str] = {
-    "import": "import broker files",
     "run": "show what changed since the last run",
     "report": "show a research report",
     "allocate": "suggest how to invest an amount",
     "sell-check": "check what selling a holding would mean",
-    "status": "show the latest runs and the age of the data",
     "scorecard": "show how earlier research turned out",
 }
 
@@ -82,13 +108,232 @@ def _show_config(loaded: LoadedSettings[BaseModel]) -> None:
     print(text.encode(encoding, "backslashreplace").decode(encoding), end="")
 
 
-def _execute(command: Command, loaded: LoadedSettings[Settings]) -> Outcome:
+@dataclass(frozen=True)
+class _ImportOptions:
+    as_of: date | None
+    yes: bool
+    usage_error: Callable[[str], NoReturn]
+
+
+_INVALID_DATE = "Give a date as YYYY-MM-DD, not after today."
+_HELD = {
+    HeldReason.NO_ACCOUNT: "no account for {broker} in portfolio.accounts",
+    HeldReason.OTHER_ACCOUNT: "the export belongs to another {broker} account "
+    "(account {account}), which is not supported yet, or "
+    "AIR_BROKERS__ACCOUNT_HASH_KEY has changed",
+    HeldReason.NO_SNAPSHOT_DATE: "no snapshot date: run in a terminal, or give "
+    "--as-of or --yes",
+    HeldReason.UNREADABLE: "could not be read (open in another program?)",
+}
+_NOTES = {
+    Note.NOT_CURRENT: "not the current snapshot, a later one exists",
+    Note.NOT_MOVED: "could not be moved; the next import records it again",
+    Note.NO_REPORT: "moved to failed, but its error report could not be written",
+}
+
+
+def _say(text: str = "", end: str = "\n") -> None:
+    """Print, escaping what the terminal cannot show."""
+    encoding = sys.stdout.encoding or "utf-8"
+    shown = text.encode(encoding, "backslashreplace").decode(encoding)
+    print(shown, end=end, flush=not end)
+
+
+def _shown(name: str) -> str:
+    """A file name, with characters that could control the terminal escaped."""
+    return "".join(c if c.isprintable() else ascii(c)[1:-1] for c in name)
+
+
+def _iso_date(text: str) -> date:
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError("must be a date as YYYY-MM-DD") from None
+
+
+def _confirm(options: _ImportOptions, today: date) -> ConfirmAsOf:
+    """How the snapshot date of a holdings export without one is found."""
+    if options.as_of is not None:
+        given = options.as_of
+        return lambda name, file_date: AsOfAnswer(given, AsOfSource.USER)
+    if options.yes:
+        return lambda name, file_date: AsOfAnswer(file_date, AsOfSource.FILE_TIME)
+    if not sys.stdin.isatty():
+        return lambda name, file_date: None
+
+    def ask(name: str, file_date: date) -> AsOfAnswer | None:
+        while True:
+            _say(
+                f"Snapshot date for {_shown(name)} [{file_date.isoformat()}]: ", end=""
+            )
+            line = sys.stdin.readline()
+            if not line:
+                _say()
+                return None  # end of input
+            text = line.strip()
+            if not text:
+                return AsOfAnswer(file_date, AsOfSource.FILE_TIME)
+            with suppress(ValueError):
+                typed = date.fromisoformat(text)
+                if typed <= today:
+                    return AsOfAnswer(typed, AsOfSource.USER)
+            _say(_INVALID_DATE)
+
+    return ask
+
+
+def _plural(count: int, word: str) -> str:
+    return f"{count} {word}{'' if count == 1 else 's'}"
+
+
+def _file_line(outcome: FileOutcome, brokers: BrokersSettings) -> str:
+    known = outcome.broker is not None and outcome.kind is not None
+    parts = [f"{outcome.broker} {outcome.kind}"] if known else []
+    result = outcome.outcome
+    if result is FileResult.IMPORTED:
+        counts = [f"imported, {outcome.rows_new} new"]
+        if outcome.rows_duplicate:
+            counts.append(f"{outcome.rows_duplicate} duplicate")
+        if outcome.warnings:
+            counts.append(_plural(len(outcome.warnings), "warning"))
+        text = ", ".join(counts)
+    elif result is FileResult.DUPLICATE:
+        text = "duplicate file"
+    elif result is FileResult.HELD:
+        assert outcome.held is not None
+        reason = _HELD[outcome.held].format(
+            broker=outcome.broker, account=outcome.account_id
+        )
+        text = f"held back: {reason}"
+    else:
+        reasons = {
+            FailureReason.TOO_LARGE: f"larger than {brokers.max_file_mb} MB",
+            FailureReason.UNRECOGNISED: "matched no enabled mapping",
+            FailureReason.INVALID_ROWS: _plural(outcome.error_count, "error"),
+            FailureReason.INTERNAL_ERROR: "internal error",
+        }
+        text = ", ".join(
+            ["failed"] + ([reasons[outcome.reason]] if outcome.reason else [])
+        )
+        if outcome.report:
+            text += f"; report {outcome.report}"
+    notes = "".join(f"; {_NOTES[note]}" for note in outcome.notes)
+    return f"{_shown(outcome.name)}: {', '.join([*parts, text])}{notes}"
+
+
+def _print_summary(summary: ImportSummary, brokers: BrokersSettings) -> None:
+    if summary.folder_created:
+        _say(
+            f"Created {brokers.import_folder}. Save your broker exports there, then "
+            "run import again."
+        )
+    for outcome in summary.outcomes:
+        _say(_file_line(outcome, brokers))
+        for warning in outcome.warnings:
+            _say(f"  {warning}")
+    if summary.outcomes:
+        line = (
+            f"Imported {summary.count(FileResult.IMPORTED)}, "
+            f"duplicate {summary.count(FileResult.DUPLICATE)}, "
+            f"failed {summary.count(FileResult.FAILED)}, "
+            f"held back {summary.count(FileResult.HELD)}."
+        )
+    else:
+        line = f"Nothing to import in {brokers.import_folder}."
+    retention = summary.retention
+    if retention is not None:
+        line += f" Deleted {retention.deleted} old files."
+    _say(line)
+    if retention is not None and retention.not_deleted:
+        _say(f"Could not delete {retention.not_deleted} old files.")
+
+
+def _import(loaded: LoadedSettings[Settings], options: _ImportOptions) -> Outcome:
+    clock = make_clock()
+    today = local_date(clock, ZoneInfo(loaded.settings.markets.timezone))
+    if options.as_of is not None and options.as_of > today:
+        options.usage_error("argument --as-of: must not be after today")
+    try:
+        prepare_database(loaded)
+    except DatabaseError as error:
+        print(error, file=sys.stderr)
+        return "failed"
+    try:
+        summary = run_import(loaded, _confirm(options, today), clock)
+    except ImportRunning:
+        print("Another import is running.", file=sys.stderr)
+        return "failed"
+    except HashKeyMissing as error:
+        print(error, file=sys.stderr)
+        return "failed"
+    _print_summary(summary, loaded.settings.brokers)
+    return "ok" if summary.succeeded else "failed"
+
+
+def _age(days: int) -> str:
+    return "today" if days == 0 else f"{_plural(days, 'day')} ago"
+
+
+def _kind_line(status: KindStatus) -> str:
+    if status.last is None:
+        parts = ["no imports yet"]
+    else:
+        assert status.age_days is not None
+        parts = [
+            f"last {status.last:%Y-%m-%d %H:%M}",
+            _age(status.age_days),
+            f"{status.rows_new} new",
+            f"{status.rows_duplicate} duplicate",
+        ]
+        if status.as_of is not None:
+            parts.append(f"snapshot as of {status.as_of.isoformat()}")
+    if status.failed_since:
+        since = " since" if status.last is not None else ""
+        parts.append(f"{status.failed_since} failed{since}")
+    return f"    {status.kind:<14}{', '.join(parts)}"
+
+
+def _print_status(report: StatusReport) -> None:
+    _say("Imports")
+    if report.no_accounts:
+        _say("  No accounts in portfolio.accounts.")
+        return
+    for account in report.accounts:
+        _say(f"  {account.id} ({account.label}, {account.type})")
+        for kind in account.kinds:
+            _say(_kind_line(kind))
+    if report.unknown_failed:
+        files = _plural(report.unknown_failed, "file")
+        its = "its" if report.unknown_failed == 1 else "their"
+        _say(f"  {files} failed before {its} broker was known since the last import.")
+
+
+def _status(loaded: LoadedSettings[Settings]) -> Outcome:
+    try:
+        prepare_database(loaded)
+    except DatabaseError as error:
+        print(error, file=sys.stderr)
+        return "failed"
+    _print_status(read_status(loaded, make_clock()))
+    return "ok"
+
+
+def _execute(
+    command: Command,
+    loaded: LoadedSettings[Settings],
+    options: _ImportOptions | None = None,
+) -> Outcome:
     if command in _STUBS:
         print(f"{command} is not implemented yet", file=sys.stderr)
         return "not_implemented"
     outcome: Outcome = "ok"
     if command == "config show":
         _show_config(loaded)
+    elif command == "import":
+        assert options is not None
+        outcome = _import(loaded, options)
+    elif command == "status":
+        outcome = _status(loaded)
     else:
         report = check_health(loaded, prepare_database)
         for check in report.checks:
@@ -125,7 +370,7 @@ def _report(error: BaseException, run_id: str) -> int:
     return 1
 
 
-def _run(command: Command, run_id: str) -> int:
+def _run(command: Command, run_id: str, options: _ImportOptions | None = None) -> int:
     prepare_telemetry()
     try:
         loaded = load_settings()
@@ -139,7 +384,7 @@ def _run(command: Command, run_id: str) -> int:
         span = start_command_span(loaded, run_id, command)
         with log.timed():
             try:
-                outcome = _execute(command, loaded)
+                outcome = _execute(command, loaded, options)
             except BaseException:
                 _drop_unwritable_output()
                 raise
@@ -167,6 +412,22 @@ def main() -> int:
         commands.add_parser(
             stub, help=f"{description} (not implemented yet)", add_help=False
         )
+    importing = commands.add_parser(
+        "import", help="import the broker exports in the import folder"
+    )
+    choice = importing.add_mutually_exclusive_group()
+    choice.add_argument(
+        "--as-of",
+        type=_iso_date,
+        metavar="YYYY-MM-DD",
+        help="the snapshot date of each holdings export without a date",
+    )
+    choice.add_argument(
+        "--yes",
+        action="store_true",
+        help="accept each such export's modification date without asking",
+    )
+    commands.add_parser("status", help="show what was imported, and when")
     commands.add_parser(
         "health",
         help="check the settings, the database, the provider keys and Foundry",
@@ -185,8 +446,13 @@ def main() -> int:
         "config show" if arguments.command == "config" else arguments.command
     )
 
+    options = (
+        _ImportOptions(arguments.as_of, arguments.yes, importing.error)
+        if command == "import"
+        else None
+    )
     run_id = uuid4().hex
     try:
-        return _run(command, run_id)
+        return _run(command, run_id, options)
     except BaseException as error:
         return _report(error, run_id)

@@ -107,12 +107,15 @@ class RowError:
 
 @dataclass(frozen=True)
 class RowWarning:
+    """Something to know about a row, or about the whole file when `row` is None."""
+
     kind: ExportKind
-    row: int
+    row: int | None
     reason: str
 
     def __str__(self) -> str:
-        return f"{self.kind}, row {self.row}: {self.reason}"
+        place = str(self.kind) if self.row is None else f"{self.kind}, row {self.row}"
+        return f"{place}: {self.reason}"
 
 
 @dataclass(frozen=True)
@@ -123,6 +126,10 @@ class ParseResult:
     rows: tuple[HoldingRow, ...] | tuple[TransactionRow, ...]
     warnings: tuple[RowWarning, ...]
     errors: tuple[RowError, ...]
+    # The rows read without an error, even when other rows had one: a caller may
+    # check them for errors of its own, so that a report lists every error, but
+    # never stores them. Without errors they are `rows`
+    readable_rows: tuple[HoldingRow, ...] | tuple[TransactionRow, ...] = ()
 
     def __post_init__(self) -> None:
         # A file with any error must not give a single row

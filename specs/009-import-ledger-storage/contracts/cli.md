@@ -38,8 +38,10 @@ old.csv: nordnet holdings, imported, 9 new; not the current snapshot, a later on
 Imported 3, duplicate 1, failed 3, held back 1. Deleted 2 old files.
 ```
 
-- Held-back reasons: `no account for <broker> in portfolio.accounts`; `the export belongs to another <broker> account (account <id>), which is not supported yet, or AIR_BROKERS__ACCOUNT_HASH_KEY has changed`; `no snapshot date: run in a terminal, or give --as-of or --yes`.
-- Warnings are listed under their file as `  <kind>, row <n>: <reason>`.
+- Held-back reasons: `no account for <broker> in portfolio.accounts`; `the export belongs to another <broker> account (account <id>), which is not supported yet, or AIR_BROKERS__ACCOUNT_HASH_KEY has changed`; `no snapshot date: run in a terminal, or give --as-of or --yes`; `could not be read (open in another program?)`, when the file system refuses to give the file's size, bytes or time. A held-back file has no `ImportFile`.
+- An unexpected error fails only its file: `<name>: <broker> <kind>, failed, internal error; report <place>`, with the broker and kind when known. Its text is never shown or logged.
+- A failed file that moved but whose report could not be written ends with `; moved to failed, but its error report could not be written`; one that could not be moved ends with `; could not be moved; the next import records it again`.
+- Warnings are listed under their file as `  <kind>, row <n>: <reason>`. A warning about the whole file, with no row (an empty holdings snapshot), is listed as `  <kind>: <reason>`.
 - An empty import folder prints `Nothing to import in <folder>.` and the retention line.
 - Retention failures add `Could not delete <n> old files.`
 
@@ -76,10 +78,11 @@ Imports
   examplebroker (Example account, pension)
     holdings      no imports yet
     transactions  no imports yet
-  2 files matched no mapping or were too large since the last import.
+  2 files failed before their broker was known since the last import.
 ```
 
 - One block per account in `portfolio.accounts` whose broker is enabled: `<id> (<label>, <type>)`; one line per kind the mapping has.
+- The last line counts the failed files of no known broker received since the last import of any kind: too large, unrecognised, or an internal error before the file was recognised. It is left out when there are none.
 - Times in `markets.timezone`, to the minute. Age in whole days from the clock's local date.
 - No account number, account hash, amount, quantity or holding is printed.
 - With no accounts configured: `No accounts in portfolio.accounts.` Exit 0.

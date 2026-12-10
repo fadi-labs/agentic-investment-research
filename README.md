@@ -78,7 +78,7 @@ uv run pytest -n auto
 
 `docker compose up --build` builds the app image, starts PostgreSQL and runs [`health`](#health) in the app container. It ends with `app-1 exited with code 0`. PostgreSQL keeps running, so `health` on your own machine, in the `dev` profile, also passes. All tests should pass, and none is skipped.
 
-`import`, `run`, `report`, `allocate`, `sell-check`, `status` and `scorecard` are planned. For now they only say that they are not implemented yet, and exit with code 1.
+[`import` and `status`](#import-and-status) work. `run`, `report`, `allocate`, `sell-check` and `scorecard` are planned. For now they only say that they are not implemented yet, and exit with code 1.
 
 ## `health`
 
@@ -152,6 +152,37 @@ How to write values, in YAML and in variables:
 - Write `AIR_` names in capitals. On Linux and in `.env`, a name such as `air_profile` is an error.
 
 Any mistake, including an unknown setting or `AIR_` variable, stops every command with a message that says what to fix. Messages leave out values, and names that could contain a secret or a held instrument. An unknown name in `portfolio`, `watchlist`, `brokers`, `providers` or `models`, or in place of an area, is therefore reported only by its file and parent setting, or its line in `.env`.
+
+## `import` and `status`
+
+1. Add your account to `config/local/portfolio.yaml`, one per broker, with an `id` you choose, never the account number:
+
+    ```yaml
+    accounts:
+      - {id: depot, broker: nordnet, type: regular, label: Nordnet depot}
+    ```
+
+2. Set the [account hash key](#account-hash-key) in `.env`.
+3. Export the holdings and transactions files from your broker and save them in `data/imports/`. The folder is created on the first import.
+4. Run the import:
+
+    ```shell
+    uv run agentic-investment-research import
+    ```
+
+It prints one line per file, then a summary. Imported files move to `data/imports/processed/`. A file that fails moves to `data/imports/failed/`, with `<name>.error.txt` next to it, which names each bad row and column but never a value; nothing from it is stored. A file of a broker with no account, or of another account, is held back and stays in `data/imports/`. Exporting a period that overlaps the last export is fine: rows already stored are skipped. Files in `processed/` and `failed/` are deleted after `retention.imports_days`; what was imported stays.
+
+Nordnet's holdings export has no date. The import asks for one, with the file's date as the default. Give it with `--as-of 2026-12-08`, or accept each file's date with `--yes`, to run without questions.
+
+The exit code is 0 when every file was imported or was a duplicate, and 1 when any file failed or was held back.
+
+```shell
+uv run agentic-investment-research status
+```
+
+`status` shows, for each account, when each kind of export was last imported, how many rows were new, the date of the current holdings and any failures since. It never shows an amount, a quantity or an account number.
+
+The synthetic demo portfolio in `tests/fixtures/synthetic/demo/` shows what exports look like.
 
 ## Broker mappings
 

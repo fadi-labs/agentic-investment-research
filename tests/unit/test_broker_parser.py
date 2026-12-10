@@ -1070,3 +1070,141 @@ def test_file_shorter_than_its_preamble_has_no_header_row() -> None:
     result = parse(b"Preamble only\n", HOLDINGS, semicolon_holdings(3))
 
     assert [str(e) for e in result.errors] == ["holdings: has no header row"]
+
+
+# Review finding 1: PostgreSQL text cannot hold a NUL character
+
+
+@pytest.mark.parametrize(
+    ("change", "column"),
+    [
+        ({"Transaktionstekst": "Synthetic\x00text"}, "Transaktionstekst"),
+        ({"Værdipapirer": "\x00"}, "Værdipapirer"),
+        ({"Notanummer": "3000\x0000001"}, "Notanummer"),
+    ],
+)
+def test_a_nul_in_a_read_cell_is_a_row_error(
+    change: dict[str | int, str], column: str
+) -> None:
+    result = parse(transactions(PURCHASE, {**PURCHASE, "Id": "900000002", **change}))
+
+    assert result.rows == ()
+    assert [str(e) for e in result.errors] == [
+        f"transactions, row 3, {column}: contains a NUL character"
+    ]
+    assert "\x00" not in repr(result)
+
+
+def test_a_nul_in_a_cell_the_mapping_does_not_read_is_no_error() -> None:
+    result = parse(transactions({**PURCHASE, "Middelkurs": "\x00"}))
+
+    assert len(only_rows(result)) == 1
+
+
+# Review finding 2: an encoding error in a data row has its row number
+
+
+def test_an_encoding_error_in_a_data_row_names_the_row() -> None:
+    good = transactions(PURCHASE)
+    data = good + good.splitlines(keepends=True)[1].replace(b"Synthetic", b"\xffyn")
+
+    result = parse(data)
+
+    assert result.rows == ()
+    assert [str(e) for e in result.errors] == ["transactions, row 3: not valid utf-8"]
+
+
+# The maintainer's answer to the open question: after an encoding error in a data row,
+# the parser goes on, so that the report lists every error (US3-AS3)
+
+HOLDING: dict[str | int, str] = {
+    "Navn": "Synthetic Bank A/S",
+    "Valuta": "DKK",
+    "Antal": "10",
+    "GAK/gns. kurs": "98,10",
+    "ISIN": "DK0000000001",
+    "Market": "Synthetic Exchange",
+}
+
+
+def test_an_encoding_error_and_a_later_number_error_are_both_reported() -> None:
+    lines = transactions(
+        PURCHASE,
+        {**PURCHASE, "Id": "900000002", "Transaktionstekst": "Secret MARK"},
+        {**PURCHASE, "Id": "900000003"},
+        {**PURCHASE, "Id": "900000004", "Beløb": "9.876,543.21"},
+    )
+    data = lines.replace(b"MARK", b"\xff\xfe")
+
+    result = parse(data)
+
+    assert result.rows == ()
+    assert [str(e) for e in result.errors] == [
+        "transactions, row 3: not valid utf-8",
+        "transactions, row 5, Beløb: not a number in the mapping's style",
+    ]
+    assert "Secret" not in repr(result) and "9.876" not in repr(result)
+
+
+@pytest.mark.parametrize("stray", [b"\x41", b"\x00\xd8"], ids=["odd byte", "surrogate"])
+def test_utf16_finds_the_next_row_after_an_encoding_error(stray: bytes) -> None:
+    good = holdings(
+        HOLDING, {**HOLDING, "Navn": "Secret MARK"}, {**HOLDING, "Antal": ""}
+    )
+    data = good.replace("MARK".encode("utf-16-le"), stray)
+
+    result = parse(data, HOLDINGS)
+
+    assert [str(e) for e in result.errors] == [
+        "holdings, row 3: not valid utf-16",
+        "holdings, row 4, Antal: required field is empty",
+    ]
+
+
+def test_an_encoding_error_inside_a_quoted_field_marks_its_record() -> None:
+    header = text([TRANSACTION_HEADER]).encode()
+    row = transactions(PURCHASE).split(b"\n")[1]
+    quoted = row.replace(b"Synthetic purchase", b'"Secret\n\xff line"')
+
+    result = parse(
+        header + quoted + b"\n" + row.replace(b"900000001", b"900000002") + b"\n"
+    )
+
+    # The record starts on line 2; the bad byte is on line 3
+    assert [str(e) for e in result.errors] == ["transactions, row 3: not valid utf-8"]
+
+
+def test_a_file_whose_only_error_is_its_encoding_still_stores_nothing() -> None:
+    data = transactions(PURCHASE, {**PURCHASE, "Id": "900000002"})
+    lines = data.split(b"\n")
+    lines[2] = lines[2].replace(b"Synthetic", b"\xffynthetic")
+
+    result = parse(b"\n".join(lines))
+
+    assert result.rows == ()
+    assert [str(e) for e in result.errors] == ["transactions, row 3: not valid utf-8"]
+
+
+# Spec review finding 1: the rows read without error stay available to check
+
+
+def test_a_file_with_errors_keeps_its_readable_rows_apart() -> None:
+    result = parse(
+        transactions(
+            PURCHASE,
+            {**PURCHASE, "Id": "900000002", "Beløb": "x"},
+            {**PURCHASE, "Id": "900000003"},
+        )
+    )
+
+    assert result.rows == ()
+    assert [str(e) for e in result.errors] == [
+        "transactions, row 3, Beløb: not a number in the mapping's style"
+    ]
+    assert [r.row_number for r in result.readable_rows] == [2, 4]
+
+
+def test_a_file_without_errors_gives_the_same_rows_to_read_and_store() -> None:
+    result = parse(transactions(PURCHASE))
+
+    assert result.readable_rows == result.rows != ()

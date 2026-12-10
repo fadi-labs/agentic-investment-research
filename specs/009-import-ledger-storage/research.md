@@ -46,7 +46,7 @@ Decisions behind [plan.md](plan.md). Each has the decision, the reason and what 
 ## R6. De-duplication and changed rows
 
 - **Decision**: `transactions` has a unique constraint on `(account_id, dedup_key)`. In the file's transaction, the adapter loads the stored rows whose keys appear in the file, the domain function `changed_fields(stored, new)` names the canonical fields that differ, and only the new keys are inserted. A changed row is a duplicate with a warning `changed row: <field names>`. The unique constraint is a second guard against a bug.
-- **Duplicate keys inside one file**: for `broker_txn_id`, two rows with the same id in one file are an `invalid_rows` error ("repeated transaction id"), with the second row's number. For fingerprints, the occurrence number (spec 008) already keeps them apart.
+- **Duplicate keys inside one file**: for `broker_txn_id`, two rows with the same id in one file are an `invalid_rows` error ("repeated transaction id"), with the second row's number. For fingerprints, the occurrence number (spec 008) already keeps them apart. A repeat of an id first seen in a row with an error is not reported (see the known limitation in R12).
 - **Rationale**: FR-002 and FR-005 with an append-only ledger. Comparing on canonical fields is what "the same ledger" means in the spec.
 - **Alternatives**: `INSERT ... ON CONFLICT DO NOTHING` alone. It cannot tell a changed row from an identical one, which the spec requires.
 
@@ -87,19 +87,20 @@ Decisions behind [plan.md](plan.md). Each has the decision, the reason and what 
 ## R12. Moving files, error reports and retention
 
 - **Decision**: moves use `os.replace` when the target folder is on the same drive, else copy and delete. A name clash adds ` (1)`, ` (2)` and so on before the extension. After the move, `os.utime` sets the modification time to the clock's now, which starts the retention age (User Story 6). The error report is written beside the moved file as `<moved name>.error.txt`, UTF-8, from `RowError.__str__`, with the broker, kind and mapping version where known. Missing folders are created.
-- **Retention** runs at the end of every `import`, also with nothing to import. It looks only at files directly in `processed/` and `failed/`, deletes those whose modification time is older than `retention.imports_days` days before the clock's now, and counts what it could not delete.
+- **Retention** runs at the end of every `import`, also with nothing to import. It looks only at files directly in `processed/` and `failed/`, deletes those whose modification time is older than `retention.imports_days` days before the clock's now, and counts what it could not delete. It never deletes a file moved in the same run, or that file's error report, whatever its modification time: if `os.utime` fails after a move, the file keeps its old time and would otherwise be deleted before the investor sees it. Such a file is deleted by a later run once its own time is past the limit.
 - **Rationale**: NFR-013. Using the modification time needs no database record per file, and an error report ages with its file.
+- **Known limitation (accepted by the maintainer)**: the repeated-id check runs only on rows the parser read without error. When the first copy of a broker id is in a row with an error, a later repeat of that id is not reported until the first row is fixed. The file still fails and nothing is stored.
 - **Hidden files** (name starting with `.`) in the import folder are skipped, so `.gitkeep` and editor files stay.
 
 ## R13. Logs and traces
 
-- **Decision**: no new log field. New events in `log_fields.Event`: `import_file_imported`, `import_file_duplicate`, `import_file_failed`, `import_file_held`, `import_retention_finished` and `import_retention_failed`. Each is logged with the fields that exist today. No new span attribute.
+- **Decision**: no new log field. New events in `log_fields.Event`: `import_file_imported`, `import_file_duplicate`, `import_file_failed`, `import_file_held`, `import_retention_finished`, `import_retention_failed` and `import_file_time_not_set` (the modification time could not be set after a move; the move still counts). Each is logged with the fields that exist today. No new span attribute.
 - **Rationale**: the log fields are a fixed table (brd/08) and every new field would need a fixed list of accepted values. The spec allows broker, kind, mapping version, outcome and counts at most; logging fewer is within it, and the terminal summary shows the rest.
 - **Alternatives**: add `broker` and `export_kind` fields. Broker names come from mapping files, a list that is not fixed in code, so they could not be checked against one.
 
 ## R14. `status`
 
-- **Decision**: `status` prepares the database like `health` and prints a table: for each account in `portfolio.accounts` whose broker is enabled, and each kind its mapping has: the last `imported` file's received time (Europe/Copenhagen, minutes), its age in whole days, its new and duplicate counts, the current snapshot's `as_of` for holdings, and the number of `failed` files of that broker and kind received after it. A last line gives the number of `unrecognised` and `too_large` files since the last import of any kind, which have no broker. With no imports: "no imports yet".
+- **Decision**: `status` prepares the database like `health` and prints a table: for each account in `portfolio.accounts` whose broker is enabled, and each kind its mapping has: the last `imported` file's received time (Europe/Copenhagen, minutes), its age in whole days, its new and duplicate counts, the current snapshot's `as_of` for holdings, and the number of `failed` files of that broker and kind received after it. A last line gives the number of failed files with no broker since the last import of any kind: `unrecognised`, `too_large`, and `internal_error` before recognition (spec review decision), so that no failure is hidden. With no imports: "no imports yet".
 - **Rationale**: User Story 5. These numbers are counts and dates, never amounts.
 
 ## R15. Property test

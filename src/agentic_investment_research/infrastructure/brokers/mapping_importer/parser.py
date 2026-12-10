@@ -47,7 +47,7 @@ from agentic_investment_research.domain.broker_export import (
 )
 from agentic_investment_research.infrastructure.brokers.mapping_importer.decoding import (
     FileProblem,
-    decode,
+    decode_rows,
 )
 from agentic_investment_research.infrastructure.brokers.mapping_importer.values import (
     apply_sign,
@@ -56,6 +56,8 @@ from agentic_investment_research.infrastructure.brokers.mapping_importer.values 
     parse_number,
 )
 
+_NUL = "\x00"  # not a setting: the character PostgreSQL text refuses
+_NUL_REASON = "contains a NUL character"
 _LINE_END = re.compile(r"\r\n|\r|\n")
 # An unlisted type is named in a warning only if it is short, plain text (research R11):
 # letters, spaces, "-" and ".", with no digits, so that it cannot carry a number.
@@ -92,6 +94,7 @@ def parse_export(
         rows=() if errors else tuple(rows),  # type: ignore[arg-type]
         warnings=tuple(parser.warnings),
         errors=errors,
+        readable_rows=tuple(rows),  # type: ignore[arg-type]
     )
 
 
@@ -99,6 +102,7 @@ def parse_export(
 class _Record:
     row: int  # the line of the file where it starts, from 1
     cells: list[str]
+    last: int  # the line where it ends: a quoted field can span lines
 
 
 class _Parser:
@@ -132,8 +136,10 @@ class _Parser:
             raise self._file_problem(
                 "AIR_BROKERS__ACCOUNT_HASH_KEY must be set to hash account numbers"
             )
-        text = decode(data, self._section.encoding, self._kind)
-        records = self._records(text)
+        decoded = decode_rows(
+            data, self._section.encoding, self._kind, self._section.header_row
+        )
+        records = self._records(decoded.text)
         header = next(records, None)
         if header is None or not any(cell.strip() for cell in header.cells):
             raise self._file_problem("has no header row")
@@ -142,6 +148,17 @@ class _Parser:
             return []
         rows: list[HoldingRow] | list[TransactionRow] = []
         for record in records:
+            # A line with bytes that are not text: its record is not read, and the
+            # rows after it are
+            spoilt = [
+                line
+                for line in sorted(decoded.bad_lines)
+                if record.row <= line <= record.last
+            ]
+            for line in spoilt:
+                self._error(line, None, f"not valid {decoded.shown}")
+            if spoilt:
+                continue
             cells = self._hash([cell.strip() for cell in record.cells])
             if not any(cells):
                 continue  # empty, or only separators and spaces
@@ -184,7 +201,7 @@ class _Parser:
                 raise self._file_problem(
                     "cannot be split into fields: a quote is out of place", row
                 ) from None
-            yield _Record(row, cells)
+            yield _Record(row, cells, skipped + reader.line_num)
 
     def _resolve(self, header: _Record) -> None:
         """Find every column the kind reads, before any data row is read.
@@ -286,6 +303,12 @@ class _Parser:
         wrong: set[str] = set()  # fields with an error already
         for field, index in self._columns.items():
             cell = cells[index]
+            if _NUL in cell:
+                # PostgreSQL text cannot hold it, and no export needs it
+                self._field_error(row, field, _NUL_REASON)
+                wrong.add(field)
+                values[field] = None
+                continue
             value, reason = self._value(field, cell) if cell else (None, None)
             if reason is not None:
                 self._field_error(row, field, reason)
@@ -313,9 +336,20 @@ class _Parser:
         if "type" in wrong:
             return None
         kind, reversal = self._type(row, values["type"])
+        if self._pair_has_nul(row, cells):
+            wrong.add("pair_ref")
         if wrong or self._breaks_type_rules(row, kind, values):
             return None
         return self._transaction(row, cells, values, kind, reversal)
+
+    def _pair_has_nul(self, row: int, cells: list[str]) -> bool:
+        """Whether a cancellation pair column holds a NUL, recorded as an error."""
+        found = False
+        for index in self._pair_on:
+            if index not in self._columns.values() and _NUL in cells[index]:
+                self._error(row, self._labels[index], _NUL_REASON)
+                found = True
+        return found
 
     def _breaks_type_rules(
         self, row: int, kind: TransactionType, values: dict[str, Value]

@@ -16,6 +16,7 @@ Errors: <count>             (only for invalid_rows)
 | `too_large` | `larger than <max_file_mb> MB (brokers.max_file_mb); not read` | none |
 | `unrecognised` | `matched no enabled mapping. Checked: <broker> <kind>, ...` | none |
 | `invalid_rows` | `<n> errors; nothing was stored` | the errors |
+| `internal_error` | `internal error; nothing was stored` | none. The error's own text is never written, because it may quote the file |
 
 Example:
 

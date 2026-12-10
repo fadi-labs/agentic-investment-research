@@ -10,7 +10,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
-from datetime import datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from types import FrameType
@@ -24,12 +24,31 @@ from agentic_investment_research.application.database import (
     DatabaseError,
     DatabaseFailure,
 )
+from agentic_investment_research.application.importing import (
+    EMPTY_SNAPSHOT,
+    AsOfAnswer,
+    FileOutcome,
+    HeldReason,
+    ImportRunning,
+    ImportSummary,
+    Note,
+    Outcome,
+    RetentionResult,
+)
 from agentic_investment_research.application.settings import LoadedSettings, masked
 from agentic_investment_research.application.settings_models import (
     LoggingSettings,
     Settings,
     SettingsModel,
 )
+from agentic_investment_research.application.status import (
+    AccountStatus,
+    KindStatus,
+    StatusReport,
+)
+from agentic_investment_research.domain.broker_export import ExportKind, RowWarning
+from agentic_investment_research.domain.portfolio import AsOfSource, FailureReason
+from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.settings.yaml_values import parse_yaml
 from agentic_investment_research.infrastructure.telemetry import logs
 from agentic_investment_research.interfaces.cli.main import main
@@ -102,6 +121,69 @@ def database(monkeypatch: pytest.MonkeyPatch) -> DatabaseStep:
     step = DatabaseStep()
     monkeypatch.setattr(f"{main.__module__}.prepare_database", step)
     return step
+
+
+# 21:15 in Copenhagen
+NOW = datetime(2026, 12, 9, 20, 15, tzinfo=UTC)
+
+
+class ImportStep:
+    """Replaces the import, so that `import` needs no PostgreSQL.
+
+    It asks `confirm_as_of` each planted question, and returns the planted summary.
+    """
+
+    def __init__(self) -> None:
+        self.summary = ImportSummary(())
+        self.error: BaseException | None = None
+        self.questions: list[tuple[str, date]] = []
+        self.answers: list[AsOfAnswer | None] = []
+        self.calls = 0
+
+    def __call__(
+        self,
+        loaded: LoadedSettings[Settings],
+        confirm_as_of: Callable[[str, date], AsOfAnswer | None],
+        clock: object,
+    ) -> ImportSummary:
+        self.calls += 1
+        if self.error is not None:
+            raise self.error
+        self.answers = [confirm_as_of(name, day) for name, day in self.questions]
+        return self.summary
+
+
+@pytest.fixture(autouse=True)
+def importer(monkeypatch: pytest.MonkeyPatch) -> ImportStep:
+    step = ImportStep()
+    monkeypatch.setattr(f"{main.__module__}.run_import", step)
+    return step
+
+
+class StatusStep:
+    """Replaces the status reads, so that `status` needs no PostgreSQL."""
+
+    def __init__(self) -> None:
+        self.report = StatusReport((), 0, no_accounts=True)
+        self.calls = 0
+
+    def __call__(self, loaded: LoadedSettings[Settings], clock: object) -> StatusReport:
+        self.calls += 1
+        return self.report
+
+
+@pytest.fixture(autouse=True)
+def status_step(monkeypatch: pytest.MonkeyPatch) -> StatusStep:
+    step = StatusStep()
+    monkeypatch.setattr(f"{main.__module__}.read_status", step)
+    return step
+
+
+@pytest.fixture(autouse=True)
+def clock(monkeypatch: pytest.MonkeyPatch) -> FrozenClock:
+    frozen = FrozenClock(NOW)
+    monkeypatch.setattr(f"{main.__module__}.make_clock", lambda: frozen)
+    return frozen
 
 
 # The output of `health` with the defaults, a ready database and nothing else set
@@ -443,8 +525,14 @@ def test_config_show_escapes_characters_the_output_cannot_show(
     assert "label: Løn \\u0141" in output.getvalue().decode("cp1252")
 
 
-STUBS = ["import", "run", "report", "allocate", "sell-check", "status", "scorecard"]
-COMMANDS = [("config", "show"), ("health",), *((stub,) for stub in STUBS)]
+STUBS = ["run", "report", "allocate", "sell-check", "scorecard"]
+COMMANDS = [
+    ("config", "show"),
+    ("health",),
+    ("import",),
+    ("status",),
+    *((stub,) for stub in STUBS),
+]
 
 
 @pytest.mark.parametrize("command", COMMANDS, ids=" ".join)
@@ -923,8 +1011,12 @@ def test_output_to_a_closed_pipe_is_an_unexpected_error(
     accounts: int,
 ) -> None:
     monkeypatch.setenv("AIR_LOGGING__TRACING", "{exporter: console}")
-    account = {"broker": "synthetic", "type": "regular", "label": "synthetic"}
-    values = [{"id": f"account{number}", **account} for number in range(accounts)]
+    account = {"type": "regular", "label": "synthetic"}
+    # One account per broker (spec 009)
+    values = [
+        {"id": f"account{number}", "broker": f"synthetic{number}", **account}
+        for number in range(accounts)
+    ]
     monkeypatch.setenv("AIR_PORTFOLIO__ACCOUNTS", json.dumps(values))
 
     result = run_process(*command, stdout=closed_pipe)
@@ -991,7 +1083,7 @@ def test_help_lists_every_command_with_a_description(
         return names
 
     names = listed()
-    assert sorted(names) == sorted([*STUBS, "health", "config"])
+    assert sorted(names) == sorted([*STUBS, "import", "status", "health", "config"])
     names.remove("config")
     names += [f"config {name}" for name in listed("config")]
     # Logs and traces may name exactly these commands
@@ -1027,7 +1119,13 @@ def test_stub_says_it_is_not_implemented_and_changes_nothing(
 
 @pytest.mark.parametrize(
     "arguments",
-    ["allocate 20000", "import -5 --x=1 y", "run -- z", "status --hel", "report --"]
+    [
+        "allocate 20000",
+        "scorecard -5 --x=1 y",
+        "run -- z",
+        "sell-check --hel",
+        "report --",
+    ]
     + ["allocate --help=20000", "allocate -h20000"],
 )
 def test_stub_ignores_its_arguments(
@@ -1431,3 +1529,594 @@ def test_demo_and_test_load_only_shipped_mappings(
     assert shown_mappings(capsys.readouterr().out) == [
         "# broker mapping: nordnet, version 1, config/brokers/nordnet.yaml"
     ]
+
+
+# import (specs/009-import-ledger-storage/contracts/cli.md)
+
+
+class Terminal(io.StringIO):
+    """Standard input that is a terminal, with the lines the user types."""
+
+    def isatty(self) -> bool:
+        return True
+
+
+class NoTerminal(io.StringIO):
+    def isatty(self) -> bool:
+        return False
+
+    def readline(self, size: int | None = -1, /) -> str:
+        raise AssertionError("nothing may be read without a terminal")
+
+
+FILE_DATE = date(2026, 12, 8)
+
+
+def import_output(capsys: pytest.CaptureFixture[str]) -> tuple[str, list[str]]:
+    """Standard output, and standard error without the log lines."""
+    output = capsys.readouterr()
+    errors = [line for line in output.err.splitlines() if not line.startswith("{")]
+    return output.out, errors
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        (["--as-of", "2026-12-01", "--yes"], "not allowed with argument"),
+        (["--yes", "--as-of", "2026-12-01"], "not allowed with argument"),
+        (["--as-of", "01-12-2026"], "argument --as-of: must be a date as YYYY-MM-DD"),
+        (["--as-of", "2026-13-01"], "argument --as-of: must be a date as YYYY-MM-DD"),
+        (["--as-of"], "expected one argument"),
+        (["--yes=1"], "ignored explicit argument"),
+        (["--other"], "unrecognized arguments: --other"),
+    ],
+)
+def test_usage_errors_stop_before_anything_runs(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    database: DatabaseStep,
+    importer: ImportStep,
+    arguments: list[str],
+    message: str,
+) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        run(monkeypatch, "import", *arguments)
+
+    assert stopped.value.code == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert message in output.err
+    assert (database.calls, importer.calls) == (0, 0)
+
+
+def test_a_future_as_of_date_is_a_usage_error(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    database: DatabaseStep,
+    importer: ImportStep,
+) -> None:
+    assert run(monkeypatch, "import", "--as-of", "2026-12-10") == 2
+
+    output = capsys.readouterr()
+    assert "argument --as-of: must not be after today" in output.err
+    assert output.out == ""
+    assert (database.calls, importer.calls) == (0, 0)
+
+
+def test_today_is_in_the_markets_timezone(
+    monkeypatch: pytest.MonkeyPatch, clock: FrozenClock, importer: ImportStep
+) -> None:
+    # 00:30 on 10 December in Copenhagen
+    clock.set(datetime(2026, 12, 9, 23, 30, tzinfo=UTC))
+    importer.questions = [("holdings.csv", FILE_DATE)]
+
+    assert run(monkeypatch, "import", "--as-of", "2026-12-10") == 0
+
+    assert importer.answers == [AsOfAnswer(date(2026, 12, 10), AsOfSource.USER)]
+
+
+def test_as_of_answers_every_question_without_asking(
+    monkeypatch: pytest.MonkeyPatch, importer: ImportStep
+) -> None:
+    monkeypatch.setattr("sys.stdin", NoTerminal())
+    importer.questions = [("a.csv", FILE_DATE), ("b.csv", date(2026, 11, 1))]
+
+    assert run(monkeypatch, "import", "--as-of", "2026-12-01") == 0
+
+    assert importer.answers == [AsOfAnswer(date(2026, 12, 1), AsOfSource.USER)] * 2
+
+
+def test_yes_accepts_each_file_date_without_asking(
+    monkeypatch: pytest.MonkeyPatch, importer: ImportStep
+) -> None:
+    monkeypatch.setattr("sys.stdin", NoTerminal())
+    importer.questions = [("a.csv", FILE_DATE), ("b.csv", date(2026, 11, 1))]
+
+    assert run(monkeypatch, "import", "--yes") == 0
+
+    assert importer.answers == [
+        AsOfAnswer(FILE_DATE, AsOfSource.FILE_TIME),
+        AsOfAnswer(date(2026, 11, 1), AsOfSource.FILE_TIME),
+    ]
+
+
+PROMPT = "Snapshot date for holdings.csv [2026-12-08]: "
+INVALID = "Give a date as YYYY-MM-DD, not after today.\n"
+
+
+@pytest.mark.parametrize(
+    ("typed", "answer", "shown"),
+    [
+        ("\n", AsOfAnswer(FILE_DATE, AsOfSource.FILE_TIME), PROMPT),
+        ("  \n", AsOfAnswer(FILE_DATE, AsOfSource.FILE_TIME), PROMPT),
+        ("2026-12-01\n", AsOfAnswer(date(2026, 12, 1), AsOfSource.USER), PROMPT),
+        ("2026-12-09\n", AsOfAnswer(date(2026, 12, 9), AsOfSource.USER), PROMPT),
+        (
+            "yesterday\n2026-12-01\n",
+            AsOfAnswer(date(2026, 12, 1), AsOfSource.USER),
+            PROMPT + INVALID + PROMPT,
+        ),
+        (
+            "2026-12-10\n\n",
+            AsOfAnswer(FILE_DATE, AsOfSource.FILE_TIME),
+            PROMPT + INVALID + PROMPT,
+        ),
+        ("", None, PROMPT + "\n"),
+        ("bad\n", None, PROMPT + INVALID + PROMPT + "\n"),
+    ],
+    ids=[
+        "enter",
+        "spaces",
+        "a date",
+        "today",
+        "a bad date, then a date",
+        "a future date, then enter",
+        "end of input",
+        "a bad date, then end of input",
+    ],
+)
+def test_a_terminal_asks_for_the_snapshot_date(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+    typed: str,
+    answer: AsOfAnswer | None,
+    shown: str,
+) -> None:
+    monkeypatch.setattr("sys.stdin", Terminal(typed))
+    importer.questions = [("holdings.csv", FILE_DATE)]
+
+    run(monkeypatch, "import")
+
+    assert importer.answers == [answer]
+    output, _ = import_output(capsys)
+    assert output.startswith(shown)
+
+
+def test_without_a_terminal_nothing_is_asked(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    monkeypatch.setattr("sys.stdin", NoTerminal())
+    importer.questions = [("holdings.csv", FILE_DATE)]
+
+    run(monkeypatch, "import")
+
+    assert importer.answers == [None]
+    assert "Snapshot date" not in capsys.readouterr().out
+
+
+def warning(row: int) -> RowWarning:
+    return RowWarning(ExportKind.TRANSACTIONS, row, "type Gave is not in the mapping")
+
+
+EVERY_OUTCOME = (
+    FileOutcome(
+        name="holdings.csv",
+        outcome=Outcome.IMPORTED,
+        broker="nordnet",
+        kind=ExportKind.HOLDINGS,
+        rows_new=14,
+    ),
+    FileOutcome(
+        name="transactions.csv",
+        outcome=Outcome.IMPORTED,
+        broker="nordnet",
+        kind=ExportKind.TRANSACTIONS,
+        rows_new=120,
+        rows_duplicate=37,
+        warnings=(warning(7),),
+    ),
+    FileOutcome(
+        name="copy.csv",
+        outcome=Outcome.DUPLICATE,
+        broker="nordnet",
+        kind=ExportKind.TRANSACTIONS,
+    ),
+    FileOutcome(
+        name="notes.txt",
+        outcome=Outcome.FAILED,
+        reason=FailureReason.UNRECOGNISED,
+        report="data/imports/failed/notes.txt.error.txt",
+    ),
+    FileOutcome(
+        name="big.csv",
+        outcome=Outcome.FAILED,
+        reason=FailureReason.TOO_LARGE,
+        report="data/imports/failed/big.csv.error.txt",
+    ),
+    FileOutcome(
+        name="bad.csv",
+        outcome=Outcome.FAILED,
+        broker="nordnet",
+        kind=ExportKind.TRANSACTIONS,
+        reason=FailureReason.INVALID_ROWS,
+        error_count=3,
+        report="data/imports/failed/bad.csv.error.txt",
+    ),
+    FileOutcome(
+        name="other.csv",
+        outcome=Outcome.HELD,
+        broker="nordnet",
+        kind=ExportKind.HOLDINGS,
+        held=HeldReason.NO_ACCOUNT,
+    ),
+    FileOutcome(
+        name="old.csv",
+        outcome=Outcome.IMPORTED,
+        broker="nordnet",
+        kind=ExportKind.HOLDINGS,
+        rows_new=9,
+        notes=(Note.NOT_CURRENT,),
+    ),
+    FileOutcome(
+        name="mine.csv",
+        outcome=Outcome.HELD,
+        broker="nordnet",
+        kind=ExportKind.TRANSACTIONS,
+        held=HeldReason.OTHER_ACCOUNT,
+        account_id="depot",
+    ),
+    FileOutcome(
+        name="undated.csv",
+        outcome=Outcome.HELD,
+        broker="nordnet",
+        kind=ExportKind.HOLDINGS,
+        held=HeldReason.NO_SNAPSHOT_DATE,
+    ),
+    FileOutcome(
+        name="empty.csv",
+        outcome=Outcome.IMPORTED,
+        broker="nordnet",
+        kind=ExportKind.HOLDINGS,
+        warnings=(RowWarning(ExportKind.HOLDINGS, None, EMPTY_SNAPSHOT), warning(4)),
+    ),
+    FileOutcome(
+        name="stuck.csv",
+        outcome=Outcome.DUPLICATE,
+        broker="nordnet",
+        kind=ExportKind.TRANSACTIONS,
+        notes=(Note.NOT_MOVED,),
+    ),
+    # Review finding 3
+    FileOutcome(name="locked.csv", outcome=Outcome.HELD, held=HeldReason.UNREADABLE),
+    FileOutcome(
+        name="broken.csv",
+        outcome=Outcome.FAILED,
+        broker="nordnet",
+        kind=ExportKind.TRANSACTIONS,
+        reason=FailureReason.INTERNAL_ERROR,
+        report="data/imports/failed/broken.csv.error.txt",
+    ),
+    # Review finding 5
+    FileOutcome(
+        name="unreported.txt",
+        outcome=Outcome.FAILED,
+        reason=FailureReason.UNRECOGNISED,
+        notes=(Note.NO_REPORT,),
+    ),
+)
+
+
+def test_each_file_gets_a_line_and_the_run_a_summary(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    importer.summary = ImportSummary(EVERY_OUTCOME, retention=RetentionResult(2, 0))
+
+    assert run(monkeypatch, "import") == 1
+
+    output, errors = import_output(capsys)
+    assert output == (
+        "holdings.csv: nordnet holdings, imported, 14 new\n"
+        "transactions.csv: nordnet transactions, imported, 120 new, 37 duplicate, "
+        "1 warning\n"
+        "  transactions, row 7: type Gave is not in the mapping\n"
+        "copy.csv: nordnet transactions, duplicate file\n"
+        "notes.txt: failed, matched no enabled mapping; report "
+        "data/imports/failed/notes.txt.error.txt\n"
+        "big.csv: failed, larger than 20 MB; report "
+        "data/imports/failed/big.csv.error.txt\n"
+        "bad.csv: nordnet transactions, failed, 3 errors; report "
+        "data/imports/failed/bad.csv.error.txt\n"
+        "other.csv: nordnet holdings, held back: no account for nordnet in "
+        "portfolio.accounts\n"
+        "old.csv: nordnet holdings, imported, 9 new; not the current snapshot, a "
+        "later one exists\n"
+        "mine.csv: nordnet transactions, held back: the export belongs to another "
+        "nordnet account (account depot), which is not supported yet, or "
+        "AIR_BROKERS__ACCOUNT_HASH_KEY has changed\n"
+        "undated.csv: nordnet holdings, held back: no snapshot date: run in a "
+        "terminal, or give --as-of or --yes\n"
+        "empty.csv: nordnet holdings, imported, 0 new, 2 warnings\n"
+        "  holdings: no holdings: the snapshot is empty, so the account holds "
+        "nothing\n"
+        "  transactions, row 4: type Gave is not in the mapping\n"
+        "stuck.csv: nordnet transactions, duplicate file; could not be moved; the "
+        "next import records it again\n"
+        "locked.csv: held back: could not be read (open in another program?)\n"
+        "broken.csv: nordnet transactions, failed, internal error; report "
+        "data/imports/failed/broken.csv.error.txt\n"
+        "unreported.txt: failed, matched no enabled mapping; moved to failed, but "
+        "its error report could not be written\n"
+        "Imported 4, duplicate 2, failed 5, held back 4. Deleted 2 old files.\n"
+    )
+    assert errors == []
+
+
+@pytest.mark.parametrize(
+    "outcomes",
+    [EVERY_OUTCOME[:3], EVERY_OUTCOME[2:3], ()],
+    ids=["imported and duplicate", "duplicate only", "no files"],
+)
+def test_exit_zero_when_every_file_was_imported_or_a_duplicate(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+    outcomes: tuple[FileOutcome, ...],
+) -> None:
+    importer.summary = ImportSummary(outcomes, retention=RetentionResult(0, 3))
+
+    assert run(monkeypatch, "import") == 0
+
+    output, _ = import_output(capsys)
+    assert output.endswith("Could not delete 3 old files.\n")
+
+
+@pytest.mark.parametrize("index", [3, 4, 5, 6, 8, 9, 12, 13])
+def test_exit_one_when_a_file_failed_or_was_held_back(
+    monkeypatch: pytest.MonkeyPatch, importer: ImportStep, index: int
+) -> None:
+    importer.summary = ImportSummary((EVERY_OUTCOME[0], EVERY_OUTCOME[index]))
+
+    assert run(monkeypatch, "import") == 1
+
+
+def test_nothing_to_import(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    importer.summary = ImportSummary((), retention=RetentionResult(0, 0))
+
+    assert run(monkeypatch, "import") == 0
+
+    output, _ = import_output(capsys)
+    assert output == "Nothing to import in data/imports. Deleted 0 old files.\n"
+
+
+def test_a_created_import_folder_says_where_to_save_exports(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    importer.summary = ImportSummary((), folder_created=True)
+
+    assert run(monkeypatch, "import") == 0
+
+    output, _ = import_output(capsys)
+    assert output == (
+        "Created data/imports. Save your broker exports there, then run import "
+        "again.\nNothing to import in data/imports.\n"
+    )
+
+
+def test_a_file_name_cannot_control_the_terminal(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    name = "a\x1b[2Jb\n.csv"
+    importer.summary = ImportSummary((FileOutcome(name=name, outcome=Outcome.FAILED),))
+
+    run(monkeypatch, "import")
+
+    output, _ = import_output(capsys)
+    assert output.splitlines()[0] == "a\\x1b[2Jb\\n.csv: failed"
+
+
+@pytest.mark.parametrize("failure", get_args(DatabaseFailure))
+def test_a_database_problem_stops_before_any_file(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    database: DatabaseStep,
+    importer: ImportStep,
+    failure: DatabaseFailure,
+) -> None:
+    database.failure = failure
+
+    assert run(monkeypatch, "import") == 1
+
+    output, errors = import_output(capsys)
+    assert output == ""
+    assert errors == [str(DatabaseError(failure, "0002"))]
+    assert importer.calls == 0
+
+
+def test_a_running_import_stops_the_second(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    importer.error = ImportRunning()
+
+    assert run(monkeypatch, "import") == 1
+
+    output, errors = import_output(capsys)
+    assert (output, errors) == ("", ["Another import is running."])
+
+
+def test_a_missing_hash_key_stops_before_any_file(
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """With the real import step: the shipped Nordnet mapping hashes a column."""
+    monkeypatch.undo()  # the real run_import, and no planted stand-ins
+    monkeypatch.chdir(root)
+    for name in list(os.environ):
+        if name.upper().startswith("AIR_"):
+            monkeypatch.delenv(name)
+    step = DatabaseStep()
+    monkeypatch.setattr(f"{main.__module__}.prepare_database", step)
+    export = root / "data/imports/transactions.csv"
+    export.parent.mkdir(parents=True)
+    export.write_bytes(b"synthetic")
+    before = files_in(root / "data")
+
+    assert run(monkeypatch, "import", "--yes") == 1
+
+    output, errors = import_output(capsys)
+    assert output == ""
+    assert errors == [
+        "AIR_BROKERS__ACCOUNT_HASH_KEY must be set to hash account numbers."
+    ]
+    assert files_in(root / "data") == before
+
+
+# status (specs/009-import-ledger-storage/contracts/cli.md)
+
+
+def test_status_shows_each_account_and_kind(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    last = datetime(2026, 12, 8, 21, 14)  # noqa: DTZ001  shown as it is given
+    status_step.report = StatusReport(
+        (
+            AccountStatus(
+                "nordnet",
+                "Nordnet depot",
+                "regular",
+                "nordnet",
+                (
+                    KindStatus(
+                        ExportKind.HOLDINGS, last, 1, 14, 0, date(2026, 12, 8), 0
+                    ),
+                    KindStatus(ExportKind.TRANSACTIONS, last, 1, 120, 37, None, 1),
+                ),
+            ),
+            AccountStatus(
+                "examplebroker",
+                "Example account",
+                "pension",
+                "examplebroker",
+                (
+                    KindStatus(ExportKind.HOLDINGS, None, None, 0, 0, None, 0),
+                    KindStatus(ExportKind.TRANSACTIONS, None, None, 0, 0, None, 2),
+                ),
+            ),
+        ),
+        2,
+    )
+
+    assert run(monkeypatch, "status") == 0
+
+    output, errors = import_output(capsys)
+    assert output == (
+        "Imports\n"
+        "  nordnet (Nordnet depot, regular)\n"
+        "    holdings      last 2026-12-08 21:14, 1 day ago, 14 new, 0 duplicate, "
+        "snapshot as of 2026-12-08\n"
+        "    transactions  last 2026-12-08 21:14, 1 day ago, 120 new, 37 duplicate, "
+        "1 failed since\n"
+        "  examplebroker (Example account, pension)\n"
+        "    holdings      no imports yet\n"
+        "    transactions  no imports yet, 2 failed\n"
+        "  2 files failed before their broker was known since the last import.\n"
+    )
+    assert errors == []
+
+
+@pytest.mark.parametrize(
+    ("days", "shown"), [(0, "today"), (1, "1 day ago"), (12, "12 days ago")]
+)
+def test_status_shows_the_age_in_days(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+    days: int,
+    shown: str,
+) -> None:
+    last = datetime(2026, 12, 8, 21, 14)  # noqa: DTZ001
+    kind = KindStatus(ExportKind.TRANSACTIONS, last, days, 1, 0, None, 0)
+    status_step.report = StatusReport(
+        (AccountStatus("a", "A", "regular", "nordnet", (kind,)),), 1
+    )
+
+    run(monkeypatch, "status")
+
+    output, _ = import_output(capsys)
+    assert f"21:14, {shown}, 1 new" in output
+    assert output.endswith(
+        "  1 file failed before its broker was known since the last import.\n"
+    )
+
+
+def test_status_without_accounts(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(monkeypatch, "status") == 0
+
+    output, _ = import_output(capsys)
+    assert output == "Imports\n  No accounts in portfolio.accounts.\n"
+
+
+@pytest.mark.parametrize("failure", get_args(DatabaseFailure))
+def test_status_stops_with_the_health_database_text(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    database: DatabaseStep,
+    status_step: StatusStep,
+    failure: DatabaseFailure,
+) -> None:
+    database.failure = failure
+
+    assert run(monkeypatch, "status") == 1
+
+    output, errors = import_output(capsys)
+    assert output == ""
+    assert errors == [str(DatabaseError(failure, "0002"))]
+    assert status_step.calls == 0
+
+
+def test_the_prompt_escapes_what_the_console_cannot_show(
+    monkeypatch: pytest.MonkeyPatch, importer: ImportStep
+) -> None:
+    """Review finding 7: a cp1252 console and a name with a character outside it."""
+    console = io.BytesIO()
+    stdout = io.TextIOWrapper(console, encoding="cp1252", errors="strict")
+    monkeypatch.setattr("sys.stdout", stdout)
+    monkeypatch.setattr("sys.stdin", Terminal("bad\n\n"))
+    importer.questions = [("holdings-✓.csv", FILE_DATE)]
+
+    run(monkeypatch, "import")
+    stdout.flush()
+
+    assert importer.answers == [AsOfAnswer(FILE_DATE, AsOfSource.FILE_TIME)]
+    shown = console.getvalue().decode("cp1252")
+    prompt = "Snapshot date for holdings-\\u2713.csv [2026-12-08]: "
+    assert shown.startswith(prompt + INVALID.replace("\n", os.linesep) + prompt)

@@ -1,0 +1,244 @@
+"""The synthetic demo portfolio imports cleanly and adds up (US7, research R16).
+
+Every account number, instrument and amount in it is made up. The example broker's
+mapping comes from the fixtures, never from `config/`.
+"""
+
+import json
+import shutil
+from collections import Counter
+from dataclasses import replace
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from agentic_investment_research.application.importing import (
+    AsOfAnswer,
+    ImportSummary,
+    Outcome,
+)
+from agentic_investment_research.application.settings import LoadedSettings
+from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.domain.broker_export import (
+    HoldingRow,
+    TransactionRow,
+    TransactionType,
+)
+from agentic_investment_research.domain.portfolio import AsOfSource
+from agentic_investment_research.infrastructure.clock import FrozenClock
+from agentic_investment_research.infrastructure.database.ledger import PostgresLedger
+from agentic_investment_research.interfaces import composition
+from agentic_investment_research.interfaces.cli import main as main_module
+from tests.brokers import SAMPLES, loaded_mapping
+from tests.integration.test_import import use
+
+DEMO = Path(__file__).parents[1] / "fixtures/synthetic/demo"
+NOW = datetime(2026, 10, 2, 9, tzinfo=UTC)
+NORDNET_AS_OF = date(2026, 9, 30)
+ACCOUNTS = [
+    {"id": "depot", "broker": "nordnet", "type": "regular", "label": "Demo depot"},
+    {"id": "pension", "broker": "examplebroker", "type": "pension", "label": "Demo"},
+]
+
+
+@pytest.fixture
+def loaded(
+    root: Path,
+    settings: object,
+    monkeypatch: pytest.MonkeyPatch,
+    restored_process: None,
+) -> LoadedSettings[Settings]:
+    """The real settings, the README's accounts and the fixture example mapping."""
+    monkeypatch.chdir(root)
+    use(settings, monkeypatch)  # type: ignore[arg-type]
+    monkeypatch.setenv("AIR_PORTFOLIO__ACCOUNTS", json.dumps(ACCOUNTS))
+    found = composition.load_settings()
+    assert [m.broker for m in found.broker_mappings] == ["nordnet"]
+    result = replace(
+        found,
+        broker_mappings=(*found.broker_mappings, loaded_mapping("examplebroker")),
+    )
+    composition.prepare_database(result)
+    return result
+
+
+def give(root: Path, *files: Path) -> None:
+    target = root / "data/imports"
+    target.mkdir(parents=True, exist_ok=True)
+    for number, file in enumerate(files):
+        # A prefix keeps the order and tells the sample from the demo
+        shutil.copyfile(file, target / f"{number:02}-{file.parent.name}-{file.name}")
+
+
+def confirm(name: str, file_date: date) -> AsOfAnswer:
+    return AsOfAnswer(NORDNET_AS_OF, AsOfSource.USER)
+
+
+def run(loaded: LoadedSettings[Settings]) -> ImportSummary:
+    return composition.run_import(loaded, confirm, FrozenClock(NOW))
+
+
+def ledger(
+    loaded: LoadedSettings[Settings], broker: str
+) -> tuple[tuple[HoldingRow, ...], list[TransactionRow]]:
+    with PostgresLedger(loaded.settings.database).unit_of_work() as session:
+        account = session.account(broker)
+        assert account is not None
+        current = session.current_snapshot(account)
+        assert current is not None
+        rows = [t.row for t in session.transactions(account)]
+        (snapshot,) = [s for s in session.snapshots(account) if s.id == current.id]
+    return snapshot.holdings, rows
+
+
+def positions(rows: list[TransactionRow], key: str) -> Counter[str]:
+    """Units held from the transactions: purchases, sales and other unit changes,
+    without a cancelled purchase and its reversal."""
+    held: Counter[str] = Counter()
+    for row in rows:
+        if row.cancelled_on is not None or row.reversal or row.quantity is None:
+            continue
+        if row.type in (TransactionType.DIVIDEND, TransactionType.TAX_WITHHELD):
+            continue  # the quantity is what the dividend was paid on
+        name = getattr(row, key)
+        assert name is not None
+        held[name] += row.quantity  # type: ignore[assignment]
+    return +held
+
+
+def test_the_demo_and_the_samples_import_without_errors_and_add_up(
+    root: Path, loaded: LoadedSettings[Settings]
+) -> None:
+    give(
+        root,
+        DEMO / "nordnet/transactions-2026-h1.csv",
+        DEMO / "nordnet/transactions-2026-q2-q3.csv",
+        DEMO / "nordnet/holdings.csv",
+        SAMPLES / "examplebroker/transactions.csv",
+        SAMPLES / "examplebroker/holdings.csv",
+        DEMO / "examplebroker/transactions.csv",
+        DEMO / "examplebroker/holdings.csv",
+    )
+
+    summary = run(loaded)
+
+    assert summary.succeeded
+    assert [o.outcome for o in summary.outcomes] == [Outcome.IMPORTED] * 7
+    assert [o.reason for o in summary.outcomes] == [None] * 7
+    counts = [(o.rows_new, o.rows_duplicate) for o in summary.outcomes]
+    assert counts[:2] == [(10, 0), (4, 3)]  # the Nordnet exports overlap by a quarter
+    # The demo repeats the sample's 9 rows, found again by their fingerprint
+    assert counts[3] == (9, 0)
+    assert counts[5] == (3, 9)
+
+    holdings, transactions = ledger(loaded, "nordnet")
+    assert len(transactions) == 14
+    assert {h.isin: h.quantity for h in holdings} == positions(transactions, "isin")
+    assert {h.isin: h.quantity for h in holdings} == {
+        "DK0000000011": Decimal(40),
+        "DK0000000012": Decimal(100),
+        "US0000000011": Decimal(15),
+        "IE0000000011": Decimal(30),
+    }
+    assert {h.currency for h in holdings} == {"DKK", "USD", "EUR"}
+    cancelled = [t for t in transactions if t.cancelled_on is not None]
+    assert len(cancelled) == 2
+    assert len({t.pair_ref for t in cancelled}) == 1
+    kinds = Counter(t.type for t in transactions)
+    assert kinds[TransactionType.TAX_WITHHELD] == kinds[TransactionType.DIVIDEND] == 2
+    assert kinds[TransactionType.DEPOSIT] == 2
+    assert kinds[TransactionType.SELL] == 1
+
+    holdings, transactions = ledger(loaded, "examplebroker")
+    assert len(transactions) == 12
+    assert {h.ticker: h.quantity for h in holdings} == positions(transactions, "ticker")
+    assert {h.ticker: h.quantity for h in holdings} == {
+        "SYNM": Decimal(25),
+        "SYNB": Decimal(40),
+    }
+    # The sample's two identical purchases stay two rows
+    keys = [t.dedup_key for t in transactions if t.type is TransactionType.BUY]
+    assert len(keys) == len(set(keys)) == 3
+
+
+def test_every_demo_file_is_under_the_synthetic_fixtures() -> None:
+    files = sorted(p.relative_to(DEMO).as_posix() for p in DEMO.rglob("*.csv"))
+
+    assert files == [
+        "examplebroker/holdings.csv",
+        "examplebroker/transactions.csv",
+        "nordnet/holdings.csv",
+        "nordnet/transactions-2026-h1.csv",
+        "nordnet/transactions-2026-q2-q3.csv",
+    ]
+    assert DEMO.parent.name == "synthetic"
+
+
+# SC-007: `status` on an empty database, and after importing the demo portfolio
+
+
+def status(
+    loaded: LoadedSettings[Settings],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> tuple[int, str]:
+    """Run `status` as the user does, with these settings and three days later."""
+    later = FrozenClock(datetime(2026, 10, 5, 9, tzinfo=UTC))
+    monkeypatch.setattr(main_module, "load_settings", lambda: loaded)
+    monkeypatch.setattr(main_module, "make_clock", lambda: later)
+    monkeypatch.setattr("sys.argv", ["agentic-investment-research", "status"])
+    capsys.readouterr()
+    code = main_module.main()
+    return code, capsys.readouterr().out
+
+
+def test_status_on_an_empty_database(
+    loaded: LoadedSettings[Settings],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert status(loaded, monkeypatch, capsys) == (
+        0,
+        "Imports\n"
+        "  depot (Demo depot, regular)\n"
+        "    holdings      no imports yet\n"
+        "    transactions  no imports yet\n"
+        "  pension (Demo, pension)\n"
+        "    holdings      no imports yet\n"
+        "    transactions  no imports yet\n",
+    )
+
+
+def test_status_after_the_demo_shows_each_account_and_kind(
+    root: Path,
+    loaded: LoadedSettings[Settings],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    give(
+        root,
+        DEMO / "nordnet/transactions-2026-h1.csv",
+        DEMO / "nordnet/transactions-2026-q2-q3.csv",
+        DEMO / "nordnet/holdings.csv",
+        SAMPLES / "examplebroker/transactions.csv",
+        SAMPLES / "examplebroker/holdings.csv",
+        DEMO / "examplebroker/transactions.csv",
+        DEMO / "examplebroker/holdings.csv",
+    )
+    assert run(loaded).succeeded
+
+    # Imported at 11:00 in Copenhagen on 2 October; each kind shows its last file
+    assert status(loaded, monkeypatch, capsys) == (
+        0,
+        "Imports\n"
+        "  depot (Demo depot, regular)\n"
+        "    holdings      last 2026-10-02 11:00, 3 days ago, 4 new, 0 duplicate, "
+        "snapshot as of 2026-09-30\n"
+        "    transactions  last 2026-10-02 11:00, 3 days ago, 4 new, 3 duplicate\n"
+        "  pension (Demo, pension)\n"
+        "    holdings      last 2026-10-02 11:00, 3 days ago, 2 new, 0 duplicate, "
+        "snapshot as of 2026-06-30\n"
+        "    transactions  last 2026-10-02 11:00, 3 days ago, 3 new, 9 duplicate\n",
+    )

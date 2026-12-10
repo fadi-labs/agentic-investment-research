@@ -30,6 +30,14 @@ FITTING = {
         "trace_export_failed",
         "library_message",
         "unknown_event",
+        # spec 009, research R13: an event per file outcome, and retention
+        "import_file_imported",
+        "import_file_duplicate",
+        "import_file_failed",
+        "import_file_held",
+        "import_retention_finished",
+        "import_retention_failed",
+        "import_file_time_not_set",
     ],
     "command": [
         "import",

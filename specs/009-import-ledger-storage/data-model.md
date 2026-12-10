@@ -7,10 +7,10 @@ Domain entities in `domain/portfolio.py`, and the tables of migration `0002` tha
 | Entity | Fields | Rules |
 | --- | --- | --- |
 | `ImportStatus` | `imported`, `duplicate`, `failed` | |
-| `FailureReason` | `too_large`, `unrecognised`, `invalid_rows` | Only with `failed` |
+| `FailureReason` | `too_large`, `unrecognised`, `invalid_rows`, `internal_error` | Only with `failed`. `internal_error`: an unexpected error while handling the file, which fails only that file |
 | `AsOfSource` | `export`, `file_time`, `user` | |
 | `Account` | `id` (settings id), `broker`, `type` (settings), `account_ref: str \| None` (keyed hash) | Built from `portfolio.accounts` and the stored row for the broker. One per broker |
-| `ImportFile` | `id`, `broker?`, `kind?`, `mapping_version?`, `file_hash?`, `received_at` (UTC), `status`, `reason?`, `rows_new`, `rows_duplicate`, `error_count`, `warnings: tuple[RowWarning, ...]` | `reason` set exactly when `failed`. `file_hash` absent only for `too_large`. `broker`, `kind`, `mapping_version` absent only for `too_large` and `unrecognised`. Counts are 0 for `failed` and `duplicate` files |
+| `ImportFile` | `id`, `broker?`, `kind?`, `mapping_version?`, `file_hash?`, `received_at` (UTC), `status`, `reason?`, `rows_new`, `rows_duplicate`, `error_count`, `warnings: tuple[RowWarning, ...]` | `reason` set exactly when `failed`. `file_hash` absent only for `too_large` and `unrecognised`. `broker`, `kind`, `mapping_version` absent only for `too_large` and `unrecognised`. An `internal_error` keeps what was known when it came: `broker`, `kind` and `mapping_version` together once the file was recognised, and `file_hash` once it was read. Counts are 0 for `failed` and `duplicate` files. A warning about the whole file, such as an empty holdings export, has no row (`RowWarning.row` is `None`) |
 | `PortfolioSnapshot` | `id`, `account_broker`, `as_of: date`, `as_of_source`, `import_file_id`, `imported_at` (UTC), `holdings: tuple[HoldingRow, ...]` | Immutable. May be empty |
 | `Transaction` | `account_broker`, `import_file_id`, `row: TransactionRow` | Immutable. `row.dedup_key` unique per account |
 
@@ -44,14 +44,14 @@ Every number column is `numeric` without precision or scale, every currency `cha
 | --- | --- | --- |
 | `id` | bigint identity | primary key |
 | `account_id` | bigint | references `accounts`, null when the broker is unknown |
-| `broker`, `kind` | text | null for `too_large` and `unrecognised`; `kind` in (`holdings`, `transactions`) |
+| `broker`, `kind` | text | null for `too_large` and `unrecognised`, and for `internal_error` before recognition; set together with `mapping_version`; `kind` in (`holdings`, `transactions`) |
 | `mapping_version` | integer | as `broker` |
-| `file_hash` | char(64) | lower-case hex SHA-256; null for `too_large` |
+| `file_hash` | char(64) | lower-case hex SHA-256; null for `too_large` and `unrecognised`, and for `internal_error` before the file was read; set only with `broker` |
 | `received_at` | timestamptz | not null |
 | `status` | text | in (`imported`, `duplicate`, `failed`) |
-| `reason` | text | in (`too_large`, `unrecognised`, `invalid_rows`); not null exactly when `failed` |
+| `reason` | text | in (`too_large`, `unrecognised`, `invalid_rows`, `internal_error`); not null exactly when `failed` |
 | `rows_new`, `rows_duplicate`, `error_count` | integer | not null, 0 or more |
-| `warnings` | jsonb | list of `{"row": int, "reason": text}` |
+| `warnings` | jsonb | list of `{"row": int or null, "reason": text}`; `row` is null for a warning about the whole file |
 
 Unique index on `file_hash` where `status = 'imported'` (a file is imported once). No file name column.
 

@@ -49,7 +49,7 @@ Each amount carries its currency, from its own currency field: `amount_currency`
 
 **Canonical transaction types:** buy, sell, dividend, interest, fee, tax_withheld, deposit, withdrawal, transfer_in, transfer_out, split, corporate_action, unclassified. Broker types match the mapping regardless of case and surrounding spaces. A broker type that the mapping does not list is imported as `unclassified` with a warning, never dropped.
 
-**Errors:** a row that cannot be read gives an error with the export kind, the row number (counting every line of the file from 1) and the column, never the cell's content. A file with any error gives no rows. Logs and traces hold only the broker, kind, mapping version and counts.
+**Errors:** a row that cannot be read gives an error with the export kind, the row number (counting every line of the file from 1) and the column, never the cell's content. A row with bytes that are not text in the file's encoding gives an encoding error for that row, and the rows after it are still read, so that every error is listed; bytes that are not text in or before the header row fail the file as a whole. A file with any error gives no rows. Logs and traces hold only the broker, kind, mapping version and counts.
 
 ## Mapping files
 
@@ -87,10 +87,24 @@ The Nordnet mapping, `config/brokers/nordnet.yaml`, is the worked example.
 
 ## Getting exports in
 
-- **Import folder** (`brokers.import_folder`): the user saves exports there. The folder is checked by the `import` command and whenever `run`, `allocate` or `sell-check` starts (FR-009, FR-085). The broker and kind are found from the header signature.
-- **Processed and failed:** imported files move to `processed/`; files that match no mapping or fail validation move to `failed/` with an error report. Both are local and git-ignored, and are removed after `retention.imports_days`.
-- **Overlapping exports:** exporting a period that overlaps the last one is fine; rows already stored are skipped (FR-005).
-- **Stale portfolio:** reports and `status` warn when the last import is older than `brokers.stale_after_days` (FR-066). Between imports, holdings are valued with fresh market prices; only quantity changes wait for the next export.
+The user saves exports in the import folder (`brokers.import_folder`, default `data/imports/`) and runs `agentic-investment-research import`. There is no file watcher (ADR-0018). Later slices also check the folder when `run`, `allocate` or `sell-check` starts (FR-009, FR-085). Only one import runs at a time; a second prints `Another import is running.` The command's output is in `specs/009-import-ledger-storage/contracts/cli.md`.
+
+Each file directly in the folder is handled on its own, in name order, and stored whole or not at all:
+
+1. **Size.** A file larger than `brokers.max_file_mb` is not read; it fails as too large.
+2. **Recognition.** The broker and kind come only from the header row, read from the first 64 KiB, never from the file name or the rest of the file. A file must match exactly one kind of one enabled mapping; otherwise it fails as unrecognised.
+3. **Account.** The file belongs to the one account of its broker in `portfolio.accounts`. With no such account the file is **held back**: it stays in the import folder, nothing is stored, and a later import tries it again. The first export that holds an account number stores its keyed hash on the account; an export holding another number, or two numbers, is held back (several accounts per broker are not supported yet). A changed `AIR_BROKERS__ACCOUNT_HASH_KEY` has the same effect. Renaming the account's `id` in the settings keeps its history.
+4. **Duplicates.** A byte-identical copy of an imported file is recorded as a duplicate and moved to `processed/`. Overlapping exports are fine: only rows whose `dedup_key` is new for the account are stored (FR-005). A stored row is never changed: if a later export gives the same key with other values, the stored row is kept and a warning names the fields that differ (`changed row: cancelled_on`).
+5. **Validation.** A file with any row error stores nothing. A transactions export that repeats a broker id fails, and holdings rows with different dates fail.
+6. **Snapshot date.** A holdings export with its own date uses it. Without one (Nordnet), the import asks in a terminal, with the file's modification date as the default. `agentic-investment-research import --as-of YYYY-MM-DD` gives the date for every such file in the run; the date may not be after today in `markets.timezone`. `import --yes` accepts each file's modification date without asking. The two options cannot be given together; a bad or future date is a usage error (exit 2) before any file is touched. Without a terminal and without either option, the file is held back. An empty holdings export is stored as an empty snapshot, with a warning: the account holds nothing. The current snapshot is the one with the latest date, and of those the last imported.
+
+**Problems outside the file.** A file the system refuses to read, such as one still open in another program, is held back with nothing recorded, and the run goes on. An unexpected error fails only its file, as `internal_error`: what it stored so far is rolled back, and the error's text, which could quote the file, is neither shown nor logged. A text cell holding a NUL character is a row error.
+
+**Processed and failed.** Imported files and duplicates move to `processed/`. Failed files move to `failed/`, each with `<name>.error.txt` next to it. The report gives the reason and, for row errors, the broker, kind, mapping version and every error with its row and column, never a cell's content (`specs/009-import-ledger-storage/contracts/error-report.md`). A name already taken gets ` (1)`, ` (2)` and so on. Both folders are local and git-ignored. At the end of every import, files in them older than `retention.imports_days` are deleted; the rows read from them stay in the database. Files moved by the same run, and their error reports, are kept until a later run.
+
+**Stored records.** Every file that is not held back gets an import record: broker, kind, mapping version, SHA-256 of the bytes (none for a file too large or unrecognised), when it was received, status, counts and warnings. Stored rows cannot be changed or deleted, which a database trigger enforces. Logs hold only events and counts, never file names, hashes, account numbers or cells.
+
+**Status.** `agentic-investment-research status` shows, per account and kind, the last import with its time, age and counts, the current snapshot's date, and the failures since. Reports and `status` will warn when the last import is older than `brokers.stale_after_days` (FR-066). Between imports, holdings are valued with fresh market prices; only quantity changes wait for the next export.
 
 ## Why files, not broker APIs
 
