@@ -76,6 +76,18 @@ The Nordnet transaction types (open question 5 in the phase file) map as follows
 | Udbytteskat | tax_withheld |
 | Fission indlæg | corporate_action |
 
+A full export later showed more types. Their synthetic rows are in `transactions-corporate.csv`.
+
+| Nordnet type | Canonical type |
+|---|---|
+| Bytte indlæg  VP, Split indlæg  VP | transfer_in |
+| Bytte overf. VP, Split overf.  VP, Indløsning overf. VP | transfer_out, with a negative quantity |
+| Indløsning værdipapir likvid | corporate_action |
+| Annulering af udbytte | dividend, as a reversal |
+| Annullering udbytteskat | tax_withheld, as a reversal |
+
+The export's quantities are positive in both directions, so the type keeps the direction. Slice 6 must not read these transfers as shares the investor moved, and must not count the quantity of a redemption's cash row as shares received.
+
 **Acceptance Scenarios**:
 
 1. **Given** the synthetic Nordnet holdings sample, UTF-16 with a byte-order mark, tab-separated, with Danish decimal commas and `.` as thousands separator, **When** it is parsed, **Then** the holding rows equal the expected rows exactly: `Navn`, `Valuta`, `Antal`, `GAK/gns. kurs`, `Seneste kurs`, `ISIN` and `Market` become `name`, `currency`, `quantity`, `avg_cost`, `last_price`, `isin` and `exchange`; a blank `ISIN` stays empty; `as_of` and `account_ref` are empty, because the export has neither.

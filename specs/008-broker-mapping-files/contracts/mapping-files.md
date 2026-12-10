@@ -98,8 +98,19 @@ transactions:
     Udbytte: dividend
     Udbytteskat: tax_withheld
     Fission indlæg: corporate_action
+    # Share exchanges, splits and redemptions. The export's quantities are all
+    # positive, so the direction is kept by the type
+    Bytte indlæg  VP: transfer_in    # two spaces, as Nordnet writes it
+    Bytte overf. VP: transfer_out
+    Split indlæg  VP: transfer_in
+    Split overf.  VP: transfer_out
+    Indløsning overf. VP: transfer_out
+    Indløsning værdipapir likvid: corporate_action    # the cash paid
+    Annulering af udbytte: {type: dividend, reversal: true}
+    Annullering udbytteskat: {type: tax_withheld, reversal: true}
   signs:
     sell: {quantity: negative}
+    transfer_out: {quantity: negative}
   fx_direction: amount_per_price    # DKK per unit of the instrument's currency
   dedup: broker_txn_id
   cancellation:

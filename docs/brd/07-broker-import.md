@@ -130,7 +130,7 @@ Each file directly in the folder is handled on its own, in name order, and store
 - **`Valuta` appears five times** (positions 13, 15, 17, 19 and 28): the mapping binds each by position, as the currency of the amount before it (`fees`, `amount`, `cost_basis`, `realised_result`, `brokerage`). Fees, amount and brokerage are in DKK; `Indkøbsværdi` and `Resultat` are in the instrument's trading currency.
 - `Kurs` has no `Valuta` of its own: the price takes the currency of the `Valuta` after `Resultat`, which holds the trading currency even on a sale, or else of the one after `Indkøbsværdi`. A row with neither, such as a dividend, is imported without a price and with a warning.
 - `Vekslingskurs` is DKK per unit of the instrument's currency (`fx_direction: amount_per_price`).
-- `Antal` is positive on a sale in the file; the mapping's sign rule makes it negative.
+- `Antal` is positive on a sale and on an outgoing transfer (`OVERF.`) in the file; the mapping's sign rules make it negative. Splits, share exchanges and redemptions appear as transfers, which the position rebuild (slice 6) must not read as shares the investor moved, nor count the quantity of a redemption's cash row as shares.
 - `Saldo` is dropped on read; `Rente`, `Totalt antal`, `Middelkurs` and `Oprindelig rente` are not read.
 - Transaction types, matched regardless of case (the export writes `KØBT`, the type list `Købt`):
 
@@ -145,6 +145,11 @@ Each file directly in the folder is handled on its own, in name order, and store
     | Udbytte | dividend |
     | Udbytteskat | tax_withheld |
     | Fission indlæg | corporate_action |
+    | Bytte indlæg  VP, Split indlæg  VP | transfer_in |
+    | Bytte overf. VP, Split overf.  VP, Indløsning overf. VP | transfer_out |
+    | Indløsning værdipapir likvid | corporate_action (the cash paid) |
+    | Annulering af udbytte | dividend, as a reversal |
+    | Annullering udbytteskat | tax_withheld, as a reversal |
 
     Any other type is imported as `unclassified` with a warning.
 - A cancelled purchase: the original `KØBT` row has `Makuleringsdato` set; its `ANNULLERET KØB` partner has its own `Id`, the same `Notanummer` and `Verifikationsnummer`, a positive quantity, a later booking date and `Makuleringsdato` set. Both rows are kept, with the same `pair_ref`; slice 6 pairs them.

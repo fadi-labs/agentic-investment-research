@@ -78,7 +78,10 @@ def test_shipped_mapping_is_valid() -> None:
         type=TransactionType.BUY, reversal=True
     )
     assert transactions.fx_direction is FxDirection.AMOUNT_PER_PRICE
-    assert transactions.signs == {TransactionType.SELL: {"quantity": "negative"}}
+    assert transactions.signs == {
+        TransactionType.SELL: {"quantity": "negative"},
+        TransactionType.TRANSFER_OUT: {"quantity": "negative"},
+    }
     assert transactions.sensitive is not None
     assert transactions.sensitive.hash == ["Depot"]
     assert transactions.sensitive.drop == ["Saldo"]
