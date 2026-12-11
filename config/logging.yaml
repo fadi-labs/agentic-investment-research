@@ -15,6 +15,12 @@ allowed_fields:
   - settings_version
   - duration_ms
   - outcome
+  - instruments
+  - instruments_new
+  - instruments_completed
+  - instruments_unresolved
+  - links_changed
+  - skipped
   - error_type
   - error_location
 tracing:

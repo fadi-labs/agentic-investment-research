@@ -43,14 +43,24 @@ precedence, validation, and environment-variable syntax.
 | `instrument_types` | Instrument types accepted for research. | `[stock, etf]` |
 | `exchange_calendars` | Trading calendar assigned to each configured market. | `XCSE`, `XNYS`, `XNAS`, and `XETR` calendars |
 | `timezone` | Time zone for display. | `Europe/Copenhagen` |
-| `benchmark_per_market` | Benchmark ETF for each research market; `null` means not selected. | `{XCSE: null, XNYS: null, XNAS: null}` |
+| `benchmark_per_market` | Benchmark for each research market: `null` (not selected) or an entry with `name`, `isin`, `exchange` and `currency`, plus the optional `type`, `etf_kind`, `sector` and `country`. Text is an error. | `{XCSE: null, XNYS: null, XNAS: null}` |
 
 ### `watchlist.yaml`
 
 | Setting | Description | Default |
 | --- | --- | --- |
 | `max_size` | Maximum number of instruments on the watchlist. | `40` |
-| `instruments` | User-defined instruments to monitor. | `[]` |
+| `instruments` | User-defined instruments to monitor. Each has `name`, `isin`, `exchange`, `currency` and `tags`, and may have `type` (`stock` or `etf`), `etf_kind` (`broad` or `narrow`, for an ETF), `sector` and `country`. | `[]` |
+
+### `instrument_overrides.yaml`
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| `instruments` | Manual entries that set an instrument's ISIN, exchange, currency or reference fields. Each matches by exactly one of `match.name`, `match.ticker` or `match.isin`, and sets at least one of `isin`, `exchange` (MIC), `currency` (the price currency of a transaction that has none), `type`, `etf_kind`, `sector`, `country` or `tags`. | `[]` |
+
+Put your own entries in `config/local/instrument_overrides.yaml`. A profile file sets the
+area under `instrument_overrides:` (for example `instruments:` below it in
+`config/profiles/demo.yaml`). Profile and local lists replace the shipped one.
 
 ## Research and data
 
@@ -244,7 +254,7 @@ in `enabled` are read, and each is validated at start-up; `config show` lists th
 | Setting | Description | Default |
 | --- | --- | --- |
 | `level` | Minimum log severity. | `INFO` |
-| `allowed_fields` | The only fields in logs and traces. | `timestamp`, `level`, `logger`, `event`, `run_id`, `correlation_id`, `command`, `profile`, `settings_hash`, `settings_version`, `duration_ms`, `outcome`, `error_type`, `error_location` |
+| `allowed_fields` | The only fields in logs and traces. The instrument fields are counts from resolution (`skipped` is 0 or 1). | `timestamp`, `level`, `logger`, `event`, `run_id`, `correlation_id`, `command`, `profile`, `settings_hash`, `settings_version`, `duration_ms`, `outcome`, `instruments`, `instruments_new`, `instruments_completed`, `instruments_unresolved`, `links_changed`, `skipped`, `error_type`, `error_location` |
 | `tracing.exporter` | Where traces go: `none`, `console` or `otlp`. | `none` |
 | `tracing.otlp_endpoint` | Address of the OTLP receiver. No user name, password, query or fragment. | `http://localhost:4318/v1/traces` |
 | `tracing.otlp_timeout_seconds` | Seconds that sending a trace may take. | `5` |

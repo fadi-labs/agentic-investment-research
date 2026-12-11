@@ -157,7 +157,7 @@ def test_the_reader_detects_parses_and_lists_what_it_checks() -> None:
         ("examplebroker", HOLDINGS),
         ("examplebroker", TRANSACTIONS),
     ]
-    assert reader.mapping_version("nordnet") == 1
+    assert reader.mapping_version("nordnet") == 2
     result = reader.parse("nordnet", HOLDINGS, data)
     assert (result.broker, result.kind, result.errors) == ("nordnet", HOLDINGS, ())
     assert len(result.rows) == 4

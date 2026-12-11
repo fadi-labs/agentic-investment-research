@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -35,6 +36,18 @@ from agentic_investment_research.application.importing import (
     Outcome,
     RetentionResult,
 )
+from agentic_investment_research.application.instruments import (
+    Disagreement,
+    InstrumentLine,
+    InstrumentStatus,
+    InvalidIsinGroup,
+    KindGap,
+    PastGap,
+    ResolutionSummary,
+    SleeveGap,
+    StatusFiles,
+    UnresolvedGroup,
+)
 from agentic_investment_research.application.settings import LoadedSettings, masked
 from agentic_investment_research.application.settings_models import (
     LoggingSettings,
@@ -47,6 +60,7 @@ from agentic_investment_research.application.status import (
     StatusReport,
 )
 from agentic_investment_research.domain.broker_export import ExportKind, RowWarning
+from agentic_investment_research.domain.instruments import SleeveProblem, Unresolved
 from agentic_investment_research.domain.portfolio import AsOfSource, FailureReason
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.settings.yaml_values import parse_yaml
@@ -188,7 +202,7 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> FrozenClock:
 
 # The output of `health` with the defaults, a ready database and nothing else set
 HEALTH = re.compile(
-    r"configuration: ok \(profile dev, settings version 6, settings hash "
+    r"configuration: ok \(profile dev, settings version 7, settings hash "
     r"[0-9a-f]{64}\)\n"
     r"database: ok \(research_dev is at the latest migration\)\n"
     r"twelvedata key: missing, set AIR_PROVIDERS__TWELVEDATA_API_KEY\n"
@@ -248,10 +262,10 @@ def test_health_shows_the_hash_of_config_show(
     first = capsys.readouterr().out.splitlines()[0]
     assert shown == [
         "# profile: prod",
-        "# settings version: 6",
+        "# settings version: 7",
         f"# settings hash: {first.split()[-1].rstrip(')')}",
     ]
-    assert first.startswith("configuration: ok (profile prod, settings version 6, ")
+    assert first.startswith("configuration: ok (profile prod, settings version 7, ")
 
 
 def test_health_with_keys_and_foundry_set(
@@ -452,12 +466,12 @@ def test_config_show_prints_the_defaults(
 
     output = capsys.readouterr().out
     header = (
-        "# profile: dev\n# settings version: 6\n# settings hash: [0-9a-f]{64}\n"
-        "# broker mapping: nordnet, version 1, config/brokers/nordnet[.]yaml\n"
+        "# profile: dev\n# settings version: 7\n# settings hash: [0-9a-f]{64}\n"
+        "# broker mapping: nordnet, version 2, config/brokers/nordnet[.]yaml\n"
     )
     assert re.match(header + re.escape(DEFAULTS), output)
     assert parse_yaml(output) == documented
-    assert len(documented) == 19
+    assert len(documented) == 20
     for name in (
         "twelvedata_api_key",
         "eodhd_api_key",
@@ -470,6 +484,16 @@ def test_config_show_prints_the_defaults(
         "password",
     ):
         assert f"\n  {name}: null\n" in output
+
+
+def test_config_show_lists_the_instrument_overrides(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(monkeypatch, "config", "show") == 0
+
+    output = capsys.readouterr().out
+    assert "\n# settings version: 7\n" in output
+    assert "\ninstrument_overrides:\n  instruments: []\n" in output
 
 
 def test_config_show_masks_secrets(
@@ -1411,7 +1435,7 @@ def test_config_show_lists_the_mapping_after_the_hash(
 
     lines = capsys.readouterr().out.splitlines()
     assert lines[2].startswith("# settings hash: ")
-    assert lines[3] == "# broker mapping: nordnet, version 1, " + MAPPING
+    assert lines[3] == "# broker mapping: nordnet, version 2, " + MAPPING
     assert not lines[4].startswith("#")
     assert "  account_hash_key: null" in lines
 
@@ -1463,7 +1487,7 @@ def test_hash_of_health_includes_the_mapping(
     before = capsys.readouterr().out.splitlines()[0]
     path = root / MAPPING
     text = path.read_text(encoding="utf-8")
-    path.write_text(text.replace("version: 1", "version: 2"), encoding="utf-8")
+    path.write_text(text.replace("version: 2", "version: 3"), encoding="utf-8")
 
     run(monkeypatch, "health")
 
@@ -1506,7 +1530,7 @@ def test_config_show_lists_a_local_mapping(
 
     output = capsys.readouterr().out
     assert shown_mappings(output) == [
-        "# broker mapping: nordnet, version 1, config/brokers/nordnet.yaml",
+        "# broker mapping: nordnet, version 2, config/brokers/nordnet.yaml",
         "# broker mapping: examplebroker, version 1, "
         "config/local/brokers/examplebroker.yaml",
     ]
@@ -1527,7 +1551,7 @@ def test_demo_and_test_load_only_shipped_mappings(
     assert run(monkeypatch, "config", "show") == 0
 
     assert shown_mappings(capsys.readouterr().out) == [
-        "# broker mapping: nordnet, version 1, config/brokers/nordnet.yaml"
+        "# broker mapping: nordnet, version 2, config/brokers/nordnet.yaml"
     ]
 
 
@@ -2120,3 +2144,641 @@ def test_the_prompt_escapes_what_the_console_cannot_show(
     shown = console.getvalue().decode("cp1252")
     prompt = "Snapshot date for holdings-\\u2713.csv [2026-12-08]: "
     assert shown.startswith(prompt + INVALID.replace("\n", os.linesep) + prompt)
+
+
+# Spec 010: the Instruments line of `import` (contracts/cli.md)
+
+
+def instruments_summary(**changes: int | bool) -> ResolutionSummary:
+    values: dict[str, Any] = {
+        "in_use": 14,
+        "new": 2,
+        "completed": 1,
+        "unresolved": 3,
+        "links_changed": 9,
+        "changed": True,
+    }
+    return ResolutionSummary(**{**values, **changes})
+
+
+@pytest.mark.parametrize(
+    ("changes", "line"),
+    [
+        (
+            {},
+            "Instruments: 14 in use, 2 new, 1 completed, 3 unresolved. Run status for details.\n",
+        ),
+        (
+            {"new": 0, "completed": 0},
+            "Instruments: 14 in use, 0 new, 0 completed, 3 unresolved. Run status for details.\n",
+        ),
+        (
+            {"unresolved": 0},
+            "Instruments: 14 in use, 2 new, 1 completed.\n",
+        ),
+        (
+            {
+                "new": 0,
+                "completed": 0,
+                "unresolved": 0,
+                "links_changed": 0,
+                "changed": False,
+            },
+            "Instruments: 14 in use, no changes.\n",
+        ),
+        (
+            {
+                "new": 0,
+                "completed": 0,
+                "unresolved": 3,
+                "links_changed": 0,
+                "changed": False,
+            },
+            "Instruments: 14 in use, no changes, 3 unresolved. Run status for details.\n",
+        ),
+    ],
+    ids=["all", "zeros", "none unresolved", "no changes", "no changes, unresolved"],
+)
+def test_the_instruments_line_follows_the_file_lines(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+    changes: dict[str, int | bool],
+    line: str,
+) -> None:
+    importer.summary = ImportSummary(
+        EVERY_OUTCOME[:1],
+        retention=RetentionResult(0, 0),
+        instruments=instruments_summary(**changes),
+    )
+
+    assert run(monkeypatch, "import") == 0
+
+    output, _ = import_output(capsys)
+    assert output == (
+        "holdings.csv: nordnet holdings, imported, 14 new\n"
+        f"{line}"
+        "Imported 1, duplicate 0, failed 0, held back 0. Deleted 0 old files.\n"
+    )
+
+
+def test_the_instruments_line_is_shown_without_files(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    importer.summary = ImportSummary(
+        (),
+        retention=RetentionResult(0, 0),
+        instruments=instruments_summary(
+            unresolved=0, changed=False, new=0, completed=0
+        ),
+    )
+
+    assert run(monkeypatch, "import") == 0
+
+    output, _ = import_output(capsys)
+    assert output == (
+        "Instruments: 14 in use, no changes.\n"
+        "Nothing to import in data/imports. Deleted 0 old files.\n"
+    )
+
+
+def test_a_failed_resolution_is_said_and_gives_exit_one(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    importer.summary = ImportSummary(
+        EVERY_OUTCOME[:1], retention=RetentionResult(0, 0), instruments_failed=True
+    )
+
+    assert run(monkeypatch, "import") == 1
+
+    output, _ = import_output(capsys)
+    assert output == (
+        "holdings.csv: nordnet holdings, imported, 14 new\n"
+        "Instruments could not be resolved.\n"
+        "Imported 1, duplicate 0, failed 0, held back 0. Deleted 0 old files.\n"
+    )
+
+
+def test_the_counts_of_the_run_are_on_the_span(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+    documented: dict[str, dict[str, Any]],
+) -> None:
+    tracing = {**documented["logging"]["tracing"], "exporter": "console"}
+    monkeypatch.setenv("AIR_LOGGING__TRACING", json.dumps(tracing))
+    importer.summary = ImportSummary(
+        (),
+        retention=RetentionResult(0, 0),
+        instruments=instruments_summary(skipped=True),
+    )
+
+    assert run(monkeypatch, "import") == 0
+
+    spans = [
+        json.loads(line)
+        for line in capsys.readouterr().err.splitlines()
+        if "event" not in json.loads(line)
+    ]
+    (span,) = spans
+    attributes = span["attributes"]
+    assert {
+        name: attributes[name]
+        for name in (
+            "instruments",
+            "instruments_new",
+            "instruments_completed",
+            "instruments_unresolved",
+            "links_changed",
+            "skipped",
+        )
+    } == {
+        "instruments": 14,
+        "instruments_new": 2,
+        "instruments_completed": 1,
+        "instruments_unresolved": 3,
+        "links_changed": 9,
+        "skipped": 1,
+    }
+
+
+# status: the instruments section (specs/010-instrument-resolution/contracts/cli.md)
+
+
+def show_instruments(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+    found: InstrumentStatus,
+) -> str:
+    status_step.report = StatusReport((), 0, no_accounts=True, instruments=found)
+    assert run(monkeypatch, "status") == 0
+    output, errors = import_output(capsys)
+    assert errors == []
+    assert output.startswith("Imports\n  No accounts in portfolio.accounts.\n")
+    return output.removeprefix("Imports\n  No accounts in portfolio.accounts.\n")
+
+
+def test_status_on_an_empty_database_says_there_are_no_instruments_yet(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    shown = show_instruments(
+        monkeypatch, capsys, status_step, InstrumentStatus(empty=True, files=FILES)
+    )
+
+    assert shown == "Instruments\n  none yet\n"  # US7-AS1
+
+
+def test_status_with_everything_resolved_shows_only_the_counts(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    found = InstrumentStatus(
+        empty=False, files=FILES, held=12, on_watchlist=4, benchmarks=1, past=6
+    )
+
+    shown = show_instruments(monkeypatch, capsys, status_step, found)
+
+    assert shown == (
+        "Instruments\n  12 held, 4 on the watchlist, 1 benchmark, 6 past instruments\n"
+    )  # US7-AS5
+
+
+FILES = StatusFiles(
+    overrides="config/local/instrument_overrides.yaml",
+    mappings_folder="config/brokers",
+    mappings={"nordnet": "config/brokers/nordnet.yaml"},
+)
+BANK = InstrumentLine("Synthetic Bank A/S", "DK0000000019", "XCSE", "DKK")
+THEME = InstrumentLine("Synthetic Theme ETF", "IE0000000111", "XETR", "EUR")
+OVERRIDE = "{match: {name: Synthetic Tech Inc}, isin: <ISIN>, exchange: <MIC>}"
+
+
+def test_status_shows_each_gap_under_its_own_heading(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    found = InstrumentStatus(
+        empty=False,
+        files=FILES,
+        held=12,
+        on_watchlist=4,
+        benchmarks=2,
+        past=6,
+        unresolved=(
+            UnresolvedGroup(
+                "nordnet",
+                "holdings",
+                "Synthetic Tech Inc",
+                None,
+                "USD",
+                Unresolved.MISSING_ISIN,
+                1,
+                12,
+                None,
+                OVERRIDE,
+            ),
+            UnresolvedGroup(
+                "nordnet",
+                "holdings",
+                "Synthetic Fund",
+                None,
+                "EUR",
+                Unresolved.UNKNOWN_MARKET,
+                1,
+                0,
+                "Synthetic Paris",
+                "{match: {name: Synthetic Fund}, exchange: <MIC>}",
+            ),
+            UnresolvedGroup(
+                "nordnet",
+                "transactions",
+                None,
+                "SYNSP",
+                None,
+                Unresolved.MISSING_CURRENCY,
+                0,
+                1,
+                None,
+                "{match: {ticker: SYNSP}, currency: <CCY>}",
+            ),
+        ),
+        invalid_isins=(InvalidIsinGroup("nordnet", "holdings", "Synthetic Fund"),),
+        replaced_isins=(BANK,),
+        no_sleeve=(
+            SleeveGap(
+                BANK,
+                SleeveProblem.MISSING_TYPE,
+                (),
+                None,
+                "{match: {isin: DK0000000019}, type: <stock or etf>}",
+            ),
+            SleeveGap(THEME, SleeveProblem.NO_SLEEVE_RULE, (), "narrow_etf", None),
+            SleeveGap(
+                BANK,
+                SleeveProblem.CONFLICTING_SLEEVE_RULES,
+                ("ai", "energy"),
+                None,
+                None,
+            ),
+        ),
+        etf_without_kind=(
+            KindGap(
+                THEME, "{match: {isin: IE0000000111}, etf_kind: <broad or narrow>}"
+            ),
+        ),
+        past_needing_exchange=(
+            PastGap(
+                "DK0000000092",
+                "DKK",
+                ("XCSE", "XSTO"),
+                "{match: {isin: DK0000000092}, exchange: <MIC>}",
+            ),
+        ),
+        conflicting_overrides=(1, 2),
+        unused_overrides=(3,),
+        disagreements=(Disagreement(BANK, "sector", ("isin override", "watchlist")),),
+        unlisted_markets=(("XLON", 1), ("XASE", 3)),
+        markets_without_benchmark=("XNAS", "XNYS"),
+    )
+
+    shown = show_instruments(monkeypatch, capsys, status_step, found)
+
+    assert shown == (
+        "Instruments\n"
+        "  12 held, 4 on the watchlist, 2 benchmarks, 6 past instruments\n"
+        "  Unresolved (3):\n"
+        '    nordnet holdings  "Synthetic Tech Inc"  USD  missing_isin'
+        "  (1 holding row, 12 transactions)\n"
+        "      add to config/local/instrument_overrides.yaml:\n"
+        "        - {match: {name: Synthetic Tech Inc}, isin: <ISIN>, exchange: <MIC>}\n"
+        '    nordnet holdings  "Synthetic Fund"  EUR  unknown_market "Synthetic Paris"\n'
+        '      add "Synthetic Paris" to the markets map of config/brokers/nordnet.yaml,'
+        " or:\n"
+        "        - {match: {name: Synthetic Fund}, exchange: <MIC>}\n"
+        "    nordnet transactions  SYNSP  missing_currency\n"
+        "      add to config/local/instrument_overrides.yaml:\n"
+        "        - {match: {ticker: SYNSP}, currency: <CCY>}\n"
+        "  Not valid ISIN from the broker (1):\n"
+        '    nordnet holdings  "Synthetic Fund"\n'
+        "  Overrides that replaced a broker ISIN (1):\n"
+        '    "Synthetic Bank A/S"  DK0000000019 XCSE\n'
+        "  No sleeve (3):\n"
+        '    "Synthetic Bank A/S"  DK0000000019 XCSE  missing_type\n'
+        "        - {match: {isin: DK0000000019}, type: <stock or etf>}\n"
+        '    "Synthetic Theme ETF"  IE0000000111 XETR  no_sleeve_rule:'
+        " add narrow_etf to portfolio.sleeve_rules\n"
+        '    "Synthetic Bank A/S"  DK0000000019 XCSE  conflicting_sleeve_rules:'
+        " ai and energy\n"
+        "  ETF without etf_kind, treated as narrow (1):\n"
+        '    "Synthetic Theme ETF"  IE0000000111 XETR\n'
+        "        - {match: {isin: IE0000000111}, etf_kind: <broad or narrow>}\n"
+        "  Past instruments that need an exchange (1):\n"
+        "    DK0000000092 DKK  listed on XCSE and XSTO\n"
+        "        - {match: {isin: DK0000000092}, exchange: <MIC>}\n"
+        "  Overrides that conflict (2): entry 1, entry 2\n"
+        "  Overrides that match nothing (1): entry 3\n"
+        "  Fields that two sources set differently (1):\n"
+        '    "Synthetic Bank A/S"  DK0000000019 XCSE  sector: isin override differs'
+        " from watchlist\n"
+        "  Markets not in the settings (2): XLON (1 instrument), XASE (3 instruments)\n"
+        "  Markets without a benchmark: XNAS, XNYS\n"
+    )  # US7-AS4
+
+
+def test_status_names_every_source_that_differs_from_the_one_that_decides(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    found = InstrumentStatus(
+        empty=False,
+        files=FILES,
+        held=1,
+        disagreements=(
+            Disagreement(BANK, "sector", ("benchmark", "watchlist")),
+            Disagreement(
+                THEME, "type", ("isin override", "name override", "watchlist")
+            ),
+        ),
+    )
+
+    shown = show_instruments(monkeypatch, capsys, status_step, found)
+
+    assert shown.splitlines()[2:] == [
+        "  Fields that two sources set differently (2):",
+        '    "Synthetic Bank A/S"  DK0000000019 XCSE  sector: benchmark differs from'
+        " watchlist",
+        '    "Synthetic Theme ETF"  IE0000000111 XETR  type: isin override differs'
+        " from name override and watchlist",
+    ]
+
+
+def test_status_names_the_files_that_were_read_and_not_fixed_paths(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    files = StatusFiles(
+        overrides="settings/overrides.yaml",
+        mappings_folder="maps/",
+        mappings={"nordnet": "config/local/brokers/nordnet.yaml"},
+    )
+
+    def unknown(broker: str) -> UnresolvedGroup:
+        return UnresolvedGroup(
+            broker,
+            "holdings",
+            "Synthetic Fund",
+            None,
+            "EUR",
+            Unresolved.UNKNOWN_MARKET,
+            1,
+            0,
+            "Synthetic Paris",
+            "{match: {name: Synthetic Fund}, exchange: <MIC>}",
+        )
+
+    missing = UnresolvedGroup(
+        "nordnet",
+        "holdings",
+        "Synthetic Tech Inc",
+        None,
+        "USD",
+        Unresolved.MISSING_ISIN,
+        1,
+        0,
+        None,
+        OVERRIDE,
+    )
+    found = InstrumentStatus(
+        empty=False,
+        files=files,
+        held=1,
+        # An enabled broker (its loaded file), and one that is not enabled
+        unresolved=(unknown("nordnet"), unknown("oldbroker"), missing),
+    )
+
+    shown = show_instruments(monkeypatch, capsys, status_step, found)
+
+    assert (
+        'add "Synthetic Paris" to the markets map of config/local/brokers/nordnet.yaml,'
+        " or:" in shown
+    )
+    assert "maps/oldbroker.yaml" not in shown  # not enabled: the override only
+    assert "add to settings/overrides.yaml:" in shown
+    assert "config/brokers" not in shown
+    assert "config/local/instrument_overrides" not in shown
+
+
+NOTE = (
+    "    Entries added to config/profiles/demo.yaml go under "
+    "instrument_overrides: instruments:"
+)
+
+
+def test_status_tells_where_entries_go_in_a_profile_file_only(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    group = UnresolvedGroup(
+        "nordnet",
+        "holdings",
+        "Synthetic Tech Inc",
+        None,
+        "USD",
+        Unresolved.MISSING_ISIN,
+        1,
+        0,
+        None,
+        OVERRIDE,
+    )
+    profile = StatusFiles(
+        overrides="config/profiles/demo.yaml",
+        mappings_folder="config/brokers",
+        mappings={"nordnet": "config/brokers/nordnet.yaml"},
+    )
+
+    other = replace(group, name="Synthetic Bank B", currency="DKK")
+    third = replace(group, name="Synthetic Fund", currency="EUR")
+
+    shown = show_instruments(
+        monkeypatch,
+        capsys,
+        status_step,
+        InstrumentStatus(empty=False, files=profile, held=3, unresolved=(group,)),
+    )
+
+    assert shown.splitlines()[3:] == [
+        '    nordnet holdings  "Synthetic Tech Inc"  USD  missing_isin',
+        "      add to config/profiles/demo.yaml:",
+        f"        - {OVERRIDE}",
+        NOTE,
+    ]
+    several = show_instruments(
+        monkeypatch,
+        capsys,
+        status_step,
+        InstrumentStatus(
+            empty=False, files=profile, held=3, unresolved=(group, other, third)
+        ),
+    )
+    assert several.count("instrument_overrides: instruments:") == 1
+    assert several.count("      add to config/profiles/demo.yaml:") == 3
+    assert several.splitlines()[-1] == NOTE  # after the last group
+    local = show_instruments(
+        monkeypatch,
+        capsys,
+        status_step,
+        InstrumentStatus(
+            empty=False, files=FILES, held=3, unresolved=(group, other, third)
+        ),
+    )
+    assert "instrument_overrides: instruments:" not in local
+
+
+def test_status_leaves_out_the_profile_note_when_no_group_has_an_add_to_line(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    profile = StatusFiles(
+        overrides="config/profiles/demo.yaml",
+        mappings_folder="config/brokers",
+        mappings={"nordnet": "config/brokers/nordnet.yaml"},
+    )
+    unknown = UnresolvedGroup(
+        "nordnet",
+        "holdings",
+        "Synthetic Fund",
+        None,
+        "EUR",
+        Unresolved.UNKNOWN_MARKET,
+        1,
+        0,
+        "Synthetic Paris",
+        "{match: {name: Synthetic Fund}, exchange: <MIC>}",
+    )
+    conflict = replace(
+        unknown,
+        name="Synthetic Tech Inc",
+        reason=Unresolved.CONFLICTING_OVERRIDES,
+        market=None,
+        override=None,
+    )
+
+    shown = show_instruments(
+        monkeypatch,
+        capsys,
+        status_step,
+        InstrumentStatus(
+            empty=False, files=profile, held=2, unresolved=(unknown, conflict)
+        ),
+    )
+
+    assert "add to config/profiles/demo.yaml:" not in shown
+    assert "instrument_overrides: instruments:" not in shown
+
+
+def test_status_offers_a_disabled_broker_only_the_override_and_says_when_it_applies(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    group = UnresolvedGroup(
+        "oldbroker",
+        "holdings",
+        "Synthetic Fund",
+        None,
+        "EUR",
+        Unresolved.UNKNOWN_MARKET,
+        1,
+        0,
+        "Synthetic Paris",
+        "{match: {name: Synthetic Fund}, exchange: <MIC>}",
+    )
+    found = InstrumentStatus(empty=False, files=FILES, held=1, unresolved=(group,))
+
+    shown = show_instruments(monkeypatch, capsys, status_step, found)
+
+    assert shown.splitlines()[3:] == [
+        '    oldbroker holdings  "Synthetic Fund"  EUR  unknown_market "Synthetic Paris"',
+        "      add to config/local/instrument_overrides.yaml:",
+        "        - {match: {name: Synthetic Fund}, exchange: <MIC>}",
+        "      oldbroker is not enabled: its mapping applies once it is enabled again",
+    ]
+    assert "markets map" not in shown
+
+
+def test_status_leaves_out_every_heading_with_nothing_under_it(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    found = InstrumentStatus(
+        empty=False,
+        files=FILES,
+        held=1,
+        unused_overrides=(2,),
+        markets_without_benchmark=("XNAS",),
+    )
+
+    shown = show_instruments(monkeypatch, capsys, status_step, found)
+
+    assert shown == (
+        "Instruments\n"
+        "  1 held, 0 on the watchlist, 0 benchmarks, 0 past instruments\n"
+        "  Overrides that match nothing (1): entry 2\n"
+        "  Markets without a benchmark: XNAS\n"
+    )
+
+
+def test_status_notes_that_an_import_is_running(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    found = InstrumentStatus(empty=False, files=FILES, held=1, import_running=True)
+
+    shown = show_instruments(monkeypatch, capsys, status_step, found)
+
+    assert shown.splitlines()[:2] == [
+        "Instruments",
+        "  Import running: instruments may be out of date.",
+    ]
+
+
+def test_status_shows_a_broker_text_with_its_control_characters_escaped(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    group = UnresolvedGroup(
+        "nordnet",
+        "holdings",
+        "Fund\x1b[31m red",
+        "T\x07CK",
+        "EUR",
+        Unresolved.UNKNOWN_MARKET,
+        1,
+        0,
+        "Mark\x1b[2Jet",
+        None,
+    )
+    found = InstrumentStatus(empty=False, files=FILES, held=1, unresolved=(group,))
+
+    shown = show_instruments(monkeypatch, capsys, status_step, found)
+
+    assert "\x1b" not in shown
+    assert "\x07" not in shown
+    assert "Fund\\x1b[31m red" in shown
+    assert "Mark\\x1b[2Jet" in shown

@@ -350,12 +350,26 @@ LISTS_THAT_MAY_BE_EMPTY = {
 }
 INSTRUMENT = {
     "name": "Synthetic A",
-    "isin": "XX0000000001",
+    "isin": "XX0000000002",
     "exchange": "XCSE",
     "currency": "DKK",
     "tags": ["synthetic"],
 }
 ROUTING = {"XCSE": "eodhd", "fallback": "holdings_export"}
+
+
+def with_unset_reference_fields(values: Values) -> Values:
+    """Add what an entry leaves out, which the settings give as None."""
+    unset = {"type": None, "etf_kind": None, "sector": None, "country": None}
+    entries = [*values["watchlist"]["instruments"]]
+    entries += [
+        v
+        for v in values["markets"]["benchmark_per_market"].values()
+        if isinstance(v, dict)
+    ]
+    for entry in entries:
+        entry.update({k: v for k, v in unset.items() if k not in entry})
+    return values
 
 
 @pytest.mark.parametrize(
@@ -390,7 +404,6 @@ ROUTING = {"XCSE": "eodhd", "fallback": "holdings_export"}
         ("markets.exchange_calendars.XCSE", "other"),
         ("markets.exchange_calendars.X0N1", "other"),
         ("markets.timezone", "America/New_York"),
-        ("markets.benchmark_per_market.XCSE", "Synthetic ETF"),
         ("watchlist.instruments", [INSTRUMENT, {**INSTRUMENT, "currency": "EUR"}]),
         ("watchlist.instruments", [{**INSTRUMENT, "tags": []}]),
         ("providers.prices.routing", ROUTING),
@@ -427,7 +440,8 @@ ROUTING = {"XCSE": "eodhd", "fallback": "holdings_export"}
 def test_catalogue_accepts(documented: Values, setting: str, value: object) -> None:
     values = changed(documented, setting, value)
 
-    assert Settings.model_validate(values).model_dump(by_alias=True) == values
+    dumped = Settings.model_validate(values).model_dump(by_alias=True)
+    assert dumped == with_unset_reference_fields(values)
 
 
 @pytest.mark.parametrize(
@@ -596,6 +610,7 @@ def test_catalogue_accepts(documented: Values, setting: str, value: object) -> N
             for value in ("Europe/Copenhagn", "Europe", "", "../x", 1, None)
         ],
         ("markets.benchmark_per_market.XCSE", ""),
+        ("markets.benchmark_per_market.XCSE", "Synthetic ETF"),  # the old form
         ("markets.benchmark_per_market.XCSE", 1),
         ("markets.benchmark_per_market.abc", None),
         ("watchlist.instruments", None),
@@ -607,6 +622,7 @@ def test_catalogue_accepts(documented: Values, setting: str, value: object) -> N
                 ("isin", "XX000000001"),
                 ("isin", "xx0000000001"),
                 ("isin", "XX00000000001"),
+                ("isin", "XX0000000003"),  # the check digit is wrong
                 ("exchange", "CSE"),
                 ("currency", "dkk"),
                 ("tags", ["a", "a"]),
@@ -671,7 +687,7 @@ def test_catalogue_rejects(documented: Values, setting: str, value: object) -> N
                 "watchlist.max_size": 1,
                 "watchlist.instruments": [
                     INSTRUMENT,
-                    {**INSTRUMENT, "isin": "XX0000000002"},
+                    {**INSTRUMENT, "isin": "XX0000000010"},
                 ],
             },
             ["instruments"],
@@ -792,7 +808,7 @@ def test_every_setting_is_required(documented: Values) -> None:
         for key in documented[area]
         if f"{area}.{key}" not in SECRETS
     ]
-    assert len(missing) == 111
+    assert len(missing) == 112
 
 
 @pytest.mark.parametrize(
@@ -1086,3 +1102,505 @@ def test_hash_covers_the_mappings_but_not_their_files(documented: Values) -> Non
     assert settings_hash(settings, [shipped]) != without
     assert settings_hash(settings, [shipped]) == settings_hash(settings, [local])
     assert settings_hash(settings, [other]) != settings_hash(settings, [shipped])
+
+
+# Instrument overrides (spec 010, contracts/settings.md)
+
+OVERRIDE = {
+    "match": {"name": "Plantedname Qx"},
+    "isin": "US0000000010",
+    "exchange": "XNAS",
+}
+TYPED = {
+    "match": {"isin": "IE0000000012"},
+    "type": "etf",
+    "etf_kind": "broad",
+    "sector": "Diversified",
+    "country": "IE",
+    "tags": ["global"],
+}
+
+
+def with_overrides(documented: Values, entries: object) -> Values:
+    return changed(documented, "instrument_overrides.instruments", entries)
+
+
+@pytest.mark.parametrize(
+    "entries",
+    [
+        [],
+        [OVERRIDE],
+        [OVERRIDE, TYPED],
+        [{"match": {"ticker": "SYNT"}, "isin": "US0000000010"}],
+        [{"match": {"isin": "US0000000010"}, "exchange": "XNAS"}],
+        [{"match": {"ticker": "SYNSP"}, "currency": "USD"}],  # alone, it is enough
+        [{"match": {"name": "A"}, "isin": "US0000000010", "currency": "EUR"}],
+        [{"match": {"name": "A"}, "type": "stock"}],
+        [{"match": {"name": "A"}, "type": "etf"}],
+        [{"match": {"name": "A"}, "etf_kind": "narrow"}],  # without type: an ETF
+        [{"match": {"name": "A"}, "type": "etf", "etf_kind": "narrow"}],
+        [{"match": {"name": "A"}, "sector": "Energy"}],
+        [{"match": {"name": "A"}, "country": "DK"}],
+        [{"match": {"name": "A"}, "tags": []}],
+        # Different keys, or the same text matched on different keys
+        [{"match": {"name": "A"}, "sector": "x"}, {"match": {"ticker": "A"}, "sector": "x"}],
+        [{"match": {"name": "A"}, "sector": "x"}, {"match": {"name": "B"}, "sector": "x"}],
+    ],
+)  # fmt: skip
+def test_overrides_are_accepted(documented: Values, entries: list[Any]) -> None:
+    settings = Settings.model_validate(with_overrides(documented, entries))
+
+    assert len(settings.instrument_overrides.instruments) == len(entries)
+
+
+def test_an_override_keeps_what_it_sets(documented: Values) -> None:
+    settings = Settings.model_validate(with_overrides(documented, [TYPED, OVERRIDE]))
+
+    typed, other = settings.instrument_overrides.instruments
+    assert typed.match.isin == "IE0000000012"
+    assert (typed.type, typed.etf_kind, typed.sector, typed.country) == (
+        "etf",
+        "broad",
+        "Diversified",
+        "IE",
+    )
+    assert typed.tags == ["global"]
+    assert (other.match.name, other.isin, other.exchange) == (
+        "Plantedname Qx",
+        "US0000000010",
+        "XNAS",
+    )
+    assert other.type is None
+    assert other.tags is None
+
+
+def test_an_override_keeps_its_currency(documented: Values) -> None:
+    entries = [{"match": {"ticker": "SYNSP"}, "currency": "USD"}, OVERRIDE]
+    settings = Settings.model_validate(with_overrides(documented, entries))
+
+    with_currency, without = settings.instrument_overrides.instruments
+    assert with_currency.currency == "USD"
+    assert without.currency is None
+
+
+def entry(**changes: Any) -> dict[str, Any]:
+    return {**OVERRIDE, **changes}
+
+
+@pytest.mark.parametrize(
+    ("entries", "place"),
+    [
+        ([entry(other=1)], "instruments.0.other"),
+        ([entry(isin="US0000000011")], "instruments.0.isin"),  # wrong check digit
+        ([entry(isin="us0000000010")], "instruments.0.isin"),
+        ([entry(isin="US000000001")], "instruments.0.isin"),
+        ([entry(isin=None, exchange=None)], "instruments.0"),  # nothing to set
+        ([entry(exchange="xnas")], "instruments.0.exchange"),
+        ([entry(exchange="XNA")], "instruments.0.exchange"),
+        ([entry(exchange="XNAS1")], "instruments.0.exchange"),
+        ([entry(exchange="")], "instruments.0.exchange"),
+        ([entry(currency="usd")], "instruments.0.currency"),
+        ([entry(currency="US")], "instruments.0.currency"),
+        ([entry(currency="USDX")], "instruments.0.currency"),
+        ([entry(currency="")], "instruments.0.currency"),
+        ([entry(currency=840)], "instruments.0.currency"),
+        ([entry(type="bond")], "instruments.0.type"),
+        ([entry(type="")], "instruments.0.type"),
+        ([entry(type="stock", etf_kind="broad")], "instruments.0.etf_kind"),
+        ([entry(type="etf", etf_kind="medium")], "instruments.0.etf_kind"),
+        ([entry(sector="")], "instruments.0.sector"),
+        ([entry(country="")], "instruments.0.country"),
+        ([entry(tags=["a", "a"])], "instruments.0.tags"),
+        ([entry(tags=[""])], "instruments.0.tags.0"),
+        ([entry(tags="a")], "instruments.0.tags"),
+        ([{"isin": "US0000000010"}], "instruments.0.match"),  # no match
+        ([entry(match={})], "instruments.0.match"),  # none of the three
+        ([entry(match={"name": "A", "ticker": "B"})], "instruments.0.match"),
+        ([entry(match={"name": "A", "isin": "US0000000010"})], "instruments.0.match"),
+        ([entry(match={"name": "A", "ticker": "B", "isin": "US0000000010"})],
+         "instruments.0.match"),
+        ([entry(match={"name": ""})], "instruments.0.match.name"),
+        ([entry(match={"ticker": ""})], "instruments.0.match.ticker"),
+        ([entry(match={"isin": "US0000000011"})], "instruments.0.match.isin"),
+        ([entry(match={"other": "A"})], "instruments.0.match.other"),
+        ([entry(match="A")], "instruments.0.match"),
+        # Two entries with the same match, also as matching text
+        ([OVERRIDE, entry(exchange="XNYS")], "instruments"),
+        ([OVERRIDE, entry(match={"name": " plantedname   QX "})], "instruments"),
+        (
+            [
+                {"match": {"isin": "US0000000010"}, "sector": "a"},
+                {"match": {"isin": "US0000000010"}, "sector": "b"},
+            ],
+            "instruments",
+        ),
+        (
+            [
+                {"match": {"ticker": "SYNT"}, "sector": "a"},
+                {"match": {"ticker": "synt"}, "sector": "b"},
+            ],
+            "instruments",
+        ),
+        (None, "instruments"),
+        ({"a": 1}, "instruments"),
+    ],
+)  # fmt: skip
+def test_overrides_are_rejected(
+    documented: Values, entries: object, place: str
+) -> None:
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(with_overrides(documented, entries))
+
+    (details,) = error.value.errors()
+    assert ".".join(map(str, details["loc"])) == f"instrument_overrides.{place}"
+    # No message holds a name, ticker or ISIN of an entry
+    for text in ("Plantedname", "US0000000010", "SYNT", "IE0000000012"):
+        assert text not in str(error.value), text
+
+
+def test_an_override_without_a_field_to_set_says_so(documented: Values) -> None:
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(with_overrides(documented, [{"match": {"name": "A"}}]))
+
+    (details,) = error.value.errors()
+    assert details["msg"] == (
+        "must set at least one of isin, exchange, currency, type, etf_kind, sector, "
+        "country and tags"
+    )
+
+
+def test_an_override_with_a_wrong_match_says_so(documented: Values) -> None:
+    for match in ({}, {"name": "A", "ticker": "B"}):
+        with pytest.raises(ValidationError) as error:
+            Settings.model_validate(
+                with_overrides(documented, [{**OVERRIDE, "match": match}])
+            )
+
+        (details,) = error.value.errors()
+        assert details["msg"] == "must have exactly one of name, ticker and isin"
+
+
+def test_the_overrides_area_is_required(documented: Values) -> None:
+    del documented["instrument_overrides"]
+
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(documented)
+
+    assert [e["loc"] for e in error.value.errors()] == [("instrument_overrides",)]
+
+
+# Reference fields, benchmarks, tags and sleeve rules (spec 010, research R12)
+
+BENCHMARK = {
+    "name": "Plantedbench Qx",
+    "isin": "DK0000000035",
+    "exchange": "XCSE",
+    "currency": "DKK",
+}
+BENCHMARKS = {"XCSE": None, "XNYS": None, "XNAS": None}
+
+
+def with_watchlist(documented: Values, *entries: dict[str, Any]) -> Values:
+    return changed(documented, "watchlist.instruments", list(entries))
+
+
+def with_benchmarks(documented: Values, **entries: object) -> Values:
+    return changed(
+        documented, "markets.benchmark_per_market", {**BENCHMARKS, **entries}
+    )
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {},
+        {"type": "stock"},
+        {"type": "etf"},
+        {"type": "etf", "etf_kind": "broad"},
+        {"type": "etf", "etf_kind": "narrow"},
+        {"etf_kind": "narrow"},  # an ETF, as for an override
+        {"sector": "Energy", "country": "DK"},
+        {"type": "stock", "sector": "Software", "country": "US"},
+    ],
+)
+def test_watchlist_entries_accept_reference_fields(
+    documented: Values, fields: dict[str, Any]
+) -> None:
+    settings = Settings.model_validate(
+        with_watchlist(documented, {**INSTRUMENT, **fields})
+    )
+
+    (entry,) = settings.watchlist.instruments
+    for key in ("type", "etf_kind", "sector", "country"):
+        assert getattr(entry, key) == fields.get(key)
+
+
+@pytest.mark.parametrize(
+    ("fields", "place"),
+    [
+        ({"type": "bond"}, "type"),
+        ({"type": ""}, "type"),
+        ({"type": "stock", "etf_kind": "broad"}, "etf_kind"),
+        ({"type": "etf", "etf_kind": "medium"}, "etf_kind"),
+        ({"sector": ""}, "sector"),
+        ({"country": ""}, "country"),
+        ({"country": 5}, "country"),
+        ({"tags": ["stock"]}, "tags"),  # a type key of the sleeve rules
+        ({"tags": ["broad_etf"]}, "tags"),
+        ({"tags": ["a", "narrow_etf"]}, "tags"),
+    ],
+)
+def test_watchlist_entries_refuse_a_wrong_reference_field(
+    documented: Values, fields: dict[str, Any], place: str
+) -> None:
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(with_watchlist(documented, {**INSTRUMENT, **fields}))
+
+    (details,) = error.value.errors()
+    assert ".".join(map(str, details["loc"])) == f"watchlist.instruments.0.{place}"
+
+
+def test_a_reserved_tag_message_names_no_entry(documented: Values) -> None:
+    entry = {**INSTRUMENT, "name": "Plantedname Qx", "tags": ["stock"]}
+
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(with_watchlist(documented, entry))
+
+    assert [e["msg"] for e in error.value.errors()] == [
+        "must not use the names stock, broad_etf or narrow_etf"
+    ]
+    assert "Plantedname" not in str(error.value)
+
+
+def test_overrides_refuse_the_tags_of_the_sleeve_type_keys(documented: Values) -> None:
+    for tag in ("stock", "broad_etf", "narrow_etf"):
+        with pytest.raises(ValidationError) as error:
+            Settings.model_validate(
+                with_overrides(documented, [entry(tags=["ai", tag])])
+            )
+
+        (details,) = error.value.errors()
+        assert details["loc"][-1] == "tags"
+
+
+def test_a_benchmark_is_null_or_an_entry(documented: Values) -> None:
+    settings = Settings.model_validate(
+        with_benchmarks(documented, XCSE=BENCHMARK, XNAS=None)
+    )
+
+    benchmarks = settings.markets.benchmark_per_market
+    assert benchmarks["XNYS"] is None
+    bench = benchmarks["XCSE"]
+    assert bench is not None
+    assert (bench.name, bench.isin, bench.exchange, bench.currency) == (
+        "Plantedbench Qx",
+        "DK0000000035",
+        "XCSE",
+        "DKK",
+    )
+    assert (bench.type, bench.etf_kind, bench.sector, bench.country) == (None,) * 4
+
+
+def test_a_benchmark_takes_reference_fields(documented: Values) -> None:
+    entry = {**BENCHMARK, "type": "etf", "etf_kind": "broad", "sector": "x"}
+
+    settings = Settings.model_validate(with_benchmarks(documented, XCSE=entry))
+
+    bench = settings.markets.benchmark_per_market["XCSE"]
+    assert bench is not None
+    assert (bench.type, bench.etf_kind, bench.sector) == ("etf", "broad", "x")
+
+
+def test_a_benchmark_may_be_listed_on_another_exchange(documented: Values) -> None:
+    other = {**BENCHMARK, "isin": "IE0000000012", "exchange": "XETR", "currency": "EUR"}
+
+    settings = Settings.model_validate(with_benchmarks(documented, XNYS=other))
+
+    bench = settings.markets.benchmark_per_market["XNYS"]
+    assert bench is not None
+    assert bench.exchange == "XETR"
+
+
+@pytest.mark.parametrize(
+    ("value", "place"),
+    [
+        ("Synthetic Index ETF", ""),  # the old form, as text
+        ("", ""),
+        (1, ""),
+        ({}, ""),  # empty: every key is missing
+        ({**BENCHMARK, "isin": "DK0000000036"}, ".isin"),  # a wrong check digit
+        ({**BENCHMARK, "isin": "dk0000000035"}, ".isin"),
+        ({**BENCHMARK, "exchange": "xcse"}, ".exchange"),
+        ({**BENCHMARK, "currency": "dkk"}, ".currency"),
+        ({**BENCHMARK, "name": ""}, ".name"),
+        ({**BENCHMARK, "other": 1}, ".other"),
+        ({**BENCHMARK, "tags": []}, ".tags"),
+        ({**BENCHMARK, "type": "stock", "etf_kind": "broad"}, ".etf_kind"),
+        ({**BENCHMARK, "type": "bond"}, ".type"),
+        *[
+            ({k: v for k, v in BENCHMARK.items() if k != missing}, f".{missing}")
+            for missing in BENCHMARK
+        ],
+    ],
+)
+def test_a_benchmark_in_another_form_is_refused(
+    documented: Values, value: object, place: str
+) -> None:
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(with_benchmarks(documented, XCSE=value))
+
+    locs = [".".join(map(str, e["loc"])) for e in error.value.errors()]
+    assert all(
+        loc.startswith("markets.benchmark_per_market.XCSE" + place) for loc in locs
+    ), locs
+    # Neither the name nor the ISIN of the entry is in a message
+    assert "Plantedbench" not in str(error.value)
+    assert "DK0000000035" not in str(error.value)
+
+
+def test_the_default_benchmarks_are_still_null(documented: Values) -> None:
+    settings = Settings.model_validate(documented)
+
+    assert settings.markets.benchmark_per_market == BENCHMARKS
+
+
+def test_every_research_market_still_needs_a_benchmark_entry(
+    documented: Values,
+) -> None:
+    values = changed(
+        documented, "markets.benchmark_per_market", {"XCSE": BENCHMARK, "XNYS": None}
+    )
+
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(values)
+
+    (details,) = error.value.errors()
+    assert details["type"] == "conflict"
+    assert details["ctx"]["at"] == ["benchmark_per_market"]
+
+
+@pytest.mark.parametrize(
+    "key", ["US0000000010", "DK0000000019", "ai", "energy", "Stock", "broad_etf"]
+)
+def test_sleeve_rules_accept_isins_with_a_valid_check_digit_and_other_keys(
+    documented: Values, key: str
+) -> None:
+    rules = {"stock": "core_stock", key: "opportunity"}
+
+    settings = Settings.model_validate(
+        changed(documented, "portfolio.sleeve_rules", rules)
+    )
+
+    assert settings.portfolio.sleeve_rules[key] == "opportunity"
+
+
+@pytest.mark.parametrize(
+    "key", ["US0000000011", "DK0000000018", "XS0000000000", "IE0000000013"]
+)
+def test_a_sleeve_rule_key_in_the_form_of_an_isin_must_pass_the_check_digit(
+    documented: Values, key: str
+) -> None:
+    rules = {"stock": "core_stock", key: "opportunity"}
+
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(changed(documented, "portfolio.sleeve_rules", rules))
+
+    (details,) = error.value.errors()
+    assert details["loc"] == ("portfolio", "sleeve_rules")
+    assert (
+        details["msg"]
+        == "must not hold a key that looks like an ISIN with a wrong check digit"
+    )
+    assert key not in str(error.value)
+
+
+def test_a_key_that_is_nearly_an_isin_is_a_tag(documented: Values) -> None:
+    # Eleven characters, or a letter in the check position: not the form of an ISIN
+    rules = {"US000000001": "core", "US000000001X": "core", "us0000000011": "core"}
+
+    Settings.model_validate(changed(documented, "portfolio.sleeve_rules", rules))
+
+
+# A type must be one of markets.instrument_types, for every source of instruments
+
+
+def only_etf(documented: Values) -> Values:
+    return changed(documented, "markets.instrument_types", ["etf"])
+
+
+def cross(values: Values) -> dict[str, Any]:
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(values)
+    (details,) = error.value.errors()
+    assert details["type"] == "cross_conflict"
+    assert details["msg"] == "must be one of markets.instrument_types"
+    assert details["ctx"]["other"] == "markets.instrument_types"
+    return {"at": details["ctx"]["at"], "text": str(error.value)}
+
+
+def test_a_type_outside_instrument_types_in_the_watchlist(documented: Values) -> None:
+    values = with_watchlist(
+        only_etf(documented),
+        {**INSTRUMENT, "type": "etf"},
+        {**INSTRUMENT, "isin": "XX0000000010", "type": "stock"},
+    )
+
+    assert cross(values)["at"] == [["watchlist", "instruments", 1, "type"]]
+
+
+def test_a_type_outside_instrument_types_in_a_benchmark(documented: Values) -> None:
+    values = with_benchmarks(only_etf(documented), XCSE={**BENCHMARK, "type": "stock"})
+
+    assert cross(values)["at"] == [["markets", "benchmark_per_market", "XCSE", "type"]]
+
+
+def test_a_type_outside_instrument_types_in_an_override(documented: Values) -> None:
+    values = with_overrides(
+        only_etf(documented),
+        [entry(type="stock"), TYPED, entry(match={"ticker": "A"}, type="etf")],
+    )
+
+    assert cross(values)["at"] == [["instrument_overrides", "instruments", 0, "type"]]
+
+
+def test_an_etf_kind_alone_means_an_etf(documented: Values) -> None:
+    values = with_overrides(
+        changed(documented, "markets.instrument_types", ["stock"]),
+        [entry(etf_kind="narrow")],
+    )
+
+    assert cross(values)["at"] == [
+        ["instrument_overrides", "instruments", 0, "etf_kind"]
+    ]
+
+
+def test_every_type_outside_the_list_is_reported_together(documented: Values) -> None:
+    values = with_overrides(
+        with_benchmarks(
+            with_watchlist(only_etf(documented), {**INSTRUMENT, "type": "stock"}),
+            XNYS={**BENCHMARK, "type": "stock"},
+        ),
+        [entry(type="stock")],
+    )
+
+    found = cross(values)
+
+    assert found["at"] == [
+        ["watchlist", "instruments", 0, "type"],
+        ["markets", "benchmark_per_market", "XNYS", "type"],
+        ["instrument_overrides", "instruments", 0, "type"],
+    ]
+    assert "Plantedname" not in found["text"]
+    assert "Plantedbench" not in found["text"]
+
+
+def test_types_in_the_list_are_accepted_everywhere(documented: Values) -> None:
+    values = with_overrides(
+        with_benchmarks(
+            with_watchlist(documented, {**INSTRUMENT, "type": "stock"}),
+            XCSE={**BENCHMARK, "type": "etf"},
+        ),
+        [entry(type="stock")],
+    )
+
+    Settings.model_validate(values)

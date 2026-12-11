@@ -10,7 +10,11 @@ exchange_calendars:
   XNAS: XNAS
   XETR: XETR
 timezone: Europe/Copenhagen # for display
-# Your index ETF for each research market. null means not chosen yet.
+# Your index ETF for each research market. null means not chosen yet. Otherwise an
+# entry with name, isin, exchange and currency, and optionally type, etf_kind, sector
+# and country (the ETF may be listed on another exchange than the market), such as
+#   XCSE: {name: Synthetic Denmark Index ETF, isin: DK0000000035, exchange: XCSE,
+#          currency: DKK, type: etf, etf_kind: broad}
 benchmark_per_market:
   XCSE: null
   XNYS: null

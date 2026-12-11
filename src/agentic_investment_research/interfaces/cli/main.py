@@ -4,7 +4,7 @@ import argparse
 import logging
 import os
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import date
@@ -32,6 +32,13 @@ from agentic_investment_research.application.importing import (
 from agentic_investment_research.application.importing import (
     Outcome as FileResult,
 )
+from agentic_investment_research.application.instruments import (
+    InstrumentLine,
+    InstrumentStatus,
+    ResolutionSummary,
+    StatusFiles,
+    UnresolvedGroup,
+)
 from agentic_investment_research.application.log_fields import (
     Command,
     Outcome,
@@ -51,6 +58,7 @@ from agentic_investment_research.application.settings_models import (
 from agentic_investment_research.application.status import KindStatus, StatusReport
 from agentic_investment_research.domain.portfolio import AsOfSource, FailureReason
 from agentic_investment_research.interfaces.composition import (
+    CommandSpan,
     load_settings,
     make_clock,
     prepare_database,
@@ -221,6 +229,19 @@ def _file_line(outcome: FileOutcome, brokers: BrokersSettings) -> str:
     return f"{_shown(outcome.name)}: {', '.join([*parts, text])}{notes}"
 
 
+def _instruments_line(found: ResolutionSummary) -> str:
+    text = f"Instruments: {found.in_use} in use"
+    if found.changed:
+        text += f", {found.new} new, {found.completed} completed"
+    else:
+        text += ", no changes"
+    if found.unresolved:
+        text += f", {found.unresolved} unresolved. Run status for details."
+    else:
+        text += "."
+    return text
+
+
 def _print_summary(summary: ImportSummary, brokers: BrokersSettings) -> None:
     if summary.folder_created:
         _say(
@@ -231,6 +252,10 @@ def _print_summary(summary: ImportSummary, brokers: BrokersSettings) -> None:
         _say(_file_line(outcome, brokers))
         for warning in outcome.warnings:
             _say(f"  {warning}")
+    if summary.instruments_failed:
+        _say("Instruments could not be resolved.")
+    elif summary.instruments is not None:
+        _say(_instruments_line(summary.instruments))
     if summary.outcomes:
         line = (
             f"Imported {summary.count(FileResult.IMPORTED)}, "
@@ -248,7 +273,11 @@ def _print_summary(summary: ImportSummary, brokers: BrokersSettings) -> None:
         _say(f"Could not delete {retention.not_deleted} old files.")
 
 
-def _import(loaded: LoadedSettings[Settings], options: _ImportOptions) -> Outcome:
+def _import(
+    loaded: LoadedSettings[Settings],
+    options: _ImportOptions,
+    span: CommandSpan | None = None,
+) -> Outcome:
     clock = make_clock()
     today = local_date(clock, ZoneInfo(loaded.settings.markets.timezone))
     if options.as_of is not None and options.as_of > today:
@@ -266,6 +295,8 @@ def _import(loaded: LoadedSettings[Settings], options: _ImportOptions) -> Outcom
     except HashKeyMissing as error:
         print(error, file=sys.stderr)
         return "failed"
+    if span is not None and summary.instruments is not None:
+        span.set_counts(summary.instruments.counts)
     _print_summary(summary, loaded.settings.brokers)
     return "ok" if summary.succeeded else "failed"
 
@@ -293,7 +324,7 @@ def _kind_line(status: KindStatus) -> str:
     return f"    {status.kind:<14}{', '.join(parts)}"
 
 
-def _print_status(report: StatusReport) -> None:
+def _print_imports(report: StatusReport) -> None:
     _say("Imports")
     if report.no_accounts:
         _say("  No accounts in portfolio.accounts.")
@@ -306,6 +337,179 @@ def _print_status(report: StatusReport) -> None:
         files = _plural(report.unknown_failed, "file")
         its = "its" if report.unknown_failed == 1 else "their"
         _say(f"  {files} failed before {its} broker was known since the last import.")
+
+
+def _text(value: str) -> str:
+    """Broker text for the terminal, with control characters escaped."""
+    return _shown(value)
+
+
+def _quoted(value: str | None) -> list[str]:
+    return [] if not value else [f'"{_text(value)}"']
+
+
+def _joined(names: Sequence[str]) -> str:
+    """`a`, `a and b` or `a, b and c`."""
+    if len(names) < 2:
+        return "".join(names)
+    return f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def _instrument_text(line: InstrumentLine) -> str:
+    listed = f"{line.isin} {line.mic}" if line.mic else f"{line.isin} {line.currency}"
+    return "  ".join([*_quoted(line.name), listed])
+
+
+def _row_counts(group: UnresolvedGroup) -> str:
+    parts = []
+    if group.holding_rows:
+        parts.append(_plural(group.holding_rows, "holding row"))
+    if group.transactions:
+        parts.append(_plural(group.transactions, "transaction"))
+    return (
+        f"  ({', '.join(parts)})" if group.holding_rows + group.transactions > 1 else ""
+    )
+
+
+_PROFILE_FOLDER = "config/profiles/"  # not a setting: where profile files are
+_PROFILE_NOTE = (  # not a setting: help text
+    "    Entries added to {file} go under instrument_overrides: instruments:"
+)
+
+
+def _print_unresolved(group: UnresolvedGroup, files: StatusFiles) -> bool:
+    """Print a group; whether it names the overrides file to add an entry to."""
+    reason = group.reason.value
+    if group.market is not None:
+        reason += f' "{_text(group.market)}"'
+    parts = [
+        f"{group.broker} {group.kind}",
+        *_quoted(group.name),
+        *([_text(group.ticker)] if group.ticker else []),
+        *([group.currency] if group.currency else []),
+        reason,
+    ]
+    _say(f"    {'  '.join(parts)}{_row_counts(group)}")
+    names_file = False
+    disabled = group.broker not in files.mappings
+    if group.market is not None and not disabled:
+        _say(
+            f'      add "{_text(group.market)}" to the markets map of '
+            f"{files.mapping(group.broker)}, or:"
+        )
+    elif group.override is not None:
+        _say(f"      add to {files.overrides}:")
+        names_file = True
+    if group.hint is not None:
+        _say(f"      {group.hint}")
+    if group.override is not None:
+        _say(f"        - {_text(group.override)}")
+    if group.market is not None and disabled:
+        _say(
+            f"      {group.broker} is not enabled: its mapping applies once it is "
+            "enabled again"
+        )
+    return names_file
+
+
+def _print_gap(line: InstrumentLine, rest: str, override: str | None) -> None:
+    _say(f"    {_instrument_text(line)}{rest}")
+    if override is not None:
+        _say(f"        - {_text(override)}")
+
+
+def _entries(positions: Sequence[int]) -> str:
+    return ", ".join(f"entry {n}" for n in positions)
+
+
+def _print_instruments(found: InstrumentStatus) -> None:
+    _say("Instruments")
+    if found.empty:
+        _say("  none yet")
+        return
+    if found.import_running:
+        _say("  Import running: instruments may be out of date.")
+    _say(
+        f"  {found.held} held, {found.on_watchlist} on the watchlist, "
+        f"{_plural(found.benchmarks, 'benchmark')}, "
+        f"{_plural(found.past, 'past instrument')}"
+    )
+    if found.unresolved:
+        _say(f"  Unresolved ({len(found.unresolved)}):")
+        names_file = [_print_unresolved(g, found.files) for g in found.unresolved]
+        # Said once, after the groups, as it holds for every `add to` line
+        if any(names_file) and found.files.overrides.startswith(_PROFILE_FOLDER):
+            _say(_PROFILE_NOTE.format(file=found.files.overrides))
+    if found.invalid_isins:
+        _say(f"  Not valid ISIN from the broker ({len(found.invalid_isins)}):")
+        for invalid in found.invalid_isins:
+            _say(
+                f"    {'  '.join([f'{invalid.broker} {invalid.kind}', *_quoted(invalid.name)])}"
+            )
+    if found.replaced_isins:
+        _say(f"  Overrides that replaced a broker ISIN ({len(found.replaced_isins)}):")
+        for line in found.replaced_isins:
+            _say(f"    {_instrument_text(line)}")
+    if found.no_sleeve:
+        _say(f"  No sleeve ({len(found.no_sleeve)}):")
+        for gap in found.no_sleeve:
+            rest = f"  {gap.problem.value}"
+            if gap.rule_key is not None:
+                rest += f": add {gap.rule_key} to portfolio.sleeve_rules"
+            if gap.tags:
+                rest += f": {_joined([_text(t) for t in gap.tags])}"
+            _print_gap(gap.instrument, rest, gap.override)
+    if found.etf_without_kind:
+        _say(
+            "  ETF without etf_kind, treated as narrow "
+            f"({len(found.etf_without_kind)}):"
+        )
+        for etf in found.etf_without_kind:
+            _print_gap(etf.instrument, "", etf.override)
+    if found.past_needing_exchange:
+        _say(
+            "  Past instruments that need an exchange "
+            f"({len(found.past_needing_exchange)}):"
+        )
+        for past in found.past_needing_exchange:
+            _say(f"    {past.isin} {past.currency}  listed on {_joined(past.mics)}")
+            if past.override is not None:
+                _say(f"        - {past.override}")
+    if found.conflicting_overrides:
+        _say(
+            f"  Overrides that conflict ({len(found.conflicting_overrides)}): "
+            f"{_entries(found.conflicting_overrides)}"
+        )
+    if found.unused_overrides:
+        _say(
+            f"  Overrides that match nothing ({len(found.unused_overrides)}): "
+            f"{_entries(found.unused_overrides)}"
+        )
+    if found.disagreements:
+        _say(f"  Fields that two sources set differently ({len(found.disagreements)}):")
+        for item in found.disagreements:
+            decides, *differ = item.sources
+            _say(
+                f"    {_instrument_text(item.instrument)}  {item.field}: "
+                f"{decides} differs from {_joined(differ)}"
+            )
+    if found.unlisted_markets:
+        shown = ", ".join(
+            f"{mic} ({_plural(count, 'instrument')})"
+            for mic, count in found.unlisted_markets
+        )
+        _say(f"  Markets not in the settings ({len(found.unlisted_markets)}): {shown}")
+    if found.markets_without_benchmark:
+        _say(
+            "  Markets without a benchmark: "
+            f"{', '.join(found.markets_without_benchmark)}"
+        )
+
+
+def _print_status(report: StatusReport) -> None:
+    _print_imports(report)
+    if report.instruments is not None:
+        _print_instruments(report.instruments)
 
 
 def _status(loaded: LoadedSettings[Settings]) -> Outcome:
@@ -322,6 +526,7 @@ def _execute(
     command: Command,
     loaded: LoadedSettings[Settings],
     options: _ImportOptions | None = None,
+    span: CommandSpan | None = None,
 ) -> Outcome:
     if command in _STUBS:
         print(f"{command} is not implemented yet", file=sys.stderr)
@@ -331,7 +536,7 @@ def _execute(
         _show_config(loaded)
     elif command == "import":
         assert options is not None
-        outcome = _import(loaded, options)
+        outcome = _import(loaded, options, span)
     elif command == "status":
         outcome = _status(loaded)
     else:
@@ -384,7 +589,7 @@ def _run(command: Command, run_id: str, options: _ImportOptions | None = None) -
         span = start_command_span(loaded, run_id, command)
         with log.timed():
             try:
-                outcome = _execute(command, loaded, options)
+                outcome = _execute(command, loaded, options, span)
             except BaseException:
                 _drop_unwritable_output()
                 raise

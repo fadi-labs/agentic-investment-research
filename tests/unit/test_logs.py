@@ -625,3 +625,77 @@ def test_a_whole_import_logs_no_name_hash_account_or_cell(
     text = json.dumps(written)
     for value in planted.secrets:
         assert value not in text, value
+
+
+# Spec 010, research R13: the counts of a resolution run, and nothing else
+
+
+COUNTS = {
+    "instruments": 14,
+    "instruments_new": 2,
+    "instruments_completed": 1,
+    "instruments_unresolved": 3,
+    "links_changed": 9,
+    "skipped": 1,
+}
+
+
+@both_levels
+def test_the_resolution_event_has_its_counts_and_no_private_value(
+    start: Start, lines: Lines, fake_values: dict[str, str], level: str
+) -> None:
+    start(level)
+    private = {
+        **fake_values,
+        "holding_name": "Planted Name Ltd",
+        "ticker": "PLNT",
+        "isin": "DK0000000019",
+        "market": "Planted Market",
+    }
+
+    logging.getLogger(APP).info("instruments_resolved", extra={**private, **COUNTS})
+
+    (line,) = lines()
+    assert line.keys() == STANDARD | COUNTS.keys()
+    assert line["event"] == "instruments_resolved"
+    assert {name: line[name] for name in COUNTS} == COUNTS
+    text = json.dumps(line)
+    for value in ("Planted", "PLNT", "DK0000000019"):
+        assert value not in text
+
+
+def test_a_count_that_is_text_is_not_written(
+    start: Start, lines: Lines, fake_values: dict[str, str]
+) -> None:
+    start()
+
+    logging.getLogger(APP).info(
+        "instruments_resolved",
+        extra={
+            "instruments": "Planted Name Ltd",
+            "links_changed": fake_values["token"],
+        },
+    )
+
+    (line,) = lines()
+    assert line.keys() == STANDARD
+
+
+def test_a_count_removed_from_the_setting_is_not_written(
+    start: Start, lines: Lines
+) -> None:
+    start(without="links_changed")
+
+    logging.getLogger(APP).info("instruments_resolved", extra=COUNTS)
+
+    (line,) = lines()
+    assert line.keys() == STANDARD | (COUNTS.keys() - {"links_changed"})
+
+
+def test_a_library_cannot_supply_counts(start: Start, lines: Lines) -> None:
+    start()
+
+    logging.getLogger(LIBRARY).info("instruments_resolved", extra=COUNTS)
+
+    (line,) = lines()
+    assert line.keys() == STANDARD

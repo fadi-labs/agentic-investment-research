@@ -2,7 +2,7 @@
 
 Made-up exports for two accounts, for tests and demos (spec 009, User Story 7). Every
 account number, instrument, ISIN, price and amount is invented. The ISINs follow the
-pattern of the spec 008 samples (`DK0000000011`) and name no real security.
+pattern of the spec 008 samples (`DK0000000118`) and name no real security.
 
 ## Accounts
 
@@ -23,6 +23,17 @@ accounts:
 `tests/fixtures/synthetic/brokers/examplebroker/examplebroker.yaml`, which a test gives
 to the loaded settings. It is never added to `config/`.
 
+## Instrument overrides
+
+The exports give no instrument type, and the example broker's transactions have a
+Synthetic Motors Inc purchase without an ISIN. The synthetic entries in
+`config/profiles/demo.yaml` (area `instrument_overrides`), which the `demo` profile
+reads, give each instrument below its type (and `etf_kind` for the ETFs) and Motors its ISIN and
+exchange. With them importing the demo and the spec 008 samples leaves 0 unresolved
+sources, and every held instrument has a sleeve (spec 010, SC-001). Under `demo`,
+`status` names that profile file as the one to edit. The shipped
+`config/instrument_overrides.yaml` stays empty.
+
 ## Nordnet depot
 
 Currency DKK. The holdings export has no date: the import asks for one, and a test gives
@@ -39,10 +50,12 @@ importing both stores 14 transactions.
 
 | Instrument | ISIN | Currency | Kind |
 |---|---|---|---|
-| Synthetic Shipping A/S | DK0000000011 | DKK | stock |
-| Synthetic Danish Index ETF | DK0000000012 | DKK | ETF |
-| Synthetic Software Inc | US0000000011 | USD | stock |
-| Synthetic Europe ETF | IE0000000011 | EUR | ETF |
+| Synthetic Shipping A/S | DK0000000118 | DKK | stock |
+| Synthetic Danish Index ETF | DK0000000126 | DKK | ETF |
+| Synthetic Software Inc | US0000000119 | USD | stock |
+| Synthetic Europe ETF | IE0000000111 | EUR | ETF |
+
+The `Market` column of the holdings uses market names that the shipped `config/brokers/nordnet.yaml` lists (`Nasdaq Copenhagen A/S`, `Nasdaq`, `Xetra`), so importing the demo gives no unknown market warning. The holdings sample under `brokers/nordnet/` keeps made-up market names on purpose, to test that warning.
 
 The transactions hold:
 

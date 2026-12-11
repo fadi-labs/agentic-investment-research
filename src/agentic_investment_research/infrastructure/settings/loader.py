@@ -31,7 +31,10 @@ from agentic_investment_research.infrastructure.settings.yaml_values import (
 
 _PREFIX = "AIR_"
 _PROFILE = f"{_PREFIX}PROFILE"
-_AREAS_WITH_INSTRUMENTS = ("portfolio", "watchlist")
+_LOCAL_FOLDER = "config/local"
+# Real accounts and limits must not show up in demos or affect tests
+_PROFILES_WITH_LOCAL_FILES: tuple[Profile, ...] = ("dev", "prod")
+_AREAS_WITH_INSTRUMENTS = ("portfolio", "watchlist", "markets", "instrument_overrides")
 # python-dotenv also accepts lines without "=", other names and values over many lines
 _ENV_LINE = re.compile(r"(export[ \t]+)?\w+[ \t]*=.*")
 
@@ -53,6 +56,23 @@ class _Variable(NamedTuple):
     text: str
     source: str
     line: int | None = None  # in .env
+
+
+def area_file(area: str, profile: Profile, root: Path) -> str:
+    """The file that supplies an area's settings under the profile, relative to the
+    repository root, in the order the loader reads them: the local file under `dev` and
+    `prod`, which read it last; else the profile file when it sets the area, as the
+    shipped `demo` file does; else the shipped file."""
+    if profile in _PROFILES_WITH_LOCAL_FILES:
+        return f"{_LOCAL_FOLDER}/{area}.yaml"
+    profile_file = f"config/profiles/{profile}.yaml"
+    try:
+        value = parse_yaml((root / profile_file).read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeDecodeError, YamlError):
+        value = None  # loading reports it
+    if isinstance(value, dict) and area in value:
+        return profile_file
+    return f"config/{area}.yaml"
 
 
 def load[M: BaseModel](
@@ -146,17 +166,16 @@ class _Loader[M: BaseModel]:
         if not self._exists(folder) or self._list_folder(folder) is not None:
             path = f"{folder}/{profile}.yaml"
             self._merge_file(self._read_map(path), _Source(path, ()))
-        # Real accounts and limits must not show up in demos or affect tests
-        if profile in ("dev", "prod") and self._exists("config/local"):
+        if profile in _PROFILES_WITH_LOCAL_FILES and self._exists(_LOCAL_FOLDER):
             self._add_local_files(areas)
 
     def _add_local_files(self, areas: list[str]) -> None:
-        files = self._list_folder("config/local")
+        files = self._list_folder(_LOCAL_FOLDER)
         if files is None:
             return
-        self._check_file_names("config/local", files, areas)
+        self._check_file_names(_LOCAL_FOLDER, files, areas)
         for area in areas:
-            path = f"config/local/{area}.yaml"
+            path = f"{_LOCAL_FOLDER}/{area}.yaml"
             if self._exists(path):
                 self._add_area_file(path, area)
 
@@ -428,6 +447,9 @@ class _Loader[M: BaseModel]:
         return error["type"] != "extra_forbidden" and error["input"] is EMPTY
 
     def _describe(self, error: ErrorDetails) -> list[str]:
+        if error["type"] == "cross_conflict":
+            # A rule between areas, from the whole settings: its paths are absolute
+            return self._describe_cross_conflict(error["msg"], **error["ctx"])
         path = error["loc"]
         source = self._source_of(path)
         reason = _REASONS.get(error["type"], error["msg"])
@@ -444,6 +466,20 @@ class _Loader[M: BaseModel]:
                 return [_problem(source, free_map, "contains an incomplete entry")]
             reason = reason.replace("Input should", "must").replace("'", "")
         return [self._problem_at(path, source, reason)]
+
+    def _describe_cross_conflict(
+        self, reason: str, at: list[_Path], other: str
+    ) -> list[str]:
+        """Return a problem for each path in `at`, with the source of `other`."""
+        other_source = self._source_of(tuple(other.split(".")))
+        return [
+            _problem(
+                self._source_of(tuple(path)),
+                tuple(path),
+                reason + f" ({other_source.name})",
+            )
+            for path in at
+        ]
 
     def _describe_conflict(
         self, area: str | int, reason: str, at: list[str], other: str

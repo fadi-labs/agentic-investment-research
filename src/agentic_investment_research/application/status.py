@@ -11,6 +11,7 @@ from typing import Protocol
 from zoneinfo import ZoneInfo
 
 from agentic_investment_research.application.clock import Clock, local_date
+from agentic_investment_research.application.instruments import InstrumentStatus
 from agentic_investment_research.application.settings import LoadedMapping
 from agentic_investment_research.application.settings_models import AccountSettings
 from agentic_investment_research.domain.broker_export import ExportKind
@@ -67,6 +68,8 @@ class StatusReport:
     accounts: tuple[AccountStatus, ...]
     unknown_failed: int
     no_accounts: bool = False
+    # The second part of `status`; None where only the imports were read
+    instruments: InstrumentStatus | None = None
 
 
 def import_status(

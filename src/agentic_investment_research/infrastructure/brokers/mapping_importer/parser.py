@@ -45,6 +45,7 @@ from agentic_investment_research.domain.broker_export import (
     TransactionRow,
     TransactionType,
 )
+from agentic_investment_research.domain.instruments import match_text
 from agentic_investment_research.infrastructure.brokers.mapping_importer.decoding import (
     FileProblem,
     decode_rows,
@@ -64,6 +65,12 @@ _LINE_END = re.compile(r"\r\n|\r|\n")
 # A per-character check, because regex "\d" misses superscripts, fractions and numerals
 _SHOWN_TYPE_LENGTH = 40  # not a setting: what a warning can show
 _SHOWN_TYPE_MARKS = frozenset(" .-")
+# A market text is named in a warning only if it is plain (research R13a): 1 to 60
+# characters of letters (any alphabet, as for types), ASCII digits, spaces and ". - / &",
+# with at least one letter, so that a shifted account number is never shown
+_SHOWN_MARKET_LENGTH = 60  # not a setting: what a warning can show
+_SHOWN_MARKET_MARKS = frozenset(" .-/&")
+_ASCII_DIGITS = frozenset("0123456789")
 _NUMBER_FIELDS = AMOUNT_FIELDS | {"quantity", "fx_rate"}
 
 type Section = HoldingsMapping | TransactionsMapping
@@ -81,6 +88,7 @@ def parse_export(
     if section is None:
         raise ValueError("the mapping has no section for this kind")
     parser = _Parser(mapping.broker, kind, section, account_hash_key)
+    parser.markets = {match_text(text) for text in mapping.markets}
     try:
         rows = parser.parse(data)
     except FileProblem as problem:
@@ -127,6 +135,7 @@ class _Parser:
         )
         self.errors: list[RowError] = []
         self.warnings: list[RowWarning] = []
+        self.markets: set[str] = set()  # the mapping's market texts, as matching text
         self._columns: dict[str, int] = {}  # canonical field to index
         self._labels: list[str] = []  # how errors name each column
 
@@ -437,6 +446,7 @@ class _Parser:
         return Amount(value, currency)
 
     def _holding(self, row: int, values: dict[str, Value]) -> HoldingRow:
+        self._check_market(row, _text(values.get("exchange")))
         return HoldingRow(
             row_number=row,
             account_ref=_text(values.get("account_ref")),
@@ -492,6 +502,22 @@ class _Parser:
             cancelled_on=_date(values.get("cancelled_on")),
             pair_ref=self._pair_ref(cells),
             text=_text(values.get("text")),
+        )
+
+    def _check_market(self, row: int, market: str | None) -> None:
+        """Warn about a market text that the mapping does not list. An empty one gets
+        no warning: it is a gap in one row, which `status` lists."""
+        if market is None or not market.strip() or match_text(market) in self.markets:
+            return
+        shown = market.strip()
+        name = f"market {shown}" if _is_shown_market(shown) else "unreadable market"
+        self.warnings.append(
+            RowWarning(
+                self._kind,
+                row,
+                f"{name} is not in the mapping; the holding has no instrument until "
+                "it is added",
+            )
         )
 
     def _type(self, row: int, value: Value) -> tuple[TransactionType, bool]:
@@ -562,6 +588,17 @@ def _is_shown_type(shown: str) -> bool:
     """Return whether an unlisted type is plain enough to name in a warning."""
     return 1 <= len(shown) <= _SHOWN_TYPE_LENGTH and all(
         c.isalpha() or c in _SHOWN_TYPE_MARKS for c in shown
+    )
+
+
+def _is_shown_market(shown: str) -> bool:
+    """Return whether an unlisted market is plain enough to name in a warning."""
+    return (
+        1 <= len(shown) <= _SHOWN_MARKET_LENGTH
+        and any(c.isalpha() for c in shown)
+        and all(
+            c.isalpha() or c in _ASCII_DIGITS or c in _SHOWN_MARKET_MARKS for c in shown
+        )
     )
 
 

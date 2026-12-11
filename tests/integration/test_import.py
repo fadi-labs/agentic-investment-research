@@ -218,7 +218,7 @@ def test_nordnet_samples_are_stored_field_by_field_and_moved(
         assert (record.broker, record.kind, record.mapping_version) == (
             "nordnet",
             kind,
-            1,
+            2,
         )
         assert record.file_hash == hashlib.sha256(data).hexdigest()
         assert record.received_at == NOW
@@ -585,7 +585,7 @@ def test_a_fault_sample_changes_nothing_and_its_report_lists_every_error(
         ExportKind.HOLDINGS
         if sample.startswith("holdings")
         else ExportKind.TRANSACTIONS,
-        1,
+        2,
     )
 
 
@@ -704,6 +704,7 @@ def test_nothing_sensitive_reaches_logs_spans_reports_or_other_columns(
         ["import_file_imported"] * 2 + ["import_file_failed"] * (len(samples) + 1)
     )
     assert "import_retention_finished" in events
+    assert events.count("instruments_resolved") == 1
     for line in logs:
         assert set(line) <= {
             "timestamp",
@@ -718,12 +719,23 @@ def test_nothing_sensitive_reaches_logs_spans_reports_or_other_columns(
             "settings_version",
             "duration_ms",
             "outcome",
+            # The counts of the resolution run (spec 010)
+            "instruments",
+            "instruments_new",
+            "instruments_completed",
+            "instruments_unresolved",
+            "links_changed",
+            "skipped",
         }, line
     (command,) = [span for span in spans if span["name"] == "import"]
     assert command["attributes"]["command"] == "import"
     assert command["attributes"]["outcome"] == "failed"
 
-    secret = ["12345678", "Plantedname", HASH_KEY, *PLANTED]
+    # Spec 010, SC-006: the name, ISIN and market text of the holdings sample, which
+    # resolution reads. The markets are the made-up ones of the samples
+    instrument = ["Synthetic Bank A/S", "DK0000000019"]
+    markets = ["Synthetic Copenhagen", "Synthetic Nasdaq", "Synthetic Xetra"]
+    secret = ["12345678", "Plantedname", HASH_KEY, *PLANTED, *instrument]
     shown = [output.err]
     shown += [
         path.read_text("utf-8") for path in (root / "data/imports/failed").glob("*.txt")
@@ -731,9 +743,22 @@ def test_nothing_sensitive_reaches_logs_spans_reports_or_other_columns(
     # Every stored value outside the canonical row fields, which hold what the
     # export says (an instrument's name, a free text)
     database = loaded.settings.database.name
+    warnings = ""
     for table, columns in OUTSIDE_ROWS.items():
         statement = f"SELECT {', '.join(columns)} FROM {table}"  # noqa: S608
-        shown += [repr(row) for row in query(database, statement)]
+        found = query(database, statement)
+        if table == "import_files":
+            # The import's own row warning names an unknown market, by design
+            warnings = repr([row[columns.index("warnings")] for row in found])
+            found = [row[: columns.index("warnings")] for row in found]
+        shown += [repr(row) for row in found]
+    assert all(market in warnings for market in markets)
+    for text in [*shown, warnings]:
+        for value in secret:
+            assert value not in text, value
+    for text in shown:
+        for value in markets:
+            assert value not in text, value
     # The hashes are only hex, so no cell or name hides in them
     hashes = query(
         database,
@@ -745,9 +770,6 @@ def test_nothing_sensitive_reaches_logs_spans_reports_or_other_columns(
     for (value,) in hashes:
         assert re.fullmatch(r"(nordnet:id:\d+)|[0-9a-f]{64}", str(value)), value
         assert value not in output.err
-    for text in shown:
-        for value in secret:
-            assert value not in text, value
 
 
 OUTSIDE_ROWS = {
@@ -938,12 +960,16 @@ def test_status_shows_the_import_just_made(
 
     assert main() == 0
 
-    assert capsys.readouterr().out == (
+    # The instruments follow the imports (specs/010-instrument-resolution)
+    imports, instruments = capsys.readouterr().out.split("Instruments\n")
+    assert imports == (
         "Imports\n"
         "  depot (A, regular)\n"
         "    holdings      no imports yet\n"
         "    transactions  last 2026-12-09 21:15, 1 day ago, 14 new, 0 duplicate\n"
     )
+    # Only transactions, so every position is a past instrument
+    assert instruments.splitlines()[0].endswith("3 past instruments")
 
 
 def test_a_cancellation_in_a_later_export_names_only_cancelled_on(

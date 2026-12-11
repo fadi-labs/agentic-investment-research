@@ -1,0 +1,9 @@
+# Defaults. Put your own entries in config/local/instrument_overrides.yaml.
+# Each entry matches by exactly one of name, ticker or isin, and sets at least one
+# field: isin, exchange, currency (for a transaction without a price currency),
+# type, etf_kind, sector, country or tags.
+# Example:
+#   - match: {name: Synthetic Tech Inc}
+#     isin: US0000000010
+#     exchange: XNAS
+instruments: []

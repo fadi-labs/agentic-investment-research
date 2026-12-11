@@ -19,8 +19,23 @@ TABLE = [
     "settings_version",
     "duration_ms",
     "outcome",
+    "instruments",
+    "instruments_new",
+    "instruments_completed",
+    "instruments_unresolved",
+    "links_changed",
+    "skipped",
     "error_type",
     "error_location",
+]
+# spec 010, research R13: counts of one resolution run, and no other numbers
+COUNTS = [
+    "instruments",
+    "instruments_new",
+    "instruments_completed",
+    "instruments_unresolved",
+    "links_changed",
+    "skipped",
 ]
 FITTING = {
     "event": [
@@ -38,6 +53,8 @@ FITTING = {
         "import_retention_finished",
         "import_retention_failed",
         "import_file_time_not_set",
+        # spec 010: one per resolution run, with counts only
+        "instruments_resolved",
     ],
     "command": [
         "import",
@@ -112,7 +129,7 @@ def test_caller_cannot_supply_other_fields(fake_values: dict[str, str]) -> None:
         "error_type": fake_values["token"],
         "error_location": "agentic_investment_research.interfaces.cli.main:1",
     }
-    assert values.keys() | FITTING.keys() == set(TABLE)
+    assert values.keys() | FITTING.keys() | set(COUNTS) == set(TABLE)
 
     assert safe_fields({**values, "outcome": "ok"}, TABLE) == {"outcome": "ok"}
 
@@ -130,3 +147,41 @@ def test_field_outside_the_table_is_left_out_even_if_allowed(
     fake_values: dict[str, str],
 ) -> None:
     assert safe_fields(fake_values, [*TABLE, *fake_values]) == {}
+
+
+@pytest.mark.parametrize("field", COUNTS)
+@pytest.mark.parametrize("value", [0, 1, 14, 1_000_000])
+def test_a_count_is_kept(field: str, value: int) -> None:
+    assert safe_fields({field: value}, TABLE) == {field: value}
+
+
+@pytest.mark.parametrize("field", COUNTS)
+def test_a_value_that_is_not_a_plain_count_is_left_out(
+    field: str, fake_values: dict[str, str]
+) -> None:
+    class Count(int):
+        pass
+
+    unfitting: list[Any] = [
+        *fake_values.values(),
+        "14",
+        "",
+        True,
+        False,
+        -1,
+        1_000_001,
+        1.0,
+        None,
+        [14],
+        Count(14),
+    ]
+
+    for value in unfitting:
+        assert safe_fields({field: value}, TABLE) == {}
+
+
+@pytest.mark.parametrize("field", COUNTS)
+def test_a_count_that_is_not_allowed_is_left_out(field: str) -> None:
+    allowed = [name for name in TABLE if name != field]
+
+    assert safe_fields({field: 3}, allowed) == {}

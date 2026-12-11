@@ -29,7 +29,13 @@ def nordnet() -> Values:
     """The mapping in specs/008-broker-mapping-files/contracts/mapping-files.md."""
     return {
         "broker": "nordnet",
-        "version": 1,
+        "version": 2,
+        "markets": {
+            "Nasdaq": "XNAS",
+            "Nasdaq Copenhagen A/S": "XCSE",
+            "Xetra": "XETR",
+            "American Stock Exchange": "XASE",
+        },
         "holdings": {
             "detect": {
                 "headers": [

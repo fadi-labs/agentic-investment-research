@@ -1,4 +1,4 @@
-"""The tables of migration 0002, for queries. The migration owns their definition."""
+"""The tables of migrations 0002 and 0003, for queries. The migrations own them."""
 
 from sqlalchemy import (
     CHAR,
@@ -121,4 +121,58 @@ transactions = Table(
     Column("fx_direction", Text),
     Column("pair_ref", ARRAY(Text)),
     Column("text", Text),
+)
+
+instruments = Table(
+    "instruments",
+    metadata,
+    Column("id", BigInteger, primary_key=True),
+    Column("isin", CHAR(12), nullable=False),
+    Column("mic", CHAR(4)),
+    Column("currency", CHAR(3), nullable=False),
+    Column("name", Text),
+    Column("ticker", Text),
+    Column("type", Text),
+    Column("etf_kind", Text),
+    Column("sector", Text),
+    Column("country", Text),
+    Column("tags", ARRAY(Text), nullable=False),
+    Column("isin_source", Text),
+    Column("exchange_source", Text),
+    Column("tracked_only", Boolean, nullable=False),
+    Column("on_watchlist", Boolean, nullable=False),
+    Column("sleeve", Text),
+    Column("sleeve_problem", Text),
+    _time("created_at"),
+    _time("updated_at"),
+)
+
+instrument_links = Table(
+    "instrument_links",
+    metadata,
+    Column("id", BigInteger, primary_key=True),
+    Column("snapshot_id", BigInteger),
+    Column("row_number", Integer),
+    Column("transaction_id", BigInteger, ForeignKey("transactions.id")),
+    Column("instrument_id", BigInteger, ForeignKey("instruments.id")),
+    Column("reason", Text),
+    Column("isin_source", Text),
+    Column("exchange_source", Text),
+)
+
+benchmarks = Table(
+    "benchmarks",
+    metadata,
+    Column("market", CHAR(4), primary_key=True),
+    Column("instrument_id", BigInteger, ForeignKey("instruments.id"), nullable=False),
+)
+
+instrument_resolution = Table(
+    "instrument_resolution",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("inputs_hash", CHAR(64)),
+    Column("last_import_file_id", BigInteger, ForeignKey("import_files.id")),
+    _time("resolved_at"),
+    Column("markets", JSONB, nullable=False),
 )

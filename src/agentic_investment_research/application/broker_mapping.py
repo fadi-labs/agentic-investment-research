@@ -16,11 +16,13 @@ from pydantic import (
     Strict,
     Tag,
     ValidationError,
+    field_validator,
     model_validator,
 )
 from pydantic_core import ErrorDetails, PydanticCustomError
 
 from agentic_investment_research.application.settings_models import (
+    Market,
     OnlyTrue,
     SettingsModel,
 )
@@ -34,6 +36,7 @@ from agentic_investment_research.domain.broker_export import (
     FxDirection,
     TransactionType,
 )
+from agentic_investment_research.domain.instruments import match_text
 
 type Location = tuple[str | int, ...]
 type Problem = tuple[Location, str]
@@ -380,8 +383,20 @@ def _contains(columns: Iterable[Column], column: Column) -> bool:
 class BrokerMapping(SettingsModel):
     broker: Annotated[str, BeforeValidator(_broker_name)]
     version: _WholeNumber
+    # The broker's text for an exchange, to its MIC (spec 010, research R12)
+    markets: Annotated[dict[_Text, Market], Field(min_length=1)]
     holdings: HoldingsMapping | None = None
     transactions: TransactionsMapping | None = None
+
+    @field_validator("markets")
+    @classmethod
+    def _markets_differ(cls, value: dict[str, str]) -> dict[str, str]:
+        if len({match_text(text) for text in value}) < len(value):
+            raise PydanticCustomError(
+                "market_text",
+                "must not hold two market texts that differ only in case or spaces",
+            )
+        return value
 
     @model_validator(mode="after")
     def _has_a_kind(self) -> "BrokerMapping":

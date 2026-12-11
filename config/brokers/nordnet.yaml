@@ -1,5 +1,13 @@
 broker: nordnet
-version: 1
+version: 2
+
+# The text of the Market column to the exchange code (MIC), matched regardless of
+# case and spaces. Add a line when an import warns about a new market.
+markets:
+  Nasdaq: XNAS                    # Nasdaq in the US; the Nordic ones are named in full
+  Nasdaq Copenhagen A/S: XCSE
+  Xetra: XETR
+  American Stock Exchange: XASE   # NYSE American
 
 holdings:
   detect:

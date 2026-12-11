@@ -306,7 +306,7 @@ def test_migration_0002_applies_on_the_baseline(
     upgrade_to(settings, "0001")
     assert query(settings.name, "table alembic_version") == [("0001",)]
 
-    prepare_database(settings)
+    upgrade_to(settings, "0002")
 
     assert query(settings.name, "table alembic_version") == [("0002",)]
     assert query(settings.name, TABLES) == [

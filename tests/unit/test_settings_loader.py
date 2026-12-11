@@ -21,7 +21,7 @@ from agentic_investment_research.application.settings_models import (
     Settings,
     SettingsModel,
 )
-from agentic_investment_research.infrastructure.settings.loader import load
+from agentic_investment_research.infrastructure.settings.loader import area_file, load
 from agentic_investment_research.infrastructure.settings.yaml_values import (
     EMPTY,
     YamlError,
@@ -567,8 +567,8 @@ def test_every_removed_default_is_reported(
         }
         remove_each(area, whole, "")
         write(root, f"config/{area}.yaml", original)
-    # 111 top-level settings and 123 below them
-    assert removed == 234
+    # 112 top-level settings and 123 below them
+    assert removed == 235
 
 
 def test_empty_default_file_reports_each_setting(root: Path) -> None:
@@ -1219,7 +1219,7 @@ def test_conflict_with_two_nested_paths_gives_two_problems(nested: Path) -> None
 )
 def test_invalid_market_is_not_named(root: Path, setting: str) -> None:
     area, key = setting.split(".")
-    value = "{private: eodhd}"
+    value = "{private: null}" if key == "benchmark_per_market" else "{private: eodhd}"
     inside = ""
     if key == "prices":
         value, inside = f"{{routing: {value}}}", ".routing"
@@ -1445,7 +1445,9 @@ def test_privacy_can_be_narrowed(
 
 LOG_FIELDS = (
     "timestamp, level, logger, event, run_id, correlation_id, command, profile, "
-    "settings_hash, settings_version, duration_ms, outcome, error_type"
+    "settings_hash, settings_version, duration_ms, outcome, instruments, "
+    "instruments_new, instruments_completed, instruments_unresolved, links_changed, "
+    "skipped, error_type"
 )
 REQUIRED_LOG_FIELDS = [
     "timestamp",
@@ -1624,7 +1626,7 @@ def test_comment_in_an_unknown_variable_of_an_open_area(root: Path) -> None:
         (
             "watchlist",
             "instruments",
-            "[{name: a, isin: XX0000000001, exchange: XCSE, currency: DKK,"
+            "[{name: a, isin: XX0000000002, exchange: XCSE, currency: DKK,"
             " tags: [], NOVO_B: 1}]",
             "instruments.0",
         ),
@@ -1899,7 +1901,7 @@ def test_real_working_links_are_followed(full: Path) -> None:
         "{NOVO_B: }",
         "{NOVO_B: private}",
         "{NOVO_B: [private]}",
-        "{NOVO_B: {isin: XX0000000001, tags: }}",
+        "{NOVO_B: {isin: XX0000000002, tags: }}",
     ],
 )
 @pytest.mark.parametrize(
@@ -1909,7 +1911,7 @@ def test_real_working_links_are_followed(full: Path) -> None:
         (
             "watchlist",
             "instruments",
-            "[{name: a, isin: XX0000000001, exchange: XCSE, currency: DKK,"
+            "[{name: a, isin: XX0000000002, exchange: XCSE, currency: DKK,"
             " tags: KEYED}]",
             "instruments.0.tags",
         ),
@@ -2049,4 +2051,369 @@ def test_two_accounts_of_one_broker_fail_naming_the_setting(root: Path) -> None:
 
     assert problems(root) == [
         "config/local/portfolio.yaml: accounts: must not repeat a broker"
+    ]
+
+
+# Instrument overrides (spec 010, User Story 3)
+
+OVERRIDES = "config/local/instrument_overrides.yaml"
+PLANTED_OVERRIDE = "Plantedname Qx"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "instruments: [{match: {name: Plantedname Qx}, isin: US0000000010,"
+            " other: 1}]",
+            f"{OVERRIDES}: instruments.0: contains an unknown setting",
+        ),
+        (
+            "instruments: [{match: {name: Plantedname Qx}, isin: US0000000011}]",
+            f"{OVERRIDES}: instruments.0.isin: must be an ISIN with a valid check digit",
+        ),
+        (
+            "instruments: [{match: {name: Plantedname Qx}, exchange: Xnas}]",
+            f"{OVERRIDES}: instruments.0.exchange: must be four capital letters or "
+            "digits",
+        ),
+        (
+            "instruments: [{match: {name: Plantedname Qx}, type: bond}]",
+            f"{OVERRIDES}: instruments.0.type: Input should be 'stock' or 'etf'",
+        ),
+        (
+            "instruments: [{match: {name: Plantedname Qx}, type: stock,"
+            " etf_kind: broad}]",
+            f"{OVERRIDES}: instruments.0.etf_kind: must not be set with type stock",
+        ),
+        (
+            "instruments: [{match: {name: Plantedname Qx}}]",
+            f"{OVERRIDES}: instruments.0: must set at least one of isin, exchange, "
+            "currency, type, etf_kind, sector, country and tags",
+        ),
+        (
+            "instruments: [{match: {name: Plantedname Qx}, currency: usd}]",
+            f"{OVERRIDES}: instruments.0.currency: must be three capital letters",
+        ),
+        (
+            "instruments: [{match: {}, sector: Energy}]",
+            f"{OVERRIDES}: instruments.0.match: must have exactly one of name, "
+            "ticker and isin",
+        ),
+        (
+            "instruments: [{match: {name: Plantedname Qx, ticker: PQX}, sector: E}]",
+            f"{OVERRIDES}: instruments.0.match: must have exactly one of name, "
+            "ticker and isin",
+        ),
+        (
+            "instruments: [{match: {name: Plantedname Qx}, sector: E},"
+            " {match: {name: plantedname  qx}, sector: F}]",
+            f"{OVERRIDES}: instruments: must not repeat a match",
+        ),
+    ],
+)
+def test_invalid_overrides_name_the_file_and_the_key(
+    root: Path, text: str, expected: str
+) -> None:
+    write(root, OVERRIDES, text)
+
+    found = problems(root)
+
+    assert found == [expected]
+    assert PLANTED_OVERRIDE not in "\n".join(found)
+    assert "US0000000010" not in "\n".join(found)
+    assert "PQX" not in "\n".join(found)
+
+
+def test_an_unknown_name_in_overrides_and_markets_is_not_shown(root: Path) -> None:
+    write(root, OVERRIDES, "NOVO_B: 1\ninstruments: [{match: {NOVO_B: 1}, sector: E}]")
+    write(root, "config/local/markets.yaml", "NOVO_C: 1")
+
+    found = problems(root)
+
+    assert sorted(found) == sorted(
+        [
+            f"{OVERRIDES}: contains an unknown setting",
+            f"{OVERRIDES}: instruments.0.match: contains an unknown setting",
+            "config/local/markets.yaml: contains an unknown setting",
+        ]
+    )
+    assert "NOVO" not in "\n".join(found)
+
+
+@pytest.mark.parametrize("profile", ["test", "demo"])
+def test_local_overrides_are_ignored_in_the_test_and_demo_profiles(
+    root: Path, profile: str
+) -> None:
+    write(root, OVERRIDES, "instruments: [{match: {name: Plantedname Qx}, bad: 1}]")
+
+    settings = load(Settings, root, {"AIR_PROFILE": profile}).settings
+
+    # The demo profile file has entries of its own: the planted one was not read
+    assert all(
+        e.match.name != "Plantedname Qx"
+        for e in settings.instrument_overrides.instruments
+    )
+
+
+@pytest.mark.parametrize("profile", ["dev", "prod"])
+def test_local_overrides_are_read_in_the_dev_and_prod_profiles(
+    root: Path, profile: str
+) -> None:
+    write(
+        root,
+        OVERRIDES,
+        "instruments: [{match: {name: Synthetic Tech Inc}, isin: US0000000010,"
+        " exchange: XNAS}]",
+    )
+
+    settings = load(Settings, root, {"AIR_PROFILE": profile}).settings
+
+    (override,) = settings.instrument_overrides.instruments
+    assert override.match.name == "Synthetic Tech Inc"
+    assert (override.isin, override.exchange) == ("US0000000010", "XNAS")
+
+
+PROFILE_FILE = "config/profiles/{}.yaml"
+ENTRY = "{match: {name: Synthetic Tech Inc}, sector: E}"
+
+
+def edit(root: Path, path: str) -> None:
+    """Put one override in the file, as that kind of file is written."""
+    if path.startswith("config/profiles/"):
+        name = Path(path).stem  # the profile's own database name stays
+        write(
+            root,
+            path,
+            f"database: {{name: research_{name}}}\n"
+            f"instrument_overrides: {{instruments: [{ENTRY}]}}",
+        )
+    else:
+        write(root, path, f"instruments: [{ENTRY}]")
+
+
+@pytest.mark.parametrize(
+    ("profile", "expected"),
+    [
+        ("dev", "config/local/instrument_overrides.yaml"),
+        ("prod", "config/local/instrument_overrides.yaml"),
+        ("demo", "config/profiles/demo.yaml"),
+        ("test", "config/instrument_overrides.yaml"),
+    ],
+)
+def test_the_area_file_to_edit_is_the_one_that_supplies_the_area(
+    root: Path, profile: Any, expected: str
+) -> None:
+    # The shipped demo profile file sets the overrides; the other profiles' do not
+    path = area_file("instrument_overrides", profile, root)
+
+    assert path == expected
+    edit(root, path)
+    settings = load(Settings, root, {"AIR_PROFILE": profile}).settings
+    (override,) = settings.instrument_overrides.instruments
+    assert override.match.name == "Synthetic Tech Inc"
+
+
+@pytest.mark.parametrize("profile", ["dev", "prod", "demo", "test"])
+def test_the_area_file_follows_the_profile_file_that_sets_the_area(
+    root: Path, profile: Any
+) -> None:
+    profile_file = PROFILE_FILE.format(profile)
+    write(root, profile_file, "instrument_overrides: {instruments: []}")
+    write(root, "config/instrument_overrides.yaml", "instruments: []")
+
+    path = area_file("instrument_overrides", profile, root)
+
+    # The local file comes after the profile's, so under dev and prod it supplies
+    local = profile in ("dev", "prod")
+    assert path == (OVERRIDES if local else profile_file)
+    edit(root, path)
+    (override,) = load(
+        Settings, root, {"AIR_PROFILE": profile}
+    ).settings.instrument_overrides.instruments
+    assert override.match.name == "Synthetic Tech Inc"
+
+
+def test_the_area_file_is_the_shipped_one_when_the_profile_file_sets_other_areas(
+    root: Path,
+) -> None:
+    write(root, "config/profiles/demo.yaml", "database: {name: research_demo}")
+
+    assert area_file("instrument_overrides", "demo", root) == (
+        "config/instrument_overrides.yaml"
+    )
+
+
+def test_a_profile_file_replaces_the_list_of_overrides(root: Path) -> None:
+    write(root, OVERRIDES, "instruments: [{match: {name: A}, sector: E}]")
+    write(
+        root,
+        "config/profiles/dev.yaml",
+        "instrument_overrides: {instruments: [{match: {name: B}, sector: F}]}",
+    )
+
+    settings = load(Settings, root, {}).settings
+
+    (override,) = settings.instrument_overrides.instruments
+    assert override.match.name == "A"  # the local file comes after the profile's
+
+
+def test_the_overrides_count_in_the_settings_hash(root: Path) -> None:
+    before = settings_hash(load(Settings, root, {}).settings)
+    write(root, OVERRIDES, "instruments: [{match: {name: A}, sector: E}]")
+
+    after = settings_hash(load(Settings, root, {}).settings)
+
+    assert before != after
+
+
+def test_the_overrides_are_in_the_shipped_defaults(root: Path) -> None:
+    text = (root / "config/instrument_overrides.yaml").read_text(encoding="utf-8")
+
+    assert parse_yaml(text) == {"instruments": []}
+    assert "config/local/instrument_overrides.yaml" in text
+
+
+# Benchmarks, reference fields and types across areas (spec 010, User Story 4)
+
+MARKETS = "config/local/markets.yaml"
+WATCHLIST = "config/local/watchlist.yaml"
+PLANTED_BENCHMARK = "Plantedbench Qx"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (  # the old form, as text
+            "benchmark_per_market: {XCSE: Plantedbench Qx, XNYS: null, XNAS: null}",
+            f"{MARKETS}: benchmark_per_market: each entry must be a map with at "
+            "least one entry, or null",
+        ),
+        (
+            "benchmark_per_market: {XCSE: {name: Plantedbench Qx}, XNYS: null,"
+            " XNAS: null}",
+            f"{MARKETS}: benchmark_per_market: contains an incomplete entry",
+        ),
+        (
+            "benchmark_per_market: {XCSE: {name: Plantedbench Qx, isin: DK0000000036,"
+            " exchange: XCSE, currency: DKK}, XNYS: null, XNAS: null}",
+            f"{MARKETS}: benchmark_per_market: each isin must be an ISIN with a "
+            "valid check digit",
+        ),
+        (
+            "benchmark_per_market: {XCSE: {name: Plantedbench Qx, isin: DK0000000035,"
+            " exchange: XCSE, currency: DKK, other: 1}, XNYS: null, XNAS: null}",
+            f"{MARKETS}: benchmark_per_market: contains an unknown setting",
+        ),
+    ],
+)
+def test_an_invalid_benchmark_names_the_setting_and_never_the_entry(
+    root: Path, text: str, expected: str
+) -> None:
+    write(root, MARKETS, text)
+
+    found = problems(root)
+
+    assert found == [expected]
+    assert PLANTED_BENCHMARK not in "\n".join(found)
+    assert "DK0000000035" not in "\n".join(found)
+
+
+def test_a_type_outside_instrument_types_names_both_settings(root: Path) -> None:
+    write(root, MARKETS, "instrument_types: [etf]")
+    write(
+        root,
+        WATCHLIST,
+        "instruments: [{name: Plantedname Qx, isin: DK0000000019, exchange: XCSE,"
+        " currency: DKK, tags: [], type: stock}]",
+    )
+    write(
+        root,
+        OVERRIDES,
+        "instruments: [{match: {name: Plantedname Qx}, type: stock}]",
+    )
+
+    found = problems(root)
+
+    assert found == [
+        f"{WATCHLIST}: instruments.0.type: must be one of markets.instrument_types "
+        f"({MARKETS})",
+        f"{OVERRIDES}: instruments.0.type: must be one of markets.instrument_types "
+        f"({MARKETS})",
+    ]
+    assert "Plantedname" not in "\n".join(found)
+
+
+def test_the_type_of_a_benchmark_is_checked_against_the_list_too(root: Path) -> None:
+    write(
+        root,
+        MARKETS,
+        "instrument_types: [etf]\nbenchmark_per_market: {XCSE: {name: Plantedbench Qx,"
+        " isin: DK0000000035, exchange: XCSE, currency: DKK, type: stock},"
+        " XNYS: null, XNAS: null}",
+    )
+
+    found = problems(root)
+
+    assert found == [
+        f"{MARKETS}: benchmark_per_market.XCSE.type: must be one of "
+        f"markets.instrument_types ({MARKETS})"
+    ]
+    assert PLANTED_BENCHMARK not in found[0]
+
+
+def test_a_reserved_tag_in_the_watchlist_names_the_file_and_the_key(
+    root: Path,
+) -> None:
+    write(
+        root,
+        WATCHLIST,
+        "instruments: [{name: Plantedname Qx, isin: DK0000000019, exchange: XCSE,"
+        " currency: DKK, tags: [stock]}]",
+    )
+
+    assert problems(root) == [
+        f"{WATCHLIST}: instruments.0.tags: must not use the names stock, broad_etf "
+        "or narrow_etf"
+    ]
+
+
+def test_a_sleeve_rule_key_with_a_wrong_check_digit_is_not_shown(root: Path) -> None:
+    write(root, "config/local/portfolio.yaml", "sleeve_rules: {US0000000011: core}")
+
+    # A map belongs to the first file that has it
+    assert problems(root) == [
+        "config/portfolio.yaml: sleeve_rules: must not hold a key that looks "
+        "like an ISIN with a wrong check digit"
+    ]
+
+
+def test_the_shipped_defaults_keep_null_benchmarks_and_explain_the_form(
+    root: Path,
+) -> None:
+    markets = (root / "config/markets.yaml").read_text(encoding="utf-8")
+    watchlist = (root / "config/watchlist.yaml").read_text(encoding="utf-8")
+
+    values = parse_yaml(markets)
+    assert isinstance(values, dict)
+    assert values["benchmark_per_market"] == {"XCSE": None, "XNYS": None, "XNAS": None}
+    assert "name, isin, exchange and currency" in markets
+    for text in (markets, watchlist):
+        assert "type, etf_kind, sector" in text
+
+
+def test_the_demo_profile_file_holds_the_synthetic_overrides(root: Path) -> None:
+    text = (root / "config/profiles/demo.yaml").read_text(encoding="utf-8")
+
+    entries = parse_yaml(text)["instrument_overrides"]["instruments"]
+
+    matched = [e["match"].get("isin") or e["match"]["name"] for e in entries]
+    assert matched == [
+        "DK0000000118",
+        "DK0000000126",
+        "US0000000119",
+        "IE0000000111",
+        "US0000000036",
+        "LU0000000041",
+        "Synthetic Motors Inc",
     ]
