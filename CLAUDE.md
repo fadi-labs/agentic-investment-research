@@ -5,7 +5,7 @@ Self-hosted, single-user research assistant. Research only, never trade executio
 ## Run
 
 - `uv sync`
-- `uv run agentic-investment-research health`
+- `uv run agentic-investment-research health` (maintainer only: it uses the database, see `.claude/rules/data-access.md`)
 - Checks: `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy src`, `uv run lint-imports`, `uv run python scripts/check_broker_signatures.py`, `uv run pytest -n auto`. For a few tests, leave out `-n auto`.
 
 ## Rules
