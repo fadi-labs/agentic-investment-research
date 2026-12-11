@@ -14,7 +14,7 @@
 - **Empty values:** a key with nothing after it, or only a comment, is an error in every source, even if a later source overrides it. Only a written `null` or `~` sets null. An empty or comment-only profile or local file changes nothing.
 - **Number format:** numbers are written plainly, such as `50` or `0.07`, and load exactly. Other forms, such as `.5`, `050`, `1_000`, `1:30` or `1.5e+3`, are errors, so text that looks like a number needs quotes.
 - **Validation:** all settings are Pydantic models, validated at start-up; an invalid value stops the app with a clear message. Unknown keys, `AIR_` variables and file names are errors. A settings file or folder, or `.env`, that exists but cannot be read is an error too, also if it is a broken link.
-- **Error messages:** they contain no values and no part of a secret. An unknown name is shown only inside an area that holds neither environment-only settings nor instruments. It is hidden in `portfolio`, `watchlist`, `brokers`, `providers`, `models` and `database`, and where an area name belongs. The message then gives the source and the closest setting, or the line in `.env`. Entries of maps whose keys the user chooses are never named.
+- **Error messages:** they contain no values and no part of a secret. An unknown name is shown only inside an area that holds neither environment-only settings nor instruments. It is hidden in `portfolio`, `watchlist`, `markets`, `instrument_overrides`, `brokers`, `providers`, `models` and `database`, and where an area name belongs. The message then gives the source and the closest setting, or the line in `.env`. Entries of maps whose keys the user chooses are never named.
 - **Locked settings:** "only" in the tables below marks a setting that accepts a single value, because an FR, NFR or ADR requires it. Changing one needs a decision and a code change.
 - **Hard-coded values:** a test searches `domain/` and `application/` for numbers, times and the names used in `config/`. A value that is not a setting gets `# not a setting: <reason>` at the end of its line.
 - **Traceability:** each run records a hash and version of the effective settings (secrets excluded), so results can be reproduced.
@@ -37,7 +37,7 @@
 
 ## Settings catalogue (defaults)
 
-Accepted values and the rules between settings are in `specs/002-typed-settings/spec.md` and `specs/003-settings-catalogue/spec.md`, except where this page differs: ADR-0018 removed the `schedule` and `notifications` areas and changed a few settings (settings version 4). Slice 5 added `database.yaml` (settings version 5; `specs/005-database-migrations/spec.md`). Spec 008 added `brokers.account_hash_key` and the broker mapping files (settings version 6; `specs/008-broker-mapping-files/spec.md`).
+Accepted values and the rules between settings are in `specs/002-typed-settings/spec.md` and `specs/003-settings-catalogue/spec.md`, except where this page differs: ADR-0018 removed the `schedule` and `notifications` areas and changed a few settings (settings version 4). Slice 5 added `database.yaml` (settings version 5; `specs/005-database-migrations/spec.md`). Spec 008 added `brokers.account_hash_key` and the broker mapping files (settings version 6; `specs/008-broker-mapping-files/spec.md`). Spec 010 added `instrument_overrides.yaml`, the new watchlist and benchmark fields and the `markets` key of the broker mappings (settings version 7; `specs/010-instrument-resolution/contracts/settings.md`).
 
 ### `portfolio.yaml`
 
@@ -46,7 +46,7 @@ Accepted values and the rules between settings are in `specs/002-typed-settings/
 | `base_currency` | DKK |
 | `currencies` | [DKK, USD, EUR] |
 | `accounts` | list of {id, broker, type, label}; type examples: regular, tax-advantaged, pension. At most one account per broker for now: an import matches an export to its account by the broker, and two accounts of one broker fail with `must not repeat a broker` (spec 009). The `id` can be renamed later without losing the imported history |
-| `sleeve_rules` | map of instrument or tag to sleeve (core, core_stock, opportunity); default by instrument type: broad ETF = core, stock = core_stock |
+| `sleeve_rules` | map of instrument or tag to sleeve (core, core_stock, opportunity); default `{broad_etf: core, stock: core_stock}`. Keys are tried in this order for a held instrument: its ISIN (checked like any ISIN), its tags, then its type key (`stock`, `broad_etf` or `narrow_etf`). The first match decides; tags that map to different sleeves, or no match, give no sleeve and are listed by `status` |
 
 ### `policy.yaml`
 
@@ -73,14 +73,24 @@ Accepted values and the rules between settings are in `specs/002-typed-settings/
 | `instrument_types` | [stock, etf] |
 | `exchange_calendars` | {XCSE: XCSE, XNYS: XNYS, XNAS: XNAS, XETR: XETR} (market to the name of its calendar in a calendar library; every listed market needs one) |
 | `timezone` | Europe/Copenhagen (display) |
-| `benchmark_per_market` | {XCSE: null, XNYS: null, XNAS: null} (user-set index ETF per research market; null means not chosen yet); used by relative strength, analytics and the track record; prices fetched like holdings |
+| `benchmark_per_market` | {XCSE: null, XNYS: null, XNAS: null} (user-set index ETF per research market; null means not chosen yet, otherwise a map with `name`, `isin`, `exchange` and `currency`, and optionally `type`, `etf_kind`, `sector` and `country`; the ETF may be listed on another exchange than the market); used by relative strength, analytics and the track record; prices fetched like holdings |
 
 ### `watchlist.yaml`
 
 | Setting | Default |
 | --- | --- |
-| `instruments` | [] (list of {name, isin, exchange, currency, tags}; tags are free-form, for example sector or theme; example list for demo to follow; user list in `config/local/`) |
+| `instruments` | [] (list of {name, isin, exchange, currency, tags} and optionally `type` (stock or etf), `etf_kind` (broad or narrow, for an etf), `sector` and `country`, which are never guessed; the ISIN has a check digit; tags are free-form but not `stock`, `broad_etf` or `narrow_etf`, for example sector or theme; example list for demo to follow; user list in `config/local/`) |
 | `max_size` | 40 |
+
+### `instrument_overrides.yaml`
+
+Manual corrections and reference data for instruments the exports cannot give (spec 010). Put your own entries in `config/local/instrument_overrides.yaml`; the shipped file is empty. The synthetic entries for the demo portfolio are in `config/profiles/demo.yaml`, which the `demo` profile reads. `status` names the file that supplies the overrides under the profile: the local file under `dev` and `prod`, the profile file under `demo`, and the shipped file under `test`.
+
+| Setting | Default |
+| --- | --- |
+| `instruments` | [] (list of entries; each has `match` with exactly one of `name`, `ticker` or `isin`, and at least one of `isin`, `exchange` (MIC), `currency` (three capital letters), `type`, `etf_kind`, `sector`, `country` or `tags`; no two entries with the same match; an override beats the broker's row, except `currency`, which only fills the price currency of a transaction that has none) |
+
+`status` lists each gap with the entry to copy, and reports entries that conflict or match nothing. Messages name the file and key, never an entry's value. Unknown names inside this area are not shown.
 
 ### `brokers.yaml`
 
@@ -122,6 +132,7 @@ Every key not marked optional is required, and unknown keys are errors. Position
 | `<kind>.fx_direction` | `transactions` only, required exactly when `fx_rate` is bound: `amount_per_price` or `price_per_amount` |
 | `<kind>.dedup` | `transactions` only. `broker_txn_id` (bound), or `{fingerprint: [<bound canonical fields>]}` with at least `trade_date`, `type` and `amount` |
 | `<kind>.cancellation` | Optional, `transactions` only. `{pair_on: [<columns>]}`: the columns a row and its cancellation share |
+| `markets` | Required, at least one entry (spec 010). The text of the holdings `Market` column to its exchange code (MIC), matched regardless of case and spaces. No two keys equal as matching text. A text that means several exchanges is left out |
 | `<kind>.sensitive` | Optional. `{hash: [<columns>], drop: [<columns>]}`. A `hash` column is bound and replaced by its keyed hash on read; `account_ref` must be one. A `drop` column is never read |
 
 ### `providers.yaml`
@@ -286,7 +297,7 @@ These settings can only narrow what is sent; fields outside the allowlist in brd
 | `reports.format` | [markdown, html] |
 | `reports.disclaimer` | "Research and decision support only. This is not financial or tax advice, and results are not guaranteed. You make your own investment decisions." |
 | `logging.level` | INFO |
-| `logging.allowed_fields` | [timestamp, level, logger, event, run_id, correlation_id, command, profile, settings_hash, settings_version, duration_ms, outcome, error_type, error_location] (explicit allow-list; can only narrow the field table below) |
+| `logging.allowed_fields` | [timestamp, level, logger, event, run_id, correlation_id, command, profile, settings_hash, settings_version, duration_ms, outcome, instruments, instruments_new, instruments_completed, instruments_unresolved, links_changed, skipped, error_type, error_location] (explicit allow-list; can only narrow the field table below) |
 | `logging.tracing.exporter` | none (or console, otlp) |
 | `logging.tracing.otlp_endpoint` | http://localhost:4318/v1/traces (http or https address without user name, password, query or fragment) |
 | `logging.tracing.otlp_timeout_seconds` | 5 (whole number, 1 or more) |
@@ -309,6 +320,8 @@ These settings can only narrow what is sent; fields outside the allowlist in brd
 | `settings_hash`, `settings_version` | As in `config show`. Only on the first log line of a command, and in its span | yes |
 | `duration_ms` | Whole number, 0 or more. Measured by the app's logging code | |
 | `outcome` | `ok`, `failed` or `not_implemented` | |
+| `instruments`, `instruments_new`, `instruments_completed`, `instruments_unresolved`, `links_changed` | Counts from instrument resolution (`instruments_resolved`): whole numbers, 0 or more. Never a name, ticker, ISIN or market text | |
+| `skipped` | 1 when resolution found nothing changed and wrote nothing, else 0 | |
 | `error_type` | Class name of a real exception | |
 | `error_location` | Module and line number of the last step in the app's own code | |
 

@@ -14,7 +14,7 @@ Every import produces rows of two kinds. Amounts always carry their currency; no
 | --- | --- | --- |
 | `account_ref` | no | Keyed hash of the account number; never stored or logged in clear. Empty when the export has no account column, as Nordnet's holdings export: the file then belongs to the broker's one account |
 | `name` | yes | As the broker shows it |
-| `isin` | no | Blank allowed; resolved later (FR-006) |
+| `isin` | no | Blank allowed; filled or flagged by instrument resolution (below, FR-006) |
 | `ticker`, `exchange` | no | Hints for instrument resolution; `exchange` is the broker's text |
 | `currency` | yes | Trading currency, also the currency of `avg_cost` and `last_price` |
 | `quantity` | yes | |
@@ -158,6 +158,10 @@ Each file directly in the folder is handled on its own, in name order, and store
 
 ## Instrument mapping rules (all brokers)
 
-- Instrument identity: ISIN + exchange (+ currency). Ticker is a hint only.
-- Fill missing ISINs in holdings from the transactions file by name or ticker; otherwise flag for manual mapping in `config/instrument_overrides.yaml`.
+- Instrument identity: ISIN + exchange (MIC) + currency. Ticker is a hint only. An instrument's id never changes once stored.
+- **Source order** for each field of a holding row: an override matching the row (by ISIN, ticker or name, compared as matching text; it gives the ISIN and the exchange, not the currency, which a holding keeps from its row), then the row itself (the market text goes through the mapping's `markets` key), then inference from transactions (the ISIN only).
+- **ISIN fill:** a holding row with a missing or invalid ISIN takes one from the same account's transactions whose name or ticker matches and whose price currency equals the row's, only when exactly one ISIN fits. With none or several the row stays unresolved (`missing_isin` or `ambiguous_isin`) and is never guessed. A name is never matched to a ticker, so Nordnet often needs an override for a blank ISIN.
+- **Past instruments:** a transaction gives an ISIN and a currency but no exchange. Its instrument is a past instrument with no exchange until a holding or an override gives one, and then keeps its id.
+- **The `markets` key** of a mapping lists the text of the `Market` column and the exchange code (MIC) it means, matched regardless of case and spaces. A text that means several exchanges is left out. A holding row whose market text is not listed gets the warning `market <text> is not in the mapping; the holding has no instrument until it is added`, and stays unresolved (`unknown_market`) until the text is added or an override gives the exchange. An empty market gives no warning.
+- Rows that cannot be resolved, and the override to copy for each, are listed by `status`. Fix them in `config/local/instrument_overrides.yaml` (see brd/08); the next `status` or `import` resolves again.
 - Transactions are the source of truth for cost basis and realised results; the holdings file is used for reconciliation and last prices.

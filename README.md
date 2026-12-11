@@ -182,6 +182,24 @@ uv run agentic-investment-research status
 
 `status` shows, for each account, when each kind of export was last imported, how many rows were new, the date of the current holdings and any failures since. It never shows an amount, a quantity or an account number.
 
+After the files, `import` prints `Instruments: 14 in use, 2 new, 1 completed, 3 unresolved. Run status for details.` The imported rows are linked to instruments (ISIN, exchange and currency); `status` also runs this when something changed.
+
+### Fixing unresolved instruments
+
+`status` lists, under `Instruments`, each row that has no instrument, with the reason and an entry to copy, and the held instruments that have no sleeve. Copy the entry into the file `status` names (`config/local/instrument_overrides.yaml` under `dev` and `prod`; under `demo`, `config/profiles/demo.yaml`, which holds the synthetic demo entries) and fill in the `<...>` parts:
+
+```yaml
+instruments:
+  - match: {name: Synthetic Tech Inc}
+    isin: US0000000010
+    exchange: XNAS
+  - match: {isin: IE0000000012}
+    type: etf
+    etf_kind: broad
+```
+
+An entry matches by exactly one of `name`, `ticker` or `isin`, and sets at least one of `isin`, `exchange`, `currency`, `type`, `etf_kind`, `sector`, `country` or `tags`. A `currency` fills the price currency of a transaction that has none (for example a spin-off); it never replaces one the broker gave. For an unknown market, `status` suggests adding the text to the `markets` map of your broker mapping instead. The next `status` or `import` resolves again; nothing is guessed. The keys are in [brd/08](docs/brd/08-configuration.md#instrument_overridesyaml).
+
 The synthetic demo portfolio in `tests/fixtures/synthetic/demo/` shows what exports look like.
 
 ## Broker mappings
