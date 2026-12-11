@@ -90,6 +90,7 @@ area under `instrument_overrides:` (for example `instruments:` below it in
 | `failed_folder` | Destination for files that could not be imported. | `data/imports/failed` |
 | `max_file_mb` | Maximum import-file size. | `20` |
 | `stale_after_days` | Age after which the portfolio is reported as stale. | `7` |
+| `lookup_links` | Public pages for looking up an ISIN or an exchange, as a list of `label` (1 to 80 characters) and `url` (an `https://` address), at most 20. `import` shows them when it holds a file back for ISIN gaps. A list is replaced as a whole; `[]` shows none. | The Nasdaq-listed and other US-listed symbol lists, ESMA's register of instruments, Nasdaq Nordic shares and the Xetra instrument lists |
 | `account_hash_key` | Environment-only: `AIR_BROKERS__ACCOUNT_HASH_KEY`, at least 32 characters. The key of the hash that replaces account numbers on import. Create it once and never change it. | not set |
 
 ### `brokers/` and `local/brokers/`
@@ -254,7 +255,7 @@ in `enabled` are read, and each is validated at start-up; `config show` lists th
 | Setting | Description | Default |
 | --- | --- | --- |
 | `level` | Minimum log severity. | `INFO` |
-| `allowed_fields` | The only fields in logs and traces. The instrument fields are counts from resolution (`skipped` is 0 or 1). | `timestamp`, `level`, `logger`, `event`, `run_id`, `correlation_id`, `command`, `profile`, `settings_hash`, `settings_version`, `duration_ms`, `outcome`, `instruments`, `instruments_new`, `instruments_completed`, `instruments_unresolved`, `links_changed`, `skipped`, `error_type`, `error_location` |
+| `allowed_fields` | The only fields in logs and traces. The instrument fields are counts from resolution (`skipped` is 0 or 1); `isin_gaps` is the count of rows an import held back for an ISIN gap. | `timestamp`, `level`, `logger`, `event`, `run_id`, `correlation_id`, `command`, `profile`, `settings_hash`, `settings_version`, `duration_ms`, `outcome`, `instruments`, `instruments_new`, `instruments_completed`, `instruments_unresolved`, `links_changed`, `skipped`, `isin_gaps`, `error_type`, `error_location` |
 | `tracing.exporter` | Where traces go: `none`, `console` or `otlp`. | `none` |
 | `tracing.otlp_endpoint` | Address of the OTLP receiver. No user name, password, query or fragment. | `http://localhost:4318/v1/traces` |
 | `tracing.otlp_timeout_seconds` | Seconds that sending a trace may take. | `5` |

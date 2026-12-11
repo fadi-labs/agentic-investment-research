@@ -37,7 +37,7 @@
 
 ## Settings catalogue (defaults)
 
-Accepted values and the rules between settings are in `specs/002-typed-settings/spec.md` and `specs/003-settings-catalogue/spec.md`, except where this page differs: ADR-0018 removed the `schedule` and `notifications` areas and changed a few settings (settings version 4). Slice 5 added `database.yaml` (settings version 5; `specs/005-database-migrations/spec.md`). Spec 008 added `brokers.account_hash_key` and the broker mapping files (settings version 6; `specs/008-broker-mapping-files/spec.md`). Spec 010 added `instrument_overrides.yaml`, the new watchlist and benchmark fields and the `markets` key of the broker mappings (settings version 7; `specs/010-instrument-resolution/contracts/settings.md`).
+Accepted values and the rules between settings are in `specs/002-typed-settings/spec.md` and `specs/003-settings-catalogue/spec.md`, except where this page differs: ADR-0018 removed the `schedule` and `notifications` areas and changed a few settings (settings version 4). Slice 5 added `database.yaml` (settings version 5; `specs/005-database-migrations/spec.md`). Spec 008 added `brokers.account_hash_key` and the broker mapping files (settings version 6; `specs/008-broker-mapping-files/spec.md`). Spec 010 added `instrument_overrides.yaml`, the new watchlist and benchmark fields and the `markets` key of the broker mappings (settings version 7; `specs/010-instrument-resolution/contracts/settings.md`). Spec 011 added `brokers.lookup_links` and the log field `isin_gaps` (settings version 8; `specs/011-strict-isin-import/contracts/settings.md`).
 
 ### `portfolio.yaml`
 
@@ -103,6 +103,7 @@ Manual corrections and reference data for instruments the exports cannot give (s
 | `failed_folder` | data/imports/failed |
 | `max_file_mb` | 20 (larger files go to `failed/` unread) |
 | `stale_after_days` | 7 (stale-portfolio warning in reports and `status`) |
+| `lookup_links` | A list of `{label, url}`: public pages for looking up an ISIN or an exchange, shown by `import` when it holds a file back for ISIN gaps, in this order. Defaults: the Nasdaq-listed and other US-listed symbol lists (no ISINs), ESMA's register of instruments (ISINs, EU and Denmark), Nasdaq Nordic shares and the Xetra instrument lists. `label` is 1 to 80 characters without control characters, `url` an absolute `https://` address, at most 20 entries; `[]` shows none. A list is replaced as a whole |
 | `account_hash_key` | environment-only, null when not set. Needed only to parse an export with a hashed column |
 
 #### Broker mapping files (`config/brokers/<broker>.yaml`)
@@ -297,7 +298,7 @@ These settings can only narrow what is sent; fields outside the allowlist in brd
 | `reports.format` | [markdown, html] |
 | `reports.disclaimer` | "Research and decision support only. This is not financial or tax advice, and results are not guaranteed. You make your own investment decisions." |
 | `logging.level` | INFO |
-| `logging.allowed_fields` | [timestamp, level, logger, event, run_id, correlation_id, command, profile, settings_hash, settings_version, duration_ms, outcome, instruments, instruments_new, instruments_completed, instruments_unresolved, links_changed, skipped, error_type, error_location] (explicit allow-list; can only narrow the field table below) |
+| `logging.allowed_fields` | [timestamp, level, logger, event, run_id, correlation_id, command, profile, settings_hash, settings_version, duration_ms, outcome, instruments, instruments_new, instruments_completed, instruments_unresolved, links_changed, skipped, isin_gaps, error_type, error_location] (explicit allow-list; can only narrow the field table below) |
 | `logging.tracing.exporter` | none (or console, otlp) |
 | `logging.tracing.otlp_endpoint` | http://localhost:4318/v1/traces (http or https address without user name, password, query or fragment) |
 | `logging.tracing.otlp_timeout_seconds` | 5 (whole number, 1 or more) |
@@ -322,6 +323,7 @@ These settings can only narrow what is sent; fields outside the allowlist in brd
 | `outcome` | `ok`, `failed` or `not_implemented` | |
 | `instruments`, `instruments_new`, `instruments_completed`, `instruments_unresolved`, `links_changed` | Counts from instrument resolution (`instruments_resolved`): whole numbers, 0 or more. Never a name, ticker, ISIN or market text | |
 | `skipped` | 1 when resolution found nothing changed and wrote nothing, else 0 | |
+| `isin_gaps` | Whole number, 0 to 1,000,000: the rows of a file held back by `import` for a missing, invalid or ambiguous ISIN (on `import_file_held`), and the total of the run (in the `import` span). Never a name, ticker, ISIN or file name | |
 | `error_type` | Class name of a real exception | |
 | `error_location` | Module and line number of the last step in the app's own code | |
 

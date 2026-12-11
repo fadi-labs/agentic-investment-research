@@ -200,6 +200,8 @@ instruments:
 
 An entry matches by exactly one of `name`, `ticker` or `isin`, and sets at least one of `isin`, `exchange`, `currency`, `type`, `etf_kind`, `sector`, `country` or `tags`. A `currency` fills the price currency of a transaction that has none (for example a spin-off); it never replaces one the broker gave. For an unknown market, `status` suggests adding the text to the `markets` map of your broker mapping instead. The next `status` or `import` resolves again; nothing is guessed. The keys are in [brd/08](docs/brd/08-configuration.md#instrument_overridesyaml).
 
+`import` also needs an ISIN. A holdings row, or a buy, sell, dividend, split or corporate action row of a transactions export, without a valid ISIN holds its whole file back: nothing is stored, the file stays in the import folder and the command exits 1. Cash rows (deposits, interest, fees and so on) never block. The message lists each instrument once with the entry to copy. Copy the entries into the overrides file it names, fill in the `<ISIN>` (and `<MIC>`, the exchange code, where it shows one), and run `import` again; do not edit the export. Where the ISIN is not at hand, the message lists lookup links; they are the setting `brokers.lookup_links` in [config/README.md](config/README.md). A holding whose ISIN is blank but whose name or ticker and currency match exactly one ISIN in the account's transactions is filled from them; Nordnet holdings give a name and its transactions a ticker, so for Nordnet an override is the fix.
+
 The synthetic demo portfolio in `tests/fixtures/synthetic/demo/` shows what exports look like.
 
 ## Broker mappings
