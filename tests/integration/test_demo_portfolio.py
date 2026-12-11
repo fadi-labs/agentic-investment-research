@@ -247,6 +247,8 @@ def test_status_on_an_empty_database(
         "    holdings      no imports yet\n"
         "    transactions  no imports yet\n"
         "Instruments\n"
+        "  none yet\n"
+        "Market data\n"
         "  none yet\n",
     )
 

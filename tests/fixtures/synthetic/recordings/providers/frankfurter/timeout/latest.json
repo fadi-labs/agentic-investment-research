@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "The request times out on every attempt",
+  "request": {
+    "provider": "frankfurter",
+    "method": "GET",
+    "path": "/latest",
+    "parameters": {
+      "base": "USD",
+      "symbols": "DKK"
+    }
+  },
+  "responses": [
+    {
+      "timeout": true
+    }
+  ]
+}

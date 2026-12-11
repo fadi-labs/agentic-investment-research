@@ -1,0 +1,277 @@
+"""In-memory fakes of the market data ports, shared by the unit tests (spec 012).
+
+They keep what they were asked, so a test can check the requests sent, the slots taken
+and the waits made. Nothing here sleeps or reads the network.
+"""
+
+from collections import defaultdict
+from collections.abc import Callable, Mapping, Sequence
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from typing import Literal
+
+from agentic_investment_research.application.market_data import (
+    FetchAttempt,
+    HoldingsPrice,
+    StoredSymbol,
+    TargetInput,
+    window_end,
+    window_start,
+)
+from agentic_investment_research.application.settings_models import RateLimit
+from agentic_investment_research.application.transport import (
+    ProviderRequest,
+    Response,
+)
+from agentic_investment_research.domain.market_data import (
+    FxRate,
+    PricePoint,
+    current_value,
+)
+from agentic_investment_research.infrastructure.clock import FrozenClock
+
+type Answer = Response | Exception
+
+
+class FakeTransport:
+    """Answers each request from a script, in order. A script per provider, or one list
+    for all, or a function of the request."""
+
+    def __init__(
+        self,
+        answers: Sequence[Answer] | Callable[[ProviderRequest], Answer] = (),
+    ) -> None:
+        self.sent: list[ProviderRequest] = []
+        self._answers = answers
+        self._position = 0
+
+    def send(self, request: ProviderRequest) -> Response:
+        self.sent.append(request)
+        if callable(self._answers):
+            answer = self._answers(request)
+        else:
+            answer = self._answers[min(self._position, len(self._answers) - 1)]
+            self._position += 1
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+def ok(body: str = "{}") -> Response:
+    return Response(200, {}, body)
+
+
+def status(code: int, body: str = "") -> Response:
+    return Response(code, {}, body)
+
+
+class FakeBudget:
+    """A `RequestBudget` in memory, with the windows of the real one."""
+
+    def __init__(self) -> None:
+        self.counts: dict[tuple[str, datetime], int] = defaultdict(int)
+        self.taken: list[str] = []
+        self.pruned: list[datetime] = []
+
+    def take(self, provider: str, limit: RateLimit, now: datetime) -> bool:
+        key = (provider, window_start(limit, now))
+        if self.counts[key] >= limit.requests:
+            return False
+        self.counts[key] += 1
+        self.taken.append(provider)
+        return True
+
+    def exhaust(self, provider: str, limit: RateLimit, now: datetime) -> None:
+        key = (provider, window_start(limit, now))
+        self.counts[key] = max(self.counts[key], limit.requests)
+
+    def next_window(self, limit: RateLimit, now: datetime) -> datetime:
+        return window_end(limit, now)
+
+    def prune(self, now: datetime) -> None:
+        self.pruned.append(now)
+
+    def used(self, provider: str, limit: RateLimit, now: datetime) -> int:
+        return self.counts[(provider, window_start(limit, now))]
+
+
+class RecordingSleeper:
+    """Never sleeps. It records the waits, and moves a frozen clock on by them."""
+
+    def __init__(self, clock: FrozenClock | None = None) -> None:
+        self.waits: list[float] = []
+        self._clock = clock
+
+    def sleep(self, seconds: float) -> None:
+        self.waits.append(seconds)
+        if self._clock is not None:
+            self._clock.advance(timedelta(seconds=seconds))
+
+
+class FakeCalendars:
+    """Weekdays are sessions, closing at a fixed UTC time per calendar name, with the
+    holidays given. Names that are not given are unknown."""
+
+    def __init__(
+        self,
+        closes: Mapping[str, tuple[int, int]] | None = None,
+        holidays: Mapping[str, Sequence[date]] | None = None,
+    ) -> None:
+        self._closes = dict(closes or {})
+        self._holidays = {name: set(days) for name, days in (holidays or {}).items()}
+
+    def known(self, name: str) -> bool:
+        return name in self._closes
+
+    def is_session(self, name: str, day: date) -> bool:
+        return day.weekday() < 5 and day not in self._holidays.get(name, set())
+
+    def close(self, name: str, day: date) -> datetime | None:
+        if not self.is_session(name, day):
+            return None
+        hour, minute = self._closes[name]
+        return datetime(day.year, day.month, day.day, hour, minute, tzinfo=UTC)
+
+    def closes_between(
+        self, name: str, after: datetime, until: datetime
+    ) -> tuple[datetime, ...]:
+        found = []
+        day = after.date() - timedelta(days=1)
+        while day <= until.date() + timedelta(days=1):
+            close = self.close(name, day)
+            if close is not None and after < close <= until:
+                found.append(close)
+            day += timedelta(days=1)
+        return tuple(found)
+
+    def today(self, name: str, now: datetime) -> date:
+        return now.date()
+
+
+class FakeStore:
+    """A `MarketDataStore` in memory, with the rules of the real one."""
+
+    def __init__(self, inputs: Sequence[TargetInput] = ()) -> None:
+        self.inputs = list(inputs)
+        self.prices: list[PricePoint] = []
+        self.rates: list[FxRate] = []
+        self.symbols: dict[tuple[int, str], StoredSymbol] = {}
+        self.stored_attempts: dict[tuple[str, str], FetchAttempt] = {}
+        self.holdings_prices: dict[int, HoldingsPrice] = {}
+        self.saved_attempts: list[FetchAttempt] = []
+
+    def target_inputs(self) -> tuple[TargetInput, ...]:
+        by_source: dict[int, dict[str, date]] = {}
+        for point in self.prices:
+            dates = by_source.setdefault(point.instrument_id, {})
+            dates[point.source] = max(dates.get(point.source, point.as_of), point.as_of)
+        return tuple(
+            TargetInput(
+                **{
+                    **vars(each),
+                    "current_as_of": max(by_source[each.instrument_id].values())
+                    if each.instrument_id in by_source
+                    else None,
+                    "as_of_by_source": dict(by_source.get(each.instrument_id, {})),
+                }
+            )
+            for each in self.inputs
+        )
+
+    def symbol(self, instrument_id: int, provider: str) -> StoredSymbol | None:
+        return self.symbols.get((instrument_id, provider))
+
+    def save_symbol(
+        self,
+        instrument_id: int,
+        provider: str,
+        symbol: str,
+        listing_currency: str | None,
+        origin: Literal["search", "override"],
+        found_at: datetime,
+    ) -> None:
+        self.symbols[(instrument_id, provider)] = StoredSymbol(
+            symbol, listing_currency, origin, found_at
+        )
+
+    def attempts(self) -> dict[tuple[str, str], FetchAttempt]:
+        return dict(self.stored_attempts)
+
+    def save_attempt(self, attempt: FetchAttempt) -> None:
+        self.saved_attempts.append(attempt)
+        key = (attempt.subject, attempt.source)
+        old = self.stored_attempts.get(key)
+        retrieved_at = attempt.retrieved_at
+        if attempt.state.value in ("failed", "not_fetched") and old is not None:
+            retrieved_at = old.retrieved_at
+        self.stored_attempts[key] = FetchAttempt(
+            subject=attempt.subject,
+            source=attempt.source,
+            attempted_at=attempt.attempted_at,
+            state=attempt.state,
+            reason=attempt.reason,
+            retrieved_at=retrieved_at,
+            overrides_hash=attempt.overrides_hash,
+        )
+
+    def add_price(self, point: PricePoint) -> bool:
+        key = _price_key(point)
+        if any(_price_key(each) == key for each in self.prices):
+            return False
+        self.prices.append(point)
+        return True
+
+    def add_rate(self, rate: FxRate) -> bool:
+        key = (rate.base, rate.quote, rate.as_of, rate.source, rate.rate)
+        if any((r.base, r.quote, r.as_of, r.source, r.rate) == key for r in self.rates):
+            return False
+        self.rates.append(rate)
+        return True
+
+    def holdings_export_price(self, instrument_id: int) -> HoldingsPrice | None:
+        return self.holdings_prices.get(instrument_id)
+
+    def current_prices(self, routed: Mapping[int, str]) -> dict[int, PricePoint]:
+        by_instrument: dict[int, list[PricePoint]] = defaultdict(list)
+        for point in self.prices:
+            by_instrument[point.instrument_id].append(point)
+        found = {
+            key: current_value(points, routed.get(key, ""))
+            for key, points in by_instrument.items()
+        }
+        return {key: point for key, point in found.items() if point is not None}
+
+    def current_rates(self, routed: str) -> dict[tuple[str, str], FxRate]:
+        by_pair: dict[tuple[str, str], list[FxRate]] = defaultdict(list)
+        for rate in self.rates:
+            by_pair[(rate.base, rate.quote)].append(rate)
+        found = {pair: current_value(rates, routed) for pair, rates in by_pair.items()}
+        return {pair: rate for pair, rate in found.items() if rate is not None}
+
+
+def _price_key(point: PricePoint) -> tuple[object, ...]:
+    return (
+        point.instrument_id,
+        point.as_of,
+        point.source,
+        point.close,
+        point.volume,
+        point.currency,
+        point.adjusted,
+    )
+
+
+def dec(text: str) -> Decimal:
+    return Decimal(text)
+
+
+class OfflineTransport:
+    """Stands in for the real HTTP transport in tests that run `import` end to end and
+    do not care about market data: every request is refused as unauthorised, which is
+    not retried and so needs no wait."""
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        pass
+
+    def send(self, request: ProviderRequest) -> Response:
+        return Response(401, {}, "")

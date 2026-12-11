@@ -572,7 +572,12 @@ def test_the_import_command_span_holds_only_known_fields(
     planted = planted_import(IMPORT_NOW)
 
     def run_import(
-        loaded: LoadedSettings[Settings], confirm_as_of: ConfirmAsOf, clock: Clock
+        loaded: LoadedSettings[Settings],
+        confirm_as_of: ConfirmAsOf,
+        clock: Clock,
+        *,
+        on_wait: object = None,
+        retry_failed: bool = False,
     ) -> ImportSummary:
         return import_exports(
             folder=planted.folder,

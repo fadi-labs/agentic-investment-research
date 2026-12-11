@@ -169,7 +169,7 @@ def test_migration_0003_applies_on_the_ledger_migration(
     upgrade_to(settings, "0002")
     assert query(settings.name, "table alembic_version") == [("0002",)]
 
-    prepare_database(settings)
+    upgrade_to(settings, "0003")
 
     assert query(settings.name, "table alembic_version") == [("0003",)]
     tables = query(

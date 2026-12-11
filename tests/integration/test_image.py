@@ -62,9 +62,11 @@ def test_holds_only_the_app_and_its_default_settings(image: str) -> None:
 
 
 def test_holds_none_of_the_planted_files(image: str) -> None:
-    # The build copies files only into /app
+    # The build copies files only into /app. httpx (spec 012) brings certifi's public CA
+    # bundle, which is a library file and no planted secret
     find = (
-        r"find /app \( -name '.env*' -o -name 'x.csv' -o -name '*.pem' "
+        r"find /app \( -name '.env*' -o -name 'x.csv' "
+        r"-o \( -name '*.pem' ! -path '*/site-packages/certifi/cacert.pem' \) "
         r"-o -name '*.pfx' -o -name '*.key' -o -path /app/config/local "
         r"-o -path /app/data \) -print"
     )

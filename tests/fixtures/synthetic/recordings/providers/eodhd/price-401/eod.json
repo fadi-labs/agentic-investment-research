@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A refused key",
+  "request": {
+    "provider": "eodhd",
+    "method": "GET",
+    "path": "/eod/SYN.CO",
+    "parameters": {
+      "fmt": "json",
+      "order": "d",
+      "from": "2026-12-01"
+    }
+  },
+  "responses": [
+    {
+      "status": 401,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "Unauthenticated"
+    }
+  ]
+}

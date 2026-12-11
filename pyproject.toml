@@ -5,6 +5,8 @@ description = "Self-hosted research assistant for self-directed investors"
 requires-python = "==3.13.*"
 dependencies = [
     "alembic==1.20.1",
+    "exchange-calendars==4.13.4",
+    "httpx==0.29.0",
     "opentelemetry-exporter-otlp-proto-common==1.46.1",
     "opentelemetry-sdk==1.46.1",
     "psycopg[binary]==3.3.9",
@@ -44,6 +46,11 @@ select = ["E4", "E7", "E9", "F", "I", "B", "UP", "DTZ", "INP"]
 
 [tool.mypy]
 strict = true
+
+# Libraries without type information, used only in infrastructure/market_data/calendars.py
+[[tool.mypy.overrides]]
+module = ["exchange_calendars.*", "exchange_calendars", "pandas.*", "pandas"]
+ignore_missing_imports = true
 
 [tool.importlinter]
 root_package = "agentic_investment_research"

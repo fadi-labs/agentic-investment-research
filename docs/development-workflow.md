@@ -83,7 +83,7 @@ One-time GitHub setting: allow squash merging only, with the default message "Pu
 
 ## Tips
 
-- Run `/clear` after approving the spec and after committing the plan. Everything needed is in the files. Do not clear between a review and its fixes.
+- Run `/clear` when the next step needs only the files: after the slices are approved and committed, after the spec is approved, after the plan and tasks are committed, and after the PR is merged. Update the statuses first. Do not clear between specify and clarify, between plan, tasks and analyze, or between a review and its fixes.
 - Review once, when the whole slice is built. Build large slices in parts, for example `tasks T001 to T010`, but review a part on its own only if it is high-risk.
 - Fix findings directly. Add them to `tasks.md` only if they change the plan.
 - If the spec turns out to be wrong, fix the spec before the code. The reviewer checks against the spec.

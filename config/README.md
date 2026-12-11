@@ -38,12 +38,12 @@ precedence, validation, and environment-variable syntax.
 
 | Setting | Description | Default |
 | --- | --- | --- |
-| `research_markets` | Markets included in research. | `[XCSE, XNYS, XNAS]` |
+| `research_markets` | Markets included in research. | `[XCSE, XNYS, XNAS, ARCX, XASE]` |
 | `tracked_only_markets` | Markets tracked without full research coverage. | `[XETR]` |
 | `instrument_types` | Instrument types accepted for research. | `[stock, etf]` |
-| `exchange_calendars` | Trading calendar assigned to each configured market. | `XCSE`, `XNYS`, `XNAS`, and `XETR` calendars |
+| `exchange_calendars` | Trading calendar assigned to each configured market. | `XCSE`, `XNYS`, `XNAS` and `XETR` calendars, and `ARCX` and `XASE` on the `XNYS` calendar |
 | `timezone` | Time zone for display. | `Europe/Copenhagen` |
-| `benchmark_per_market` | Benchmark for each research market: `null` (not selected) or an entry with `name`, `isin`, `exchange` and `currency`, plus the optional `type`, `etf_kind`, `sector` and `country`. Text is an error. | `{XCSE: null, XNYS: null, XNAS: null}` |
+| `benchmark_per_market` | Benchmark for each research market: `null` (not selected) or an entry with `name`, `isin`, `exchange` and `currency`, plus the optional `type`, `etf_kind`, `sector` and `country`. Text is an error. | `{XCSE: null, XNYS: null, XNAS: null, ARCX: null, XASE: null}` |
 
 ### `watchlist.yaml`
 
@@ -68,8 +68,9 @@ area under `instrument_overrides:` (for example `instruments:` below it in
 
 | Setting | Description | Default |
 | --- | --- | --- |
-| `prices.routing` | Price provider by market and fallback. | `{XNYS: twelvedata, XNAS: twelvedata, XCSE: eodhd, fallback: holdings_export}` |
+| `prices.routing` | Price provider by market and fallback. | `{XNYS: eodhd, XNAS: eodhd, ARCX: eodhd, XASE: eodhd, XCSE: eodhd, fallback: holdings_export}` |
 | `fx` | FX-rate provider. | `frankfurter` |
+| `fx_calendar` | Calendar that decides when a new FX rate is due: `ECB` or a market calendar name. | `ECB` |
 | `filings.us` | US filings provider. | `sec_edgar` |
 | `announcements.dk` | Danish company-announcement provider. | `nasdaq_nordic_rss` |
 | `news` | News provider. | `finnhub` |

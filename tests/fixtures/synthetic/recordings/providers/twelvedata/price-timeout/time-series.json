@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "The request times out on every attempt",
+  "request": {
+    "provider": "twelvedata",
+    "method": "GET",
+    "path": "/time_series",
+    "parameters": {
+      "symbol": "SYNT",
+      "exchange": "NASDAQ",
+      "interval": "1day",
+      "outputsize": "2",
+      "adjust": "none"
+    }
+  },
+  "responses": [
+    {
+      "timeout": true
+    }
+  ]
+}

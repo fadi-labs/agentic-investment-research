@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A made-up daily close of SYNDKX.CO for the demo portfolio",
+  "request": {
+    "provider": "eodhd",
+    "method": "GET",
+    "path": "/eod/SYNDKX.CO",
+    "parameters": {
+      "fmt": "json",
+      "order": "d",
+      "from": "2026-09-22"
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "[{\"date\":\"2026-10-01\",\"close\":101.30,\"volume\":120000}]"
+    }
+  ]
+}

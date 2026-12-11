@@ -41,6 +41,11 @@ class TransportTimeout(TimeoutError):
     """The service did not answer in time."""
 
 
+class TransportFailed(Exception):
+    """The service could not be reached, or the connection broke. The message names no
+    address and holds no key."""
+
+
 class ProviderTransport(Protocol):
     def send(self, request: ProviderRequest) -> Response: ...
 

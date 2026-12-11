@@ -37,7 +37,7 @@
 
 ## Settings catalogue (defaults)
 
-Accepted values and the rules between settings are in `specs/002-typed-settings/spec.md` and `specs/003-settings-catalogue/spec.md`, except where this page differs: ADR-0018 removed the `schedule` and `notifications` areas and changed a few settings (settings version 4). Slice 5 added `database.yaml` (settings version 5; `specs/005-database-migrations/spec.md`). Spec 008 added `brokers.account_hash_key` and the broker mapping files (settings version 6; `specs/008-broker-mapping-files/spec.md`). Spec 010 added `instrument_overrides.yaml`, the new watchlist and benchmark fields and the `markets` key of the broker mappings (settings version 7; `specs/010-instrument-resolution/contracts/settings.md`). Spec 011 added `brokers.lookup_links` and the log field `isin_gaps` (settings version 8; `specs/011-strict-isin-import/contracts/settings.md`).
+Accepted values and the rules between settings are in `specs/002-typed-settings/spec.md` and `specs/003-settings-catalogue/spec.md`, except where this page differs: ADR-0018 removed the `schedule` and `notifications` areas and changed a few settings (settings version 4). Slice 5 added `database.yaml` (settings version 5; `specs/005-database-migrations/spec.md`). Spec 008 added `brokers.account_hash_key` and the broker mapping files (settings version 6; `specs/008-broker-mapping-files/spec.md`). Spec 010 added `instrument_overrides.yaml`, the new watchlist and benchmark fields and the `markets` key of the broker mappings (settings version 7; `specs/010-instrument-resolution/contracts/settings.md`). Spec 011 added `brokers.lookup_links` and the log field `isin_gaps` (settings version 8; `specs/011-strict-isin-import/contracts/settings.md`). Spec 012 added `providers.fx_calendar`, the `symbols` key of override entries and the market data log fields (settings version 9; `specs/012-prices-fx/contracts/settings.md`).
 
 ### `portfolio.yaml`
 
@@ -68,12 +68,12 @@ Accepted values and the rules between settings are in `specs/002-typed-settings/
 
 | Setting | Default |
 | --- | --- |
-| `research_markets` | [XCSE (Nasdaq Copenhagen), XNYS, XNAS] |
+| `research_markets` | [XCSE (Nasdaq Copenhagen), XNYS, XNAS, ARCX (NYSE Arca), XASE (NYSE American)] |
 | `tracked_only_markets` | [XETR] |
 | `instrument_types` | [stock, etf] |
-| `exchange_calendars` | {XCSE: XCSE, XNYS: XNYS, XNAS: XNAS, XETR: XETR} (market to the name of its calendar in a calendar library; every listed market needs one) |
+| `exchange_calendars` | {XCSE: XCSE, XNYS: XNYS, XNAS: XNAS, ARCX: XNYS, XASE: XNYS, XETR: XETR} (market to the name of its calendar in a calendar library; every listed market needs one) |
 | `timezone` | Europe/Copenhagen (display) |
-| `benchmark_per_market` | {XCSE: null, XNYS: null, XNAS: null} (user-set index ETF per research market; null means not chosen yet, otherwise a map with `name`, `isin`, `exchange` and `currency`, and optionally `type`, `etf_kind`, `sector` and `country`; the ETF may be listed on another exchange than the market); used by relative strength, analytics and the track record; prices fetched like holdings |
+| `benchmark_per_market` | {XCSE: null, XNYS: null, XNAS: null, ARCX: null, XASE: null} (user-set index ETF per research market; null means not chosen yet, otherwise a map with `name`, `isin`, `exchange` and `currency`, and optionally `type`, `etf_kind`, `sector` and `country`; the ETF may be listed on another exchange than the market); used by relative strength, analytics and the track record; prices fetched like holdings |
 
 ### `watchlist.yaml`
 
@@ -84,7 +84,7 @@ Accepted values and the rules between settings are in `specs/002-typed-settings/
 
 ### `instrument_overrides.yaml`
 
-Manual corrections and reference data for instruments the exports cannot give (spec 010). Put your own entries in `config/local/instrument_overrides.yaml`; the shipped file is empty. The synthetic entries for the demo portfolio are in `config/profiles/demo.yaml`, which the `demo` profile reads. `status` names the file that supplies the overrides under the profile: the local file under `dev` and `prod`, the profile file under `demo`, and the shipped file under `test`.
+Manual corrections and reference data for instruments the exports cannot give (spec 010). An entry may also have `symbols: {twelvedata: <text>, eodhd: <text>}`, the symbol each price provider uses for the instrument (spec 012). It beats a symbol found by search, counts as something to set, and `status` suggests it where a search found no symbol. Put your own entries in `config/local/instrument_overrides.yaml`; the shipped file is empty. The synthetic entries for the demo portfolio are in `config/profiles/demo.yaml`, which the `demo` profile reads. `status` names the file that supplies the overrides under the profile: the local file under `dev` and `prod`, the profile file under `demo`, and the shipped file under `test`.
 
 | Setting | Default |
 | --- | --- |
@@ -140,12 +140,13 @@ Every key not marked optional is required, and unknown keys are errors. Position
 
 | Setting | Default |
 | --- | --- |
-| `prices.routing` | {XNYS: twelvedata, XNAS: twelvedata, XCSE: eodhd, fallback: holdings_export} |
+| `prices.routing` | {XNYS: eodhd, XNAS: eodhd, ARCX: eodhd, XASE: eodhd, XCSE: eodhd, fallback: holdings_export} (US markets go to EODHD because Twelve Data's free plan does not allow displaying its data; ARCX and XASE are NYSE Arca and NYSE American) |
 | `fx` | frankfurter |
+| `fx_calendar` | ECB (the working days and 16:00 Berlin close of the ECB's reference rates; or any market calendar name). Every calendar name in `markets.exchange_calendars` and here must be one the calendar library knows, or any command stops at start-up naming the setting |
 | `filings.us` | sec_edgar |
 | `announcements.dk` | nasdaq_nordic_rss |
 | `news` | finnhub |
-| `<provider>.rate_limit` | {requests, per}, with `per` as second, minute or day. twelvedata: {requests: 800, per: day}, eodhd: {requests: 20, per: day}, frankfurter: {requests: 10, per: minute}, sec_edgar: {requests: 5, per: second}, nasdaq_nordic_rss: {requests: 1, per: minute}, finnhub: {requests: 30, per: minute}. The frankfurter, sec_edgar and finnhub values are cautious guesses, to confirm in the terms check |
+| `<provider>.rate_limit` | {requests, per}, with `per` as second, minute or day. twelvedata: {requests: 8, per: minute}, eodhd: {requests: 20, per: day}, frankfurter: {requests: 10, per: minute}, sec_edgar: {requests: 5, per: second}, nasdaq_nordic_rss: {requests: 1, per: minute}, finnhub: {requests: 30, per: minute}. Twelve Data's free plan allows 8 a minute and 800 a day; only the minute limit is set, because one user's imports never reach the daily one. EODHD's 20 a day is its free plan's. Frankfurter publishes no quota, so its value is a polite limit. All three were checked on 2026-12-11. The sec_edgar and finnhub values are cautious guesses, to confirm in the Phase 3 terms check |
 | `<provider>.timeout_seconds` | 15 |
 | `<provider>.max_retries` | 3 |
 | `cache_ttl` | {prices_hours: 12, reference_data_days: 7} |
@@ -298,7 +299,7 @@ These settings can only narrow what is sent; fields outside the allowlist in brd
 | `reports.format` | [markdown, html] |
 | `reports.disclaimer` | "Research and decision support only. This is not financial or tax advice, and results are not guaranteed. You make your own investment decisions." |
 | `logging.level` | INFO |
-| `logging.allowed_fields` | [timestamp, level, logger, event, run_id, correlation_id, command, profile, settings_hash, settings_version, duration_ms, outcome, instruments, instruments_new, instruments_completed, instruments_unresolved, links_changed, skipped, isin_gaps, error_type, error_location] (explicit allow-list; can only narrow the field table below) |
+| `logging.allowed_fields` | [timestamp, level, logger, event, run_id, correlation_id, command, profile, settings_hash, settings_version, duration_ms, outcome, instruments, instruments_new, instruments_completed, instruments_unresolved, links_changed, skipped, isin_gaps, provider, reason, attempt, requests, fetched, unchanged, not_fetched, failed, error_type, error_location] (explicit allow-list; can only narrow the field table below) |
 | `logging.tracing.exporter` | none (or console, otlp) |
 | `logging.tracing.otlp_endpoint` | http://localhost:4318/v1/traces (http or https address without user name, password, query or fragment) |
 | `logging.tracing.otlp_timeout_seconds` | 5 (whole number, 1 or more) |
@@ -324,6 +325,9 @@ These settings can only narrow what is sent; fields outside the allowlist in brd
 | `instruments`, `instruments_new`, `instruments_completed`, `instruments_unresolved`, `links_changed` | Counts from instrument resolution (`instruments_resolved`): whole numbers, 0 or more. Never a name, ticker, ISIN or market text | |
 | `skipped` | 1 when resolution found nothing changed and wrote nothing, else 0 | |
 | `isin_gaps` | Whole number, 0 to 1,000,000: the rows of a file held back by `import` for a missing, invalid or ambiguous ISIN (on `import_file_held`), and the total of the run (in the `import` span). Never a name, ticker, ISIN or file name | |
+| `provider` | `twelvedata`, `eodhd`, `frankfurter` or `holdings_export`: the source of a market data event | |
+| `reason` | The reason of a failed or skipped request, from a fixed list in code (`timeout`, `rate_limit`, `no_api_key` and so on) | |
+| `attempt`, `requests`, `fetched`, `unchanged`, `not_fetched`, `failed` | Whole numbers, 0 to 1,000,000: the attempt number of a request (`market_data_request`, DEBUG) and the counts of one source in one update (`market_data_updated`). Never a symbol, ISIN, name, price or address | |
 | `error_type` | Class name of a real exception | |
 | `error_location` | Module and line number of the last step in the app's own code | |
 

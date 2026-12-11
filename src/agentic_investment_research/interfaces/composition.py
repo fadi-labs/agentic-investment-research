@@ -2,6 +2,7 @@
 
 import logging
 import os
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -23,9 +24,20 @@ from agentic_investment_research.application.instruments import (
     resolve_instruments,
 )
 from agentic_investment_research.application.log_fields import Command, Event
-from agentic_investment_research.application.settings import LoadedSettings
+from agentic_investment_research.application.market_data import (
+    MarketDataConfig,
+    MarketDataSummary,
+    Sleeper,
+    market_data_status,
+    update_market_data,
+)
+from agentic_investment_research.application.settings import (
+    LoadedSettings,
+    SettingsError,
+)
 from agentic_investment_research.application.settings_models import Settings
 from agentic_investment_research.application.status import StatusReport, import_status
+from agentic_investment_research.application.transport import ProviderTransport
 from agentic_investment_research.infrastructure.brokers.export_reader import (
     MappingExportReader,
 )
@@ -66,7 +78,28 @@ def load_settings() -> LoadedSettings[Settings]:
     root = Path.cwd()
     loaded = load(Settings, root, os.environ)
     mappings = load_mappings(root, loaded.settings.brokers, loaded.profile)
+    _check_calendars(loaded.settings)
     return replace(loaded, broker_mappings=mappings)
+
+
+def _check_calendars(settings: Settings) -> None:
+    """Every calendar name must be one that the calendars know (spec 012, R13). The
+    settings models may not import the library, so it is checked here. The messages name
+    the setting and the market, never a value."""
+    from agentic_investment_research.infrastructure.market_data.calendars import (
+        ExchangeCalendars,
+    )
+
+    calendars = ExchangeCalendars()
+    problems = [
+        f"markets.exchange_calendars.{market}: not a known calendar"
+        for market, name in settings.markets.exchange_calendars.items()
+        if not calendars.known(name)
+    ]
+    if not calendars.known(settings.providers.fx_calendar):
+        problems.append("providers.fx_calendar: not a known calendar")
+    if problems:
+        raise SettingsError(problems)
 
 
 def prepare_telemetry() -> None:
@@ -106,12 +139,23 @@ def status_files(loaded: LoadedSettings[Settings]) -> StatusFiles:
 
 
 def run_import(
-    loaded: LoadedSettings[Settings], confirm_as_of: ConfirmAsOf, clock: Clock
+    loaded: LoadedSettings[Settings],
+    confirm_as_of: ConfirmAsOf,
+    clock: Clock,
+    *,
+    transport: ProviderTransport | None = None,
+    sleeper: Sleeper | None = None,
+    on_wait: Callable[[str, int], None] | None = None,
+    retry_failed: bool = False,
 ) -> ImportSummary:
-    """Import the files in the import folder. Call `prepare_database` first.
+    """Import the files in the import folder, resolve instruments and update market data.
+    Call `prepare_database` first.
 
     Stops before touching any file with `HashKeyMissing`, or with `ImportRunning`
-    while another import holds the lock.
+    while another import holds the lock. The transport and the sleeper default to the
+    providers' real services and a real wait, and tests give replays and fakes.
+    `on_wait` is told of a wait for a per-minute limit. `retry_failed` ignores the waits
+    of failed price attempts for this run only.
     """
     from agentic_investment_research.infrastructure.database.instruments import (
         PostgresInstrumentStore,
@@ -161,7 +205,69 @@ def run_import(
             # Only the type and place are logged. The imports stay stored
             _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))
             return replace(summary, instruments_failed=True)
-        return replace(summary, instruments=resolved)
+        summary = replace(summary, instruments=resolved)
+        # Also when no file was imported: the prices and rates may be due
+        try:
+            updated = _update_market_data(
+                settings, clock, transport, sleeper, on_wait, retry_failed
+            )
+        except Exception as error:
+            # Only the type and place are logged, and the exit code stays as it was
+            _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))
+            return replace(summary, market_data_failed=True)
+        return replace(summary, market_data=updated)
+
+
+def _update_market_data(
+    settings: Settings,
+    clock: Clock,
+    transport: ProviderTransport | None,
+    sleeper: Sleeper | None,
+    on_wait: Callable[[str, int], None] | None,
+    retry_failed: bool,
+) -> MarketDataSummary:
+    from agentic_investment_research.infrastructure.database.market_data import (
+        PostgresMarketDataStore,
+        PostgresRequestBudget,
+    )
+    from agentic_investment_research.infrastructure.market_data.calendars import (
+        ExchangeCalendars,
+    )
+    from agentic_investment_research.infrastructure.market_data.eodhd import (
+        EodhdPrices,
+    )
+    from agentic_investment_research.infrastructure.market_data.frankfurter import (
+        FrankfurterRates,
+    )
+    from agentic_investment_research.infrastructure.market_data.http import (
+        HttpProviderTransport,
+    )
+    from agentic_investment_research.infrastructure.market_data.observer import (
+        LoggingRequestObserver,
+        SystemSleeper,
+    )
+    from agentic_investment_research.infrastructure.market_data.twelvedata import (
+        TwelveDataPrices,
+    )
+
+    providers = settings.providers
+    return update_market_data(
+        store=PostgresMarketDataStore(settings.database),
+        budget=PostgresRequestBudget(settings.database),
+        calendars=ExchangeCalendars(),
+        transport=transport or HttpProviderTransport(providers),
+        sleeper=sleeper or SystemSleeper(),
+        clock=clock,
+        config=MarketDataConfig.from_settings(settings),
+        price_providers={
+            "twelvedata": TwelveDataPrices(providers.twelvedata),
+            "eodhd": EodhdPrices(providers.eodhd),
+        },
+        fx_provider=FrankfurterRates(providers.frankfurter),
+        observer=LoggingRequestObserver(),
+        on_wait=on_wait,
+        retry_failed=retry_failed,
+    )
 
 
 def read_status(loaded: LoadedSettings[Settings], clock: Clock) -> StatusReport:
@@ -179,6 +285,12 @@ def read_status(loaded: LoadedSettings[Settings], clock: Clock) -> StatusReport:
     )
     from agentic_investment_research.infrastructure.database.ledger import (
         PostgresLedger,
+    )
+    from agentic_investment_research.infrastructure.database.market_data import (
+        PostgresMarketDataStore,
+    )
+    from agentic_investment_research.infrastructure.market_data.calendars import (
+        ExchangeCalendars,
     )
 
     settings = loaded.settings
@@ -204,7 +316,16 @@ def read_status(loaded: LoadedSettings[Settings], clock: Clock) -> StatusReport:
     found = instrument_status(
         store, markets=markets, files=status_files(loaded), config=config
     )
-    return replace(report, instruments=replace(found, import_running=running))
+    return replace(
+        report,
+        instruments=replace(found, import_running=running),
+        market_data=market_data_status(
+            store=PostgresMarketDataStore(settings.database),
+            calendars=ExchangeCalendars(),
+            clock=clock,
+            config=MarketDataConfig.from_settings(settings),
+        ),
+    )
 
 
 def start_command_log(

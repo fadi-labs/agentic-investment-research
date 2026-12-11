@@ -2,12 +2,19 @@
 # API keys belong in .env, never here. See .env.example.
 prices:
   # Market to twelvedata, eodhd or holdings_export. fallback covers other markets.
+  # US markets go to eodhd because Twelve Data's free plan does not allow displaying its
+  # data. Route a market to twelvedata here if you have a plan that does.
   routing:
-    XNYS: twelvedata
-    XNAS: twelvedata
+    XNYS: eodhd
+    XNAS: eodhd
+    ARCX: eodhd
+    XASE: eodhd
     XCSE: eodhd
     fallback: holdings_export
 fx: frankfurter
+# The calendar that decides when a new rate is due: ECB (TARGET working days, rates
+# published at 16:00 Frankfurt time) or any market calendar name
+fx_calendar: ECB
 filings:
   us: sec_edgar
 announcements:
@@ -15,7 +22,7 @@ announcements:
 news: finnhub
 # per is second, minute or day
 twelvedata:
-  rate_limit: {requests: 800, per: day}
+  rate_limit: {requests: 8, per: minute}
   timeout_seconds: 15
   max_retries: 3
 eodhd:

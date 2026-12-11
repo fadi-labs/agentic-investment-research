@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A malformed body",
+  "request": {
+    "provider": "frankfurter",
+    "method": "GET",
+    "path": "/latest",
+    "parameters": {
+      "base": "USD",
+      "symbols": "DKK"
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "<html>oops</html>"
+    }
+  ]
+}

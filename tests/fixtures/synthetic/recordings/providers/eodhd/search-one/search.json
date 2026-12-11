@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "One listing in Copenhagen in DKK, and one on another exchange",
+  "request": {
+    "provider": "eodhd",
+    "method": "GET",
+    "path": "/search/DK0000000019",
+    "parameters": {
+      "fmt": "json"
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "[{\"Code\":\"SYN\",\"Exchange\":\"CO\",\"Name\":\"Synthetic Bank A/S\",\"Type\":\"Common Stock\",\"Country\":\"Denmark\",\"Currency\":\"DKK\",\"ISIN\":\"DK0000000019\",\"previousClose\":160.10,\"previousCloseDate\":\"2026-12-10\"},{\"Code\":\"SYNB\",\"Exchange\":\"F\",\"Name\":\"Synthetic Bank A/S\",\"Type\":\"Common Stock\",\"Country\":\"Denmark\",\"Currency\":\"EUR\",\"ISIN\":\"DK0000000019\",\"previousClose\":160.10,\"previousCloseDate\":\"2026-12-10\"}]"
+    }
+  ]
+}

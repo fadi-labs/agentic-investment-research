@@ -26,6 +26,7 @@ Nothing is stored. These are the in-memory values `health` builds, in `applicati
 | database | `failed` | the fixed text of the `DatabaseError` (slice 5) | yes |
 | each provider key | `set` | none | no |
 | each provider key | `missing` | the variable name, such as `AIR_PROVIDERS__EODHD_API_KEY` | no |
+| each price provider key | `not needed` | `no market is routed to <provider>` (amended by spec 012, REQ-024a) | no |
 | foundry | `configured, not checked` | none | no |
 | foundry | `not configured` | the names of the missing variables | no |
 

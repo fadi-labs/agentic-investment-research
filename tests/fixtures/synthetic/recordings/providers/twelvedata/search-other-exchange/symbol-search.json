@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "Listings only on another exchange, or in another currency",
+  "request": {
+    "provider": "twelvedata",
+    "method": "GET",
+    "path": "/symbol_search",
+    "parameters": {
+      "symbol": "US0000000010"
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"data\":[{\"symbol\":\"SYNT\",\"instrument_name\":\"Synthetic Tech Inc\",\"exchange\":\"XETRA\",\"mic_code\":\"XETR\",\"exchange_timezone\":\"America/New_York\",\"instrument_type\":\"Common Stock\",\"country\":\"United States\",\"currency\":\"EUR\"},{\"symbol\":\"SYNT\",\"instrument_name\":\"Synthetic Tech Inc\",\"exchange\":\"NASDAQ\",\"mic_code\":\"XNAS\",\"exchange_timezone\":\"America/New_York\",\"instrument_type\":\"Common Stock\",\"country\":\"United States\",\"currency\":\"EUR\"}],\"status\":\"ok\"}"
+    }
+  ]
+}

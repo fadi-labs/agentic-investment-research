@@ -89,7 +89,7 @@ def test_all_six_checks_in_order(root: Path) -> None:
     digest = settings_hash(loaded.settings)
     assert re.fullmatch("[0-9a-f]{64}", digest)
     assert lines(report) == [
-        f"configuration: ok (profile prod, settings version 8, settings hash {digest})",
+        f"configuration: ok (profile prod, settings version 9, settings hash {digest})",
         "database: ok (research is at the latest migration)",
         "twelvedata key: set",
         "eodhd key: missing, set AIR_PROVIDERS__EODHD_API_KEY",
@@ -115,18 +115,52 @@ def test_configuration_line_has_the_values_of_config_show(root: Path) -> None:
 
     assert configuration.status == "ok"
     assert configuration.detail == (
-        f"profile demo, settings version 8, settings hash "
+        f"profile demo, settings version 9, settings hash "
         f"{settings_hash(loaded.settings)}"
     )
 
 
 def test_no_keys_are_missing_and_health_still_passes(root: Path) -> None:
+    # By default no market is routed to Twelve Data, so its key is not needed
     report = check_health(loaded_with(root), Step())
 
     assert lines(report)[2:5] == [
-        f"{name} key: missing, set {variable}" for name, variable in KEYS.items()
+        "twelvedata key: not needed (no market is routed to twelvedata)",
+        f"eodhd key: missing, set {KEYS['eodhd']}",
+        f"finnhub key: missing, set {KEYS['finnhub']}",
     ]
     assert report.passed
+
+
+def test_a_price_key_is_missing_once_a_market_is_routed_to_its_provider(
+    root: Path,
+) -> None:
+    loaded = loaded_with(root, AIR_PROVIDERS__PRICES="{routing: {XNYS: twelvedata}}")
+
+    report = check_health(loaded, Step())
+
+    assert lines(report)[2] == f"twelvedata key: missing, set {KEYS['twelvedata']}"
+
+
+def test_a_key_set_for_a_provider_nothing_is_routed_to_is_still_set(
+    root: Path,
+) -> None:
+    loaded = loaded_with(root, AIR_PROVIDERS__TWELVEDATA_API_KEY="fake-key-1")
+
+    report = check_health(loaded, Step())
+
+    assert lines(report)[2] == "twelvedata key: set"
+
+
+def test_the_eodhd_key_is_not_needed_when_nothing_is_routed_to_eodhd(
+    root: Path,
+) -> None:
+    routing = "{routing: {XNYS: twelvedata, XNAS: twelvedata, ARCX: twelvedata, XASE: twelvedata, XCSE: holdings_export}}"
+    loaded = loaded_with(root, AIR_PROVIDERS__PRICES=routing)
+
+    report = check_health(loaded, Step())
+
+    assert lines(report)[3] == "eodhd key: not needed (no market is routed to eodhd)"
 
 
 @pytest.mark.parametrize("value", ["", "  ", " # a comment"])
@@ -243,6 +277,8 @@ def test_every_variable_named_is_in_env_example(root: Path) -> None:
             "AIR_MODELS__ENDPOINT": ENDPOINT,
             "AIR_MODELS__AUTH": json.dumps({"credential_chain": ["environment"]}),
         },
+        # The Twelve Data key is named only once a market is routed to it
+        {"AIR_PROVIDERS__PRICES": "{routing: {XNYS: twelvedata}}"},
     ):
         report = check_health(loaded_with(root, **variables), Step())
         for check in report.checks:

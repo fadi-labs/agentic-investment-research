@@ -4,13 +4,15 @@ database:
 
 # The synthetic demo portfolio (tests/fixtures/synthetic/demo/): the exports give no
 # type, so these give each held instrument one, and Synthetic Motors Inc its ISIN and
-# exchange. They match ISINs that name no real security. Replaces the shipped list.
+# exchange. They match ISINs that name no real security. The `symbols` are the made-up
+# ones of the recordings in tests/fixtures/synthetic/recordings/providers/demo/, so that an
+# import can fetch prices without a search. Replaces the shipped list.
 instrument_overrides:
   instruments:
-    - {match: {isin: DK0000000118}, type: stock}
-    - {match: {isin: DK0000000126}, type: etf, etf_kind: broad}
-    - {match: {isin: US0000000119}, type: stock}
+    - {match: {isin: DK0000000118}, type: stock, symbols: {eodhd: SYNSHIP.CO}}
+    - {match: {isin: DK0000000126}, type: etf, etf_kind: broad, symbols: {eodhd: SYNDKX.CO}}
+    - {match: {isin: US0000000119}, type: stock, symbols: {eodhd: SYNSOFT.US}}
     - {match: {isin: IE0000000111}, type: etf, etf_kind: broad}
-    - {match: {isin: US0000000036}, type: stock}
+    - {match: {isin: US0000000036}, type: stock, symbols: {eodhd: SYNM.US}}
     - {match: {isin: LU0000000041}, type: etf, etf_kind: broad}
     - {match: {name: Synthetic Motors Inc}, isin: US0000000036, exchange: XNYS}

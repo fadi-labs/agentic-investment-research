@@ -25,6 +25,7 @@ from agentic_investment_research.application.clock import Clock
 from agentic_investment_research.application.health import variable_name
 from agentic_investment_research.application.instruments import ResolutionSummary
 from agentic_investment_research.application.log_fields import Event
+from agentic_investment_research.application.market_data import MarketDataSummary
 from agentic_investment_research.application.settings import LoadedMapping
 from agentic_investment_research.application.settings_models import AccountSettings
 from agentic_investment_research.domain.broker_export import (
@@ -281,6 +282,10 @@ class ImportSummary:
     # What resolution found after the files (spec 010), None where it was not run
     instruments: ResolutionSummary | None = None
     instruments_failed: bool = False
+    # What the market data update did (spec 012), None where it was not run. A failure
+    # of the update does not change `succeeded` (REQ-024)
+    market_data: MarketDataSummary | None = None
+    market_data_failed: bool = False
 
     @property
     def succeeded(self) -> bool:

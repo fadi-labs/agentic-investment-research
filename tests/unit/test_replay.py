@@ -23,6 +23,7 @@ from agentic_investment_research.infrastructure.replay import (
     ReplayModelTransport,
     ReplayProviderTransport,
 )
+from tests.recordings_files import direct_copy
 
 RECORDINGS = Path(__file__).parents[1] / "fixtures/synthetic/recordings"
 PROVIDERS = RECORDINGS / "providers"
@@ -59,13 +60,18 @@ def model_recording(json_request: dict[str, Any], responses: list[Any]) -> str:
 
 
 @pytest.fixture
-def providers() -> ReplayProviderTransport:
-    return ReplayProviderTransport(PROVIDERS)
+def providers(tmp_path_factory: pytest.TempPathFactory) -> ReplayProviderTransport:
+    # The files directly in the folder: the scenario folders have their own clients
+    return ReplayProviderTransport(
+        direct_copy(PROVIDERS, tmp_path_factory.mktemp("recordings"))
+    )
 
 
 @pytest.fixture
-def models() -> ReplayModelTransport:
-    return ReplayModelTransport(MODELS)
+def models(tmp_path_factory: pytest.TempPathFactory) -> ReplayModelTransport:
+    return ReplayModelTransport(
+        direct_copy(MODELS, tmp_path_factory.mktemp("recordings"))
+    )
 
 
 def test_provider_replays_status_headers_and_body(
@@ -178,9 +184,11 @@ def test_received_lists_every_request_in_order(
     assert models.received == (RESEARCH, other_prompt)
 
 
-def test_clients_satisfy_their_ports() -> None:
-    provider: ProviderTransport = ReplayProviderTransport(PROVIDERS)
-    model: ModelTransport = ReplayModelTransport(MODELS)
+def test_clients_satisfy_their_ports(tmp_path: Path) -> None:
+    provider: ProviderTransport = ReplayProviderTransport(
+        direct_copy(PROVIDERS, tmp_path)
+    )
+    model: ModelTransport = ReplayModelTransport(direct_copy(MODELS, tmp_path))
 
     assert provider.send(TIME_SERIES).status == 200
     assert model.send(RESEARCH).status == 200

@@ -23,7 +23,7 @@ foundry: configured, not checked
 | --- | --- |
 | `configuration` | `ok (profile <profile>, settings version <n>, settings hash <hash>)`, the same values as `config show` |
 | `database` | `ok (<database name> is at the latest migration)`, or `failed. <DatabaseError text>` (slice 5 contract) |
-| `<provider> key` | `set`, or `missing, set <variable>` |
+| `<provider> key` | `set`, or `missing, set <variable>`; for a price provider no market is routed to, `not needed (no market is routed to <provider>)` (amended by spec 012, REQ-024a) |
 | `foundry` | `configured, not checked`, `not configured, set AIR_MODELS__ENDPOINT`, or `not configured, set <variables>`, with the variables separated by `, ` in the order client id, tenant id, certificate path |
 
 The Foundry rule is in [data-model.md](../data-model.md#foundry-rule).

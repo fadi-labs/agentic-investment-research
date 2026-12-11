@@ -164,14 +164,21 @@ class ImportStep:
         self.questions: list[tuple[str, date]] = []
         self.answers: list[AsOfAnswer | None] = []
         self.calls = 0
+        self.on_wait: Callable[[str, int], None] | None = None
+        self.retry_failed: bool | None = None
 
     def __call__(
         self,
         loaded: LoadedSettings[Settings],
         confirm_as_of: Callable[[str, date], AsOfAnswer | None],
         clock: object,
+        *,
+        on_wait: Callable[[str, int], None] | None = None,
+        retry_failed: bool = False,
     ) -> ImportSummary:
         self.calls += 1
+        self.on_wait = on_wait
+        self.retry_failed = retry_failed
         if self.error is not None:
             raise self.error
         self.answers = [confirm_as_of(name, day) for name, day in self.questions]
@@ -213,10 +220,10 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> FrozenClock:
 
 # The output of `health` with the defaults, a ready database and nothing else set
 HEALTH = re.compile(
-    r"configuration: ok \(profile dev, settings version 8, settings hash "
+    r"configuration: ok \(profile dev, settings version 9, settings hash "
     r"[0-9a-f]{64}\)\n"
     r"database: ok \(research_dev is at the latest migration\)\n"
-    r"twelvedata key: missing, set AIR_PROVIDERS__TWELVEDATA_API_KEY\n"
+    r"twelvedata key: not needed \(no market is routed to twelvedata\)\n"
     r"eodhd key: missing, set AIR_PROVIDERS__EODHD_API_KEY\n"
     r"finnhub key: missing, set AIR_PROVIDERS__FINNHUB_API_KEY\n"
     r"foundry: not configured, set AIR_MODELS__ENDPOINT\n"
@@ -273,10 +280,10 @@ def test_health_shows_the_hash_of_config_show(
     first = capsys.readouterr().out.splitlines()[0]
     assert shown == [
         "# profile: prod",
-        "# settings version: 8",
+        "# settings version: 9",
         f"# settings hash: {first.split()[-1].rstrip(')')}",
     ]
-    assert first.startswith("configuration: ok (profile prod, settings version 8, ")
+    assert first.startswith("configuration: ok (profile prod, settings version 9, ")
 
 
 def test_health_with_keys_and_foundry_set(
@@ -314,7 +321,7 @@ def test_health_fails_when_the_database_cannot_be_used(
     assert first.startswith("configuration: ok (profile dev, ")
     assert line == f"database: failed. {text}"
     assert others == [
-        "twelvedata key: missing, set AIR_PROVIDERS__TWELVEDATA_API_KEY",
+        "twelvedata key: not needed (no market is routed to twelvedata)",
         "eodhd key: missing, set AIR_PROVIDERS__EODHD_API_KEY",
         "finnhub key: missing, set AIR_PROVIDERS__FINNHUB_API_KEY",
         "foundry: not configured, set AIR_MODELS__ENDPOINT",
@@ -477,7 +484,7 @@ def test_config_show_prints_the_defaults(
 
     output = capsys.readouterr().out
     header = (
-        "# profile: dev\n# settings version: 8\n# settings hash: [0-9a-f]{64}\n"
+        "# profile: dev\n# settings version: 9\n# settings hash: [0-9a-f]{64}\n"
         "# broker mapping: nordnet, version 2, config/brokers/nordnet[.]yaml\n"
     )
     assert re.match(header + re.escape(DEFAULTS), output)
@@ -503,7 +510,7 @@ def test_config_show_lists_the_instrument_overrides(
     assert run(monkeypatch, "config", "show") == 0
 
     output = capsys.readouterr().out
-    assert "\n# settings version: 8\n" in output
+    assert "\n# settings version: 9\n" in output
     assert "\ninstrument_overrides:\n  instruments: []\n" in output
 
 
@@ -1622,6 +1629,45 @@ def test_usage_errors_stop_before_anything_runs(
     assert output.out == ""
     assert message in output.err
     assert (database.calls, importer.calls) == (0, 0)
+
+
+def test_retry_failed_is_passed_on_and_is_off_by_default(
+    monkeypatch: pytest.MonkeyPatch, importer: ImportStep
+) -> None:
+    assert run(monkeypatch, "import") == 0
+    assert importer.retry_failed is False
+
+    assert run(monkeypatch, "import", "--retry-failed") == 0
+    assert importer.retry_failed is True
+
+
+def test_retry_failed_can_be_given_with_as_of_or_yes(
+    monkeypatch: pytest.MonkeyPatch, importer: ImportStep
+) -> None:
+    importer.questions = [("a.csv", FILE_DATE)]
+
+    assert run(monkeypatch, "import", "--retry-failed", "--yes") == 0
+    assert importer.retry_failed is True
+    assert importer.answers == [AsOfAnswer(FILE_DATE, AsOfSource.FILE_TIME)]
+
+    assert run(monkeypatch, "import", "--as-of", "2026-12-01", "--retry-failed") == 0
+    assert importer.retry_failed is True
+    assert importer.answers == [AsOfAnswer(date(2026, 12, 1), AsOfSource.USER)]
+
+
+def test_retry_failed_takes_no_value_and_belongs_to_import_only(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        run(monkeypatch, "import", "--retry-failed=1")
+    assert stopped.value.code == 2
+    with pytest.raises(SystemExit) as other:
+        run(monkeypatch, "status", "--retry-failed")
+    assert other.value.code == 2
+    assert importer.calls == 0
+    assert "ignored explicit argument" in capsys.readouterr().err
 
 
 def test_a_future_as_of_date_is_a_usage_error(
@@ -3242,3 +3288,619 @@ def test_no_closing_lines_without_a_gap(
     output = import_output(capsys)[0]
     assert "Add these" not in output
     assert "Where to look up" not in output
+
+
+def test_config_show_lists_the_fx_calendar_and_the_symbols_of_overrides(
+    root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (root / "config/local").mkdir()
+    (root / "config/local/instrument_overrides.yaml").write_text(
+        "instruments: [{match: {isin: DK0000000001}, symbols: {eodhd: SYN.CO}}]",
+        encoding="utf-8",
+    )
+
+    assert run(monkeypatch, "config", "show") == 0
+
+    output = capsys.readouterr().out
+    assert "\n# settings version: 9\n" in output
+    assert "\n  fx_calendar: ECB\n" in output
+    assert "\n      eodhd: SYN.CO\n" in output
+
+
+# status: the market data section (specs/012-prices-fx/contracts/cli.md)
+
+from agentic_investment_research.application.market_data import (  # noqa: E402
+    FxRow,
+    MarketDataStatus,
+    MissingKey,
+    PriceRow,
+)
+from agentic_investment_research.domain.market_data import (  # noqa: E402
+    FetchState,
+    Freshness,
+    Group,
+    Reason,
+)
+
+HEADING = "Market data (fresh = at most 1 trading day old)\n"
+
+
+def price_row(**changes: Any) -> PriceRow:
+    values: dict[str, Any] = {
+        "instrument_id": 1,
+        "name": "Synthetic Bank A/S",
+        "isin": "DK0000000019",
+        "market": "XCSE",
+        "group": Group.HOLDING,
+        "benchmark_markets": (),
+        "routed_source": "eodhd",
+        "as_of": date(2026, 12, 10),
+        "source": "eodhd",
+        "freshness": Freshness.FRESH,
+        "attempt_state": None,
+        "attempt_reason": None,
+    }
+    return PriceRow(**{**values, **changes})
+
+
+def fx_row(base: str = "USD", **changes: Any) -> FxRow:
+    values: dict[str, Any] = {
+        "base": base,
+        "quote": "DKK",
+        "as_of": date(2026, 12, 10),
+        "source": "frankfurter",
+        "freshness": Freshness.FRESH,
+        "attempt_state": None,
+        "attempt_reason": None,
+    }
+    return FxRow(**{**values, **changes})
+
+
+def market_status(**changes: Any) -> MarketDataStatus:
+    values: dict[str, Any] = {
+        "max_age_days": 1,
+        "prices": (),
+        "fx": (),
+        "benchmarks_not_chosen": (),
+        "currencies_without_rate": (),
+        "missing_keys": (),
+    }
+    return MarketDataStatus(**{**values, **changes})
+
+
+def show_market_data(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+    found: MarketDataStatus,
+) -> str:
+    status_step.report = StatusReport(
+        (),
+        0,
+        no_accounts=True,
+        instruments=InstrumentStatus(empty=True, files=FILES),
+        market_data=found,
+    )
+    assert run(monkeypatch, "status") == 0
+    output, errors = import_output(capsys)
+    assert errors == []
+    return output.split("Instruments\n  none yet\n", 1)[1]
+
+
+def test_status_without_market_data_in_the_report_prints_no_section(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    assert run(monkeypatch, "status") == 0
+
+    assert "Market data" not in import_output(capsys)[0]
+
+
+def test_an_empty_market_data_status_says_none_yet(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    shown = show_market_data(
+        monkeypatch,
+        capsys,
+        status_step,
+        market_status(
+            fx=(fx_row(as_of=None, source=None, freshness=Freshness.MISSING),)
+        ),
+    )
+
+    assert shown == "Market data\n  none yet\n"
+
+
+def test_a_fresh_price_and_a_stale_price_with_a_failed_attempt(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    rows = (
+        price_row(),
+        price_row(
+            instrument_id=2,
+            name="Synthetic Tech Inc",
+            market="XNAS",
+            routed_source="twelvedata",
+            source="twelvedata",
+            as_of=date(2026, 12, 9),
+            freshness=Freshness.STALE,
+            attempt_state=FetchState.FAILED,
+            attempt_reason=Reason.TIMEOUT,
+        ),
+    )
+
+    shown = show_market_data(
+        monkeypatch, capsys, status_step, market_status(prices=rows)
+    )
+
+    assert shown == (
+        HEADING
+        + "  Prices (2):\n"
+        + '    "Synthetic Bank A/S"  XCSE  2026-12-10  eodhd       fresh\n'
+        + '    "Synthetic Tech Inc"  XNAS  2026-12-09  twelvedata  stale'
+        + "  last attempt failed: timeout\n"
+    )
+
+
+def test_the_holdings_export_is_named_with_a_space(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    row = price_row(
+        market="XETR",
+        routed_source="holdings_export",
+        source="holdings_export",
+    )
+
+    shown = show_market_data(
+        monkeypatch, capsys, status_step, market_status(prices=(row,))
+    )
+
+    assert "  holdings export  fresh\n" in shown
+
+
+def test_a_missing_price_shows_a_dash_and_why_it_was_not_fetched(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    row = price_row(
+        group=Group.BENCHMARK,
+        benchmark_markets=("XCSE",),
+        name="Synthetic Index ETF",
+        as_of=None,
+        source=None,
+        freshness=Freshness.MISSING,
+        attempt_state=FetchState.NOT_FETCHED,
+        attempt_reason=Reason.RATE_LIMIT,
+    )
+
+    shown = show_market_data(
+        monkeypatch, capsys, status_step, market_status(prices=(row,))
+    )
+
+    assert shown == (
+        HEADING
+        + "  Prices (1):\n"
+        + '    "Synthetic Index ETF"  XCSE  —  —  missing'
+        + "  not fetched: rate_limit  (benchmark XCSE)\n"
+    )
+
+
+@pytest.mark.parametrize("reason", [Reason.SYMBOL_NOT_FOUND, Reason.NOT_FOUND])
+def test_a_missing_symbol_shows_the_override_to_add(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+    reason: Reason,
+) -> None:
+    row = price_row(
+        group=Group.WATCHLIST,
+        name="Synthetic Watch Co",
+        isin="DK0000000027",
+        as_of=None,
+        source=None,
+        freshness=Freshness.MISSING,
+        attempt_state=FetchState.FAILED,
+        attempt_reason=reason,
+    )
+
+    shown = show_market_data(
+        monkeypatch, capsys, status_step, market_status(prices=(row,))
+    )
+
+    assert shown == (
+        HEADING
+        + "  Prices (1):\n"
+        + f'    "Synthetic Watch Co"  XCSE  —  —  missing  failed: {reason.value}'
+        + "  (watchlist)\n"
+        + f"        add to {FILES.overrides}:\n"
+        + "          - {match: {isin: DK0000000027}, symbols: {eodhd: <symbol>}}\n"
+    )
+
+
+def test_a_waiting_failure_names_retry_failed_and_the_day_the_wait_ends(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    row = price_row(
+        group=Group.WATCHLIST,
+        name="Synthetic Watch Co",
+        isin="DK0000000027",
+        as_of=None,
+        source=None,
+        freshness=Freshness.MISSING,
+        attempt_state=FetchState.FAILED,
+        attempt_reason=Reason.SYMBOL_NOT_FOUND,
+        retry_after=date(2026, 12, 18),
+    )
+
+    shown = show_market_data(
+        monkeypatch, capsys, status_step, market_status(prices=(row,))
+    )
+
+    assert shown == (
+        HEADING
+        + "  Prices (1):\n"
+        + '    "Synthetic Watch Co"  XCSE  \u2014  \u2014  missing'
+        + "  failed: symbol_not_found  (watchlist)\n"
+        + f"        add to {FILES.overrides}:\n"
+        + "          - {match: {isin: DK0000000027}, symbols: {eodhd: <symbol>}}\n"
+        + "        or run import --retry-failed to try again now"
+        + " (otherwise on 2026-12-18)\n"
+    )
+
+
+def test_a_failure_that_does_not_wait_has_no_retry_line(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    rows = (
+        price_row(
+            instrument_id=1,
+            attempt_state=FetchState.FAILED,
+            attempt_reason=Reason.SYMBOL_NOT_FOUND,
+        ),
+        price_row(
+            instrument_id=2,
+            name="Synthetic Tech Inc",
+            attempt_state=FetchState.FAILED,
+            attempt_reason=Reason.TIMEOUT,
+        ),
+        price_row(
+            instrument_id=3,
+            name="Synthetic Theme ETF",
+            attempt_state=FetchState.NOT_FETCHED,
+            attempt_reason=Reason.RATE_LIMIT,
+        ),
+    )
+
+    shown = show_market_data(
+        monkeypatch, capsys, status_step, market_status(prices=rows)
+    )
+
+    assert "--retry-failed" not in shown
+
+
+def test_no_source_says_why_for_an_unheld_instrument_and_a_holding(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    unheld = price_row(
+        group=Group.WATCHLIST,
+        name="Synthetic Xetra Watch",
+        market="XETR",
+        routed_source="holdings_export",
+        as_of=None,
+        source=None,
+        freshness=Freshness.MISSING,
+        attempt_state=FetchState.NOT_FETCHED,
+        attempt_reason=Reason.NO_SOURCE,
+    )
+    held = price_row(
+        instrument_id=3,
+        name="Synthetic Theme ETF",
+        market="XETR",
+        routed_source="holdings_export",
+        as_of=None,
+        source=None,
+        freshness=Freshness.MISSING,
+        attempt_state=FetchState.NOT_FETCHED,
+        attempt_reason=Reason.NO_SOURCE,
+    )
+
+    shown = show_market_data(
+        monkeypatch, capsys, status_step, market_status(prices=(held, unheld))
+    )
+
+    assert (
+        '"Synthetic Xetra Watch"  XETR  —  —  missing'
+        "  no_source: not held, and XETR has no provider  (watchlist)\n"
+    ) in shown
+    assert (
+        '"Synthetic Theme ETF"    XETR  —  —  missing'
+        "  no_source: the holdings export has no price\n"
+    ) in shown
+    assert "add to" not in shown
+
+
+def test_a_market_its_provider_does_not_serve_asks_for_another_route(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    # A symbol override cannot help a market the routed provider does not serve
+    arca = price_row(
+        name="Synthetic Arca ETF",
+        market="ARCX",
+        routed_source="twelvedata",
+        as_of=None,
+        source=None,
+        freshness=Freshness.MISSING,
+        attempt_state=FetchState.NOT_FETCHED,
+        attempt_reason=Reason.NO_SOURCE,
+    )
+
+    shown = show_market_data(
+        monkeypatch, capsys, status_step, market_status(prices=(arca,))
+    )
+
+    assert (
+        "  no_source: twelvedata does not serve ARCX, route ARCX to another "
+        "provider in providers.prices.routing\n"
+    ) in shown
+    assert "add to" not in shown
+
+
+def test_fx_rows_and_the_lists_under_them(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    found = market_status(
+        prices=(price_row(),),
+        fx=(
+            fx_row("USD"),
+            fx_row(
+                "EUR",
+                as_of=None,
+                source=None,
+                freshness=Freshness.MISSING,
+                attempt_state=FetchState.FAILED,
+                attempt_reason=Reason.TIMEOUT,
+            ),
+        ),
+        benchmarks_not_chosen=("XNYS", "XNAS"),
+        currencies_without_rate=(("SEK", 1), ("NOK", 3)),
+        missing_keys=(
+            MissingKey("AIR_PROVIDERS__EODHD_API_KEY", 3),
+            MissingKey("AIR_PROVIDERS__TWELVEDATA_API_KEY", 1),
+        ),
+    )
+
+    shown = show_market_data(monkeypatch, capsys, status_step, found)
+
+    assert shown == (
+        HEADING
+        + "  Prices (1):\n"
+        + '    "Synthetic Bank A/S"  XCSE  2026-12-10  eodhd  fresh\n'
+        + "  Benchmarks not chosen: XNYS, XNAS\n"
+        + "  FX rates (2):\n"
+        + "    USD→DKK  2026-12-10  frankfurter  fresh\n"
+        + "    EUR→DKK  —           —            missing  failed: timeout\n"
+        + "  Currencies without a configured rate: SEK (1 instrument), NOK (3 instruments)\n"
+        + "  Missing API keys: AIR_PROVIDERS__EODHD_API_KEY in .env (3 instruments),"
+        + " AIR_PROVIDERS__TWELVEDATA_API_KEY in .env (1 instrument)\n"
+    )
+
+
+def test_headings_with_nothing_under_them_are_left_out(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    shown = show_market_data(
+        monkeypatch,
+        capsys,
+        status_step,
+        market_status(fx=(fx_row(),)),
+    )
+
+    assert (
+        shown
+        == HEADING + "  FX rates (1):\n    USD→DKK  2026-12-10  frankfurter  fresh\n"
+    )
+
+
+def test_a_name_with_control_characters_is_escaped(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    row = price_row(name="Evil\x1b[31m Co")
+
+    shown = show_market_data(
+        monkeypatch, capsys, status_step, market_status(prices=(row,))
+    )
+
+    assert "\x1b" not in shown
+
+
+# import: the market data lines (specs/012-prices-fx/contracts/cli.md)
+
+from agentic_investment_research.application.market_data import (  # noqa: E402
+    MarketDataSummary,
+    SourceSummary,
+)
+
+
+def market_summary(**sources: SourceSummary) -> MarketDataSummary:
+    return MarketDataSummary(sources)
+
+
+def import_with_market_data(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+    summary: ImportSummary,
+) -> tuple[int, str]:
+    importer.summary = summary
+    code = run(monkeypatch, "import")
+    return code, import_output(capsys)[0]
+
+
+def test_each_source_has_a_line_with_its_counts_in_order(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    found = market_summary(
+        frankfurter=SourceSummary(fetched=2),
+        twelvedata=SourceSummary(fetched=5, unchanged=3, failed=1),
+        eodhd=SourceSummary(fetched=3, not_fetched={Reason.RATE_LIMIT: 2}),
+        holdings_export=SourceSummary(fetched=2, unchanged=1),
+    )
+    summary = ImportSummary((), retention=RetentionResult(0, 0), market_data=found)
+
+    code, output = import_with_market_data(monkeypatch, capsys, importer, summary)
+
+    assert code == 0
+    assert output == (
+        "Market data:\n"
+        "  frankfurter      2 fetched\n"
+        "  twelvedata       5 fetched, 3 already current, 1 failed\n"
+        "  eodhd            3 fetched, 2 not fetched (rate limit)\n"
+        "  holdings export  2 stored, 1 already current\n"
+        "Run status for details.\n"
+        "Nothing to import in data/imports. Deleted 0 old files.\n"
+    )
+
+
+def test_market_data_follows_the_instruments_line(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    summary = ImportSummary(
+        (),
+        retention=RetentionResult(0, 0),
+        instruments=instruments_summary(
+            unresolved=0, changed=False, new=0, completed=0
+        ),
+        market_data=market_summary(frankfurter=SourceSummary(fetched=2)),
+    )
+
+    _, output = import_with_market_data(monkeypatch, capsys, importer, summary)
+
+    assert output == (
+        "Instruments: 14 in use, no changes.\n"
+        "Market data:\n"
+        "  frankfurter  2 fetched\n"
+        "Nothing to import in data/imports. Deleted 0 old files.\n"
+    )
+
+
+def test_a_count_of_zero_is_left_out_and_every_reason_has_its_own_count(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    found = market_summary(
+        eodhd=SourceSummary(
+            unchanged=1, not_fetched={Reason.RATE_LIMIT: 2, Reason.NO_API_KEY: 1}
+        ),
+    )
+    summary = ImportSummary((), retention=RetentionResult(0, 0), market_data=found)
+
+    _, output = import_with_market_data(monkeypatch, capsys, importer, summary)
+
+    assert output.startswith(
+        "Market data:\n"
+        "  eodhd  1 already current, 2 not fetched (rate limit), "
+        "1 not fetched (no api key)\n"
+        "Run status for details.\n"
+    )
+
+
+def test_nothing_to_fetch_is_one_line_and_no_status_hint(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    summary = ImportSummary(
+        (), retention=RetentionResult(0, 0), market_data=market_summary()
+    )
+
+    _, output = import_with_market_data(monkeypatch, capsys, importer, summary)
+
+    assert output == (
+        "Market data: nothing to fetch.\n"
+        "Nothing to import in data/imports. Deleted 0 old files.\n"
+    )
+
+
+def test_no_hint_when_everything_was_fetched_or_current(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    found = market_summary(eodhd=SourceSummary(fetched=1, unchanged=1))
+    summary = ImportSummary((), retention=RetentionResult(0, 0), market_data=found)
+
+    _, output = import_with_market_data(monkeypatch, capsys, importer, summary)
+
+    assert "Run status" not in output
+
+
+def test_a_failed_update_is_said_and_the_exit_code_stays(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    summary = ImportSummary(
+        EVERY_OUTCOME[:1], retention=RetentionResult(0, 0), market_data_failed=True
+    )
+
+    code, output = import_with_market_data(monkeypatch, capsys, importer, summary)
+
+    assert code == 0
+    assert "Market data could not be updated.\n" in output
+    assert "Market data:" not in output
+
+
+def test_a_wait_for_a_minute_limit_is_said_while_it_lasts(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    importer.summary = ImportSummary((), retention=RetentionResult(0, 0))
+    run(monkeypatch, "import")
+    assert importer.on_wait is not None
+    capsys.readouterr()
+
+    importer.on_wait("frankfurter", 40)
+
+    assert import_output(capsys)[0] == (
+        "  waiting for the frankfurter rate limit (about 40 s)\n"
+    )
+
+
+def test_a_summary_without_market_data_prints_no_line_for_it(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    importer.summary = ImportSummary((), retention=RetentionResult(0, 0))
+
+    run(monkeypatch, "import")
+
+    assert "Market data" not in import_output(capsys)[0]

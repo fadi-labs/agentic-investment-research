@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A made-up USD to DKK rate",
+  "request": {
+    "provider": "frankfurter",
+    "method": "GET",
+    "path": "/latest",
+    "parameters": {
+      "base": "USD",
+      "symbols": "DKK"
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"amount\":1.0,\"base\":\"USD\",\"date\":\"2026-12-10\",\"rates\":{\"DKK\":6.8123}}"
+    }
+  ]
+}

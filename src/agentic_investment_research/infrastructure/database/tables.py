@@ -1,4 +1,4 @@
-"""The tables of migrations 0002 and 0003, for queries. The migrations own them."""
+"""The tables of migrations 0002 to 0004, for queries. The migrations own them."""
 
 from sqlalchemy import (
     CHAR,
@@ -175,4 +175,64 @@ instrument_resolution = Table(
     Column("last_import_file_id", BigInteger, ForeignKey("import_files.id")),
     _time("resolved_at"),
     Column("markets", JSONB, nullable=False),
+)
+
+price_points = Table(
+    "price_points",
+    metadata,
+    Column("id", BigInteger, primary_key=True),
+    Column("instrument_id", BigInteger, ForeignKey("instruments.id"), nullable=False),
+    Column("as_of", Date, nullable=False),
+    _number("close"),
+    Column("volume", BigInteger),
+    Column("currency", CHAR(3), nullable=False),
+    Column("adjusted", Boolean, nullable=False),
+    Column("source", Text, nullable=False),
+    _time("retrieved_at"),
+    _time("published_at"),
+    Column("note", Text),
+)
+
+fx_rates = Table(
+    "fx_rates",
+    metadata,
+    Column("id", BigInteger, primary_key=True),
+    Column("base", CHAR(3), nullable=False),
+    Column("quote", CHAR(3), nullable=False),
+    Column("as_of", Date, nullable=False),
+    _number("rate"),
+    Column("source", Text, nullable=False),
+    _time("retrieved_at"),
+    _time("published_at"),
+)
+
+fetch_attempts = Table(
+    "fetch_attempts",
+    metadata,
+    Column("subject", Text, primary_key=True),
+    Column("source", Text, primary_key=True),
+    _time("attempted_at"),
+    Column("state", Text, nullable=False),
+    Column("reason", Text),
+    Column("retrieved_at", DateTime(timezone=True)),
+    Column("overrides_hash", Text),
+)
+
+provider_symbols = Table(
+    "provider_symbols",
+    metadata,
+    Column("instrument_id", BigInteger, ForeignKey("instruments.id"), primary_key=True),
+    Column("provider", Text, primary_key=True),
+    Column("symbol", Text, nullable=False),
+    Column("listing_currency", CHAR(3)),
+    Column("origin", Text, nullable=False),
+    _time("found_at"),
+)
+
+request_windows = Table(
+    "request_windows",
+    metadata,
+    Column("provider", Text, primary_key=True),
+    Column("window_start", DateTime(timezone=True), primary_key=True),
+    Column("requests", Integer, nullable=False),
 )

@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A date after today",
+  "request": {
+    "provider": "twelvedata",
+    "method": "GET",
+    "path": "/time_series",
+    "parameters": {
+      "symbol": "SYNT",
+      "exchange": "NASDAQ",
+      "interval": "1day",
+      "outputsize": "2",
+      "adjust": "none"
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"meta\":{\"symbol\":\"SYNT\",\"interval\":\"1day\",\"currency\":\"USD\",\"exchange\":\"NASDAQ\",\"mic_code\":\"XNAS\",\"type\":\"Common Stock\"},\"values\":[{\"datetime\":\"2026-12-12\",\"close\":\"215.30\",\"volume\":\"10\"}],\"status\":\"ok\"}"
+    }
+  ]
+}

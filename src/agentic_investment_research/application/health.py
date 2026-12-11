@@ -31,7 +31,13 @@ CheckName = Literal[
     "foundry",
 ]
 CheckStatus = Literal[
-    "ok", "failed", "set", "missing", "configured, not checked", "not configured"
+    "ok",
+    "failed",
+    "set",
+    "missing",
+    "not needed",
+    "configured, not checked",
+    "not configured",
 ]
 # The providers that need a key, in the order of their lines
 _KEY_CHECKS: tuple[CheckName, ...] = (
@@ -39,6 +45,8 @@ _KEY_CHECKS: tuple[CheckName, ...] = (
     "eodhd key",  # not a setting: the name of a check
     "finnhub key",  # not a setting: the name of a check
 )
+# The providers whose key is needed only when a market's prices are routed to them
+_PRICE_PROVIDERS = frozenset({"twelvedata", "eodhd"})  # not a setting: provider names
 _IDENTITY = ("client_id", "tenant_id", "certificate_path")
 
 type DatabaseStep = Callable[[LoadedSettings[Settings]], None]
@@ -55,7 +63,7 @@ class Check:
         text = f"{self.name}: {self.status}"
         if not self.detail:
             return text
-        if self.status == "ok":
+        if self.status in ("ok", "not needed"):
             return f"{text} ({self.detail})"
         if self.status == "failed":
             return f"{text}. {self.detail}"
@@ -111,11 +119,15 @@ def check_health(
 
 
 def _key_check(settings: Settings, name: CheckName) -> Check:
-    field = f"{name.removesuffix(' key')}_api_key"
+    provider = name.removesuffix(" key")
+    field = f"{provider}_api_key"
     value: SecretStr | None = getattr(settings.providers, field)
-    if value is None:
-        return Check(name, "missing", variable_name("providers", field))
-    return Check(name, "set")
+    if value is not None:
+        return Check(name, "set")
+    routed = set(settings.providers.prices.routing.values())
+    if provider in _PRICE_PROVIDERS and provider not in routed:
+        return Check(name, "not needed", f"no market is routed to {provider}")
+    return Check(name, "missing", variable_name("providers", field))
 
 
 def foundry_check(models: ModelsSettings) -> Check:

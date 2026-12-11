@@ -30,7 +30,9 @@ Limits:
 - Windows named pipes, such as Docker Desktop's, are not sockets and are not seen. They are local.
 - A child started with a replaced `PYTHONPATH`, such as the linter runs in `tests/unit/test_checks.py`, or Python started with `-I` or `-S`, is not guarded. Docker and image builds are not Python processes; they may download pinned build dependencies.
 
-There is no way for a test to switch the guard off. Live provider smoke tests (Phase 2) will need a deliberate one.
+There is no way for a test to switch the guard off. Live provider smoke checks are a script outside pytest instead: `scripts/smoke_providers.py --live`, run by the maintainer with their own keys and never by CI (spec 012, research R14). Its tests run without a network.
+
+**Recording scenario folders.** A replay client loads a folder recursively and refuses two recordings of one request, so each scenario of a provider (`price-ok`, `price-timeout`, `search-several` and so on) has its own folder under `tests/fixtures/synthetic/recordings/providers/<adapter>/` and its own client. Contract tests send through `send_with_retries`, so a scenario that fails or answers in two steps is read as the use case reads it.
 
 ## End-to-end workflow test
 
