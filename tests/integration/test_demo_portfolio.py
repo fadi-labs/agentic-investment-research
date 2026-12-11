@@ -65,6 +65,16 @@ def loaded(
     request.addfinalizer(
         lambda: query("postgres", f"drop database if exists {name} with (force)")
     )
+    # The example broker's holdings sample has holdings without a valid ISIN, which the
+    # demo does not have (spec 011, SC-006): the sample imports with this override
+    demo = root / "config/profiles/demo.yaml"
+    demo.write_text(
+        demo.read_text(encoding="utf-8")
+        + "    - {match: {name: Synthetic Small Cap}, isin: SE0000000010}\n"
+        + "    - {match: {name: Synthetic Bad Check Fund}, isin: LU0000000058}\n"
+        + "    - {match: {name: Synthetic Dual Corp}, isin: US0000000044}\n",
+        encoding="utf-8",
+    )
     found = composition.load_settings()
     assert [m.broker for m in found.broker_mappings] == ["nordnet"]
     result = replace(
@@ -140,8 +150,9 @@ def test_the_demo_and_the_samples_import_without_errors_and_add_up(
     assert [o.reason for o in summary.outcomes] == [None] * 7
     counts = [(o.rows_new, o.rows_duplicate) for o in summary.outcomes]
     assert counts[:2] == [(10, 0), (4, 3)]  # the Nordnet exports overlap by a quarter
-    # The demo repeats the sample's 9 rows, found again by their fingerprint
-    assert counts[3] == (9, 0)
+    # The sample has 11 rows, two of them the gaps of spec 011; the demo repeats its
+    # first 9 rows, found again by their fingerprint
+    assert counts[3] == (11, 0)
     assert counts[5] == (3, 9)
 
     holdings, transactions = ledger(loaded, "nordnet")
@@ -163,15 +174,19 @@ def test_the_demo_and_the_samples_import_without_errors_and_add_up(
     assert kinds[TransactionType.SELL] == 1
 
     holdings, transactions = ledger(loaded, "examplebroker")
-    assert len(transactions) == 12
-    assert {h.ticker: h.quantity for h in holdings} == positions(transactions, "ticker")
+    assert len(transactions) == 14
+    # The sample's two SYND purchases (spec 011's ambiguous gap) are not in the demo's
+    # holdings
+    units = positions(transactions, "ticker")
+    assert units.pop("SYND") == 12
+    assert {h.ticker: h.quantity for h in holdings} == units
     assert {h.ticker: h.quantity for h in holdings} == {
         "SYNM": Decimal(25),
         "SYNB": Decimal(40),
     }
     # The sample's two identical purchases stay two rows
     keys = [t.dedup_key for t in transactions if t.type is TransactionType.BUY]
-    assert len(keys) == len(set(keys)) == 3
+    assert len(keys) == len(set(keys)) == 5
 
 
 def test_the_demo_holdings_name_markets_the_shipped_mapping_lists(
@@ -305,6 +320,26 @@ def test_the_demo_resolves_with_no_unresolved_source_and_a_sleeve_for_every_hold
     assert "ETF without etf_kind" not in instruments
     assert "Overrides that match nothing" not in instruments
     assert instruments.startswith("  6 held, 0 on the watchlist, 0 benchmarks")
+
+
+def test_the_demo_alone_imports_with_nothing_held_back(
+    root: Path, loaded: LoadedSettings[Settings]
+) -> None:
+    """Spec 011, SC-006: the demo has no ISIN gap, so no file of it is held."""
+    give(
+        root,
+        DEMO / "nordnet/transactions-2026-h1.csv",
+        DEMO / "nordnet/transactions-2026-q2-q3.csv",
+        DEMO / "nordnet/holdings.csv",
+        DEMO / "examplebroker/transactions.csv",
+        DEMO / "examplebroker/holdings.csv",
+    )
+
+    summary = run(loaded)
+
+    assert [o.outcome for o in summary.outcomes] == [Outcome.IMPORTED] * 5
+    assert summary.count(Outcome.HELD) == 0
+    assert all(o.isin_gaps == () for o in summary.outcomes)
 
 
 def test_status_names_the_demo_profile_file_for_the_overrides(

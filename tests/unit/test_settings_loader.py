@@ -567,8 +567,8 @@ def test_every_removed_default_is_reported(
         }
         remove_each(area, whole, "")
         write(root, f"config/{area}.yaml", original)
-    # 112 top-level settings and 123 below them
-    assert removed == 235
+    # 113 top-level settings and 123 below them
+    assert removed == 236
 
 
 def test_empty_default_file_reports_each_setting(root: Path) -> None:
@@ -1447,7 +1447,7 @@ LOG_FIELDS = (
     "timestamp, level, logger, event, run_id, correlation_id, command, profile, "
     "settings_hash, settings_version, duration_ms, outcome, instruments, "
     "instruments_new, instruments_completed, instruments_unresolved, links_changed, "
-    "skipped, error_type"
+    "skipped, isin_gaps, error_type"
 )
 REQUIRED_LOG_FIELDS = [
     "timestamp",
@@ -2417,3 +2417,78 @@ def test_the_demo_profile_file_holds_the_synthetic_overrides(root: Path) -> None
         "LU0000000041",
         "Synthetic Motors Inc",
     ]
+
+
+# Lookup links (spec 011, User Story 3)
+
+BROKERS = "config/local/brokers.yaml"
+
+
+def test_the_shipped_defaults_hold_the_five_lookup_links(root: Path) -> None:
+    links = load(Settings, root, {}).settings.brokers.lookup_links
+
+    assert [link.label for link in links] == [
+        "Nasdaq-listed US symbols (no ISINs)",
+        "Other US-listed symbols (no ISINs)",
+        "ESMA register of instruments (ISINs, EU and Denmark)",
+        "Nasdaq Nordic shares",
+        "Xetra instrument lists",
+    ]
+    assert all(link.url.startswith("https://") for link in links)
+    assert "lookup_links" in (root / "config/brokers.yaml").read_text(encoding="utf-8")
+
+
+def test_a_local_list_of_links_replaces_the_shipped_one(root: Path) -> None:
+    write(
+        root,
+        BROKERS,
+        "lookup_links: [{label: Mine, url: 'https://example.com/isin'}]",
+    )
+
+    links = load(Settings, root, {}).settings.brokers.lookup_links
+
+    assert [(link.label, link.url) for link in links] == [
+        ("Mine", "https://example.com/isin")
+    ]
+
+
+def test_an_empty_local_list_shows_no_links(root: Path) -> None:
+    write(root, BROKERS, "lookup_links: []")
+
+    assert load(Settings, root, {}).settings.brokers.lookup_links == []
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "lookup_links: [{label: A, url: 'https://a.example'},"
+            " {label: B, url: 'http://b.example'}]",
+            f"{BROKERS}: lookup_links.1.url: must be an absolute https address",
+        ),
+        (
+            "lookup_links: [{label: '', url: 'https://a.example'}]",
+            f"{BROKERS}: lookup_links.0.label: must be 1 to 80 characters of plain text",
+        ),
+        (
+            "lookup_links: [{label: A, url: '/relative'}]",
+            f"{BROKERS}: lookup_links.0.url: must be an absolute https address",
+        ),
+        (
+            "lookup_links: [{label: A, url: 'https://a.example', note: x}]",
+            f"{BROKERS}: lookup_links.0: contains an unknown setting",
+        ),
+        (
+            "lookup_links: ["
+            + ", ".join("{label: A, url: 'https://a.example'}" for _ in range(21))
+            + "]",
+            f"{BROKERS}: lookup_links: must have at most 20 entries",
+        ),
+    ],
+)
+def test_an_invalid_link_names_the_file_and_the_key(
+    root: Path, text: str, expected: str
+) -> None:
+    write(root, BROKERS, text)
+
+    assert problems(root) == [expected]

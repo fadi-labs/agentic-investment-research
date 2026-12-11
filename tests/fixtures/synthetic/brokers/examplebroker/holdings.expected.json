@@ -52,5 +52,43 @@
     },
     "last_price": null,
     "as_of": "2026-03-31"
+  },
+  {
+    "row_number": 7,
+    "account_ref": "462b72537a09d3f1415da11f76b144c220bc4e46c2f07a9fad9ffdab9050b3cf",
+    "name": "Synthetic Bad Check Fund",
+    "isin": "LU0000000042",
+    "ticker": "SYNX",
+    "exchange": "Synthetic Paris",
+    "currency": "EUR",
+    "quantity": "30",
+    "avg_cost": {
+      "value": "55.00",
+      "currency": "EUR"
+    },
+    "last_price": {
+      "value": "56.50",
+      "currency": "EUR"
+    },
+    "as_of": "2026-03-31"
+  },
+  {
+    "row_number": 8,
+    "account_ref": "462b72537a09d3f1415da11f76b144c220bc4e46c2f07a9fad9ffdab9050b3cf",
+    "name": "Synthetic Dual Corp",
+    "isin": null,
+    "ticker": "SYND",
+    "exchange": "Synthetic NYSE",
+    "currency": "USD",
+    "quantity": "12",
+    "avg_cost": {
+      "value": "40.00",
+      "currency": "USD"
+    },
+    "last_price": {
+      "value": "41.00",
+      "currency": "USD"
+    },
+    "as_of": "2026-03-31"
   }
 ]

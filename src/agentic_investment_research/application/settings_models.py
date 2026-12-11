@@ -9,6 +9,7 @@ from collections.abc import Callable, Iterable, Sequence
 from decimal import Decimal
 from ipaddress import AddressValueError, IPv4Address, IPv6Address
 from typing import Annotated, Literal, LiteralString, TypeVar, get_args
+from urllib.parse import urlsplit
 from zoneinfo import available_timezones
 
 from pydantic import (
@@ -468,6 +469,46 @@ def _hash_key(value: SecretStr) -> SecretStr:
     return value
 
 
+_LABEL_MAX = 80  # not a setting: the longest label of a lookup link
+_LINKS_MAX = 20  # not a setting: the most lookup links
+
+
+def _link_label(value: str) -> str:
+    if not 1 <= len(value) <= _LABEL_MAX or not value.isprintable():
+        raise PydanticCustomError(
+            "link_label", "must be 1 to 80 characters of plain text"
+        )
+    return value
+
+
+def _https_address(value: str) -> str:
+    """An absolute `https` address with a host, without a user name or password."""
+    expected = PydanticCustomError("link_url", "must be an absolute https address")
+    if not value.isascii() or not value.isprintable() or " " in value:
+        raise expected
+    try:
+        parts = urlsplit(value)
+        host = parts.hostname
+    except ValueError:
+        raise expected from None
+    if parts.scheme != "https" or not host or "@" in parts.netloc:
+        raise expected
+    return value
+
+
+def _few_links(value: list["LookupLink"]) -> list["LookupLink"]:
+    if len(value) > _LINKS_MAX:
+        raise PydanticCustomError("links", "must have at most 20 entries")
+    return value
+
+
+class LookupLink(SettingsModel):
+    """Where to look up an ISIN or an exchange. Public: it may be shown."""
+
+    label: Annotated[str, AfterValidator(_link_label)]
+    url: Annotated[str, AfterValidator(_https_address)]
+
+
 class BrokersSettings(SettingsModel):
     enabled: Unique[Text]
     mappings_folder: Text
@@ -476,6 +517,7 @@ class BrokersSettings(SettingsModel):
     failed_folder: Text
     max_file_mb: Positive
     stale_after_days: Positive
+    lookup_links: Annotated[list[LookupLink], AfterValidator(_few_links)]
     # The key of the hash that replaces account numbers on import
     account_hash_key: Annotated[SecretStr, AfterValidator(_hash_key)] | None = None
 
@@ -888,6 +930,7 @@ LogFieldName = Literal[
     "instruments_unresolved",
     "links_changed",
     "skipped",
+    "isin_gaps",
     "error_type",
     "error_location",
 ]

@@ -584,6 +584,8 @@ def test_the_import_command_span_holds_only_known_fields(
             accounts=loaded.settings.portfolio.accounts,
             max_file_mb=loaded.settings.brokers.max_file_mb,
             imports_days=loaded.settings.retention.imports_days,
+            overrides=(),
+            markets={},
         )
 
     monkeypatch.setattr(f"{APP}.prepare_database", lambda loaded: None)
@@ -630,6 +632,7 @@ def test_the_counts_of_a_resolution_run_are_on_the_span_and_nothing_private(
         "instruments_unresolved": 3,
         "links_changed": 9,
         "skipped": 1,
+        "isin_gaps": 4,
     }
     private = {"name": "Planted Name Ltd", "isin": "DK0000000019", **fake_values}
 
@@ -643,7 +646,9 @@ def test_the_counts_of_a_resolution_run_are_on_the_span_and_nothing_private(
 
 def test_a_count_that_is_text_is_not_on_the_span(start: Start, lines: Lines) -> None:
     span = start().provider.get_tracer(APP).start_span("import")
-    span.set_attributes({"instruments": "Planted Name Ltd", "links_changed": -1})
+    span.set_attributes(
+        {"instruments": "Planted Name Ltd", "links_changed": -1, "isin_gaps": "2"}
+    )
     span.end()
 
     (line,) = lines()

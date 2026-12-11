@@ -1,19 +1,23 @@
-"""The `import` use case and its ports (spec 009, research R2 and R4).
+"""The `import` use case and its ports (spec 009, research R2 and R4; spec 011).
 
 Each file in the import folder is checked by size, recognised from its header row,
-read and hashed, parsed, checked against its broker's one account, and stored in one
-unit of work before it moves to `processed/`. A bad file moves to `failed/` with an
-error report; a file with a setup problem stays where it is. Logs hold only events and
-outcomes, never a file name, hash, account reference or cell.
+read and hashed, parsed and checked against its broker's one account. Only when every
+file of the batch has been read are the ISIN gaps looked for (spec 011, research R1),
+because a transactions file of the batch can give a holding its ISIN. Then each file
+without a gap is stored in one unit of work before it moves to `processed/`. A bad file
+moves to `failed/` with an error report; a file with a setup problem or an ISIN gap
+stays where it is, nothing stored. Logs hold only events and outcomes, never a file
+name, hash, account reference or cell.
 """
 
 import hashlib
 import logging
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from enum import StrEnum
+from functools import partial
 from typing import Literal, Protocol, cast
 from zoneinfo import ZoneInfo
 
@@ -30,6 +34,14 @@ from agentic_investment_research.domain.broker_export import (
     RowError,
     RowWarning,
     TransactionRow,
+)
+from agentic_investment_research.domain.instruments import (
+    FillCandidate,
+    IsinGap,
+    OverrideEntry,
+    holding_gaps,
+    isin_is_valid,
+    transaction_gaps,
 )
 from agentic_investment_research.domain.portfolio import (
     AccountCheck,
@@ -192,6 +204,11 @@ class LedgerSession(Protocol):
         rows: Sequence[TransactionRow],
     ) -> None: ...
 
+    def fill_candidates(self, account: StoredAccount) -> tuple[FillCandidate, ...]:
+        """The name, ticker, ISIN and price currency of the account's stored
+        transactions that have a valid ISIN (spec 011, research R5)."""
+        ...
+
 
 class LedgerStore(Protocol):
     def exclusive(self) -> AbstractContextManager[None]:
@@ -218,6 +235,7 @@ class HeldReason(StrEnum):
     OTHER_ACCOUNT = "other_account"
     NO_SNAPSHOT_DATE = "no_snapshot_date"
     UNREADABLE = "unreadable"  # the file system refused, such as a file still open
+    ISIN_GAPS = "isin_gaps"  # a row must carry an ISIN and has none (spec 011)
 
 
 class Note(StrEnum):
@@ -245,6 +263,8 @@ class FileOutcome:
     held: HeldReason | None = None
     account_id: str | None = None  # the settings id, for a held file
     notes: tuple[Note, ...] = ()
+    # The rows that need an ISIN, only for a file held with `isin_gaps`
+    isin_gaps: tuple[IsinGap, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -342,15 +362,30 @@ def import_exports(
     accounts: Sequence[AccountSettings],
     max_file_mb: int,
     imports_days: int,
+    overrides: Sequence[OverrideEntry],
+    markets: Mapping[str, Mapping[str, str]],
 ) -> ImportSummary:
-    """Import every file in the import folder, each on its own, then delete old
-    exports (research R4, R12). Call it while holding `store.exclusive()`.
+    """Import every file in the import folder, each in its own unit of work, then
+    delete old exports (research R4, R12). Call it while holding `store.exclusive()`.
+
+    Every file is read first. A file with a row that must carry an ISIN and has none,
+    after the `overrides` and the ISIN fill, is held back and nothing of it is stored
+    (spec 011). `markets` is each broker's market text to MIC map.
     """
     created = folder.prepare()
     importer = _Importer(
-        folder, reader, store, clock, zone, confirm_as_of, accounts, max_file_mb
+        folder,
+        reader,
+        store,
+        clock,
+        zone,
+        confirm_as_of,
+        accounts,
+        max_file_mb,
+        overrides,
+        markets,
     )
-    outcomes = tuple(importer.handle(name) for name in folder.files())
+    outcomes = importer.run(folder.files())
     retention = folder.delete_old(clock.now(), imports_days, importer.moved)
     _logger.info("import_retention_finished", extra={"outcome": "ok"})
     if retention.not_deleted:
@@ -371,6 +406,18 @@ class _Read:
 
 
 @dataclass(frozen=True)
+class _Parsed:
+    """A recognised, valid file of a known broker's account, read but not stored.
+
+    `result` is None for a file whose hash was imported before: it is not parsed, and
+    it is a duplicate when its turn comes."""
+
+    read: _Read
+    result: ParseResult | None
+    settings: AccountSettings
+
+
+@dataclass(frozen=True)
 class _Known:
     """What is known of a failed file: its mapping once recognised, its hash once
     read."""
@@ -379,6 +426,16 @@ class _Known:
     kind: ExportKind | None = None
     mapping_version: int | None = None
     file_hash: str | None = None
+
+
+@dataclass(frozen=True)
+class _Ended:
+    """A file whose read ended it. What that does, such as recording a failure and
+    moving the file, waits for its turn, so that files are handled in folder order."""
+
+    name: str
+    known: "_Known"
+    finish: Callable[[], FileOutcome]
 
 
 class _HeldBack(Exception):
@@ -409,6 +466,8 @@ class _Importer:
         confirm_as_of: ConfirmAsOf,
         accounts: Sequence[AccountSettings],
         max_file_mb: int,
+        overrides: Sequence[OverrideEntry],
+        markets: Mapping[str, Mapping[str, str]],
     ) -> None:
         self._folder = folder
         self._reader = reader
@@ -418,54 +477,99 @@ class _Importer:
         self._confirm_as_of = confirm_as_of
         self._accounts = accounts
         self._max_file_mb = max_file_mb
+        self._overrides = overrides
+        self._markets = markets
         self._known = _Known()
         # Where each file this run moved went, and its name there
         self.moved: list[tuple[Destination, str]] = []
 
-    def handle(self, name: str) -> FileOutcome:
+    def run(self, names: Sequence[str]) -> tuple[FileOutcome, ...]:
+        """Read every file, find the ISIN gaps of the batch, then store the rest."""
+        # 1. Each file on its own up to its parsed rows. Nothing is written
+        slots = [self._read_guarded(name) for name in names]
+        # 2. The gaps of every parsed file, as a batch
+        gaps = self._isin_gaps([s for s in slots if isinstance(s, _Parsed)])
+        # 3. In folder order: hold the files with gaps and settle the others
+        outcomes = []
+        for slot in slots:
+            found = gaps.get(slot.read.name) if isinstance(slot, _Parsed) else None
+            if found:
+                assert isinstance(slot, _Parsed)
+                outcome = _held_for_isin_gaps(slot.read, found)
+            else:
+                outcome = self._settle(slot)
+            self._log(outcome)
+            outcomes.append(outcome)
+        return tuple(outcomes)
+
+    def _read_guarded(self, name: str) -> _Parsed | _Ended:
         self._known = _Known()
         try:
-            outcome = self._handle(name)
+            return self._read(name)
         except _Unreadable:
-            outcome = FileOutcome(
-                name=name,
-                outcome=Outcome.HELD,
-                broker=self._known.broker,
-                kind=self._known.kind,
-                held=HeldReason.UNREADABLE,
-            )
+            known = self._known
+            return _Ended(name, known, lambda: _unreadable(name, known))
         except Exception:  # noqa: BLE001 - the last resort: only this file fails
             # Its text may quote the file, so it is neither logged nor shown
-            outcome = self._internal_failure(name)
-        # The event and outcome only: no name, hash, account or count reaches the log
-        _logger.info(
-            _EVENTS[outcome.outcome],
-            extra={"outcome": "ok" if outcome.outcome in _SUCCEEDED else "failed"},
-        )
-        return outcome
+            return _Ended(name, self._known, lambda: self._internal_failure(name))
 
-    def _handle(self, name: str) -> FileOutcome:
+    def _settle(self, slot: _Parsed | _Ended) -> FileOutcome:
+        """Store the file, or do what its read ended with. An unexpected error fails
+        only this file."""
+        if isinstance(slot, _Parsed):
+            name = slot.read.name
+            read = slot.read
+            self._known = _Known(
+                read.broker, read.kind, read.mapping_version, read.file_hash
+            )
+            step: Callable[[], FileOutcome] = partial(self._store_file, slot)
+        else:
+            name = slot.name
+            self._known = slot.known
+            step = slot.finish
+        try:
+            return step()
+        except _Unreadable:
+            return _unreadable(name, self._known)
+        except Exception:  # noqa: BLE001 - the last resort: only this file fails
+            # Its text may quote the file, so it is neither logged nor shown
+            return self._internal_failure(name)
+
+    def _log(self, outcome: FileOutcome) -> None:
+        # The event and outcome only: no name, hash or account reaches the log, and
+        # the only count is that of the rows held for an ISIN gap
+        extra: dict[str, object] = {
+            "outcome": "ok" if outcome.outcome in _SUCCEEDED else "failed"
+        }
+        if outcome.isin_gaps:
+            extra["isin_gaps"] = len(outcome.isin_gaps)
+        _logger.info(_EVENTS[outcome.outcome], extra=extra)
+
+    def _read(self, name: str) -> _Parsed | _Ended:
         # 1. Too large: not a byte is read
         size = _readable(lambda: self._folder.size(name))
         if size > self._max_file_mb * _MEGABYTE:
-            return self._fail(name, FailureReason.TOO_LARGE)
+            return self._ended(name, lambda: self._fail(name, FailureReason.TOO_LARGE))
         # 2. Recognised from the header row, reading no further
         prefix = _readable(lambda: self._folder.prefix(name, self._reader.prefix_size))
         recognised = self._reader.detect(prefix)
         if recognised is None:
-            return self._fail(name, FailureReason.UNRECOGNISED)
+            return self._ended(
+                name, lambda: self._fail(name, FailureReason.UNRECOGNISED)
+            )
         broker, kind = recognised
         self._known = _Known(broker, kind, self._reader.mapping_version(broker))
         # 3. The broker's one account in the settings
         settings = next((a for a in self._accounts if a.broker == broker), None)
         if settings is None:
-            return FileOutcome(
+            held = FileOutcome(
                 name=name,
                 outcome=Outcome.HELD,
                 broker=broker,
                 kind=kind,
                 held=HeldReason.NO_ACCOUNT,
             )
+            return self._ended(name, lambda: held)
         # 4. Read whole; the hash is of the bytes that are parsed
         data = _readable(lambda: self._folder.read(name))
         read = _Read(
@@ -477,22 +581,107 @@ class _Importer:
             data,
         )
         self._known = replace(self._known, file_hash=read.file_hash)
-        # 5. Imported before, perhaps by a run that stopped before the move
-        if self._record_if_duplicate(read):
-            notes = self._move(name, "processed")
-            return self._outcome(read, Outcome.DUPLICATE, notes=notes)
+        # 5. Imported before, perhaps by a run that stopped before the move. It is
+        # recorded when its turn comes, and its rows are not parsed or checked
+        if self._is_duplicate(read):
+            return _Parsed(read, None, settings)
         # 6. Parsed, and every row valid
         result = self._reader.parse(broker, kind, data)
         errors = self._errors(read, result)
         if errors:
-            return self._fail(name, FailureReason.INVALID_ROWS, read, errors)
+            return self._ended(
+                name,
+                lambda: self._fail(name, FailureReason.INVALID_ROWS, read, errors),
+            )
         # 7. The broker's account, by the account references in the file
+        if self._other_account(broker, [row.account_ref for row in result.rows]):
+            held = self._held_for_other_account(read, settings)
+            return self._ended(name, lambda: held)
+        return _Parsed(read, result, settings)
+
+    def _ended(self, name: str, finish: Callable[[], FileOutcome]) -> _Ended:
+        return _Ended(name, self._known, finish)
+
+    def _store_file(self, parsed: _Parsed) -> FileOutcome:
+        read, settings = parsed.read, parsed.settings
+        # Imported before, or by an identical file earlier in this batch
+        if self._record_if_duplicate(read):
+            notes = self._move(read.name, "processed")
+            return self._outcome(read, Outcome.DUPLICATE, notes=notes)
+        result = parsed.result
+        assert result is not None  # a duplicate stops above
+        # An earlier file of this batch may have set another account's reference
         refs = [row.account_ref for row in result.rows]
-        if self._other_account(broker, refs):
+        if self._other_account(read.broker, refs):
             return self._held_for_other_account(read, settings)
-        if kind is ExportKind.HOLDINGS:
+        if read.kind is ExportKind.HOLDINGS:
             return self._holdings(read, result, settings)
         return self._transactions(read, result, settings)
+
+    def _isin_gaps(self, parsed: Sequence[_Parsed]) -> dict[str, tuple[IsinGap, ...]]:
+        """The gaps of each file that has any, by file name (research R2, R4).
+
+        Transactions first: a file with a gap is held, so its rows fill nothing. The
+        holdings are then checked against the stored transactions of their account and
+        the rows of the batch's transactions files that will be stored.
+        """
+        found: dict[str, tuple[IsinGap, ...]] = {}
+        batch: dict[str, list[FillCandidate]] = {}
+        for item in parsed:
+            if item.result is None or item.read.kind is not ExportKind.TRANSACTIONS:
+                continue
+            rows = cast(tuple[TransactionRow, ...], item.result.rows)
+            gaps = transaction_gaps(rows, self._overrides)
+            if gaps:
+                found[item.read.name] = gaps
+            elif not self._of_another_account(item, parsed):
+                batch.setdefault(item.read.broker, []).extend(_candidates(rows))
+        stored: dict[str, tuple[FillCandidate, ...]] = {}
+        for item in parsed:
+            if item.result is None or item.read.kind is not ExportKind.HOLDINGS:
+                continue
+            broker = item.read.broker
+            held_rows = cast(tuple[HoldingRow, ...], item.result.rows)
+            if broker not in stored and any(
+                row.isin is None or not isin_is_valid(row.isin) for row in held_rows
+            ):
+                stored[broker] = self._stored_candidates(broker)
+            gaps = holding_gaps(
+                held_rows,
+                self._overrides,
+                (*stored.get(broker, ()), *batch.get(broker, ())),
+                self._markets.get(broker, {}),
+            )
+            if gaps:
+                found[item.read.name] = gaps
+        return found
+
+    def _of_another_account(self, item: _Parsed, parsed: Sequence[_Parsed]) -> bool:
+        """Whether the file's account references disagree with the broker's stored one
+        or with those of another file of the batch. It then may not be stored as the
+        account's, so it fills nothing (spec 011, research R4)."""
+        assert item.result is not None
+        own = [row.account_ref for row in item.result.rows]
+        if all(ref is None for ref in own):
+            return False
+        others = [
+            row.account_ref
+            for other in parsed
+            if other is not item
+            and other.result is not None
+            and other.read.broker == item.read.broker
+            for row in other.result.rows
+        ]
+        with self._store.unit_of_work() as session:
+            account = session.account(item.read.broker)
+        stored = None if account is None else account.account_ref
+        found = check_account(stored, [*own, *others])
+        return found is AccountCheck.OTHER_ACCOUNT
+
+    def _stored_candidates(self, broker: str) -> tuple[FillCandidate, ...]:
+        with self._store.unit_of_work() as session:
+            account = session.account(broker)
+            return () if account is None else session.fill_candidates(account)
 
     def _errors(self, read: _Read, result: ParseResult) -> tuple[RowError, ...]:
         """The parser's errors and the import's own, in row order, those of the
@@ -531,6 +720,10 @@ class _Importer:
             held=HeldReason.OTHER_ACCOUNT,
             account_id=settings.id,
         )
+
+    def _is_duplicate(self, read: _Read) -> bool:
+        with self._store.unit_of_work() as session:
+            return session.imported_hash_exists(read.file_hash)
 
     def _record_if_duplicate(self, read: _Read) -> bool:
         with self._store.unit_of_work() as session:
@@ -810,6 +1003,41 @@ class _Importer:
             warnings=warnings,
             notes=notes,
         )
+
+
+def _candidates(rows: Sequence[TransactionRow]) -> list[FillCandidate]:
+    """The rows of a transactions file that can give a holding its ISIN."""
+    return [
+        FillCandidate(
+            name=row.name,
+            ticker=row.ticker,
+            isin=row.isin,
+            price_currency=row.price.currency if row.price else None,
+        )
+        for row in rows
+        if row.isin is not None and isin_is_valid(row.isin)
+    ]
+
+
+def _unreadable(name: str, known: _Known) -> FileOutcome:
+    return FileOutcome(
+        name=name,
+        outcome=Outcome.HELD,
+        broker=known.broker,
+        kind=known.kind,
+        held=HeldReason.UNREADABLE,
+    )
+
+
+def _held_for_isin_gaps(read: _Read, gaps: tuple[IsinGap, ...]) -> FileOutcome:
+    return FileOutcome(
+        name=read.name,
+        outcome=Outcome.HELD,
+        broker=read.broker,
+        kind=read.kind,
+        held=HeldReason.ISIN_GAPS,
+        isin_gaps=gaps,
+    )
 
 
 def _changed(stored: TransactionRow, new: TransactionRow) -> tuple[str, ...]:

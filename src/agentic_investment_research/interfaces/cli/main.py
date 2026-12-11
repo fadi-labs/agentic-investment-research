@@ -56,6 +56,13 @@ from agentic_investment_research.application.settings_models import (
     Settings,
 )
 from agentic_investment_research.application.status import KindStatus, StatusReport
+from agentic_investment_research.domain.instruments import (
+    GapGroup,
+    IsinGapReason,
+    OverrideGap,
+    group_gaps,
+    suggest_override,
+)
 from agentic_investment_research.domain.portfolio import AsOfSource, FailureReason
 from agentic_investment_research.interfaces.composition import (
     CommandSpan,
@@ -67,6 +74,7 @@ from agentic_investment_research.interfaces.composition import (
     run_import,
     start_command_log,
     start_command_span,
+    status_files,
 )
 
 _logger = logging.getLogger(__name__)
@@ -209,9 +217,15 @@ def _file_line(outcome: FileOutcome, brokers: BrokersSettings) -> str:
         text = "duplicate file"
     elif result is FileResult.HELD:
         assert outcome.held is not None
-        reason = _HELD[outcome.held].format(
-            broker=outcome.broker, account=outcome.account_id
-        )
+        if outcome.held is HeldReason.ISIN_GAPS:
+            rows = len(outcome.isin_gaps)
+            reason = (
+                f"{_plural(rows, 'row')} {'needs' if rows == 1 else 'need'} an ISIN"
+            )
+        else:
+            reason = _HELD[outcome.held].format(
+                broker=outcome.broker, account=outcome.account_id
+            )
         text = f"held back: {reason}"
     else:
         reasons = {
@@ -242,7 +256,63 @@ def _instruments_line(found: ResolutionSummary) -> str:
     return text
 
 
-def _print_summary(summary: ImportSummary, brokers: BrokersSettings) -> None:
+def _gap_line(group: GapGroup) -> str:
+    """`"Name"  USD  missing_isin  (2 rows, buy)`: the name in quotes, else the ticker."""
+    label = _quoted(group.name) or ([_text(group.ticker)] if group.ticker else [])
+    reason = group.reason.value
+    if group.reason is IsinGapReason.AMBIGUOUS_ISIN:
+        reason += f": {group.fits} ISINs fit; the override decides"
+    more = []
+    if group.rows > 1:
+        more.append(f"{group.rows} rows")
+    more += [kind.value for kind in group.types]
+    parts = [
+        *label,
+        *([group.currency] if group.currency else []),
+        reason,
+        *([f"({', '.join(more)})"] if more else []),
+    ]
+    return f"  {'  '.join(parts)}"
+
+
+def _print_isin_gaps(outcome: FileOutcome) -> None:
+    """The rows of a file held back for ISIN gaps, once per instrument, each with the
+    override that closes it (contracts/cli.md)."""
+    for group in group_gaps(outcome.isin_gaps):
+        _say(_gap_line(group))
+        if group.reason is IsinGapReason.CONFLICTING_OVERRIDES:
+            _say(f"    {_CONFLICT_HINT}")
+            continue
+        missing = ("isin",) if group.market_known else ("isin", "exchange")
+        override = suggest_override(
+            OverrideGap(name=group.name, ticker=group.ticker, missing=missing)
+        )
+        if override is None:
+            _say(f"    {_NO_MATCH}")
+        else:
+            _say(f"    - {_text(override)}")
+
+
+def _print_gap_closing(files: StatusFiles, brokers: BrokersSettings) -> None:
+    """Said once per run, after every held file: where to add the overrides, and where
+    to look the ISINs up."""
+    _say("")
+    _say(f"Add these to {files.overrides} and run import again.")
+    if files.overrides.startswith(_PROFILE_FOLDER):
+        _say(
+            f"Entries added to {files.overrides} go under instrument_overrides: instruments:"
+        )
+    _say("The files stay in the import folder; nothing from them was stored.")
+    if brokers.lookup_links:
+        _say("")
+        _say("Where to look up an ISIN or exchange:")
+        for link in brokers.lookup_links:
+            _say(f"  {link.label}  {link.url}")
+
+
+def _print_summary(
+    summary: ImportSummary, brokers: BrokersSettings, files: StatusFiles
+) -> None:
     if summary.folder_created:
         _say(
             f"Created {brokers.import_folder}. Save your broker exports there, then "
@@ -252,6 +322,9 @@ def _print_summary(summary: ImportSummary, brokers: BrokersSettings) -> None:
         _say(_file_line(outcome, brokers))
         for warning in outcome.warnings:
             _say(f"  {warning}")
+        _print_isin_gaps(outcome)
+    if any(outcome.isin_gaps for outcome in summary.outcomes):
+        _print_gap_closing(files, brokers)
     if summary.instruments_failed:
         _say("Instruments could not be resolved.")
     elif summary.instruments is not None:
@@ -295,9 +368,12 @@ def _import(
     except HashKeyMissing as error:
         print(error, file=sys.stderr)
         return "failed"
-    if span is not None and summary.instruments is not None:
-        span.set_counts(summary.instruments.counts)
-    _print_summary(summary, loaded.settings.brokers)
+    if span is not None:
+        # Counts only: the rows held for ISIN gaps and the instruments of the run
+        gaps = sum(len(outcome.isin_gaps) for outcome in summary.outcomes)
+        found = summary.instruments.counts if summary.instruments is not None else {}
+        span.set_counts({**found, **({"isin_gaps": gaps} if gaps else {})})
+    _print_summary(summary, loaded.settings.brokers, status_files(loaded))
     return "ok" if summary.succeeded else "failed"
 
 
@@ -371,6 +447,8 @@ def _row_counts(group: UnresolvedGroup) -> str:
     )
 
 
+_NO_MATCH = "nothing to match an override on: no name and no ticker"
+_CONFLICT_HINT = "overrides that match it give different ISINs: keep one"
 _PROFILE_FOLDER = "config/profiles/"  # not a setting: where profile files are
 _PROFILE_NOTE = (  # not a setting: help text
     "    Entries added to {file} go under instrument_overrides: instruments:"

@@ -808,7 +808,7 @@ def test_every_setting_is_required(documented: Values) -> None:
         for key in documented[area]
         if f"{area}.{key}" not in SECRETS
     ]
-    assert len(missing) == 112
+    assert len(missing) == 113
 
 
 @pytest.mark.parametrize(
@@ -1604,3 +1604,94 @@ def test_types_in_the_list_are_accepted_everywhere(documented: Values) -> None:
     )
 
     Settings.model_validate(values)
+
+
+# Lookup links (spec 011, contracts/settings.md)
+
+LINK = {"label": "Synthetic register", "url": "https://example.com/register"}
+
+
+def with_links(documented: Values, links: object) -> Values:
+    return changed(documented, "brokers.lookup_links", links)
+
+
+def test_the_documented_lookup_links_are_the_five_of_the_contract(
+    documented: Values,
+) -> None:
+    links = Settings.model_validate(documented).brokers.lookup_links
+
+    assert [(link.label, link.url) for link in links] == [
+        (
+            "Nasdaq-listed US symbols (no ISINs)",
+            "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt",
+        ),
+        (
+            "Other US-listed symbols (no ISINs)",
+            "https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt",
+        ),
+        (
+            "ESMA register of instruments (ISINs, EU and Denmark)",
+            "https://registers.esma.europa.eu/publication/searchRegister"
+            "?core=esma_registers_firds",
+        ),
+        ("Nasdaq Nordic shares", "https://www.nasdaqomxnordic.com/shares"),
+        ("Xetra instrument lists", "https://www.xetra.com/xetra-en/instruments"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "links",
+    [
+        [],
+        [LINK],
+        [{"label": "x", "url": "https://a.example/b?c=d#e"}],
+        [{"label": "é" * 80, "url": "https://example.com"}],
+        [{**LINK, "label": f"Link {n}"} for n in range(20)],
+    ],
+)
+def test_lookup_links_are_accepted(documented: Values, links: object) -> None:
+    settings = Settings.model_validate(with_links(documented, links))
+
+    assert len(settings.brokers.lookup_links) == len(links)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("links", "place"),
+    [
+        ([{**LINK, "label": ""}], "0.label"),
+        ([{**LINK, "label": "x" * 81}], "0.label"),
+        ([{**LINK, "label": "two\nlines"}], "0.label"),
+        ([{**LINK, "label": "tab\there"}], "0.label"),
+        ([{**LINK, "label": "bell\x07"}], "0.label"),
+        ([{**LINK, "label": 5}], "0.label"),
+        ([{"url": LINK["url"]}], "0.label"),
+        ([{"label": "x"}], "0.url"),
+        ([LINK, {**LINK, "url": "http://example.com"}], "1.url"),
+        ([LINK, LINK, {**LINK, "url": "/register"}], "2.url"),
+        ([{**LINK, "url": "example.com/register"}], "0.url"),
+        ([{**LINK, "url": "ftp://example.com"}], "0.url"),
+        ([{**LINK, "url": "https://"}], "0.url"),
+        ([{**LINK, "url": "https:///path"}], "0.url"),
+        ([{**LINK, "url": "https://user:pw@example.com"}], "0.url"),
+        ([{**LINK, "url": "https://exa mple.com"}], "0.url"),
+        ([{**LINK, "url": ""}], "0.url"),
+        ([{**LINK, "url": 5}], "0.url"),
+        ([{**LINK, "extra": 1}], "0.extra"),
+        (["https://example.com"], "0"),
+        ([LINK] * 21, ""),
+        ("https://example.com", ""),
+        (None, ""),
+    ],
+)
+def test_lookup_links_are_rejected(
+    documented: Values, links: object, place: str
+) -> None:
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(with_links(documented, links))
+
+    (details,) = error.value.errors()
+    expected = ".".join(["brokers", "lookup_links", *([place] if place else [])])
+    assert ".".join(map(str, details["loc"])) == expected
+    # The message states what is expected, never the rejected value
+    assert "pw@" not in str(error.value)
+    assert "two" not in str(error.value)

@@ -15,7 +15,12 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any
 
-from agentic_investment_research.domain.broker_export import NEEDS_INSTRUMENT
+from agentic_investment_research.domain.broker_export import (
+    NEEDS_INSTRUMENT,
+    HoldingRow,
+    TransactionRow,
+    TransactionType,
+)
 
 # The vocabulary of the rules. The settings accept these names too (`instrument_types`,
 # the keys of `sleeve_rules`), but the rules themselves are fixed code
@@ -32,6 +37,7 @@ _ETF_KINDS = (BROAD, NARROW)
 _ISIN = re.compile(r"[A-Z]{2}[A-Z0-9]{9}[0-9]")  # not a setting: the form of an ISIN
 _MIC = re.compile(r"[A-Z0-9]{4}")  # not a setting: the form of a MIC
 _CURRENCY = re.compile(r"[A-Z]{3}")  # not a setting: the form of a currency code
+_TWO_OR_MORE = 2  # not a setting: ambiguous means at least two ISINs fit
 _LETTER_BASE = 36  # not a setting: digits and letters, to turn a letter into a number
 
 
@@ -385,17 +391,10 @@ def _note_key(
     )
 
 
-def fill_isin(
+def _fitting_isins(
     row: HoldingSource, transactions: Sequence[TransactionSource]
-) -> str | Unresolved:
-    """The one ISIN that the same account's transactions give a holding row (REQ-005).
-
-    A transaction fits when it is of the row's account, has a valid ISIN and the row's
-    currency as its price currency, and its name or its ticker equals the row's as
-    matching text. A name is never matched to a ticker. Exactly one distinct ISIN
-    among the fitting transactions is the answer; none is `missing_isin` and two or
-    more are `ambiguous_isin`. Nothing is guessed.
-    """
+) -> set[str]:
+    """The distinct ISINs of the transactions that fit the row (see `fill_isin`)."""
     name = match_text(row.name)
     ticker = match_text(row.ticker or "")
     found: set[str] = set()
@@ -408,9 +407,138 @@ def fill_isin(
         same_ticker = bool(ticker) and match_text(item.ticker or "") == ticker
         if same_name or same_ticker:
             found.add(item.isin)
+    return found
+
+
+def fill_isin(
+    row: HoldingSource, transactions: Sequence[TransactionSource]
+) -> str | Unresolved:
+    """The one ISIN that the same account's transactions give a holding row (REQ-005).
+
+    A transaction fits when it is of the row's account, has a valid ISIN and the row's
+    currency as its price currency, and its name or its ticker equals the row's as
+    matching text. A name is never matched to a ticker. Exactly one distinct ISIN
+    among the fitting transactions is the answer; none is `missing_isin` and two or
+    more are `ambiguous_isin`. Nothing is guessed.
+    """
+    found = _fitting_isins(row, transactions)
     if len(found) > 1:
         return Unresolved.AMBIGUOUS_ISIN
     return next(iter(found), Unresolved.MISSING_ISIN)
+
+
+# The canonical types that must carry an ISIN at import (spec 011, research R2). The
+# decision follows the type, never the broker's own wording
+MUST_CARRY_ISIN = frozenset(  # not a setting: brd/07 rule
+    {
+        TransactionType.BUY,
+        TransactionType.SELL,
+        TransactionType.DIVIDEND,
+        TransactionType.SPLIT,
+        TransactionType.CORPORATE_ACTION,
+    }
+)
+
+
+class IsinGapReason(StrEnum):
+    """Why a row of a file being imported has no ISIN."""
+
+    MISSING_ISIN = "missing_isin"
+    INVALID_ISIN = "invalid_isin"  # it fails the check digit
+    AMBIGUOUS_ISIN = "ambiguous_isin"  # two or more ISINs fit; only for a holding
+    # Overrides that match the row give two or more different ISINs
+    CONFLICTING_OVERRIDES = "conflicting_overrides"
+
+
+@dataclass(frozen=True, kw_only=True)
+class IsinGap:
+    """One row of a file being imported that must carry an ISIN and has none.
+
+    `type` is the canonical type of a transaction, None for a holding.
+    `market_known` is false for a holding whose market text is not in the mapping, so
+    that the suggested override also gives the exchange.
+    """
+
+    row: int
+    reason: IsinGapReason
+    name: str | None = None
+    ticker: str | None = None
+    currency: str | None = None
+    market_known: bool = True
+    type: TransactionType | None = None
+    # How many ISINs fit, for an ambiguous ISIN (at least two), else 0
+    fits: int = 0
+
+    def __post_init__(self) -> None:
+        if self.row < 1:
+            raise _refuse("row", "a row number from 1")
+        ambiguous = self.reason is IsinGapReason.AMBIGUOUS_ISIN
+        if ambiguous != (self.fits >= _TWO_OR_MORE) or (not ambiguous and self.fits):
+            raise _refuse("fits", "two or more for an ambiguous ISIN, else 0")
+        if self.type is not None:
+            if self.type not in MUST_CARRY_ISIN:
+                raise _refuse("type", "one that must carry an ISIN")
+            if self.reason is IsinGapReason.AMBIGUOUS_ISIN:
+                raise _refuse("type", "unset for an ambiguous ISIN, a holding's")
+
+
+@dataclass(frozen=True, kw_only=True)
+class FillCandidate:
+    """A transaction that can give a holding its ISIN (spec 010 REQ-005), stored or in
+    the same import batch."""
+
+    name: str | None
+    ticker: str | None
+    isin: str
+    price_currency: str | None
+
+    def __post_init__(self) -> None:
+        if not isin_is_valid(self.isin):
+            raise _refuse("isin", "a valid ISIN")
+
+
+@dataclass(frozen=True, kw_only=True)
+class GapGroup:
+    """The gaps of one instrument in one file: the same name, ticker and currency as
+    matching text. The texts and the reason are those of its first row."""
+
+    name: str | None
+    ticker: str | None
+    currency: str | None
+    reason: IsinGapReason
+    rows: int
+    market_known: bool  # false when any row has a market that is not in the mapping
+    types: tuple[TransactionType, ...] = ()  # of a transaction, each once
+    fits: int = 0  # of the first row, for an ambiguous ISIN
+
+
+def group_gaps(gaps: Sequence[IsinGap]) -> tuple[GapGroup, ...]:
+    """Group the gaps of one file per instrument, in the order of the first row of
+    each (spec 011, research R7)."""
+    groups: dict[tuple[str, str, str], list[IsinGap]] = {}
+    for found in gaps:
+        key = (
+            match_text(found.name or ""),
+            match_text(found.ticker or ""),
+            match_text(found.currency or ""),
+        )
+        groups.setdefault(key, []).append(found)
+    result = []
+    for members in groups.values():
+        first = members[0]
+        result.append(
+            GapGroup(
+                name=first.name,
+                ticker=first.ticker,
+                currency=first.currency,
+                reason=first.reason,
+                rows=len(members),
+                market_known=all(m.market_known for m in members),
+                types=tuple(dict.fromkeys(m.type for m in members if m.type)),
+                fits=first.fits,
+            )
+        )
+    return tuple(result)
 
 
 def assign_sleeve(
@@ -550,6 +678,145 @@ def _key_override(entry: OverrideEntry) -> _Keyed:
     if entry.match_on in ("name", "ticker"):
         return _Keyed(entry, match_text(entry.match))
     return _Keyed(entry, entry.match)
+
+
+def _isin_reason(isin: str | None) -> IsinGapReason | None:
+    """Why the text is no ISIN, or None when it is a valid one."""
+    if isin is None or not isin.strip():
+        return IsinGapReason.MISSING_ISIN
+    return None if isin_is_valid(isin) else IsinGapReason.INVALID_ISIN
+
+
+def _override_isins(
+    keyed: Sequence[_Keyed], name: str | None, ticker: str | None
+) -> set[str]:
+    """The ISINs that overrides matching the row by name or ticker set. One that sets
+    nothing about the ISIN gives none."""
+    return {
+        k.entry.isin
+        for k in keyed
+        if k.entry.isin is not None
+        and k.entry.match_on in ("name", "ticker")
+        and k.matches(name, ticker, None)
+    }
+
+
+def transaction_gaps(
+    rows: Sequence[TransactionRow], overrides: Sequence[OverrideEntry]
+) -> tuple[IsinGap, ...]:
+    """The rows of a transactions file that must carry an ISIN and have none (REQ-003).
+
+    Only the canonical types of `MUST_CARRY_ISIN` can have a gap, whatever the broker
+    writes. An override that matches the row by name or ticker and sets `isin` closes
+    it, unless overrides that match it set different ISINs: that is a gap with reason
+    `conflicting_overrides`. Gaps are in the order of the file.
+    """
+    keyed = [_key_override(entry) for entry in overrides]
+    gaps = []
+    for row in rows:
+        if row.type not in MUST_CARRY_ISIN:
+            continue
+        reason = _isin_reason(row.isin)
+        if reason is None:
+            continue
+        given = _override_isins(keyed, row.name, row.ticker)
+        if len(given) == 1:
+            continue
+        if given:
+            reason = IsinGapReason.CONFLICTING_OVERRIDES
+        gaps.append(
+            IsinGap(
+                row=row.row_number,
+                reason=reason,
+                name=row.name,
+                ticker=row.ticker,
+                currency=row.price.currency if row.price else None,
+                type=row.type,
+            )
+        )
+    return tuple(gaps)
+
+
+def _as_source(row: HoldingRow) -> HoldingSource:
+    """The holding row as `fill_isin` reads it. One file is one account, so the account
+    is the same for the row and for each candidate."""
+    return HoldingSource(
+        ref=HoldingRef(snapshot_id=0, row_number=row.row_number),
+        broker="",
+        account_id=0,
+        name=row.name,
+        isin=row.isin,
+        ticker=row.ticker,
+        market_text=row.exchange,
+        currency=row.currency,
+        is_current=True,
+    )
+
+
+def _as_transaction(index: int, found: FillCandidate) -> TransactionSource:
+    return TransactionSource(
+        ref=TransactionRef(transaction_id=index),
+        broker="",
+        account_id=0,
+        type="",
+        name=found.name,
+        isin=found.isin,
+        ticker=found.ticker,
+        price_currency=found.price_currency,
+    )
+
+
+def holding_gaps(
+    rows: Sequence[HoldingRow],
+    overrides: Sequence[OverrideEntry],
+    candidates: Sequence[FillCandidate],
+    markets: Mapping[str, str],
+) -> tuple[IsinGap, ...]:
+    """The rows of a holdings file without a valid ISIN that nothing else gives (REQ-002).
+
+    Something else gives it when an override that matches the row by name or ticker
+    sets `isin`, or when `fill_isin` over the candidates, the account's transactions
+    stored or in the same import batch, finds exactly one. Two ISINs that fit are an
+    `ambiguous_isin`: nothing is guessed. Overrides that match the row and set different
+    ISINs are a `conflicting_overrides` gap, whatever the candidates. `markets` is the
+    broker's market text to MIC map, which only decides whether the suggested override
+    must give the exchange.
+    """
+    keyed = [_key_override(entry) for entry in overrides]
+    known = {match_text(text) for text in markets}
+    fitting = [_as_transaction(i, c) for i, c in enumerate(candidates)]
+    gaps = []
+    for row in rows:
+        reason = _isin_reason(row.isin)
+        if reason is None:
+            continue
+        given = _override_isins(keyed, row.name, row.ticker)
+        if len(given) == 1:
+            continue
+        fits = 0
+        if given:
+            reason = IsinGapReason.CONFLICTING_OVERRIDES
+        else:
+            source = _as_source(row)
+            filled = fill_isin(source, fitting)
+            if not isinstance(filled, Unresolved):
+                continue
+            if filled is Unresolved.AMBIGUOUS_ISIN:
+                reason = IsinGapReason.AMBIGUOUS_ISIN
+                fits = len(_fitting_isins(source, fitting))
+        gaps.append(
+            IsinGap(
+                row=row.row_number,
+                reason=reason,
+                name=row.name,
+                ticker=row.ticker,
+                currency=row.currency,
+                market_known=row.exchange is not None
+                and match_text(row.exchange) in known,
+                fits=fits,
+            )
+        )
+    return tuple(gaps)
 
 
 @dataclass(frozen=True)

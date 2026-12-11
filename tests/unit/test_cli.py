@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -59,12 +60,22 @@ from agentic_investment_research.application.status import (
     KindStatus,
     StatusReport,
 )
-from agentic_investment_research.domain.broker_export import ExportKind, RowWarning
-from agentic_investment_research.domain.instruments import SleeveProblem, Unresolved
+from agentic_investment_research.domain.broker_export import (
+    ExportKind,
+    RowWarning,
+    TransactionType,
+)
+from agentic_investment_research.domain.instruments import (
+    IsinGap,
+    IsinGapReason,
+    SleeveProblem,
+    Unresolved,
+)
 from agentic_investment_research.domain.portfolio import AsOfSource, FailureReason
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.settings.yaml_values import parse_yaml
 from agentic_investment_research.infrastructure.telemetry import logs
+from agentic_investment_research.interfaces import composition
 from agentic_investment_research.interfaces.cli.main import main
 from tests.secrets import ENDPOINT, assert_no_secret
 
@@ -202,7 +213,7 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> FrozenClock:
 
 # The output of `health` with the defaults, a ready database and nothing else set
 HEALTH = re.compile(
-    r"configuration: ok \(profile dev, settings version 7, settings hash "
+    r"configuration: ok \(profile dev, settings version 8, settings hash "
     r"[0-9a-f]{64}\)\n"
     r"database: ok \(research_dev is at the latest migration\)\n"
     r"twelvedata key: missing, set AIR_PROVIDERS__TWELVEDATA_API_KEY\n"
@@ -262,10 +273,10 @@ def test_health_shows_the_hash_of_config_show(
     first = capsys.readouterr().out.splitlines()[0]
     assert shown == [
         "# profile: prod",
-        "# settings version: 7",
+        "# settings version: 8",
         f"# settings hash: {first.split()[-1].rstrip(')')}",
     ]
-    assert first.startswith("configuration: ok (profile prod, settings version 7, ")
+    assert first.startswith("configuration: ok (profile prod, settings version 8, ")
 
 
 def test_health_with_keys_and_foundry_set(
@@ -466,7 +477,7 @@ def test_config_show_prints_the_defaults(
 
     output = capsys.readouterr().out
     header = (
-        "# profile: dev\n# settings version: 7\n# settings hash: [0-9a-f]{64}\n"
+        "# profile: dev\n# settings version: 8\n# settings hash: [0-9a-f]{64}\n"
         "# broker mapping: nordnet, version 2, config/brokers/nordnet[.]yaml\n"
     )
     assert re.match(header + re.escape(DEFAULTS), output)
@@ -492,7 +503,7 @@ def test_config_show_lists_the_instrument_overrides(
     assert run(monkeypatch, "config", "show") == 0
 
     output = capsys.readouterr().out
-    assert "\n# settings version: 7\n" in output
+    assert "\n# settings version: 8\n" in output
     assert "\ninstrument_overrides:\n  instruments: []\n" in output
 
 
@@ -2782,3 +2793,452 @@ def test_status_shows_a_broker_text_with_its_control_characters_escaped(
     assert "\x07" not in shown
     assert "Fund\\x1b[31m red" in shown
     assert "Mark\\x1b[2Jet" in shown
+
+
+# What `import` hands to the use case and to the message (spec 011, T009)
+
+
+class RecordingLedger:
+    """Stands in for the PostgreSQL ledger: only the lock, which asks for no server."""
+
+    def __init__(self, settings: object) -> None:
+        pass
+
+    @contextmanager
+    def exclusive(self) -> Iterator[None]:
+        yield
+
+
+def test_import_gives_the_use_case_the_overrides_and_markets_of_the_settings(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.undo()  # the real run_import
+    monkeypatch.chdir(root)
+    for name in list(os.environ):
+        if name.upper().startswith("AIR_"):
+            monkeypatch.delenv(name)
+    monkeypatch.setenv(
+        "AIR_BROKERS__ACCOUNT_HASH_KEY", "synthetic-hash-key-for-tests-0001"
+    )
+    overrides = root / "config/local/instrument_overrides.yaml"
+    overrides.parent.mkdir(parents=True, exist_ok=True)
+    overrides.write_text(
+        "instruments:\n"
+        "  - {match: {name: Synthetic Tech Inc}, isin: US0000000010}\n"
+        "  - {match: {ticker: SYNSP}, isin: US0000000036, exchange: XNYS}\n",
+        encoding="utf-8",
+    )
+    loaded = composition.load_settings()
+    given: dict[str, Any] = {}
+
+    def record(**arguments: Any) -> ImportSummary:
+        given.update(arguments)
+        return ImportSummary(())
+
+    summary = ResolutionSummary(0, 0, 0, 0, 0, False)
+    monkeypatch.setattr(
+        "agentic_investment_research.infrastructure.database.ledger.PostgresLedger",
+        RecordingLedger,
+    )
+    monkeypatch.setattr(composition, "import_exports", record)
+    monkeypatch.setattr(composition, "resolve_instruments", lambda *a, **k: summary)
+
+    composition.run_import(loaded, lambda name, day: None, FrozenClock(NOW))
+
+    assert [(o.match_on, o.match, o.isin, o.exchange) for o in given["overrides"]] == [
+        ("name", "Synthetic Tech Inc", "US0000000010", None),
+        ("ticker", "SYNSP", "US0000000036", "XNYS"),
+    ]
+    # Each enabled mapping's market text to MIC map: the shipped Nordnet mapping
+    assert set(given["markets"]) == {"nordnet"}
+    assert given["markets"]["nordnet"]["Nasdaq"] == "XNAS"
+    assert given["markets"]["nordnet"] == dict(
+        loaded.broker_mappings[0].mapping.markets
+    )
+
+
+@pytest.mark.parametrize(
+    ("profile", "file"),
+    [
+        ("dev", "config/local/instrument_overrides.yaml"),
+        ("prod", "config/local/instrument_overrides.yaml"),
+        ("test", "config/instrument_overrides.yaml"),
+        ("demo", "config/profiles/demo.yaml"),
+    ],
+)
+def test_the_files_to_edit_are_those_the_settings_are_read_from(
+    monkeypatch: pytest.MonkeyPatch, profile: str, file: str
+) -> None:
+    monkeypatch.setenv("AIR_PROFILE", profile)
+    loaded = composition.load_settings()
+
+    found = composition.status_files(loaded)
+
+    assert found.overrides == file
+    assert found.mappings == {"nordnet": "config/brokers/nordnet.yaml"}
+    assert found.mappings_folder == "config/brokers"
+
+
+# Files held back for ISIN gaps (spec 011, contracts/cli.md)
+
+
+def held(name: str, kind: ExportKind, *gaps: IsinGap, broker: str = "nordnet") -> Any:
+    return FileOutcome(
+        name=name,
+        outcome=Outcome.HELD,
+        broker=broker,
+        kind=kind,
+        held=HeldReason.ISIN_GAPS,
+        isin_gaps=gaps,
+    )
+
+
+def gap_of(row: int, **changes: Any) -> IsinGap:
+    values: dict[str, Any] = {
+        "row": row,
+        "reason": IsinGapReason.MISSING_ISIN,
+        "name": "Synthetic Tech Inc",
+        "currency": "USD",
+        "market_known": True,
+    }
+    values.update(changes)
+    return IsinGap(**values)
+
+
+def test_a_held_holdings_file_lists_each_instrument_once_with_its_override(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    importer.summary = ImportSummary(
+        (
+            held(
+                "holdings-2026-12.csv",
+                ExportKind.HOLDINGS,
+                gap_of(2, market_known=False),
+                gap_of(
+                    4,
+                    name="Synthetic Fund",
+                    currency="EUR",
+                    reason=IsinGapReason.INVALID_ISIN,
+                ),
+                gap_of(
+                    5,
+                    name="Synthetic Fund",
+                    currency="EUR",
+                    reason=IsinGapReason.INVALID_ISIN,
+                ),
+            ),
+        )
+    )
+
+    assert run(monkeypatch, "import") == 1
+
+    output, errors = import_output(capsys)
+    # The closing lines are those of the tests below
+    assert output.endswith("Imported 0, duplicate 0, failed 0, held back 1.\n")
+    assert output.split("\n\nAdd these")[0] + "\n" == (
+        "holdings-2026-12.csv: nordnet holdings, held back: 3 rows need an ISIN\n"
+        '  "Synthetic Tech Inc"  USD  missing_isin\n'
+        "    - {match: {name: Synthetic Tech Inc}, isin: <ISIN>, exchange: <MIC>}\n"
+        '  "Synthetic Fund"  EUR  invalid_isin  (2 rows)\n'
+        "    - {match: {name: Synthetic Fund}, isin: <ISIN>}\n"
+    )
+    assert errors == []
+
+
+def test_a_held_transactions_file_names_the_type_and_matches_on_the_ticker(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    spin_off = gap_of(
+        3,
+        name=None,
+        ticker="SYNSP",
+        currency=None,
+        type=TransactionType.CORPORATE_ACTION,
+    )
+    importer.summary = ImportSummary(
+        (held("transactions.csv", ExportKind.TRANSACTIONS, spin_off),)
+    )
+
+    assert run(monkeypatch, "import") == 1
+
+    output, _ = import_output(capsys)
+    assert output.splitlines()[:3] == [
+        "transactions.csv: nordnet transactions, held back: 1 row needs an ISIN",
+        "  SYNSP  missing_isin  (corporate_action)",
+        "    - {match: {ticker: SYNSP}, isin: <ISIN>}",
+    ]
+
+
+def test_a_group_with_several_rows_and_types_shows_both(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    rows = [
+        gap_of(2, type=TransactionType.BUY),
+        gap_of(3, type=TransactionType.DIVIDEND),
+        gap_of(4, type=TransactionType.BUY),
+    ]
+    importer.summary = ImportSummary(
+        (held("transactions.csv", ExportKind.TRANSACTIONS, *rows),)
+    )
+
+    run(monkeypatch, "import")
+
+    output, _ = import_output(capsys)
+    assert output.splitlines()[1] == (
+        '  "Synthetic Tech Inc"  USD  missing_isin  (3 rows, buy, dividend)'
+    )
+
+
+def test_an_ambiguous_isin_says_how_many_fit_and_that_the_override_decides(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    ambiguous = gap_of(
+        2,
+        name="Synthetic Motors Inc",
+        reason=IsinGapReason.AMBIGUOUS_ISIN,
+        fits=2,
+    )
+    importer.summary = ImportSummary(
+        (held("holdings.csv", ExportKind.HOLDINGS, ambiguous, broker="examplebroker"),)
+    )
+
+    run(monkeypatch, "import")
+
+    output, _ = import_output(capsys)
+    assert output.splitlines()[:3] == [
+        "holdings.csv: examplebroker holdings, held back: 1 row needs an ISIN",
+        '  "Synthetic Motors Inc"  USD  ambiguous_isin: 2 ISINs fit; the override '
+        "decides",
+        "    - {match: {name: Synthetic Motors Inc}, isin: <ISIN>}",
+    ]
+    # No candidate ISIN is shown
+    assert "US00" not in output
+
+
+def test_conflicting_overrides_show_a_hint_instead_of_a_suggestion(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    conflict = gap_of(2, reason=IsinGapReason.CONFLICTING_OVERRIDES)
+    importer.summary = ImportSummary(
+        (held("holdings.csv", ExportKind.HOLDINGS, conflict),)
+    )
+
+    run(monkeypatch, "import")
+
+    output, _ = import_output(capsys)
+    assert output.splitlines()[:3] == [
+        "holdings.csv: nordnet holdings, held back: 1 row needs an ISIN",
+        '  "Synthetic Tech Inc"  USD  conflicting_overrides',
+        "    overrides that match it give different ISINs: keep one",
+    ]
+    assert "{match:" not in output
+
+
+def test_a_row_with_no_name_and_no_ticker_says_nothing_can_be_matched(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    nothing = gap_of(2, name=None, ticker=None, type=TransactionType.BUY)
+    importer.summary = ImportSummary(
+        (held("transactions.csv", ExportKind.TRANSACTIONS, nothing),)
+    )
+
+    run(monkeypatch, "import")
+
+    output, _ = import_output(capsys)
+    assert output.splitlines()[1:3] == [
+        "  USD  missing_isin  (buy)",
+        "    nothing to match an override on: no name and no ticker",
+    ]
+
+
+def test_a_name_that_yaml_would_misread_is_quoted_in_the_override(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    odd = gap_of(2, name="Synthetic: Fund #1")
+    importer.summary = ImportSummary((held("holdings.csv", ExportKind.HOLDINGS, odd),))
+
+    run(monkeypatch, "import")
+
+    output, _ = import_output(capsys)
+    assert '    - {match: {name: "Synthetic: Fund #1"}, isin: <ISIN>}' in output
+
+
+def test_text_in_a_gap_cannot_control_the_terminal(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    sneaky = gap_of(2, name="Synthetic\x1b[2J Inc", ticker="SY\nNT")
+    importer.summary = ImportSummary(
+        (held("holdings.csv", ExportKind.HOLDINGS, sneaky),)
+    )
+
+    run(monkeypatch, "import")
+
+    output, _ = import_output(capsys)
+    assert "\x1b" not in output
+    assert "\\x1b[2J" in output
+
+
+def test_the_held_file_line_counts_rows_not_groups(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    rows = [gap_of(n, name=f"Synthetic {n}") for n in range(2, 6)]
+    importer.summary = ImportSummary(
+        (held("holdings.csv", ExportKind.HOLDINGS, *rows),)
+    )
+
+    run(monkeypatch, "import")
+
+    output, _ = import_output(capsys)
+    assert output.splitlines()[0].endswith("held back: 4 rows need an ISIN")
+
+
+# The closing lines (spec 011, User Story 3, contracts/cli.md)
+
+DEFAULT_LINKS = [
+    "  Nasdaq-listed US symbols (no ISINs)  "
+    "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt",
+    "  Other US-listed symbols (no ISINs)  "
+    "https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt",
+    "  ESMA register of instruments (ISINs, EU and Denmark)  "
+    "https://registers.esma.europa.eu/publication/searchRegister?core=esma_registers_firds",
+    "  Nasdaq Nordic shares  https://www.nasdaqomxnordic.com/shares",
+    "  Xetra instrument lists  https://www.xetra.com/xetra-en/instruments",
+]
+NOTHING_STORED = "The files stay in the import folder; nothing from them was stored."
+
+
+def held_summary(importer: ImportStep) -> None:
+    importer.summary = ImportSummary(
+        (
+            held("holdings.csv", ExportKind.HOLDINGS, gap_of(2)),
+            held("transactions.csv", ExportKind.TRANSACTIONS, gap_of(3)),
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    ("profile", "file", "note"),
+    [
+        ("dev", "config/local/instrument_overrides.yaml", False),
+        ("test", "config/instrument_overrides.yaml", False),
+        ("demo", "config/profiles/demo.yaml", True),
+    ],
+)
+def test_the_closing_lines_name_the_overrides_file_of_the_profile(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+    profile: str,
+    file: str,
+    note: bool,
+) -> None:
+    """US3-AS2: once per run, after all held files, with the file `status` names."""
+    monkeypatch.setenv("AIR_PROFILE", profile)
+    held_summary(importer)
+
+    assert run(monkeypatch, "import") == 1
+
+    lines = import_output(capsys)[0].splitlines()
+    closing = lines.index(f"Add these to {file} and run import again.")
+    assert closing > max(i for i, line in enumerate(lines) if line.startswith("    - "))
+    assert sum(line.startswith("Add these to") for line in lines) == 1
+    after = lines[closing + 1 :]
+    expected = [NOTHING_STORED]
+    if note:
+        expected.insert(
+            0, f"Entries added to {file} go under instrument_overrides: instruments:"
+        )
+    assert after[: len(expected)] == expected
+    assert lines[closing - 1] == ""
+
+
+def test_the_lookup_links_follow_the_gaps_once_each_in_order(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    """US3-AS3 and US3-AS4: the shipped defaults."""
+    held_summary(importer)
+
+    run(monkeypatch, "import")
+
+    lines = import_output(capsys)[0].splitlines()
+    start = lines.index("Where to look up an ISIN or exchange:")
+    assert lines[start - 1] == ""
+    assert lines[start + 1 : start + 6] == DEFAULT_LINKS
+    assert start > lines.index(NOTHING_STORED)
+    assert all(lines.count(link) == 1 for link in DEFAULT_LINKS)
+
+
+def test_a_changed_list_of_links_is_shown_as_set(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    """US3-AS5."""
+    links = [
+        {"label": "Synthetic list B", "url": "https://example.test/b"},
+        {"label": "Synthetic list A", "url": "https://example.test/a"},
+    ]
+    monkeypatch.setenv("AIR_BROKERS__LOOKUP_LINKS", json.dumps(links))
+    held_summary(importer)
+
+    run(monkeypatch, "import")
+
+    lines = import_output(capsys)[0].splitlines()
+    start = lines.index("Where to look up an ISIN or exchange:")
+    assert lines[start + 1 : start + 3] == [
+        "  Synthetic list B  https://example.test/b",
+        "  Synthetic list A  https://example.test/a",
+    ]
+    assert not any("nasdaqtrader" in line for line in lines)
+
+
+def test_an_empty_list_of_links_leaves_the_block_out(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    """US3-AS5."""
+    monkeypatch.setenv("AIR_BROKERS__LOOKUP_LINKS", "[]")
+    held_summary(importer)
+
+    run(monkeypatch, "import")
+
+    output = import_output(capsys)[0]
+    assert NOTHING_STORED in output
+    assert "Where to look up" not in output
+
+
+def test_no_closing_lines_without_a_gap(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    importer.summary = ImportSummary(
+        (FileOutcome(name="a.csv", outcome=Outcome.IMPORTED, rows_new=1),)
+    )
+
+    run(monkeypatch, "import")
+
+    output = import_output(capsys)[0]
+    assert "Add these" not in output
+    assert "Where to look up" not in output

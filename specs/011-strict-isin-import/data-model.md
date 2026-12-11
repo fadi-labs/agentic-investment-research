@@ -6,7 +6,7 @@ No table changes. Nothing new is stored: a refused file leaves no record (resear
 
 | Type | Fields | Notes |
 | --- | --- | --- |
-| `IsinGapReason` | `missing_isin`, `invalid_isin`, `ambiguous_isin` | String enum |
+| `IsinGapReason` | `missing_isin`, `invalid_isin`, `ambiguous_isin`, `conflicting_overrides` | String enum. `conflicting_overrides`: overrides matching the row by name or ticker set two or more different ISINs; for a holding or a transaction, `fits` is 0 |
 | `IsinGap` | `row: int`, `reason: IsinGapReason`, `name: str \| None`, `ticker: str \| None`, `currency: str \| None`, `market_known: bool` | One row of a file being imported. `market_known` is false for a holding whose market text is not in the mapping, so the suggestion adds `exchange: <MIC>` (research R7) |
 | `FillCandidate` | `name: str \| None`, `ticker: str \| None`, `isin: str`, `price_currency: str \| None` | A transaction that can fill a holding's ISIN (spec 010 REQ-005); stored or in the batch |
 | `MUST_CARRY_ISIN` | `frozenset[TransactionType]`: buy, sell, dividend, split, corporate_action | `# not a setting: brd/07 rule` (research R2) |

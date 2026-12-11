@@ -6,6 +6,7 @@ Every file, account reference, amount and instrument is made up.
 import hashlib
 import logging
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -24,10 +25,17 @@ from agentic_investment_research.application.importing import (
 )
 from agentic_investment_research.application.settings_models import AccountSettings
 from agentic_investment_research.domain.broker_export import (
+    Amount,
     ExportKind,
     RowError,
     RowWarning,
     TransactionType,
+)
+from agentic_investment_research.domain.instruments import (
+    IsinGap,
+    IsinGapReason,
+    OverrideEntry,
+    match_text,
 )
 from agentic_investment_research.domain.portfolio import (
     AsOfSource,
@@ -80,6 +88,8 @@ class Run:
         self.store = FakeStore()
         self.answers = Answers()
         self.accounts = [NORDNET, EXAMPLE]
+        self.overrides: tuple[OverrideEntry, ...] = ()
+        self.markets: dict[str, dict[str, str]] = {}
 
     def put(self, name: str, result: object, modified: datetime | None = None) -> bytes:
         data = self.reader.plant(result, name)  # type: ignore[arg-type]
@@ -97,6 +107,8 @@ class Run:
             accounts=self.accounts,
             max_file_mb=MAX_FILE_MB,
             imports_days=IMPORTS_DAYS,
+            overrides=self.overrides,
+            markets=self.markets,
         )
 
 
@@ -990,3 +1002,439 @@ def test_retention_is_told_every_file_this_run_moved(run: Run) -> None:
         ("processed", "b.csv"),
         ("failed", "c.txt"),
     ]
+
+
+# ISIN gaps (spec 011)
+
+TECH = "Synthetic Tech Inc"
+USD = "USD"
+
+
+def buy(row: int, **changes: object) -> object:
+    values: dict[str, object] = {
+        "type": TransactionType.BUY,
+        "name": TECH,
+        "isin": "US0000000010",
+        "price": Amount(Decimal("171.02"), USD),
+    }
+    values.update(changes)
+    return transaction(row, **values)
+
+
+def tech_holding(row: int = 2, **changes: object) -> object:
+    values: dict[str, object] = {
+        "name": TECH,
+        "isin": None,
+        "currency": USD,
+        "exchange": "Synthetic Nasdaq",
+        "as_of": date(2026, 3, 31),
+    }
+    values.update(changes)
+    return holding(row, **values)
+
+
+def only_held(summary: ImportSummary, name: str) -> FileOutcome:
+    (found,) = [o for o in summary.outcomes if o.name == name]
+    assert found.outcome is Outcome.HELD
+    assert found.held is HeldReason.ISIN_GAPS
+    return found
+
+
+def test_a_holdings_file_with_a_blank_isin_is_held_and_nothing_is_stored(
+    run: Run,
+) -> None:
+    run.put("holdings.csv", holdings_result([tech_holding(3)]))  # type: ignore[list-item]
+
+    summary = run()
+
+    found = only_held(summary, "holdings.csv")
+    assert (found.broker, found.kind) == ("nordnet", HOLDINGS)
+    assert found.isin_gaps == (
+        IsinGap(
+            row=3,
+            reason=IsinGapReason.MISSING_ISIN,
+            name=TECH,
+            ticker=None,
+            currency=USD,
+            market_known=False,
+        ),
+    )
+    assert not summary.succeeded
+    # Nothing stored: no snapshot, no import record, no account; the file stays
+    assert (run.store.snapshots, run.store.files, run.store.accounts) == ([], [], [])
+    assert sorted(run.folder.imports) == ["holdings.csv"]
+    assert (run.folder.processed, run.folder.failed, run.folder.reports) == ({}, {}, {})
+
+
+def test_a_transactions_file_with_a_buy_without_an_isin_is_held_and_nothing_is_stored(
+    run: Run,
+) -> None:
+    rows = [transaction(2), buy(3, isin=None), transaction(4)]
+    run.put("transactions.csv", transactions_result(rows))  # type: ignore[arg-type]
+
+    summary = run()
+
+    (gap,) = only_held(summary, "transactions.csv").isin_gaps
+    assert (gap.row, gap.reason, gap.type) == (
+        3,
+        IsinGapReason.MISSING_ISIN,
+        TransactionType.BUY,
+    )
+    assert (run.store.transactions, run.store.files) == ([], [])
+    assert sorted(run.folder.imports) == ["transactions.csv"]
+    assert not summary.succeeded
+
+
+def test_cash_rows_without_an_isin_never_block_a_transactions_file(run: Run) -> None:
+    cash = [
+        transaction(2, type=TransactionType.INTEREST, ticker="SYNT"),
+        transaction(3, type=TransactionType.DEPOSIT),
+        transaction(4, type=TransactionType.WITHDRAWAL),
+        transaction(5, type=TransactionType.FEE, name=TECH),
+        transaction(6, type=TransactionType.TAX_WITHHELD),
+        buy(7),
+    ]
+    run.put("transactions.csv", transactions_result(cash))  # type: ignore[arg-type]
+
+    summary = run()
+
+    assert summary.succeeded
+    assert [o.outcome for o in summary.outcomes] == [Outcome.IMPORTED]
+    assert len(run.store.transactions) == 6
+
+
+def test_the_other_files_of_the_batch_are_imported_and_the_summary_counts_the_held(
+    run: Run,
+) -> None:
+    run.put("a.csv", transactions_result([transaction(2)]))
+    run.put("b-held.csv", holdings_result([tech_holding()]))  # type: ignore[list-item]
+    run.put("c.csv", transactions_result([transaction(3)]))
+
+    summary = run()
+
+    assert [(o.name, o.outcome) for o in summary.outcomes] == [
+        ("a.csv", Outcome.IMPORTED),
+        ("b-held.csv", Outcome.HELD),
+        ("c.csv", Outcome.IMPORTED),
+    ]
+    assert (summary.count(Outcome.IMPORTED), summary.count(Outcome.HELD)) == (2, 1)
+    assert not summary.succeeded
+    assert sorted(run.folder.processed) == ["a.csv", "c.csv"]
+    assert sorted(run.folder.imports) == ["b-held.csv"]
+    assert [t.row.row_number for t in run.store.transactions] == [2, 3]
+
+
+def test_a_transactions_file_of_the_batch_fills_a_holdings_isin(run: Run) -> None:
+    run.put("a-holdings.csv", holdings_result([tech_holding()]))  # type: ignore[list-item]
+    run.put("b-transactions.csv", transactions_result([buy(2)]))  # type: ignore[arg-type]
+
+    summary = run()
+
+    assert summary.succeeded
+    assert [o.outcome for o in summary.outcomes] == [Outcome.IMPORTED] * 2
+    # The row is stored as the broker gave it: the fill is not written into it
+    (snapshot,) = run.store.snapshots
+    assert [h.isin for h in snapshot.holdings] == [None]
+
+
+def test_a_transactions_file_of_another_account_in_the_batch_fills_nothing(
+    run: Run,
+) -> None:
+    run.put(
+        "a-holdings.csv",
+        holdings_result([tech_holding(account_ref="ref-1")]),  # type: ignore[list-item]
+    )
+    run.put("b-transactions.csv", transactions_result([buy(2, account_ref="ref-2")]))  # type: ignore[arg-type]
+
+    summary = run()
+
+    # The holdings file is held for its gap: the transactions file is not the
+    # account's, so it gives no ISIN. Nothing is stored without one
+    found = only_held(summary, "a-holdings.csv")
+    assert [g.reason for g in found.isin_gaps] == [IsinGapReason.MISSING_ISIN]
+    assert run.store.snapshots == []
+    (other,) = [o for o in summary.outcomes if o.name == "b-transactions.csv"]
+    assert other.outcome is Outcome.IMPORTED  # the first ref it sees is its own
+
+
+def test_a_transactions_file_of_another_stored_account_fills_nothing(
+    run: Run,
+) -> None:
+    run.put("first.csv", transactions_result([transaction(2, account_ref="ref-1")]))
+    assert run().succeeded
+    run.put("a-holdings.csv", holdings_result([tech_holding()]))  # type: ignore[list-item]
+    run.put("b-transactions.csv", transactions_result([buy(3, account_ref="ref-2")]))  # type: ignore[arg-type]
+
+    summary = run()
+
+    only_held(summary, "a-holdings.csv")
+    (other,) = [o for o in summary.outcomes if o.name == "b-transactions.csv"]
+    assert other.held is HeldReason.OTHER_ACCOUNT
+
+
+def test_a_transactions_file_of_the_same_account_in_the_batch_still_fills(
+    run: Run,
+) -> None:
+    run.put(
+        "a-holdings.csv",
+        holdings_result([tech_holding(account_ref="ref-1")]),  # type: ignore[list-item]
+    )
+    run.put("b-transactions.csv", transactions_result([buy(2, account_ref="ref-1")]))  # type: ignore[arg-type]
+
+    summary = run()
+
+    assert summary.succeeded
+    assert [o.outcome for o in summary.outcomes] == [Outcome.IMPORTED] * 2
+
+
+def test_a_stored_transaction_fills_a_holdings_isin_in_a_later_run(run: Run) -> None:
+    run.put("transactions.csv", transactions_result([buy(2)]))  # type: ignore[arg-type]
+    assert run().succeeded
+    run.put("holdings.csv", holdings_result([tech_holding()]))  # type: ignore[list-item]
+
+    summary = run()
+
+    assert summary.succeeded
+    assert len(run.store.snapshots) == 1
+
+
+def test_a_stored_transaction_of_another_currency_does_not_fill(run: Run) -> None:
+    run.put(
+        "transactions.csv",
+        transactions_result([buy(2, price=Amount(Decimal(1), "EUR"))]),
+    )  # type: ignore[arg-type]
+    run()
+    run.put("holdings.csv", holdings_result([tech_holding()]))  # type: ignore[list-item]
+
+    summary = run()
+
+    only_held(summary, "holdings.csv")
+
+
+def test_a_held_transactions_file_fills_nothing(run: Run) -> None:
+    rows = [buy(2), buy(3, isin=None, name="Synthetic Other Inc")]
+    run.put("a-holdings.csv", holdings_result([tech_holding()]))  # type: ignore[list-item]
+    run.put("b-transactions.csv", transactions_result(rows))  # type: ignore[arg-type]
+
+    summary = run()
+
+    only_held(summary, "a-holdings.csv")
+    only_held(summary, "b-transactions.csv")
+    assert run.store.files == []
+
+
+def test_two_isins_that_fit_make_the_row_ambiguous(run: Run) -> None:
+    rows = [buy(2), buy(3, isin="US0000000036")]
+    run.put("a-holdings.csv", holdings_result([tech_holding()]))  # type: ignore[list-item]
+    run.put("b-transactions.csv", transactions_result(rows))  # type: ignore[arg-type]
+
+    summary = run()
+
+    (gap,) = only_held(summary, "a-holdings.csv").isin_gaps
+    assert gap.reason is IsinGapReason.AMBIGUOUS_ISIN
+    assert summary.count(Outcome.IMPORTED) == 1  # the transactions file
+
+
+def test_an_override_with_an_isin_unblocks_a_holding_and_a_transaction(
+    run: Run,
+) -> None:
+    run.put("a-holdings.csv", holdings_result([tech_holding()]))  # type: ignore[list-item]
+    run.put(
+        "b-transactions.csv",
+        transactions_result([buy(2, isin=None, ticker="SYNT", name=None)]),
+    )  # type: ignore[arg-type]
+    run.overrides = (
+        OverrideEntry(
+            position=1, match_on="name", match=match_text(TECH), isin="US0000000010"
+        ),
+        OverrideEntry(position=2, match_on="ticker", match="synt", isin="US0000000010"),
+    )
+
+    summary = run()
+
+    assert summary.succeeded
+    assert run.folder.imports == {}
+
+
+def test_an_override_without_an_isin_does_not_unblock(run: Run) -> None:
+    run.put("holdings.csv", holdings_result([tech_holding()]))  # type: ignore[list-item]
+    run.overrides = (
+        OverrideEntry(
+            position=1, match_on="name", match=match_text(TECH), exchange="XNAS"
+        ),
+    )
+
+    only_held(run(), "holdings.csv")
+
+
+def test_the_market_is_known_when_the_brokers_mapping_has_its_text(run: Run) -> None:
+    run.put(
+        "holdings.csv", holdings_result([tech_holding(exchange="Synthetic Nasdaq")])
+    )  # type: ignore[list-item]
+    run.markets = {"nordnet": {"Synthetic Nasdaq": "XNAS"}, "examplebroker": {}}
+
+    (gap,) = only_held(run(), "holdings.csv").isin_gaps
+
+    assert gap.market_known is True
+
+
+def test_a_duplicate_file_is_not_checked_for_gaps(run: Run) -> None:
+    run.overrides = (
+        OverrideEntry(
+            position=1, match_on="name", match=match_text(TECH), isin="US0000000010"
+        ),
+    )
+    data = run.put("holdings.csv", holdings_result([tech_holding()]))  # type: ignore[list-item]
+    assert run().succeeded
+    run.overrides = ()  # the gap is open again, but the file is known
+    run.folder.put("again.csv", data)
+
+    summary = run()
+
+    assert [o.outcome for o in summary.outcomes] == [Outcome.DUPLICATE]
+    assert summary.succeeded
+
+
+def test_identical_files_of_one_batch_are_one_import_and_one_duplicate(
+    run: Run,
+) -> None:
+    data = run.put("a.csv", transactions_result([transaction(2)]))
+    run.folder.put("b.csv", data)
+
+    summary = run()
+
+    assert [o.outcome for o in summary.outcomes] == [
+        Outcome.IMPORTED,
+        Outcome.DUPLICATE,
+    ]
+    assert len(run.store.transactions) == 1
+
+
+def test_the_date_is_never_asked_for_a_held_holdings_file(run: Run) -> None:
+    run.put("holdings.csv", holdings_result([tech_holding(as_of=None)]))  # type: ignore[list-item]
+    run.answers.answer = AsOfAnswer(date(2026, 12, 8), AsOfSource.FILE_TIME)
+
+    only_held(run(), "holdings.csv")
+
+    assert run.answers.asked == []
+
+
+def test_the_date_is_asked_for_a_holdings_file_that_is_stored(run: Run) -> None:
+    run.put(
+        "holdings.csv", holdings_result([tech_holding(as_of=None, isin="US0000000010")])
+    )  # type: ignore[list-item]
+    run.answers.answer = AsOfAnswer(date(2026, 12, 8), AsOfSource.FILE_TIME)
+
+    assert run().succeeded
+
+    assert [name for name, _ in run.answers.asked] == ["holdings.csv"]
+
+
+def test_every_gap_of_every_file_is_in_the_outcomes_of_one_run(run: Run) -> None:
+    holdings = [
+        tech_holding(2, name="Synthetic A"),
+        tech_holding(3, isin="DK0000000019", name="Synthetic Fine"),
+        tech_holding(4, isin="US0000000011", name="Synthetic B"),
+        tech_holding(5, name="Synthetic C"),
+    ]
+    transactions = [
+        buy(2, isin=None, name="Synthetic D"),
+        transaction(
+            3, type=TransactionType.CORPORATE_ACTION, ticker="SYNSP", isin=None
+        ),
+        buy(4, isin="US0000000011", name="Synthetic E"),
+    ]
+    run.put("a-holdings.csv", holdings_result(holdings))  # type: ignore[arg-type]
+    run.put("b-transactions.csv", transactions_result(transactions))  # type: ignore[arg-type]
+
+    summary = run()
+
+    assert [
+        (g.row, g.reason) for g in only_held(summary, "a-holdings.csv").isin_gaps
+    ] == [
+        (2, IsinGapReason.MISSING_ISIN),
+        (4, IsinGapReason.INVALID_ISIN),
+        (5, IsinGapReason.MISSING_ISIN),
+    ]
+    assert [
+        (g.row, g.reason) for g in only_held(summary, "b-transactions.csv").isin_gaps
+    ] == [
+        (2, IsinGapReason.MISSING_ISIN),
+        (3, IsinGapReason.MISSING_ISIN),
+        (4, IsinGapReason.INVALID_ISIN),
+    ]
+    assert not summary.succeeded
+    assert run.store.files == []
+
+
+def test_putting_a_held_file_back_unfixed_holds_it_again_the_same_way(run: Run) -> None:
+    run.put("holdings.csv", holdings_result([tech_holding()]))  # type: ignore[list-item]
+    first = run()
+
+    second = run()
+
+    assert second.outcomes == first.outcomes
+    assert run.store.files == []
+
+
+def test_a_file_without_an_account_is_not_checked_for_gaps(run: Run) -> None:
+    run.accounts = [EXAMPLE]
+    run.put("holdings.csv", holdings_result([tech_holding()]))  # type: ignore[list-item]
+
+    (outcome,) = run().outcomes
+
+    assert outcome.held is HeldReason.NO_ACCOUNT
+    assert outcome.isin_gaps == ()
+
+
+def test_a_file_of_another_account_is_not_checked_for_gaps(run: Run) -> None:
+    run.put("a.csv", transactions_result([transaction(2, account_ref="ref-1")]))
+    assert run().succeeded  # the account's reference is stored
+    run.put("b.csv", holdings_result([tech_holding(account_ref="ref-2")]))  # type: ignore[list-item]
+
+    (outcome,) = run().outcomes
+
+    assert outcome.held is HeldReason.OTHER_ACCOUNT
+    assert outcome.isin_gaps == ()
+
+
+# Logs of a held import: counts only (spec 011, REQ-007, US4-AS1)
+
+
+def test_a_file_held_for_isin_gaps_logs_only_the_number_of_rows(
+    run: Run, caplog: pytest.LogCaptureFixture
+) -> None:
+    rows = [
+        tech_holding(3),
+        tech_holding(4, name="Synthetic Planted Fund", ticker="PLANTD"),
+        tech_holding(5, isin="US0000000011"),  # an invalid check digit
+    ]
+    run.put("Plantedname-holdings.csv", holdings_result(rows))  # type: ignore[list-item]
+
+    with caplog.at_level(logging.DEBUG):
+        summary = run()
+
+    only_held(summary, "Plantedname-holdings.csv")
+    (held_record,) = [r for r in caplog.records if r.getMessage() == "import_file_held"]
+    assert (held_record.outcome, held_record.isin_gaps) == ("failed", 3)  # type: ignore[attr-defined]
+    text = repr([r.__dict__ for r in caplog.records])
+    for secret in (
+        "Plantedname",
+        TECH,
+        "Synthetic Planted Fund",
+        "PLANTD",
+        "US0000000011",
+        "missing_isin",
+    ):
+        assert secret not in text
+
+
+def test_a_file_without_gaps_logs_no_gap_count(
+    run: Run, caplog: pytest.LogCaptureFixture
+) -> None:
+    run.put("transactions.csv", transactions_result([transaction(2)]))
+
+    with caplog.at_level(logging.DEBUG):
+        run()
+
+    assert not any(hasattr(r, "isin_gaps") for r in caplog.records)
