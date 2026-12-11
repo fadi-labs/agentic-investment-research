@@ -49,6 +49,7 @@ Each step persists its state, so an interrupted run continues where it stopped a
 agentic-investment-research/
 ├── CLAUDE.md                      # repo-wide rules for the coding assistant
 ├── .claude/                       # rules, skills and agents for the coding assistant
+├── .opencode/ opencode.json       # lets opencode use the same rules, skills and agents
 ├── .specify/                      # spec-kit templates, scripts and constitution
 ├── docs/                          # this documentation
 ├── specs/                         # spec, plan and tasks per slice
