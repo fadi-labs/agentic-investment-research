@@ -44,6 +44,13 @@ from agentic_investment_research.application.log_fields import (
     Outcome,
     error_type,
 )
+from agentic_investment_research.application.market_data import (
+    HOLDINGS_EXPORT,
+    MarketDataStatus,
+    MarketDataSummary,
+    PriceRow,
+    SourceSummary,
+)
 from agentic_investment_research.application.settings import (
     SETTINGS_VERSION,
     LoadedSettings,
@@ -62,6 +69,12 @@ from agentic_investment_research.domain.instruments import (
     OverrideGap,
     group_gaps,
     suggest_override,
+)
+from agentic_investment_research.domain.market_data import (
+    FetchState,
+    Freshness,
+    Group,
+    Reason,
 )
 from agentic_investment_research.domain.portfolio import AsOfSource, FailureReason
 from agentic_investment_research.interfaces.composition import (
@@ -129,6 +142,7 @@ class _ImportOptions:
     as_of: date | None
     yes: bool
     usage_error: Callable[[str], NoReturn]
+    retry_failed: bool = False
 
 
 _INVALID_DATE = "Give a date as YYYY-MM-DD, not after today."
@@ -256,6 +270,38 @@ def _instruments_line(found: ResolutionSummary) -> str:
     return text
 
 
+def _source_counts(name: str, found: SourceSummary) -> str:
+    """`5 fetched, 3 already current, 1 failed`, in that order and without zeros."""
+    parts = []
+    if found.fetched:
+        parts.append(
+            f"{found.fetched} {'stored' if name == HOLDINGS_EXPORT else 'fetched'}"
+        )
+    if found.unchanged:
+        parts.append(f"{found.unchanged} already current")
+    parts += [
+        f"{count} not fetched ({reason.value.replace('_', ' ')})"
+        for reason, count in found.not_fetched.items()
+    ]
+    if found.failed:
+        parts.append(f"{found.failed} failed")
+    return ", ".join(parts)
+
+
+def _print_market_data_lines(found: MarketDataSummary) -> None:
+    if not found.sources:
+        _say("Market data: nothing to fetch.")
+        return
+    _say("Market data:")
+    names = {name: _source_text(name) for name in found.sources}
+    width = max(len(text) for text in names.values())
+    for name, each in found.sources.items():
+        counts = _source_counts(name, each)
+        _say(f"  {names[name].ljust(width)}  {counts}".rstrip())
+    if found.needs_attention:
+        _say("Run status for details.")
+
+
 def _gap_line(group: GapGroup) -> str:
     """`"Name"  USD  missing_isin  (2 rows, buy)`: the name in quotes, else the ticker."""
     label = _quoted(group.name) or ([_text(group.ticker)] if group.ticker else [])
@@ -329,6 +375,10 @@ def _print_summary(
         _say("Instruments could not be resolved.")
     elif summary.instruments is not None:
         _say(_instruments_line(summary.instruments))
+    if summary.market_data_failed:
+        _say("Market data could not be updated.")
+    elif summary.market_data is not None:
+        _print_market_data_lines(summary.market_data)
     if summary.outcomes:
         line = (
             f"Imported {summary.count(FileResult.IMPORTED)}, "
@@ -346,6 +396,11 @@ def _print_summary(
         _say(f"Could not delete {retention.not_deleted} old files.")
 
 
+def _say_wait(provider: str, seconds: int) -> None:
+    """Said while a per-minute limit is waited for, so a pause is not a hang."""
+    _say(f"  waiting for the {_text(provider)} rate limit (about {seconds} s)")
+
+
 def _import(
     loaded: LoadedSettings[Settings],
     options: _ImportOptions,
@@ -361,7 +416,13 @@ def _import(
         print(error, file=sys.stderr)
         return "failed"
     try:
-        summary = run_import(loaded, _confirm(options, today), clock)
+        summary = run_import(
+            loaded,
+            _confirm(options, today),
+            clock,
+            on_wait=_say_wait,
+            retry_failed=options.retry_failed,
+        )
     except ImportRunning:
         print("Another import is running.", file=sys.stderr)
         return "failed"
@@ -584,10 +645,146 @@ def _print_instruments(found: InstrumentStatus) -> None:
         )
 
 
+_NO_DATE = "—"  # not a setting: the dash that stands for a missing value
+_HOLDINGS_EXPORT = "holdings export"  # not a setting: how the source is named
+_NEEDS_SYMBOL = (Reason.SYMBOL_NOT_FOUND, Reason.NOT_FOUND)
+
+
+def _source_text(source: str | None) -> str:
+    if source is None:
+        return _NO_DATE
+    return _HOLDINGS_EXPORT if source == HOLDINGS_EXPORT else source
+
+
+def _attempt_text(
+    state: FetchState | None, reason: Reason | None, freshness: Freshness
+) -> str:
+    """Why the value is missing, or that the last attempt did not answer."""
+    if state is None or reason is None:
+        return ""
+    label = "not fetched" if state is FetchState.NOT_FETCHED else state.value
+    if freshness is Freshness.MISSING:
+        return f"{label}: {reason.value}"
+    return f"last attempt {label}: {reason.value}"
+
+
+def _price_note(row: PriceRow) -> str:
+    text = _attempt_text(row.attempt_state, row.attempt_reason, row.freshness)
+    if row.attempt_reason is Reason.NO_SOURCE:
+        market = _text(row.market)
+        if row.routed_source != HOLDINGS_EXPORT:
+            why = (
+                f"{_text(row.routed_source)} does not serve {market}, route {market} "
+                "to another provider in providers.prices.routing"
+            )
+        elif row.group is Group.HOLDING:
+            why = "the holdings export has no price"
+        else:
+            why = f"not held, and {market} has no provider"
+        text = f"no_source: {why}"
+    if row.group is Group.BENCHMARK:
+        markets = ", ".join(_text(m) for m in row.benchmark_markets)
+        text += f"{'  ' if text else ''}(benchmark {markets})"
+    elif row.group is Group.WATCHLIST:
+        text += f"{'  ' if text else ''}(watchlist)"
+    return text
+
+
+def _aligned(cells: Sequence[Sequence[str]], notes: Sequence[str]) -> list[str]:
+    """Rows of columns, each padded to the widest, and then their note."""
+    widths = [max(len(row[n]) for row in cells) for n in range(len(cells[0]) - 1)]
+    lines = []
+    for row, note in zip(cells, notes, strict=True):
+        padded = [cell.ljust(width) for cell, width in zip(row, widths, strict=False)]
+        line = "  ".join([*padded, row[-1]])
+        lines.append(f"    {line}{'  ' + note if note else ''}")
+    return lines
+
+
+def _print_prices(found: MarketDataStatus, files: StatusFiles | None) -> None:
+    _say(f"  Prices ({len(found.prices)}):")
+    cells = [
+        [
+            *(_quoted(row.name) or [_text(row.isin)]),
+            _text(row.market),
+            _NO_DATE if row.as_of is None else row.as_of.isoformat(),
+            _source_text(row.source),
+            row.freshness.value,
+        ]
+        for row in found.prices
+    ]
+    lines = _aligned(cells, [_price_note(row) for row in found.prices])
+    for row, line in zip(found.prices, lines, strict=True):
+        _say(line)
+        hinted = False
+        if (
+            row.attempt_state is FetchState.FAILED
+            and row.attempt_reason in _NEEDS_SYMBOL
+            and row.routed_source != HOLDINGS_EXPORT
+        ):
+            where = files.overrides if files is not None else "the overrides file"
+            _say(f"        add to {where}:")
+            _say(
+                f"          - {{match: {{isin: {_text(row.isin)}}}, "
+                f"symbols: {{{row.routed_source}: <symbol>}}}}"
+            )
+            hinted = True
+        if row.retry_after is not None:
+            lead = "or run" if hinted else "run"
+            _say(
+                f"        {lead} import --retry-failed to try again now "
+                f"(otherwise on {row.retry_after.isoformat()})"
+            )
+
+
+def _print_market_data(found: MarketDataStatus, files: StatusFiles | None) -> None:
+    if found.empty:
+        _say("Market data")
+        _say("  none yet")
+        return
+    _say(f"Market data (fresh = at most {found.max_age_days} trading day old)")
+    if found.prices:
+        _print_prices(found, files)
+    if found.benchmarks_not_chosen:
+        _say(f"  Benchmarks not chosen: {', '.join(found.benchmarks_not_chosen)}")
+    if found.fx:
+        _say(f"  FX rates ({len(found.fx)}):")
+        cells = [
+            [
+                f"{row.base}→{row.quote}",
+                _NO_DATE if row.as_of is None else row.as_of.isoformat(),
+                _source_text(row.source),
+                row.freshness.value,
+            ]
+            for row in found.fx
+        ]
+        notes = [
+            _attempt_text(row.attempt_state, row.attempt_reason, row.freshness)
+            for row in found.fx
+        ]
+        for line in _aligned(cells, notes):
+            _say(line)
+    if found.currencies_without_rate:
+        shown = ", ".join(
+            f"{_text(currency)} ({_plural(count, 'instrument')})"
+            for currency, count in found.currencies_without_rate
+        )
+        _say(f"  Currencies without a configured rate: {shown}")
+    if found.missing_keys:
+        shown = ", ".join(
+            f"{key.variable} in .env ({_plural(key.instruments, 'instrument')})"
+            for key in found.missing_keys
+        )
+        _say(f"  Missing API keys: {shown}")
+
+
 def _print_status(report: StatusReport) -> None:
     _print_imports(report)
     if report.instruments is not None:
         _print_instruments(report.instruments)
+    if report.market_data is not None:
+        files = None if report.instruments is None else report.instruments.files
+        _print_market_data(report.market_data, files)
 
 
 def _status(loaded: LoadedSettings[Settings]) -> Outcome:
@@ -710,6 +907,12 @@ def main() -> int:
         action="store_true",
         help="accept each such export's modification date without asking",
     )
+    importing.add_argument(
+        "--retry-failed",
+        action="store_true",
+        help="try again, in this run only, each price whose last attempt failed "
+        "and is still waiting",
+    )
     commands.add_parser("status", help="show what was imported, and when")
     commands.add_parser(
         "health",
@@ -730,7 +933,9 @@ def main() -> int:
     )
 
     options = (
-        _ImportOptions(arguments.as_of, arguments.yes, importing.error)
+        _ImportOptions(
+            arguments.as_of, arguments.yes, importing.error, arguments.retry_failed
+        )
         if command == "import"
         else None
     )

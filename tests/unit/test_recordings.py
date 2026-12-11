@@ -23,6 +23,7 @@ from agentic_investment_research.infrastructure.replay.recordings import (
     model_form,
     provider_form,
 )
+from tests.recordings_files import direct_copy, groups
 from tests.secrets import FAKE_SECRETS, assert_no_secret
 
 ROOT = Path(__file__).parents[2]
@@ -455,15 +456,26 @@ def fixture_files() -> list[Path]:
     return sorted(path for path in FIXTURES.rglob("*") if path.is_file())
 
 
-def test_every_fixture_loads_with_its_folders_client() -> None:
-    loaded = {
-        recording.file
-        for kind, folder in FOLDERS.items()
-        for recording in load(folder, kind).values()
-    }
+def loaded_groups(tmp_path: Path) -> list[tuple[Kind, Path, set[str]]]:
+    """Every folder that holds fixtures, loaded on its own with its kind's client, as
+    (kind, folder, names of the files that loaded). Scenario folders have their own
+    client, because they may answer the same request differently (research R15)."""
+    found = []
+    for kind, root in FOLDERS.items():
+        for folder in groups(root):
+            copied = direct_copy(folder, tmp_path / kind)
+            names = {load_file.file.name for load_file in load(copied, kind).values()}
+            found.append((kind, folder, names))
+    return found
 
-    assert sorted(loaded) == fixture_files()
-    assert {path.parent for path in fixture_files()} == set(FOLDERS.values())
+
+def test_every_fixture_loads_with_its_folders_client(tmp_path: Path) -> None:
+    loaded = sorted(
+        folder / name for _, folder, names in loaded_groups(tmp_path) for name in names
+    )
+
+    assert loaded == fixture_files()
+    assert {path.parent for path in fixture_files()} >= set(FOLDERS.values())
 
 
 def test_every_fixture_is_marked_synthetic() -> None:
@@ -476,18 +488,26 @@ def test_no_fixture_holds_a_fake_secret() -> None:
         assert_no_secret(path.read_text(encoding="utf-8"), FAKE_SECRETS.values())
 
 
-def test_fixtures_cover_each_recorded_outcome() -> None:
+def test_fixtures_cover_each_recorded_outcome(tmp_path: Path) -> None:
+    def recordings(kind: Kind) -> list[Any]:
+        return [
+            recording
+            for each_kind, folder, _ in loaded_groups(tmp_path)
+            if each_kind == kind
+            for recording in load(
+                direct_copy(folder, tmp_path / "again"), kind
+            ).values()
+        ]
+
     def outcomes(kind: Kind) -> list[list[object]]:
         return [
             [None if each.timeout else each.status for each in recording.responses]
-            for recording in load(FOLDERS[kind], kind).values()
+            for recording in recordings(kind)
         ]
 
     def bodies(kind: Kind) -> list[str]:
         return [
-            each.body
-            for recording in load(FOLDERS[kind], kind).values()
-            for each in recording.responses
+            each.body for recording in recordings(kind) for each in recording.responses
         ]
 
     assert {tuple(each) for each in outcomes("provider")} >= {

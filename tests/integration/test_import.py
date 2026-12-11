@@ -730,6 +730,15 @@ def test_nothing_sensitive_reaches_logs_spans_reports_or_other_columns(
             "links_changed",
             "skipped",
             "isin_gaps",
+            # The market data events (spec 012): counts, a provider and a reason only
+            "provider",
+            "reason",
+            "attempt",
+            "requests",
+            "fetched",
+            "unchanged",
+            "not_fetched",
+            "failed",
         }, line
     (command,) = [span for span in spans if span["name"] == "import"]
     assert command["attributes"]["command"] == "import"

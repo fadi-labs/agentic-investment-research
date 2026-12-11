@@ -22,6 +22,14 @@ allowed_fields:
   - links_changed
   - skipped
   - isin_gaps
+  - provider
+  - reason
+  - attempt
+  - requests
+  - fetched
+  - unchanged
+  - not_fetched
+  - failed
   - error_type
   - error_location
 tracing:

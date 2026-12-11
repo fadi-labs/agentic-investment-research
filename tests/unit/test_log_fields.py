@@ -26,6 +26,14 @@ TABLE = [
     "links_changed",
     "skipped",
     "isin_gaps",
+    "provider",
+    "reason",
+    "attempt",
+    "requests",
+    "fetched",
+    "unchanged",
+    "not_fetched",
+    "failed",
     "error_type",
     "error_location",
 ]
@@ -38,6 +46,15 @@ COUNTS = [
     "links_changed",
     "skipped",
     "isin_gaps",  # spec 011, research R9: the ISIN gaps of one import
+    # spec 012, research R16: the counts and durations of a market data update, and
+    # the attempt number of a request
+    "attempt",
+    "requests",
+    "fetched",
+    "unchanged",
+    "not_fetched",
+    "failed",
+    "duration_ms",
 ]
 FITTING = {
     "event": [
@@ -57,6 +74,23 @@ FITTING = {
         "import_file_time_not_set",
         # spec 010: one per resolution run, with counts only
         "instruments_resolved",
+        # spec 012: one per source of an update, and one per request sent
+        "market_data_updated",
+        "market_data_request",
+    ],
+    "provider": ["twelvedata", "eodhd", "frankfurter", "holdings_export"],
+    "reason": [
+        "timeout",
+        "http_error",
+        "rate_limit",
+        "unauthorised",
+        "not_found",
+        "invalid_response",
+        "currency_mismatch",
+        "no_api_key",
+        "no_source",
+        "symbol_not_found",
+        "ambiguous_symbol",
     ],
     "command": [
         "import",
@@ -127,7 +161,6 @@ def test_caller_cannot_supply_other_fields(fake_values: dict[str, str]) -> None:
         "correlation_id": "0" * 32,
         "settings_hash": "0" * 64,
         "settings_version": 3,
-        "duration_ms": int(fake_values["quantity"]),
         "error_type": fake_values["token"],
         "error_location": "agentic_investment_research.interfaces.cli.main:1",
     }

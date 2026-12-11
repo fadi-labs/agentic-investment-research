@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A made-up daily close of SYNM.US for the demo portfolio",
+  "request": {
+    "provider": "eodhd",
+    "method": "GET",
+    "path": "/eod/SYNM.US",
+    "parameters": {
+      "fmt": "json",
+      "order": "d",
+      "from": "2026-09-22"
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "[{\"date\":\"2026-10-01\",\"close\":88.40,\"volume\":90000}]"
+    }
+  ]
+}

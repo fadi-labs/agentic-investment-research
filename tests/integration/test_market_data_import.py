@@ -1,0 +1,235 @@
+"""`import` runs the market data update after resolution, under its lock (spec 012, US8).
+
+The demo portfolio is made up. Providers answer from recordings, and nothing sleeps.
+"""
+
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from agentic_investment_research.application.importing import (
+    AsOfAnswer,
+    ImportSummary,
+)
+from agentic_investment_research.application.market_data import HOLDINGS_EXPORT
+from agentic_investment_research.application.settings import LoadedSettings
+from agentic_investment_research.application.settings_models import (
+    RateLimit,
+    Settings,
+)
+from agentic_investment_research.application.transport import (
+    ProviderRequest,
+    Response,
+)
+from agentic_investment_research.domain.portfolio import AsOfSource
+from agentic_investment_research.infrastructure.clock import FrozenClock
+from agentic_investment_research.infrastructure.database.market_data import (
+    PostgresMarketDataStore,
+)
+from agentic_investment_research.infrastructure.replay import ReplayProviderTransport
+from agentic_investment_research.interfaces import composition
+from tests.integration.test_demo_portfolio import (
+    DEMO,
+    NORDNET_AS_OF,
+    give,
+    loaded,  # noqa: F401  (a fixture of the demo tests)
+)
+from tests.market_data_contract import PROVIDERS
+from tests.market_data_fakes import FakeTransport, RecordingSleeper
+
+# A Friday: the recordings of the demo have the close of Thursday 2026-10-01
+NOW = datetime(2026, 10, 2, 9, tzinfo=UTC)
+DEMO_FILES = (
+    DEMO / "nordnet/transactions-2026-h1.csv",
+    DEMO / "nordnet/transactions-2026-q2-q3.csv",
+    DEMO / "nordnet/holdings.csv",
+)
+
+
+@pytest.fixture(autouse=True)
+def keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Made-up API keys: the replays check none, but a provider without one is skipped."""
+    monkeypatch.setenv("AIR_PROVIDERS__EODHD_API_KEY", "made-up-eodhd-key")
+
+
+def confirm(name: str, file_date: date) -> AsOfAnswer:
+    return AsOfAnswer(NORDNET_AS_OF, AsOfSource.USER)
+
+
+def replayed() -> ReplayProviderTransport:
+    return ReplayProviderTransport(PROVIDERS / "demo")
+
+
+def import_demo(
+    loaded_settings: LoadedSettings[Settings],
+    transport: Any = None,
+    sleeper: RecordingSleeper | None = None,
+    waits: list[tuple[str, int]] | None = None,
+) -> ImportSummary:
+    return composition.run_import(
+        loaded_settings,
+        confirm,
+        FrozenClock(NOW),
+        transport=transport or replayed(),
+        sleeper=sleeper or RecordingSleeper(),
+        on_wait=None if waits is None else lambda p, s: waits.append((p, s)),
+    )
+
+
+def test_import_fetches_the_demo_prices_and_rates_from_the_recordings(
+    root: Path,
+    loaded: LoadedSettings[Settings],  # noqa: F811
+) -> None:
+    # US8-AS1
+    give(root, *DEMO_FILES)
+    transport = replayed()
+
+    summary = import_demo(loaded, transport)
+
+    assert summary.market_data_failed is False
+    found = summary.market_data
+    assert found is not None
+    assert found.sources["frankfurter"].fetched == 2
+    # The Nordnet holdings: SYNSHIP.CO, SYNDKX.CO and, by the default routing, the US
+    # SYNSOFT.US. Nothing is routed to Twelve Data (US7-AS3)
+    assert found.sources["eodhd"].fetched == 3
+    assert "twelvedata" not in found.sources
+    # The Xetra ETF has no provider by default, so its holdings price is used
+    assert found.sources[HOLDINGS_EXPORT].fetched >= 1
+    assert not found.needs_attention
+    store = PostgresMarketDataStore(loaded.settings.database)
+    prices = {
+        t.isin: store.current_prices({t.instrument_id: "eodhd"}).get(t.instrument_id)
+        for t in store.target_inputs()
+    }
+    shipping = prices["DK0000000118"]
+    assert shipping is not None
+    assert (shipping.close, shipping.as_of, shipping.currency) == (
+        Decimal("560.00"),
+        date(2026, 10, 1),
+        "DKK",
+    )
+    # Nothing but made-up symbols, ISINs and currencies left the process
+    for request in transport.received:
+        assert set(request.parameters) <= {
+            "symbol",
+            "mic_code",
+            "exchange",
+            "interval",
+            "outputsize",
+            "adjust",
+            "fmt",
+            "order",
+            "from",
+            "base",
+            "symbols",
+        }
+
+
+def test_import_with_an_empty_folder_still_updates_market_data(
+    root: Path,
+    loaded: LoadedSettings[Settings],  # noqa: F811
+) -> None:
+    # REQ-024: the update also runs when no file was imported
+    give(root, *DEMO_FILES)
+    import_demo(loaded)
+    (root / "data/imports").mkdir(parents=True, exist_ok=True)
+
+    summary = import_demo(loaded)
+
+    assert summary.outcomes == ()
+    assert summary.market_data is not None
+    assert summary.market_data.sources["frankfurter"].unchanged == 2
+
+
+def test_a_second_import_sends_nothing_and_stores_nothing(
+    root: Path,
+    loaded: LoadedSettings[Settings],  # noqa: F811
+) -> None:
+    # SC-005 through the whole command
+    give(root, *DEMO_FILES)
+    import_demo(loaded)
+    counted = PostgresMarketDataStore(loaded.settings.database)
+    before = len(counted.current_prices({}))
+    transport = replayed()
+
+    summary = import_demo(loaded, transport)
+
+    assert len(transport.received) == 0
+    assert summary.market_data is not None
+    assert all(each.fetched == 0 for each in summary.market_data.sources.values())
+    assert len(counted.current_prices({})) == before
+
+
+def test_a_failing_provider_is_reported_and_does_not_fail_the_import(
+    root: Path,
+    loaded: LoadedSettings[Settings],  # noqa: F811
+) -> None:
+    # US6-AS8: the exit code is the files' alone
+    give(root, *DEMO_FILES)
+
+    def answers(request: ProviderRequest) -> Response:
+        if request.provider == "eodhd":
+            return Response(500, {}, "")
+        return replayed().send(request)
+
+    summary = import_demo(loaded, FakeTransport(answers))
+
+    assert summary.succeeded
+    assert summary.market_data is not None
+    assert summary.market_data.sources["eodhd"].failed == 3
+    assert summary.market_data.needs_attention
+
+
+def test_an_update_that_raises_is_caught_and_logged_by_type_only(
+    root: Path,
+    loaded: LoadedSettings[Settings],  # noqa: F811
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    give(root, *DEMO_FILES)
+
+    class Broken:
+        def send(self, request: ProviderRequest) -> Response:
+            raise RuntimeError("secret-looking text 9182736455")
+
+    summary = import_demo(loaded, Broken())
+
+    assert summary.succeeded  # the files are as they were
+    # The failures of single requests are outcomes, so only a failure of the whole
+    # update is `market_data_failed`: a RuntimeError is one
+    assert summary.market_data_failed is True
+    # Logged by type and place only: the message of a record holds no text of the error
+    errors = [r for r in caplog.records if r.levelname == "ERROR"]
+    assert errors
+    assert all("9182736455" not in r.getMessage() for r in errors)
+    assert errors[0].exc_info is not None
+    assert errors[0].exc_info[1].__traceback__ is None  # type and place, no frames
+
+
+def test_the_wait_for_a_minute_limit_is_reported(
+    root: Path,
+    loaded: LoadedSettings[Settings],  # noqa: F811
+) -> None:
+    give(root, *DEMO_FILES)
+    waits: list[tuple[str, int]] = []
+    sleeper = RecordingSleeper()
+    settings = loaded.settings
+    providers = settings.providers.model_copy(
+        update={
+            "frankfurter": settings.providers.frankfurter.model_copy(
+                update={"rate_limit": RateLimit(requests=1, per="minute")}
+            )
+        }
+    )
+    tight = LoadedSettings(
+        settings=settings.model_copy(update={"providers": providers}),
+        **{k: v for k, v in vars(loaded).items() if k != "settings"},
+    )
+
+    import_demo(tight, sleeper=sleeper, waits=waits)
+
+    assert [p for p, _ in waits] == ["frankfurter"]
+    assert len(sleeper.waits) == 1

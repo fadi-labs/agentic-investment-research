@@ -101,7 +101,7 @@ foundry: not configured, set AIR_MODELS__ENDPOINT
 | --- | --- |
 | `configuration` | The profile, settings version and settings hash, as `config show` prints them |
 | `database` | `ok`, or `failed.` with what to do, such as starting the database or setting the user name and password |
-| Each provider key | `set`, or `missing` with the variable to set in `.env` |
+| Each provider key | `set`; `missing` with the variable to set in `.env`; or, for a price provider no market is routed to, `not needed` |
 | `foundry` | `not configured` with the variables to set, or `configured, not checked`. The sign-in to Microsoft Foundry is checked from Phase 3 |
 
 It exits 0 when the database is ready, and 1 when it is not or the settings are invalid. Missing keys and the Foundry line never change the exit code. `health` needs the database: start it first, with `docker compose up --wait postgres` or the [stack](#the-stack). It never prints a secret, only whether it is set, and contacts nothing but the database.
@@ -183,6 +183,50 @@ uv run agentic-investment-research status
 `status` shows, for each account, when each kind of export was last imported, how many rows were new, the date of the current holdings and any failures since. It never shows an amount, a quantity or an account number.
 
 After the files, `import` prints `Instruments: 14 in use, 2 new, 1 completed, 3 unresolved. Run status for details.` The imported rows are linked to instruments (ISIN, exchange and currency); `status` also runs this when something changed.
+
+### Prices and FX rates
+
+`import` also fetches the end-of-day close of each held, benchmark and watchlist instrument and one daily FX rate per currency in `portfolio.currencies`, after resolving instruments. By default the US markets (`XNYS`, `XNAS`, `ARCX`, `XASE`) and Copenhagen are priced by EODHD, so `AIR_PROVIDERS__EODHD_API_KEY` in `.env` is enough; a Twelve Data key (`AIR_PROVIDERS__TWELVEDATA_API_KEY`) is only needed for a market you route to `twelvedata` in `providers.prices.routing`. Frankfurter needs no key. A provider without a key is skipped, and `status` names a missing key only when an instrument is routed to that provider. Requests respect each provider's free limit across commands, and nothing is fetched again while the stored value is current. A failure shows in the summary and never changes the exit code.
+
+```text
+Market data:
+  frankfurter  2 fetched
+  eodhd        3 fetched, 2 not fetched (rate limit)
+Run status for details.
+```
+
+`status` has a `Market data` section: the date, source and freshness of each current price and rate (fresh means at most `policy.max_data_age_trading_days` sessions old on the market's own calendar), the last failure beside a stale or missing value, the benchmarks not chosen, currencies without a configured rate and missing keys. It never fetches.
+
+Each provider finds its symbol from the ISIN and stores it. Where a search finds none or several, `status` shows the entry to add to your overrides file:
+
+```yaml
+instruments:
+  - match: {isin: DK0000000019}
+    symbols: {eodhd: SYN.CO}
+```
+
+A failed search, and a price that was not found, are not tried again for `providers.cache_ttl.reference_data_days` (7 by default), or until the `symbols` of the overrides change. A fix to the code, or to an override's `exchange` or `type`, does not end the wait: `import --retry-failed` does, for that run only. It tries each such failure again, within the rate limits and the usual order, and never fetches a price that is still current. `status` names the option beside a failure that is waiting, with the day the wait ends.
+
+The synthetic demo has its symbols in `config/profiles/demo.yaml`. `uv run --env-file .env python scripts/smoke_providers.py --live` is a manual check of the real providers for the maintainer, never run by tests.
+
+### Data usage
+
+The market data is for personal use only: the person who runs the app, with their own API keys, views it on their own console or screen. Do not share, publish or show to others the prices, rates or anything derived from them, such as charts, reports or screenshots. Do not share your keys, and do not run the app for an employer or a business. Each provider's terms, as read on 2026-12-11, are summarised in [docs/brd/05-data-sources.md](docs/brd/05-data-sources.md#terms-and-coverage-check-2026-12-11):
+
+- **Twelve Data** (free Basic plan): internal non-display use only. Twelve Data says that displaying its data, even privately on your own screen, needs at least its paid Grow plan. No redistribution and no commercial use. For that reason the US markets go to EODHD by default.
+- **EODHD** (personal plan): store and analyse the data, and view it on your own devices; no redistribution, no publishing and no business use.
+- **Frankfurter**: ECB reference rates; free to use. Cite the ECB as the source if you ever reproduce them.
+
+### How many instruments fit the free plans
+
+EODHD's free plan allows 20 requests a day. They are spent only on instruments whose market is routed to EODHD (by default the US exchanges and Copenhagen):
+
+- one price a day for each such holding, benchmark and watchlist name;
+- one symbol search per instrument, the first time it is seen.
+
+Holdings on other markets, such as Xetra, use the price in your broker's export and cost nothing. FX rates come from Frankfurter and cost nothing.
+
+So with 5 such holdings and 3 benchmarks, about 12 watchlist names get a fresh close every day. The watchlist is for names you follow but do not hold; a holding on it too costs nothing extra. Above that, holdings go first, then benchmarks, then the watchlist names with the oldest price, so the rest rotate over the following days and show as `stale` in between. For more room, take a paid EODHD plan, or route the US to a paid Twelve Data plan (see [Data usage](#data-usage)).
 
 ### Fixing unresolved instruments
 

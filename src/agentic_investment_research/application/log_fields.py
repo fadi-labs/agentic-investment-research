@@ -9,6 +9,7 @@ from typing import Literal, get_args
 
 from agentic_investment_research.application.settings import PROFILES
 from agentic_investment_research.application.settings_models import LogFieldName
+from agentic_investment_research.domain.market_data import Reason
 
 Event = Literal[
     "command_started",
@@ -28,6 +29,10 @@ Event = Literal[
     "import_file_time_not_set",
     # One per resolution run of instruments, with counts only
     "instruments_resolved",
+    # Spec 012: one per source of a market data update, with counts only, and one per
+    # request sent, with its outcome only
+    "market_data_updated",
+    "market_data_request",
 ]
 Command = Literal[
     "import",
@@ -42,6 +47,13 @@ Command = Literal[
 ]
 COMMANDS: tuple[Command, ...] = get_args(Command)
 Outcome = Literal["ok", "failed", "not_implemented"]
+# The sources of market data, which are the names of providers and one more
+Provider = Literal[
+    "twelvedata",  # not a setting: the names of the sources
+    "eodhd",  # not a setting: the names of the sources
+    "frankfurter",  # not a setting: the names of the sources
+    "holdings_export",  # not a setting: the names of the sources
+]
 
 _UNKNOWN_EVENT: Event = "unknown_event"
 # The only fields that callers can supply. The form of a value cannot prove what it
@@ -51,8 +63,11 @@ _ACCEPTED: dict[LogFieldName, tuple[str, ...]] = {
     "command": COMMANDS,
     "profile": PROFILES,
     "outcome": get_args(Outcome),
+    "provider": get_args(Provider),
+    "reason": tuple(reason.value for reason in Reason),
 }
-# The counts of one resolution run (`skipped` is 0 or 1) and the ISIN gaps of an import. A count is a plain whole
+# The counts of one resolution run (`skipped` is 0 or 1), the ISIN gaps of an import,
+# and the counts and durations of market data (spec 012). A count is a plain whole
 # number, which holds no name, ISIN or amount; anything else under these names is
 # left out.
 COUNT_FIELDS: tuple[LogFieldName, ...] = (
@@ -63,6 +78,13 @@ COUNT_FIELDS: tuple[LogFieldName, ...] = (
     "links_changed",
     "skipped",
     "isin_gaps",
+    "attempt",
+    "requests",
+    "fetched",
+    "unchanged",
+    "not_fetched",
+    "failed",
+    "duration_ms",
 )
 _MAX_COUNT = 1_000_000  # not a setting: the largest number that is taken for a count
 

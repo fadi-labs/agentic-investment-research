@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "No listing",
+  "request": {
+    "provider": "eodhd",
+    "method": "GET",
+    "path": "/search/DK0000000019",
+    "parameters": {
+      "fmt": "json"
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "[]"
+    }
+  ]
+}

@@ -417,7 +417,13 @@ def test_status_reads_the_gaps_of_the_imported_holdings(
     assert group.override == "{match: {name: Synthetic Tech Inc}, isin: <ISIN>}"
     # None of the three held instruments has a type, so none has a sleeve
     assert sorted(gap.problem.value for gap in found.no_sleeve) == ["missing_type"] * 3
-    assert found.markets_without_benchmark == ("XCSE", "XNAS", "XNYS")
+    assert found.markets_without_benchmark == (
+        "ARCX",
+        "XASE",
+        "XCSE",
+        "XNAS",
+        "XNYS",
+    )
     # The files to change are those that were read: the profile reads no local files
     assert found.files == StatusFiles(
         overrides="config/instrument_overrides.yaml",

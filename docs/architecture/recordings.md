@@ -9,6 +9,7 @@ The code is in `src/agentic_investment_research/infrastructure/replay/`: `Replay
 - One recording per file, UTF-8 JSON, extension `.json`.
 - A replay client is given one folder and loads every file under it, sub-folders included. Any other file type in that folder is refused.
 - The fixtures in this repository live under `tests/fixtures/synthetic/recordings/`, with `providers/` and `models/` as separate folders.
+- A scenario that needs its own answer to a request that another scenario answers differently has its own sub-folder, such as `providers/twelvedata/price-ok/`, and its own replay client, because one client refuses two files with the same request. The tests that check the fixtures load each folder that holds files on its own, with the client of its kind (`tests/recordings_files.py`).
 - Every recording is written by hand and made up. None is copied from a live response, and none holds real portfolio data or a credential.
 
 ## Top level

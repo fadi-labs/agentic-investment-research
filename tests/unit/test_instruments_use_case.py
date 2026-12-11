@@ -267,7 +267,7 @@ def test_the_shipped_defaults_give_an_empty_config(documented: dict[str, Any]) -
     assert config.overrides == ()
     assert config.watchlist == ()
     assert config.benchmarks == ()
-    assert config.research_markets == {"XCSE", "XNYS", "XNAS"}
+    assert config.research_markets == {"XCSE", "XNYS", "XNAS", "ARCX", "XASE"}
     assert config.tracked_only_markets == {"XETR"}
     assert config.sleeve_rules == {"broad_etf": "core", "stock": "core_stock"}
 
@@ -342,7 +342,13 @@ def test_watchlist_entries_and_benchmarks_become_listed_instruments(
         watchlist={"instruments": [watch]},
         markets={
             **documented["markets"],
-            "benchmark_per_market": {"XCSE": bench, "XNYS": None, "XNAS": None},
+            "benchmark_per_market": {
+                "XCSE": bench,
+                "XNYS": None,
+                "XNAS": None,
+                "ARCX": None,
+                "XASE": None,
+            },
         },
     )
 
@@ -831,6 +837,35 @@ def test_markets_not_in_the_settings_and_without_a_benchmark_are_listed() -> Non
 
     assert found.unlisted_markets == (("XETR", 1),)  # US4-AS5
     assert found.markets_without_benchmark == ("XCSE", "XNAS")
+
+
+def test_the_documented_markets_list_nyse_arca_and_american_as_in_the_settings(
+    documented: dict[str, Any],
+) -> None:
+    # US1-AS7: status does not name ARCX or XASE as markets missing from the settings
+    markets = {
+        "nordnet": {"synthetic arca": "ARCX", "synthetic american": "XASE"},
+    }
+    store = MemoryStore(
+        holdings=(
+            holding(
+                1, isin=ETF, market_text="Synthetic Arca", currency="USD", name="A"
+            ),
+            holding(
+                2,
+                isin="US0000000010",
+                market_text="Synthetic American",
+                currency="USD",
+                name="B",
+            ),
+        )
+    )
+    config = ResolutionConfig.from_settings(Settings.model_validate(documented))
+
+    found = instrument_status(store, markets=markets, files=FILES, config=config)
+
+    assert found.held == 2
+    assert found.unlisted_markets == ()
 
 
 def test_a_benchmark_takes_its_market_off_the_list() -> None:

@@ -808,7 +808,7 @@ def test_every_setting_is_required(documented: Values) -> None:
         for key in documented[area]
         if f"{area}.{key}" not in SECRETS
     ]
-    assert len(missing) == 113
+    assert len(missing) == 114
 
 
 @pytest.mark.parametrize(
@@ -1265,7 +1265,7 @@ def test_an_override_without_a_field_to_set_says_so(documented: Values) -> None:
     (details,) = error.value.errors()
     assert details["msg"] == (
         "must set at least one of isin, exchange, currency, type, etf_kind, sector, "
-        "country and tags"
+        "country, tags and symbols"
     )
 
 
@@ -1297,7 +1297,7 @@ BENCHMARK = {
     "exchange": "XCSE",
     "currency": "DKK",
 }
-BENCHMARKS = {"XCSE": None, "XNYS": None, "XNAS": None}
+BENCHMARKS = {"XCSE": None, "XNYS": None, "XNAS": None, "ARCX": None, "XASE": None}
 
 
 def with_watchlist(documented: Values, *entries: dict[str, Any]) -> Values:
@@ -1695,3 +1695,74 @@ def test_lookup_links_are_rejected(
     # The message states what is expected, never the rejected value
     assert "pw@" not in str(error.value)
     assert "two" not in str(error.value)
+
+
+# Spec 012: symbols on overrides and the FX calendar
+
+
+SYMBOLS = {"match": {"isin": "DK0000000001"}, "symbols": {"eodhd": "SYN.CO"}}
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        SYMBOLS,  # alone, it is enough (US10-AS6)
+        {**SYMBOLS, "symbols": {"twelvedata": "SYNT", "eodhd": "SYN.CO"}},
+        {**SYMBOLS, "symbols": {"eodhd": "A"}},
+        {**SYMBOLS, "symbols": {"eodhd": "a-B_c.1:2/3"}},
+        {**SYMBOLS, "symbols": {"eodhd": "x" * 40}},
+        {**OVERRIDE, "symbols": {"twelvedata": "SYNT"}},
+    ],
+)
+def test_symbols_on_an_override_are_accepted(documented: Values, entry: Any) -> None:
+    settings = Settings.model_validate(with_overrides(documented, [entry]))
+
+    (stored,) = settings.instrument_overrides.instruments
+    assert stored.symbols == entry["symbols"]
+
+
+@pytest.mark.parametrize(
+    ("symbols", "place"),
+    [
+        ({"finnhub": "SYN"}, "symbols.finnhub.[key]"),  # not a price provider
+        ({"frankfurter": "SYN"}, "symbols.frankfurter.[key]"),
+        ({}, "symbols"),
+        ({"eodhd": ""}, "symbols.eodhd"),
+        ({"eodhd": "x" * 41}, "symbols.eodhd"),
+        ({"eodhd": "SYN CO"}, "symbols.eodhd"),
+        ({"eodhd": "SYN;DROP"}, "symbols.eodhd"),
+        ({"eodhd": 5}, "symbols.eodhd"),
+        ("SYN.CO", "symbols"),
+    ],
+)
+def test_bad_symbols_are_rejected_without_the_entrys_values(
+    documented: Values, symbols: object, place: str
+) -> None:
+    entry = {
+        "match": {"name": "Plantedname Qx"},
+        "isin": "US0000000010",
+        "symbols": symbols,
+    }
+
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(with_overrides(documented, [entry]))
+
+    (details,) = error.value.errors()
+    assert (
+        ".".join(map(str, details["loc"]))
+        == f"instrument_overrides.instruments.0.{place}"
+    )
+    for text in ("Plantedname", "US0000000010", "SYN CO", "SYN;DROP"):
+        assert text not in str(error.value), text
+
+
+def test_the_fx_calendar_is_a_documented_setting(documented: Values) -> None:
+    assert Settings.model_validate(documented).providers.fx_calendar == "ECB"
+
+
+@pytest.mark.parametrize("value", ["", None, 5, ["ECB"]])
+def test_the_fx_calendar_must_be_text(documented: Values, value: object) -> None:
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(changed(documented, "providers.fx_calendar", value))
+
+    assert [e["loc"] for e in error.value.errors()] == [("providers", "fx_calendar")]

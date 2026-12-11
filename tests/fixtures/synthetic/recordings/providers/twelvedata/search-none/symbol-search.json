@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "No listing",
+  "request": {
+    "provider": "twelvedata",
+    "method": "GET",
+    "path": "/symbol_search",
+    "parameters": {
+      "symbol": "US0000000010"
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"data\":[],\"status\":\"ok\"}"
+    }
+  ]
+}

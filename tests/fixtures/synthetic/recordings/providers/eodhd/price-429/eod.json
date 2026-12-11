@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "The daily limit is reached",
+  "request": {
+    "provider": "eodhd",
+    "method": "GET",
+    "path": "/eod/SYN.CO",
+    "parameters": {
+      "fmt": "json",
+      "order": "d",
+      "from": "2026-12-01"
+    }
+  },
+  "responses": [
+    {
+      "status": 429,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "Too Many Requests"
+    }
+  ]
+}

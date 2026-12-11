@@ -97,3 +97,15 @@ def restored_process() -> Iterator[None]:
     sys.excepthook, threading.excepthook, sys.unraisablehook = hooks
     os.environ.clear()
     os.environ.update(environment)
+
+
+@pytest.fixture(autouse=True)
+def offline_providers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`import` also updates market data. Tests that do not give it a transport must
+    never reach the network, so the real one answers every request as refused."""
+    from tests.market_data_fakes import OfflineTransport
+
+    monkeypatch.setattr(
+        "agentic_investment_research.infrastructure.market_data.http.HttpProviderTransport",
+        OfflineTransport,
+    )

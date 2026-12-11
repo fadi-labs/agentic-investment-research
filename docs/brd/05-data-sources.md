@@ -1,24 +1,63 @@
 # 05 Data sources (free tier, replaceable)
 
-Researched 2026-12-04. **No provider is production-ready until its terms of use have been read and its coverage tested against the real watchlist (Phase 2 task).** Every source sits behind an adapter interface in `infrastructure/`, so a paid provider replaces a free one by adding an adapter and changing `config/providers.yaml`. Rate limits and routing below are default settings.
+Researched 2026-12-04. **No provider is production-ready until its terms of use have been read and its coverage tested.** The price and FX providers were checked on 2026-12-11 ([below](#terms-and-coverage-check-2026-12-11)); the filings, announcements and news feeds are still to verify in Phase 3. Every source sits behind an adapter interface in `infrastructure/`, so a paid provider replaces a free one by adding an adapter and changing `config/providers.yaml`. Rate limits and routing below are default settings.
 
 ## Shortlist
 
 | Need | Primary (free) | Fallback | Known limits | Verified |
 | --- | --- | --- | --- | --- |
-| US end-of-day prices | [Twelve Data](https://twelvedata.com/stocks) Basic | Copenhagen provider below (also covers US) | 800 requests/day; international symbols only as trial on free plan | Limits from pricing page; terms not yet read |
-| Copenhagen end-of-day prices | [EODHD](https://eodhd.com/help/plans) free | Marketstack free (100 requests/month) | 20 calls/day, 1 year of history; exchange coverage of free plan not stated | Limits from help page; Copenhagen coverage to test |
+| US end-of-day prices (NYSE, Nasdaq, NYSE Arca, NYSE American) | [EODHD](https://eodhd.com/help/plans) free, shared with Copenhagen | [Twelve Data](https://twelvedata.com/stocks) on a paid plan (Grow or above) | EODHD: 20 calls/day for all its markets. Twelve Data free: 8 requests/minute and 800/day, but "internal non-display usage": display needs the Grow plan | Terms read 2026-12-11; live check 2026-12-11 (see below) |
+| Copenhagen end-of-day prices | [EODHD](https://eodhd.com/help/plans) free | Marketstack free (100 requests/month) | 20 calls/day, 1 year of history; Copenhagen covered | Terms read 2026-12-11; live check 2026-12-11 (see below) |
 | Instruments listed outside the research markets (for example UCITS ETFs on Xetra) | Last price from the broker holdings export | EODHD | Only as fresh as the user's last export | Format inspected |
-| FX (DKK, EUR, USD) | [Frankfurter](https://frankfurter.dev/) (ECB and other central banks) | ECB data portal directly | No key, rate-limited, no SLA; commercial use allowed | Terms from site FAQ |
+| FX (DKK, EUR, USD) | [Frankfurter](https://frankfurter.dev/) (ECB and other central banks) | ECB data portal directly | No key, no published quota (abuse protection), no SLA; commercial use allowed | Terms read 2026-12-11 |
 | US filings and fundamentals | SEC EDGAR submissions and XBRL company facts APIs | None needed | Requires a descriptive User-Agent and polite request rate | Well-known public API; re-check fair-access policy |
 | Copenhagen company announcements | [Nasdaq Europe RSS feeds](https://subscribe.news.eu.nasdaq.com/rss) (Nordic news releases) | Company IR pages / GlobeNewswire per-company RSS | Poll no more often than every 30 seconds; company-level filtering not documented | Feed list verified; Copenhagen company coverage to test |
 | Company news (US) | [Finnhub](https://finnhub.io/pricing) free company news | Google News RSS per company | Free-plan limits and non-US coverage not confirmed | To verify |
 | Danish fundamentals | None free and reliable found | Annual reports (extension E2, RAG) | Gap | Open gap |
 
+## Terms and coverage check (2026-12-11)
+
+The maintainer read each price and FX provider's terms on 2026-12-11 for this use: a private, single-user research app that stores prices and rates in its own database, computes indicators and portfolio figures, and shows them only to the person running it. The live smoke test (`scripts/smoke_providers.py --live`) ran the same day on a fixed set of public listings, not taken from any holding or watchlist. Results name markets and kinds of listing only.
+
+### Terms
+
+| | Twelve Data (free Basic) | EODHD (free personal plan) | Frankfurter |
+| --- | --- | --- | --- |
+| Terms version | Terms of Use updated 2026-11-28; attribution rules | Terms and Conditions; personal-use and storage FAQs | License & Terms; API FAQ; ECB disclaimer and copyright |
+| Personal use | Yes, within the plan's rights | Yes, for your own investing | Yes |
+| Storing data | Yes, for internal use, within the retention periods its documentation sets; deleted when the agreement ends | Yes, raw and transformed, also after cancelling | Yes, without limit |
+| Calculations | Yes, if the source data cannot be recovered from the result | Yes, including indicators, valuations and backtests | Yes |
+| Display | Not on the free plan: "internal non-display usage". Display, even private, needs at least the Grow plan (Twelve Data, 2026-12-11; open point below) | Yes, on your own devices | Yes |
+| Redistribution | Only with redistribution rights | No: no publishing or sharing of charts, reports, screenshots or data | Blended rates yes; a central bank's own rates under that bank's terms |
+| Attribution | Not for internal use; "Data provided by Twelve Data" with a link when shown externally | None stated for private use | Not required; the ECB must be cited when its rates are reproduced |
+| Commercial use | Not on the free plan | Needs a commercial plan; no use for work or a business | Yes |
+| Other | No competing products; third-party exchange data may add licensing terms | No sharing of the key or account | — |
+
+The app uses Frankfurter's v1 API, which serves the ECB's reference rates, so the ECB's terms apply to the stored rates: free use, with the ECB cited as the source if they are ever reproduced.
+
+**Twelve Data "non-display".** The free plan card lists "internal non-display usage", while `status` shows its prices on the user's own screen. Asked on 2026-12-11, Twelve Data first replied that private on-screen viewing is internal display and allowed on the free Basic plan, then that displaying data, even privately, needs at least the Grow plan. The second reply is taken as binding. Decision (2026-12-11): the US markets are routed to EODHD by default; Twelve Data stays as an adapter for a paid plan, with no market routed to it.
+
+### Coverage
+
+| | Twelve Data | EODHD |
+| --- | --- | --- |
+| Markets tested | `XNYS` and `XNAS` large-cap stocks: parsed. A broad index ETF tested as `XNYS`: `symbol_not_found`, because it trades on NYSE Arca (`ARCX`), which the adapter does not cover | Copenhagen large-cap stock, `XNYS` large-cap stock and broad index ETF: all parsed |
+| Copenhagen | Not on the free plan | Yes |
+| Latest close | The last closed session (2026-12-10). While a US market is open, the newest bar is today's unfinished one; the app never takes it | 2026-12-10 |
+| Adjusted prices | The app asks for unadjusted closes (`adjust=none`); accepted | Unadjusted `close` given; accepted |
+| Volume | Given | Given |
+| History depth | 5000 rows (the maximum of one request), back to 2007-01-30 | 249 rows, back to 2025-12-11 (1 year) |
+| Rate limit | 8 requests a minute and 800 a day (plan card); the setting holds 8 a minute | 20 calls a day (help page); not contradicted by the check |
+
+Findings for later slices:
+
+- Most US ETFs trade on NYSE Arca (`ARCX`), and some are listed by the broker under NYSE American (`XASE`). Both are routed to EODHD, which files every US listing under one code (`US`), with the NYSE calendar (decided 2026-12-11). The Twelve Data adapter does not cover them.
+- Indicator history: EODHD's one year just covers `technicals.history_days`; Twelve Data has far more for US listings.
+
 ## Price history for technical indicators
 
 - Indicators need split-adjusted end-of-day prices **and volume** for at least 260 trading days per instrument (setting `technicals.history_days`). Checking that each free provider returns adjusted prices and volume is part of the Phase 2 terms-and-coverage check.
-- EODHD's free plan offers 1 year of history, which just covers the default; Twelve Data history depth on the free plan is to be verified.
+- EODHD's free plan offers 1 year of history (249 rows found on 2026-12-11), which just covers the default. Twelve Data's free plan gave 5000 rows, its maximum per request, back to 2007.
 - Backfill: one EODHD call returns a ticker's full history, so 40 Copenhagen names take about 2 days at 20 calls/day. Backfill runs in the update step, after current prices, and resumes where it stopped. Indicators show "unavailable" until history is complete.
 
 ## History depth and point-in-time data (track record and E8)

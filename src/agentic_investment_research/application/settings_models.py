@@ -169,6 +169,16 @@ RoutingKey = Annotated[
     _text("[A-Z0-9]{4}|fallback", "market", "must be a market or fallback"),
 ]
 Isin = Annotated[str, AfterValidator(_isin)]
+# A provider's own symbol for an instrument, such as SYN.CO
+ProviderSymbol = Annotated[
+    str,
+    _text(
+        r"[A-Za-z0-9.\-_:/]{1,40}",
+        "provider_symbol",
+        "must be 1 to 40 letters, digits or . - _ : /",
+    ),
+]
+PriceProviderName = Literal["twelvedata", "eodhd"]
 Timezone = Annotated[str, AfterValidator(_timezone)]
 OnlyTrue = Annotated[bool, _only(True)]
 OnlyFalse = Annotated[bool, _only(False)]
@@ -417,6 +427,17 @@ class InstrumentOverride(SettingsModel):
     sector: Text | None = None
     country: Text | None = None
     tags: Tags | None = None
+    # The symbol that each price provider knows the instrument by
+    symbols: dict[PriceProviderName, ProviderSymbol] | None = None
+
+    @field_validator("symbols")
+    @classmethod
+    def _symbols_are_not_empty(
+        cls, value: dict[str, str] | None
+    ) -> dict[str, str] | None:
+        if value is not None and not value:
+            raise PydanticCustomError("symbols", "must have at least one entry")
+        return value
 
     @model_validator(mode="after")
     def _sets_something(self) -> "InstrumentOverride":
@@ -429,12 +450,13 @@ class InstrumentOverride(SettingsModel):
             self.sector,
             self.country,
             self.tags,
+            self.symbols,
         )
         if all(value is None for value in settings):
             raise PydanticCustomError(
                 "nothing_to_set",
                 "must set at least one of isin, exchange, currency, type, etf_kind, "
-                "sector, country and tags",
+                "sector, country, tags and symbols",
             )
         return self
 
@@ -565,6 +587,8 @@ class CacheTtl(SettingsModel):
 class ProvidersSettings(SettingsModel):
     prices: PricesSettings
     fx: Literal["frankfurter"]
+    # The calendar that decides when a new rate is due: ECB, or a market calendar name
+    fx_calendar: Text
     filings: FilingsSettings
     announcements: AnnouncementsSettings
     news: Literal["finnhub"]
@@ -931,6 +955,14 @@ LogFieldName = Literal[
     "links_changed",
     "skipped",
     "isin_gaps",
+    "provider",
+    "reason",
+    "attempt",
+    "requests",
+    "fetched",
+    "unchanged",
+    "not_fetched",
+    "failed",
     "error_type",
     "error_location",
 ]

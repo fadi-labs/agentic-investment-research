@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A refused key",
+  "request": {
+    "provider": "twelvedata",
+    "method": "GET",
+    "path": "/time_series",
+    "parameters": {
+      "symbol": "SYNT",
+      "exchange": "NASDAQ",
+      "interval": "1day",
+      "outputsize": "2",
+      "adjust": "none"
+    }
+  },
+  "responses": [
+    {
+      "status": 401,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"code\":401,\"message\":\"bad key\",\"status\":\"error\"}"
+    }
+  ]
+}

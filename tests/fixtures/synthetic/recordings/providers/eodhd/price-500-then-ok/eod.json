@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A server error once, then a valid answer",
+  "request": {
+    "provider": "eodhd",
+    "method": "GET",
+    "path": "/eod/SYN.CO",
+    "parameters": {
+      "fmt": "json",
+      "order": "d",
+      "from": "2026-12-01"
+    }
+  },
+  "responses": [
+    {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "Internal Server Error"
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "[{\"date\":\"2026-12-10\",\"open\":159.00,\"high\":161.50,\"low\":158.20,\"close\":160.10,\"adjusted_close\":158.90,\"volume\":654300},{\"date\":\"2026-12-09\",\"open\":157.00,\"high\":160.00,\"low\":156.50,\"close\":158.75,\"adjusted_close\":157.55,\"volume\":701200}]"
+    }
+  ]
+}

@@ -22,7 +22,11 @@ from agentic_investment_research.application.settings import (
     Profile,
     SettingsError,
 )
-from agentic_investment_research.application.settings_models import fields_of, is_secret
+from agentic_investment_research.application.settings_models import (
+    RoutingKey,
+    fields_of,
+    is_secret,
+)
 from agentic_investment_research.infrastructure.settings.yaml_values import (
     EMPTY,
     YamlError,
@@ -373,7 +377,19 @@ class _Loader[M: BaseModel]:
             return _problem(source, path, reason)
         # The entry's own name can be a held instrument
         inside = ".".join(map(str, path[len(free_map) + 1 :]))
+        if len(path) == len(free_map) + 1 and self._names_markets(free_map, path[-1]):
+            # A market is not an instrument, so it may be named (spec 012, US1-AS4)
+            return _problem(source, free_map, f"each {path[-1]} {reason}")
         return _problem(source, free_map, f"each {inside or 'entry'} {reason}")
+
+    def _names_markets(self, free_map: _Path, key: str | int) -> bool:
+        """Whether the map's keys are markets, and this key is one: it then holds no
+        name of an instrument."""
+        keys = get_args(_without_null(self._type_at(free_map)))[0]
+        return (
+            keys is RoutingKey
+            and re.fullmatch(r"[A-Z0-9]{4}|fallback", str(key)) is not None
+        )
 
     def _unknown(self, path: _Path, source: _Source) -> str:
         free_map = self._free_map(path)

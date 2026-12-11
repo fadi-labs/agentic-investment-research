@@ -568,7 +568,7 @@ def test_every_removed_default_is_reported(
         remove_each(area, whole, "")
         write(root, f"config/{area}.yaml", original)
     # 113 top-level settings and 123 below them
-    assert removed == 236
+    assert removed == 237
 
 
 def test_empty_default_file_reports_each_setting(root: Path) -> None:
@@ -1348,7 +1348,7 @@ def test_default_file_with_only_a_secret_reports_the_missing_settings(
     first, *others = problems(root)
 
     assert first.startswith("config/providers.yaml: eodhd_api_key: must be set with")
-    assert len(others) == 12
+    assert len(others) == 13
     assert all(problem.endswith(": missing") for problem in others)
 
 
@@ -1447,7 +1447,8 @@ LOG_FIELDS = (
     "timestamp, level, logger, event, run_id, correlation_id, command, profile, "
     "settings_hash, settings_version, duration_ms, outcome, instruments, "
     "instruments_new, instruments_completed, instruments_unresolved, links_changed, "
-    "skipped, isin_gaps, error_type"
+    "skipped, isin_gaps, provider, reason, attempt, requests, fetched, unchanged, "
+    "not_fetched, failed, error_type"
 )
 REQUIRED_LOG_FIELDS = [
     "timestamp",
@@ -2089,7 +2090,7 @@ PLANTED_OVERRIDE = "Plantedname Qx"
         (
             "instruments: [{match: {name: Plantedname Qx}}]",
             f"{OVERRIDES}: instruments.0: must set at least one of isin, exchange, "
-            "currency, type, etf_kind, sector, country and tags",
+            "currency, type, etf_kind, sector, country, tags and symbols",
         ),
         (
             "instruments: [{match: {name: Plantedname Qx}, currency: usd}]",
@@ -2396,7 +2397,13 @@ def test_the_shipped_defaults_keep_null_benchmarks_and_explain_the_form(
 
     values = parse_yaml(markets)
     assert isinstance(values, dict)
-    assert values["benchmark_per_market"] == {"XCSE": None, "XNYS": None, "XNAS": None}
+    assert values["benchmark_per_market"] == {
+        "XCSE": None,
+        "XNYS": None,
+        "XNAS": None,
+        "ARCX": None,
+        "XASE": None,
+    }
     assert "name, isin, exchange and currency" in markets
     for text in (markets, watchlist):
         assert "type, etf_kind, sector" in text
@@ -2492,3 +2499,62 @@ def test_an_invalid_link_names_the_file_and_the_key(
     write(root, BROKERS, text)
 
     assert problems(root) == [expected]
+
+
+# Spec 012: symbols on overrides, routing and the FX calendar
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "instruments: [{match: {name: Plantedname Qx}, symbols: {finnhub: SYN}}]",
+            f"{OVERRIDES}: instruments.0.symbols: contains an invalid name",
+        ),
+        (
+            "instruments: [{match: {name: Plantedname Qx}, symbols: {eodhd: ''}}]",
+            f"{OVERRIDES}: instruments.0.symbols: each entry must be 1 to 40 letters, "
+            "digits or . - _ : /",
+        ),
+        (
+            "instruments: [{match: {name: Plantedname Qx}, symbols: {}}]",
+            f"{OVERRIDES}: instruments.0.symbols: must have at least one entry",
+        ),
+    ],
+)
+def test_bad_symbols_name_the_file_and_key_but_not_the_entry(
+    root: Path, text: str, expected: str
+) -> None:
+    write(root, OVERRIDES, text)
+
+    assert problems(root) == [expected]
+
+
+def test_symbols_alone_are_a_valid_override(root: Path) -> None:
+    write(
+        root,
+        OVERRIDES,
+        "instruments: [{match: {isin: DK0000000001}, symbols: {eodhd: SYN.CO}}]",
+    )
+
+    loaded = load(Settings, root, {})
+
+    (entry,) = loaded.settings.instrument_overrides.instruments
+    assert entry.symbols == {"eodhd": "SYN.CO"}
+
+
+def test_a_routing_value_for_an_unknown_provider_names_the_setting_and_the_market(
+    root: Path,
+) -> None:
+    write(root, "config/local/providers.yaml", "prices: {routing: {XCSE: private}}")
+
+    (problem,) = problems(root)
+
+    assert problem.startswith(
+        "config/local/providers.yaml: prices.routing: each XCSE must be"
+    )
+    assert "private" not in problem
+
+
+def test_the_fx_calendar_comes_from_the_shipped_file(root: Path) -> None:
+    assert load(Settings, root, {}).settings.providers.fx_calendar == "ECB"
