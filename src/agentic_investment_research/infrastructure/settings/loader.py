@@ -58,12 +58,21 @@ class _Variable(NamedTuple):
     line: int | None = None  # in .env
 
 
-def area_file(area: str, profile: Profile) -> str:
-    """The file to put an area's settings in, relative to the repository root: the
-    local file under `dev` and `prod`, which read it, else the shipped file, which is
-    the one that `demo` and `test` read."""
-    folder = _LOCAL_FOLDER if profile in _PROFILES_WITH_LOCAL_FILES else "config"
-    return f"{folder}/{area}.yaml"
+def area_file(area: str, profile: Profile, root: Path) -> str:
+    """The file that supplies an area's settings under the profile, relative to the
+    repository root, in the order the loader reads them: the local file under `dev` and
+    `prod`, which read it last; else the profile file when it sets the area, as the
+    shipped `demo` file does; else the shipped file."""
+    if profile in _PROFILES_WITH_LOCAL_FILES:
+        return f"{_LOCAL_FOLDER}/{area}.yaml"
+    profile_file = f"config/profiles/{profile}.yaml"
+    try:
+        value = parse_yaml((root / profile_file).read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeDecodeError, YamlError):
+        value = None  # loading reports it
+    if isinstance(value, dict) and area in value:
+        return profile_file
+    return f"config/{area}.yaml"
 
 
 def load[M: BaseModel](

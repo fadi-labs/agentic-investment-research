@@ -1133,6 +1133,8 @@ def with_overrides(documented: Values, entries: object) -> Values:
         [OVERRIDE, TYPED],
         [{"match": {"ticker": "SYNT"}, "isin": "US0000000010"}],
         [{"match": {"isin": "US0000000010"}, "exchange": "XNAS"}],
+        [{"match": {"ticker": "SYNSP"}, "currency": "USD"}],  # alone, it is enough
+        [{"match": {"name": "A"}, "isin": "US0000000010", "currency": "EUR"}],
         [{"match": {"name": "A"}, "type": "stock"}],
         [{"match": {"name": "A"}, "type": "etf"}],
         [{"match": {"name": "A"}, "etf_kind": "narrow"}],  # without type: an ETF
@@ -1172,6 +1174,15 @@ def test_an_override_keeps_what_it_sets(documented: Values) -> None:
     assert other.tags is None
 
 
+def test_an_override_keeps_its_currency(documented: Values) -> None:
+    entries = [{"match": {"ticker": "SYNSP"}, "currency": "USD"}, OVERRIDE]
+    settings = Settings.model_validate(with_overrides(documented, entries))
+
+    with_currency, without = settings.instrument_overrides.instruments
+    assert with_currency.currency == "USD"
+    assert without.currency is None
+
+
 def entry(**changes: Any) -> dict[str, Any]:
     return {**OVERRIDE, **changes}
 
@@ -1188,6 +1199,11 @@ def entry(**changes: Any) -> dict[str, Any]:
         ([entry(exchange="XNA")], "instruments.0.exchange"),
         ([entry(exchange="XNAS1")], "instruments.0.exchange"),
         ([entry(exchange="")], "instruments.0.exchange"),
+        ([entry(currency="usd")], "instruments.0.currency"),
+        ([entry(currency="US")], "instruments.0.currency"),
+        ([entry(currency="USDX")], "instruments.0.currency"),
+        ([entry(currency="")], "instruments.0.currency"),
+        ([entry(currency=840)], "instruments.0.currency"),
         ([entry(type="bond")], "instruments.0.type"),
         ([entry(type="")], "instruments.0.type"),
         ([entry(type="stock", etf_kind="broad")], "instruments.0.etf_kind"),
@@ -1248,8 +1264,8 @@ def test_an_override_without_a_field_to_set_says_so(documented: Values) -> None:
 
     (details,) = error.value.errors()
     assert details["msg"] == (
-        "must set at least one of isin, exchange, type, etf_kind, sector, country "
-        "and tags"
+        "must set at least one of isin, exchange, currency, type, etf_kind, sector, "
+        "country and tags"
     )
 
 

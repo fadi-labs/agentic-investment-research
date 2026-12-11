@@ -283,6 +283,8 @@ class OverrideEntry:
     match: str
     isin: str | None = None
     exchange: str | None = None
+    # The price currency for a transaction that has none; never replaces one
+    currency: str | None = None
     reference: ReferenceFields = field(default_factory=ReferenceFields)
 
 
@@ -457,6 +459,7 @@ def sleeve_type_key(reference: ReferenceFields) -> str | None:
 _PLACEHOLDERS = {  # not a setting: what an override to copy leaves to fill in
     "isin": "<ISIN>",
     "exchange": "<MIC>",
+    "currency": "<CCY>",
     "type": "<stock or etf>",
     "etf_kind": "<broad or narrow>",
 }
@@ -476,7 +479,8 @@ class OverrideGap:
     name: str | None = None
     ticker: str | None = None
     isin: str | None = None
-    missing: tuple[str, ...] = ()  # of `isin`, `exchange`, `type`, `etf_kind`
+    # Of `isin`, `exchange`, `currency`, `type`, `etf_kind`
+    missing: tuple[str, ...] = ()
 
 
 def _yaml_text(value: str) -> str:
@@ -550,20 +554,26 @@ def _key_override(entry: OverrideEntry) -> _Keyed:
 
 @dataclass(frozen=True)
 class _Choice:
-    """What the overrides that match one source say about its ISIN and exchange."""
+    """What the overrides that match one source say about its ISIN, exchange and
+    currency."""
 
     isin: str | None
     exchange: str | None
+    currency: str | None
     conflict: bool
 
 
-def _choose(matched: Sequence[OverrideEntry]) -> _Choice:
+def _choose(matched: Sequence[OverrideEntry], *, currency: bool = False) -> _Choice:
+    """`currency` says whether the source needs one: only then do the currencies of the
+    overrides count, and only then can they disagree."""
     isins = {e.isin for e in matched if e.isin is not None}
     exchanges = {e.exchange for e in matched if e.exchange is not None}
+    currencies = {e.currency for e in matched if currency and e.currency is not None}
     return _Choice(
         isin=next(iter(isins)) if len(isins) == 1 else None,
         exchange=next(iter(exchanges)) if len(exchanges) == 1 else None,
-        conflict=len(isins) > 1 or len(exchanges) > 1,
+        currency=next(iter(currencies)) if len(currencies) == 1 else None,
+        conflict=len(isins) > 1 or len(exchanges) > 1 or len(currencies) > 1,
     )
 
 
@@ -586,7 +596,8 @@ class _Pending:
     isin: str
     isin_source: Source
     mic: str | None  # from an override
-    currency: str | None  # the price currency, when it is one
+    # The price currency when it is one, else the override's
+    currency: str | None
 
 
 class _Run:
@@ -615,10 +626,20 @@ class _Run:
         self.used.update(e.position for e in found)
         return sorted(found, key=lambda e: e.position)
 
-    def conflict(self, ref: SourceRef, matched: Sequence[OverrideEntry]) -> Link:
+    def conflict(
+        self,
+        ref: SourceRef,
+        matched: Sequence[OverrideEntry],
+        *,
+        currency: bool = False,
+    ) -> Link:
         """The link of a source whose overrides disagree, and the entries to name."""
         positions = tuple(
-            e.position for e in matched if e.isin is not None or e.exchange is not None
+            e.position
+            for e in matched
+            if e.isin is not None
+            or e.exchange is not None
+            or (currency and e.currency is not None)
         )
         self.notes.append(
             Note(kind=NoteKind.CONFLICTING_OVERRIDES, source=ref, positions=positions)
@@ -670,9 +691,12 @@ class _Run:
     def pending(self, item: TransactionSource) -> _Pending | Link:
         """The ISIN of a transaction (an override, else its own), or why it has none."""
         matched = self.matching(item.name, item.ticker, item.isin)
-        chosen = _choose(matched)
+        price = item.price_currency
+        price = price if price and _CURRENCY.fullmatch(price) else None
+        # An override's currency is for a transaction that has none (research R3)
+        chosen = _choose(matched, currency=price is None)
         if chosen.conflict:
-            return self.conflict(item.ref, matched)
+            return self.conflict(item.ref, matched, currency=price is None)
         broker_isin = _valid_or_none(item.isin)
         if chosen.isin is not None:
             isin, isin_source = chosen.isin, Source.OVERRIDE
@@ -686,13 +710,12 @@ class _Run:
             if item.isin is not None and item.isin.strip():
                 self.notes.append(Note(kind=NoteKind.INVALID_ISIN, source=item.ref))
             return Link(source=item.ref, reason=Unresolved.MISSING_ISIN)
-        currency = item.price_currency
         return _Pending(
             source=item,
             isin=isin,
             isin_source=isin_source,
             mic=chosen.exchange,
-            currency=currency if currency and _CURRENCY.fullmatch(currency) else None,
+            currency=price or chosen.currency,
         )
 
     def transaction_links(

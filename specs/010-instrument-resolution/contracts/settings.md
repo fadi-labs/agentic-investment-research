@@ -17,6 +17,10 @@ instruments:
   - match: {name: Synthetic Tech Inc}
     isin: US0000000010
     exchange: XNAS
+  - match: {ticker: SYNSP}
+    isin: US0000000036
+    exchange: XNYS
+    currency: USD
   - match: {isin: IE0000000012}
     type: etf
     etf_kind: broad
@@ -29,12 +33,13 @@ instruments:
 | `match` | A map with exactly one of `name`, `ticker` (text) or `isin` (valid ISIN) |
 | `isin` | Valid ISIN: form and check digit |
 | `exchange` | MIC: four capital letters or digits |
+| `currency` | Three capital letters, as for the watchlist. The price currency of a matched transaction that has none (or none that is a code); never replaces one the broker gave, and never changes a holding row's currency. Two matching entries with different currencies conflict, for a transaction that needs one |
 | `type` | One of `markets.instrument_types` |
 | `etf_kind` | `broad` or `narrow`; refused with `type: stock`; without `type` it means `etf` |
 | `sector`, `country` | Text |
 | `tags` | List of text without repeats; not `stock`, `broad_etf` or `narrow_etf` |
 
-At least one key besides `match`. No two entries with the same `match` key and value, compared as matching text. Unknown keys are errors. Like other areas: profile and local files replace the list; `demo` and `test` ignore `config/local/`.
+At least one key besides `match`. `currency` is an optional key of settings version 7, added within it (the version is this slice's own and unreleased); its error names the file and `currency`, never the entry. No two entries with the same `match` key and value, compared as matching text. Unknown keys are errors. Like other areas: profile and local files replace the list; `demo` and `test` ignore `config/local/`. The shipped file is `instruments: []`; the synthetic demo entries are in `config/profiles/demo.yaml` under `instrument_overrides`, and `status` names the file that supplies the area under the profile (local file under `dev` and `prod`, the profile file under `demo`, the shipped file under `test`).
 
 ## `watchlist.instruments`
 

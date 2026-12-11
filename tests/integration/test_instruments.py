@@ -553,3 +553,121 @@ def test_disabling_a_broker_keeps_its_history_resolved(
     # Only the marker's hash and time differ: no instrument or link was touched
     for table in ("instruments", "instrument_links", "benchmarks"):
         assert state(query, loaded)[table] == before[table]
+
+
+MICS = {
+    "Synthetic Bank A/S": "XCSE",
+    "Synthetic Tech Inc": "XNAS",
+    "Synthetic World ETF": "XETR",
+    "Synthetic Global Index ETF": "XCSE",
+}
+
+
+def test_each_planted_gap_is_listed_with_its_override_and_the_override_resolves_it(
+    root: Path, loaded: LoadedSettings[Settings]
+) -> None:
+    """SC-003 and SC-007: with the shipped mapping, the sample has a missing ISIN and
+    three markets it does not know; each shows its reason and an entry to copy."""
+    put(root, "nordnet", "holdings")
+    run_import(loaded)
+
+    found = composition.read_status(loaded, FrozenClock(NOW)).instruments
+
+    assert found is not None
+    reasons = {g.name: g.reason.value for g in found.unresolved}
+    assert reasons == {
+        "Synthetic Bank A/S": "unknown_market",
+        "Synthetic Tech Inc": "missing_isin",
+        "Synthetic World ETF": "unknown_market",
+        "Synthetic Global Index ETF": "unknown_market",
+    }
+    entries = []
+    for group in found.unresolved:
+        assert group.override is not None
+        assert group.name is not None
+        filled = group.override.replace("<MIC>", MICS[group.name])
+        entries.append(f"  - {filled.replace('<ISIN>', 'US0000000010')}\n")
+    # Nothing was guessed: no instrument exists before the investor answers
+    assert found.held == 0
+    (root / "config/instrument_overrides.yaml").write_text(
+        "instruments:\n" + "".join(entries), encoding="utf-8"
+    )
+
+    after = composition.read_status(configured([NORDNET]), FrozenClock(NOW))
+
+    resolved = after.instruments
+    assert resolved is not None
+    assert resolved.unresolved == ()
+    assert resolved.held == 4
+    assert resolved.unused_overrides == ()
+
+
+SC001_OVERRIDES = """instruments:
+  - {match: {name: Synthetic Tech Inc}, isin: US0000000010, exchange: XNAS, type: stock}
+  - {match: {ticker: SYNSP}, isin: US0000000036, exchange: XNYS, currency: USD, type: stock}
+  - {match: {isin: DK0000000019}, type: stock}
+  - {match: {isin: IE0000000012}, type: etf, etf_kind: broad}
+  - {match: {isin: DK0000000027}, type: etf, etf_kind: broad}
+"""
+
+
+def sc001_report(
+    root: Path, loaded: LoadedSettings[Settings], overrides: str
+) -> composition.StatusReport:
+    put(root, "nordnet", "holdings")
+    put(root, "nordnet", "transactions")
+    (root / "config/instrument_overrides.yaml").write_text(overrides, encoding="utf-8")
+    run_import(configured([NORDNET]))
+    return composition.read_status(configured([NORDNET]), FrozenClock(NOW))
+
+
+@pytest.mark.usefixtures("test_mapping")
+def test_the_nordnet_samples_with_their_overrides_resolve_fully_and_have_sleeves(
+    root: Path, loaded: LoadedSettings[Settings]
+) -> None:
+    """SC-001: holdings and transactions, with overrides for the planted gaps,
+    leave 0 unresolved sources and a sleeve for every held instrument."""
+    report = sc001_report(root, loaded, SC001_OVERRIDES)
+
+    found = report.instruments
+    assert found is not None
+    assert found.unresolved == ()
+    assert found.no_sleeve == ()
+    assert found.held >= 4
+    assert found.unused_overrides == ()
+
+
+@pytest.mark.usefixtures("test_mapping")
+@pytest.mark.parametrize("dropped", [1, 2])
+def test_dropping_an_override_of_the_samples_leaves_a_gap(
+    root: Path, loaded: LoadedSettings[Settings], dropped: int
+) -> None:
+    lines = SC001_OVERRIDES.splitlines(keepends=True)
+    del lines[dropped]
+
+    found = sc001_report(root, loaded, "".join(lines)).instruments
+
+    assert found is not None
+    assert found.unresolved or found.no_sleeve
+
+
+@pytest.mark.usefixtures("test_mapping")
+def test_without_its_currency_the_spin_off_is_listed_with_the_override_to_copy(
+    root: Path, loaded: LoadedSettings[Settings]
+) -> None:
+    without = SC001_OVERRIDES.replace(" currency: USD,", "")
+    assert without != SC001_OVERRIDES
+
+    found = sc001_report(root, loaded, without).instruments
+
+    assert found is not None
+    (group,) = found.unresolved
+    assert group.reason.value == "missing_currency"
+    assert group.override == "{match: {ticker: SYNSP}, currency: <CCY>}"
+    # Copying it, with the currency filled in, resolves it
+    (root / "config/instrument_overrides.yaml").write_text(
+        SC001_OVERRIDES, encoding="utf-8"
+    )
+    after = composition.read_status(configured([NORDNET]), FrozenClock(NOW))
+    assert after.instruments is not None
+    assert after.instruments.unresolved == ()

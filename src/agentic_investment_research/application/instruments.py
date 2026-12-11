@@ -177,6 +177,7 @@ class ResolutionConfig:
                     match=text,
                     isin=entry.isin,
                     exchange=entry.exchange,
+                    currency=entry.currency,
                     reference=_reference(
                         entry.type,
                         entry.etf_kind,
@@ -566,17 +567,16 @@ def _market_is_known(
 
 
 _MISSING: dict[Unresolved, tuple[str, ...]] = {
+    Unresolved.MISSING_CURRENCY: ("currency",),
     Unresolved.MISSING_ISIN: ("isin",),
     Unresolved.AMBIGUOUS_ISIN: ("isin",),
     Unresolved.MISSING_MARKET: ("exchange",),
     Unresolved.UNKNOWN_MARKET: ("exchange",),
     Unresolved.AMBIGUOUS_EXCHANGE: ("exchange",),
 }
-_CURRENCY_HINT = (  # not a setting: what to tell when no override can help
-    "no override sets a currency: add the instrument to the watchlist, or import "
-    "the holdings export that has it"
+_CONFLICT_HINT = (  # not a setting: what to tell when no override can help
+    "overrides that match it disagree: see the entries below"
 )
-_CONFLICT_HINT = "overrides that match it disagree: see the entries below"  # same
 _NO_MATCH_HINT = (  # same
     "nothing to match an override on: no name, no ticker and no valid ISIN"
 )
@@ -586,8 +586,6 @@ def _group_gap(
     group: _Group, markets: Mapping[str, Mapping[str, str]]
 ) -> tuple[str | None, str | None]:
     """The override to copy for a group, and a hint when none can help."""
-    if group.reason is Unresolved.MISSING_CURRENCY:
-        return None, _CURRENCY_HINT
     if group.reason is Unresolved.CONFLICTING_OVERRIDES:
         return None, _CONFLICT_HINT
     missing = _MISSING[group.reason]

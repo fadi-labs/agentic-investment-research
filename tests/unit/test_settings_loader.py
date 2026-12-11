@@ -2089,7 +2089,11 @@ PLANTED_OVERRIDE = "Plantedname Qx"
         (
             "instruments: [{match: {name: Plantedname Qx}}]",
             f"{OVERRIDES}: instruments.0: must set at least one of isin, exchange, "
-            "type, etf_kind, sector, country and tags",
+            "currency, type, etf_kind, sector, country and tags",
+        ),
+        (
+            "instruments: [{match: {name: Plantedname Qx}, currency: usd}]",
+            f"{OVERRIDES}: instruments.0.currency: must be three capital letters",
         ),
         (
             "instruments: [{match: {}, sector: Energy}]",
@@ -2145,7 +2149,11 @@ def test_local_overrides_are_ignored_in_the_test_and_demo_profiles(
 
     settings = load(Settings, root, {"AIR_PROFILE": profile}).settings
 
-    assert settings.instrument_overrides.instruments == []
+    # The demo profile file has entries of its own: the planted one was not read
+    assert all(
+        e.match.name != "Plantedname Qx"
+        for e in settings.instrument_overrides.instruments
+    )
 
 
 @pytest.mark.parametrize("profile", ["dev", "prod"])
@@ -2166,25 +2174,74 @@ def test_local_overrides_are_read_in_the_dev_and_prod_profiles(
     assert (override.isin, override.exchange) == ("US0000000010", "XNAS")
 
 
+PROFILE_FILE = "config/profiles/{}.yaml"
+ENTRY = "{match: {name: Synthetic Tech Inc}, sector: E}"
+
+
+def edit(root: Path, path: str) -> None:
+    """Put one override in the file, as that kind of file is written."""
+    if path.startswith("config/profiles/"):
+        name = Path(path).stem  # the profile's own database name stays
+        write(
+            root,
+            path,
+            f"database: {{name: research_{name}}}\n"
+            f"instrument_overrides: {{instruments: [{ENTRY}]}}",
+        )
+    else:
+        write(root, path, f"instruments: [{ENTRY}]")
+
+
 @pytest.mark.parametrize(
     ("profile", "expected"),
     [
         ("dev", "config/local/instrument_overrides.yaml"),
         ("prod", "config/local/instrument_overrides.yaml"),
-        ("demo", "config/instrument_overrides.yaml"),
+        ("demo", "config/profiles/demo.yaml"),
         ("test", "config/instrument_overrides.yaml"),
     ],
 )
-def test_the_area_file_to_edit_is_one_that_the_profile_reads(
+def test_the_area_file_to_edit_is_the_one_that_supplies_the_area(
     root: Path, profile: Any, expected: str
 ) -> None:
-    path = area_file("instrument_overrides", profile)
+    # The shipped demo profile file sets the overrides; the other profiles' do not
+    path = area_file("instrument_overrides", profile, root)
 
     assert path == expected
-    write(root, path, "instruments: [{match: {name: Synthetic Tech Inc}, sector: E}]")
+    edit(root, path)
     settings = load(Settings, root, {"AIR_PROFILE": profile}).settings
     (override,) = settings.instrument_overrides.instruments
     assert override.match.name == "Synthetic Tech Inc"
+
+
+@pytest.mark.parametrize("profile", ["dev", "prod", "demo", "test"])
+def test_the_area_file_follows_the_profile_file_that_sets_the_area(
+    root: Path, profile: Any
+) -> None:
+    profile_file = PROFILE_FILE.format(profile)
+    write(root, profile_file, "instrument_overrides: {instruments: []}")
+    write(root, "config/instrument_overrides.yaml", "instruments: []")
+
+    path = area_file("instrument_overrides", profile, root)
+
+    # The local file comes after the profile's, so under dev and prod it supplies
+    local = profile in ("dev", "prod")
+    assert path == (OVERRIDES if local else profile_file)
+    edit(root, path)
+    (override,) = load(
+        Settings, root, {"AIR_PROFILE": profile}
+    ).settings.instrument_overrides.instruments
+    assert override.match.name == "Synthetic Tech Inc"
+
+
+def test_the_area_file_is_the_shipped_one_when_the_profile_file_sets_other_areas(
+    root: Path,
+) -> None:
+    write(root, "config/profiles/demo.yaml", "database: {name: research_demo}")
+
+    assert area_file("instrument_overrides", "demo", root) == (
+        "config/instrument_overrides.yaml"
+    )
 
 
 def test_a_profile_file_replaces_the_list_of_overrides(root: Path) -> None:
@@ -2343,3 +2400,20 @@ def test_the_shipped_defaults_keep_null_benchmarks_and_explain_the_form(
     assert "name, isin, exchange and currency" in markets
     for text in (markets, watchlist):
         assert "type, etf_kind, sector" in text
+
+
+def test_the_demo_profile_file_holds_the_synthetic_overrides(root: Path) -> None:
+    text = (root / "config/profiles/demo.yaml").read_text(encoding="utf-8")
+
+    entries = parse_yaml(text)["instrument_overrides"]["instruments"]
+
+    matched = [e["match"].get("isin") or e["match"]["name"] for e in entries]
+    assert matched == [
+        "DK0000000118",
+        "DK0000000126",
+        "US0000000119",
+        "IE0000000111",
+        "US0000000036",
+        "LU0000000041",
+        "Synthetic Motors Inc",
+    ]

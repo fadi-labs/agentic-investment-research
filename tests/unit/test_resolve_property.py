@@ -100,6 +100,7 @@ def overrides(draw: st.DrawFn) -> tuple[OverrideEntry, ...]:
                 match=draw(st.sampled_from(pool)),
                 isin=draw(st.sampled_from([None, *ISINS])),
                 exchange=draw(st.sampled_from([None, *MICS])),
+                currency=draw(st.sampled_from([None, None, *CURRENCIES])),
                 reference=ReferenceFields(
                     type=type_,
                     etf_kind=kind,

@@ -126,7 +126,7 @@ def test_other_commands_run_in_the_same_image_and_settings(
     digest = health.removesuffix(")").rsplit(" ", 1)[1]
     assert header == [
         "# profile: prod",
-        "# settings version: 6",
+        "# settings version: 7",
         f"# settings hash: {digest}",
     ]
     assert "\n  max_single_stock_weight: 0.05\n" in shown.stdout

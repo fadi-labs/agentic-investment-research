@@ -371,7 +371,14 @@ def _row_counts(group: UnresolvedGroup) -> str:
     )
 
 
-def _print_unresolved(group: UnresolvedGroup, files: StatusFiles) -> None:
+_PROFILE_FOLDER = "config/profiles/"  # not a setting: where profile files are
+_PROFILE_NOTE = (  # not a setting: help text
+    "    Entries added to {file} go under instrument_overrides: instruments:"
+)
+
+
+def _print_unresolved(group: UnresolvedGroup, files: StatusFiles) -> bool:
+    """Print a group; whether it names the overrides file to add an entry to."""
     reason = group.reason.value
     if group.market is not None:
         reason += f' "{_text(group.market)}"'
@@ -383,6 +390,7 @@ def _print_unresolved(group: UnresolvedGroup, files: StatusFiles) -> None:
         reason,
     ]
     _say(f"    {'  '.join(parts)}{_row_counts(group)}")
+    names_file = False
     disabled = group.broker not in files.mappings
     if group.market is not None and not disabled:
         _say(
@@ -391,6 +399,7 @@ def _print_unresolved(group: UnresolvedGroup, files: StatusFiles) -> None:
         )
     elif group.override is not None:
         _say(f"      add to {files.overrides}:")
+        names_file = True
     if group.hint is not None:
         _say(f"      {group.hint}")
     if group.override is not None:
@@ -400,6 +409,7 @@ def _print_unresolved(group: UnresolvedGroup, files: StatusFiles) -> None:
             f"      {group.broker} is not enabled: its mapping applies once it is "
             "enabled again"
         )
+    return names_file
 
 
 def _print_gap(line: InstrumentLine, rest: str, override: str | None) -> None:
@@ -426,8 +436,10 @@ def _print_instruments(found: InstrumentStatus) -> None:
     )
     if found.unresolved:
         _say(f"  Unresolved ({len(found.unresolved)}):")
-        for group in found.unresolved:
-            _print_unresolved(group, found.files)
+        names_file = [_print_unresolved(g, found.files) for g in found.unresolved]
+        # Said once, after the groups, as it holds for every `add to` line
+        if any(names_file) and found.files.overrides.startswith(_PROFILE_FOLDER):
+            _say(_PROFILE_NOTE.format(file=found.files.overrides))
     if found.invalid_isins:
         _say(f"  Not valid ISIN from the broker ({len(found.invalid_isins)}):")
         for invalid in found.invalid_isins:

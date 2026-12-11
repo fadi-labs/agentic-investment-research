@@ -283,6 +283,7 @@ def test_overrides_are_numbered_from_one_in_the_order_of_the_file(
                     "match": {"name": "Synthetic Tech Inc"},
                     "isin": "US0000000010",
                     "exchange": "XNAS",
+                    "currency": "USD",
                 },
                 {"match": {"ticker": "SYNB"}, "etf_kind": "broad", "tags": ["ai"]},
                 {
@@ -303,7 +304,9 @@ def test_overrides_are_numbered_from_one_in_the_order_of_the_file(
         match="Synthetic Tech Inc",
         isin="US0000000010",
         exchange="XNAS",
+        currency="USD",
     )
+    assert second.currency is None
     # A kind alone means an ETF
     assert (second.position, second.match_on, second.match) == (2, "ticker", "SYNB")
     assert second.reference == ReferenceFields(
@@ -545,15 +548,38 @@ def test_a_group_of_transactions_only_is_listed_as_transactions_by_its_ticker() 
     assert group.override == "{match: {ticker: SYNSP}, isin: <ISIN>, exchange: <MIC>}"
 
 
-def test_a_transaction_without_a_currency_has_a_hint_and_no_override() -> None:
+def test_a_transaction_without_a_currency_is_listed_with_an_override_to_copy() -> None:
     store = MemoryStore(transaction_rows=(tx(1, type="dividend", isin="DK0000000019"),))
 
     (group,) = status_of(store).unresolved
 
     assert group.reason is Unresolved.MISSING_CURRENCY
-    assert group.override is None
-    assert group.hint is not None
-    assert "watchlist" in group.hint
+    assert group.override == "{match: {isin: DK0000000019}, currency: <CCY>}"
+    assert group.hint is None
+
+
+def test_the_currency_override_matches_on_the_ticker_and_asks_for_nothing_else() -> (
+    None
+):
+    store = MemoryStore(
+        transaction_rows=(tx(1, type="dividend", isin="US0000000010", ticker="SYNSP"),)
+    )
+
+    (group,) = status_of(store).unresolved
+
+    assert group.override == "{match: {ticker: SYNSP}, currency: <CCY>}"
+
+
+def test_an_override_with_a_currency_resolves_the_group_on_the_next_status() -> None:
+    store = MemoryStore(
+        transaction_rows=(tx(1, type="dividend", isin="US0000000010", ticker="SYNSP"),)
+    )
+    fix = OverrideEntry(position=1, match_on="ticker", match="SYNSP", currency="USD")
+
+    found = status_of(store, ResolutionConfig(overrides=(fix,)))
+
+    assert found.unresolved == ()
+    assert found.unused_overrides == ()
 
 
 def test_a_transaction_with_only_an_invalid_isin_has_a_hint_and_no_override() -> None:
@@ -1054,6 +1080,10 @@ def test_the_hash_is_a_sha256_that_follows_every_input() -> None:
     assert inputs_hash(ResolutionConfig(overrides=(OVERRIDE,)), MARKETS) != base
     changed = replace(OVERRIDE, exchange="XNAS")
     assert inputs_hash(ResolutionConfig(overrides=(changed,)), MARKETS) != inputs_hash(
+        ResolutionConfig(overrides=(OVERRIDE,)), MARKETS
+    )
+    priced = replace(OVERRIDE, currency="USD")
+    assert inputs_hash(ResolutionConfig(overrides=(priced,)), MARKETS) != inputs_hash(
         ResolutionConfig(overrides=(OVERRIDE,)), MARKETS
     )
     reference = replace(OVERRIDE, reference=ReferenceFields(type="stock"))

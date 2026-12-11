@@ -188,7 +188,7 @@ def read_status(loaded: LoadedSettings[Settings], clock: Clock) -> StatusReport:
             ZoneInfo(settings.markets.timezone),
         )
     files = StatusFiles(
-        overrides=area_file("instrument_overrides", loaded.profile),
+        overrides=area_file("instrument_overrides", loaded.profile, Path.cwd()),
         mappings_folder=settings.brokers.mappings_folder,
         mappings={m.broker: m.source for m in loaded.broker_mappings},
     )

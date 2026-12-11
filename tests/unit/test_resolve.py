@@ -1577,6 +1577,134 @@ def test_conflicting_overrides_leave_a_transaction_unresolved() -> None:
     assert link_of_tx(result).reason is Unresolved.CONFLICTING_OVERRIDES
 
 
+# An override's currency (research R3, step 3): it fills a missing price currency
+
+
+def spin_off(**changes: Any) -> TransactionSource:
+    return tx(type="corporate_action", ticker="SYNSP", **changes)
+
+
+def test_an_override_gives_the_currency_of_a_transaction_without_one() -> None:
+    fix = override(
+        match_on="ticker", match="SYNSP", isin=TECH, exchange="XNYS", currency="USD"
+    )
+
+    result = resolve(inputs(transactions=(spin_off(),), overrides=(fix,)))
+
+    link = link_of_tx(result)
+    assert link.identity == identity(TECH, "XNYS", "USD")
+    assert (link.isin_source, link.exchange_source) == (
+        Source.OVERRIDE,
+        Source.OVERRIDE,
+    )
+
+
+def test_without_the_override_currency_the_transaction_has_a_missing_currency() -> None:
+    fix = override(match_on="ticker", match="SYNSP", isin=TECH, exchange="XNYS")
+
+    result = resolve(inputs(transactions=(spin_off(),), overrides=(fix,)))
+
+    assert link_of_tx(result).reason is Unresolved.MISSING_CURRENCY
+
+
+def test_a_price_currency_of_the_broker_wins_over_the_override_currency() -> None:
+    fix = override(
+        match_on="ticker", match="SYNSP", isin=TECH, exchange="XNYS", currency="EUR"
+    )
+
+    result = resolve(
+        inputs(transactions=(spin_off(price_currency="USD"),), overrides=(fix,))
+    )
+
+    assert link_of_tx(result).identity == identity(TECH, "XNYS", "USD")
+
+
+def test_a_price_currency_that_is_not_a_code_is_replaced_by_the_override() -> None:
+    fix = override(
+        match_on="ticker", match="SYNSP", isin=TECH, exchange="XNYS", currency="USD"
+    )
+
+    result = resolve(
+        inputs(transactions=(spin_off(price_currency="usd"),), overrides=(fix,))
+    )
+
+    assert link_of_tx(result).identity == identity(TECH, "XNYS", "USD")
+
+
+def test_the_override_currency_comes_before_the_one_a_listing_gives() -> None:
+    eur = usd_row(currency="EUR", market_text="Synthetic Xetra", isin=TECH)
+    fix = override(match_on="ticker", match="SYNSP", isin=TECH, currency="USD")
+
+    result = resolve(inputs(eur, transactions=(spin_off(),), overrides=(fix,)))
+
+    assert link_of_tx(result).identity == identity(TECH, None, "USD")
+
+
+def test_an_override_currency_does_not_change_the_currency_of_a_holding() -> None:
+    fix = override(currency="EUR")
+
+    result = resolve(inputs(usd_row(isin=TECH), overrides=(fix,)))
+
+    assert link_of(result).identity == identity(TECH, "XNAS", "USD")
+
+
+def test_holding_overrides_with_different_currencies_do_not_conflict() -> None:
+    by_ticker = override(1, match_on="ticker", match="SYNT", currency="USD")
+    by_isin = override(2, match_on="isin", match=TECH, currency="EUR")
+    source = usd_row(isin=TECH, ticker="SYNT")
+
+    result = resolve(inputs(source, overrides=(by_ticker, by_isin)))
+
+    assert link_of(result).identity == identity(TECH, "XNAS", "USD")
+    assert notes_of(result, NoteKind.CONFLICTING_OVERRIDES) == []
+    assert result.notes == ()
+
+
+def test_an_override_currency_is_a_known_currency_of_the_isin_for_other_transactions() -> (
+    None
+):
+    fix = override(match_on="ticker", match="SYNSP", currency="USD")
+    first = spin_off(isin=TECH)
+    second = tx(2, type="dividend", isin=TECH)
+
+    result = resolve(inputs(transactions=(first, second), overrides=(fix,)))
+
+    assert link_of_tx(result, 1).identity == identity(TECH, None, "USD")
+    assert link_of_tx(result, 2).identity == identity(TECH, None, "USD")
+
+
+def test_overrides_with_different_currencies_conflict_when_one_is_needed() -> None:
+    first = override(1, match_on="ticker", match="SYNSP", isin=TECH, currency="USD")
+    second = override(2, match_on="isin", match=TECH, currency="EUR")
+    item = spin_off(isin=TECH)
+
+    result = resolve(inputs(transactions=(item,), overrides=(first, second)))
+
+    assert link_of_tx(result).reason is Unresolved.CONFLICTING_OVERRIDES
+    (note,) = notes_of(result, NoteKind.CONFLICTING_OVERRIDES)
+    assert note.positions == (1, 2)
+
+
+def test_overrides_with_different_currencies_do_not_conflict_when_not_needed() -> None:
+    first = override(1, match_on="ticker", match="SYNSP", isin=TECH, currency="USD")
+    second = override(2, match_on="isin", match=TECH, currency="EUR")
+    item = spin_off(isin=TECH, price_currency="DKK")
+
+    result = resolve(inputs(transactions=(item,), overrides=(first, second)))
+
+    assert link_of_tx(result).identity == identity(TECH, None, "DKK")
+    assert notes_of(result, NoteKind.CONFLICTING_OVERRIDES) == []
+
+
+def test_overrides_with_the_same_currency_do_not_conflict() -> None:
+    first = override(1, match_on="ticker", match="SYNSP", isin=TECH, currency="USD")
+    second = override(2, match_on="isin", match=TECH, currency="USD")
+
+    result = resolve(inputs(transactions=(spin_off(),), overrides=(first, second)))
+
+    assert link_of_tx(result).identity == identity(TECH, None, "USD")
+
+
 # The currency of a transaction without a price currency (research R3, step 3)
 
 

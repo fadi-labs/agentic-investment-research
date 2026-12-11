@@ -23,6 +23,17 @@ accounts:
 `tests/fixtures/synthetic/brokers/examplebroker/examplebroker.yaml`, which a test gives
 to the loaded settings. It is never added to `config/`.
 
+## Instrument overrides
+
+The exports give no instrument type, and the example broker's transactions have a
+Synthetic Motors Inc purchase without an ISIN. The synthetic entries in
+`config/profiles/demo.yaml` (area `instrument_overrides`), which the `demo` profile
+reads, give each instrument below its type (and `etf_kind` for the ETFs) and Motors its ISIN and
+exchange. With them importing the demo and the spec 008 samples leaves 0 unresolved
+sources, and every held instrument has a sleeve (spec 010, SC-001). Under `demo`,
+`status` names that profile file as the one to edit. The shipped
+`config/instrument_overrides.yaml` stays empty.
+
 ## Nordnet depot
 
 Currency DKK. The holdings export has no date: the import asks for one, and a test gives

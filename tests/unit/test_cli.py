@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -2407,8 +2408,7 @@ def test_status_shows_each_gap_under_its_own_heading(
                 0,
                 1,
                 None,
-                None,
-                "no override sets a currency",
+                "{match: {ticker: SYNSP}, currency: <CCY>}",
             ),
         ),
         invalid_isins=(InvalidIsinGroup("nordnet", "holdings", "Synthetic Fund"),),
@@ -2465,7 +2465,8 @@ def test_status_shows_each_gap_under_its_own_heading(
         " or:\n"
         "        - {match: {name: Synthetic Fund}, exchange: <MIC>}\n"
         "    nordnet transactions  SYNSP  missing_currency\n"
-        "      no override sets a currency\n"
+        "      add to config/local/instrument_overrides.yaml:\n"
+        "        - {match: {ticker: SYNSP}, currency: <CCY>}\n"
         "  Not valid ISIN from the broker (1):\n"
         '    nordnet holdings  "Synthetic Fund"\n'
         "  Overrides that replaced a broker ISIN (1):\n"
@@ -2576,6 +2577,116 @@ def test_status_names_the_files_that_were_read_and_not_fixed_paths(
     assert "add to settings/overrides.yaml:" in shown
     assert "config/brokers" not in shown
     assert "config/local/instrument_overrides" not in shown
+
+
+NOTE = (
+    "    Entries added to config/profiles/demo.yaml go under "
+    "instrument_overrides: instruments:"
+)
+
+
+def test_status_tells_where_entries_go_in_a_profile_file_only(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    group = UnresolvedGroup(
+        "nordnet",
+        "holdings",
+        "Synthetic Tech Inc",
+        None,
+        "USD",
+        Unresolved.MISSING_ISIN,
+        1,
+        0,
+        None,
+        OVERRIDE,
+    )
+    profile = StatusFiles(
+        overrides="config/profiles/demo.yaml",
+        mappings_folder="config/brokers",
+        mappings={"nordnet": "config/brokers/nordnet.yaml"},
+    )
+
+    other = replace(group, name="Synthetic Bank B", currency="DKK")
+    third = replace(group, name="Synthetic Fund", currency="EUR")
+
+    shown = show_instruments(
+        monkeypatch,
+        capsys,
+        status_step,
+        InstrumentStatus(empty=False, files=profile, held=3, unresolved=(group,)),
+    )
+
+    assert shown.splitlines()[3:] == [
+        '    nordnet holdings  "Synthetic Tech Inc"  USD  missing_isin',
+        "      add to config/profiles/demo.yaml:",
+        f"        - {OVERRIDE}",
+        NOTE,
+    ]
+    several = show_instruments(
+        monkeypatch,
+        capsys,
+        status_step,
+        InstrumentStatus(
+            empty=False, files=profile, held=3, unresolved=(group, other, third)
+        ),
+    )
+    assert several.count("instrument_overrides: instruments:") == 1
+    assert several.count("      add to config/profiles/demo.yaml:") == 3
+    assert several.splitlines()[-1] == NOTE  # after the last group
+    local = show_instruments(
+        monkeypatch,
+        capsys,
+        status_step,
+        InstrumentStatus(
+            empty=False, files=FILES, held=3, unresolved=(group, other, third)
+        ),
+    )
+    assert "instrument_overrides: instruments:" not in local
+
+
+def test_status_leaves_out_the_profile_note_when_no_group_has_an_add_to_line(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    profile = StatusFiles(
+        overrides="config/profiles/demo.yaml",
+        mappings_folder="config/brokers",
+        mappings={"nordnet": "config/brokers/nordnet.yaml"},
+    )
+    unknown = UnresolvedGroup(
+        "nordnet",
+        "holdings",
+        "Synthetic Fund",
+        None,
+        "EUR",
+        Unresolved.UNKNOWN_MARKET,
+        1,
+        0,
+        "Synthetic Paris",
+        "{match: {name: Synthetic Fund}, exchange: <MIC>}",
+    )
+    conflict = replace(
+        unknown,
+        name="Synthetic Tech Inc",
+        reason=Unresolved.CONFLICTING_OVERRIDES,
+        market=None,
+        override=None,
+    )
+
+    shown = show_instruments(
+        monkeypatch,
+        capsys,
+        status_step,
+        InstrumentStatus(
+            empty=False, files=profile, held=2, unresolved=(unknown, conflict)
+        ),
+    )
+
+    assert "add to config/profiles/demo.yaml:" not in shown
+    assert "instrument_overrides: instruments:" not in shown
 
 
 def test_status_offers_a_disabled_broker_only_the_override_and_says_when_it_applies(

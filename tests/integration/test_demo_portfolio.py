@@ -32,6 +32,7 @@ from agentic_investment_research.infrastructure.database.ledger import PostgresL
 from agentic_investment_research.interfaces import composition
 from agentic_investment_research.interfaces.cli import main as main_module
 from tests.brokers import SAMPLES, loaded_mapping
+from tests.integration.conftest import Query
 from tests.integration.test_import import use
 
 DEMO = Path(__file__).parents[1] / "fixtures/synthetic/demo"
@@ -49,11 +50,21 @@ def loaded(
     settings: object,
     monkeypatch: pytest.MonkeyPatch,
     restored_process: None,
+    query: Query,
+    request: pytest.FixtureRequest,
 ) -> LoadedSettings[Settings]:
     """The real settings, the README's accounts and the fixture example mapping."""
     monkeypatch.chdir(root)
     use(settings, monkeypatch)  # type: ignore[arg-type]
     monkeypatch.setenv("AIR_PORTFOLIO__ACCOUNTS", json.dumps(ACCOUNTS))
+    # The demo profile file holds the synthetic overrides of the demo portfolio, and
+    # the profile wants its database name to end in _demo
+    monkeypatch.setenv("AIR_PROFILE", "demo")
+    name = f"{settings.name}_demo"  # type: ignore[attr-defined]
+    monkeypatch.setenv("AIR_DATABASE__NAME", name)
+    request.addfinalizer(
+        lambda: query("postgres", f"drop database if exists {name} with (force)")
+    )
     found = composition.load_settings()
     assert [m.broker for m in found.broker_mappings] == ["nordnet"]
     result = replace(
@@ -260,3 +271,47 @@ def test_status_after_the_demo_shows_each_account_and_kind(
     )
     # What the instruments section says about the demo is tested with its overrides
     assert instruments.startswith("  ")
+
+
+# SC-001, REQ-018: the demo and the samples resolve completely with the demo overrides
+
+
+def test_the_demo_resolves_with_no_unresolved_source_and_a_sleeve_for_every_holding(
+    root: Path,
+    loaded: LoadedSettings[Settings],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    give(
+        root,
+        DEMO / "nordnet/transactions-2026-h1.csv",
+        DEMO / "nordnet/transactions-2026-q2-q3.csv",
+        DEMO / "nordnet/holdings.csv",
+        SAMPLES / "examplebroker/transactions.csv",
+        SAMPLES / "examplebroker/holdings.csv",
+        DEMO / "examplebroker/transactions.csv",
+        DEMO / "examplebroker/holdings.csv",
+    )
+    summary = run(loaded)
+    assert summary.succeeded
+    assert summary.instruments is not None
+    code, output = status(loaded, monkeypatch, capsys)
+    assert summary.instruments.unresolved == 0
+
+    _, _, instruments = output.partition("Instruments\n")
+    assert code == 0
+    assert "Unresolved" not in instruments
+    assert "No sleeve" not in instruments
+    assert "ETF without etf_kind" not in instruments
+    assert "Overrides that match nothing" not in instruments
+    assert instruments.startswith("  6 held, 0 on the watchlist, 0 benchmarks")
+
+
+def test_status_names_the_demo_profile_file_for_the_overrides(
+    loaded: LoadedSettings[Settings],
+) -> None:
+    """The demo overrides come from the profile file, so that is the one to edit."""
+    found = composition.read_status(loaded, FrozenClock(NOW)).instruments
+
+    assert found is not None
+    assert found.files.overrides == "config/profiles/demo.yaml"

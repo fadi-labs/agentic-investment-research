@@ -410,6 +410,7 @@ class InstrumentOverride(SettingsModel):
     match: OverrideMatch
     isin: Isin | None = None
     exchange: Market | None = None
+    currency: CurrencyCode | None = None  # for a transaction without a price currency
     type: InstrumentType | None = None
     etf_kind: EtfKind = None
     sector: Text | None = None
@@ -421,6 +422,7 @@ class InstrumentOverride(SettingsModel):
         settings = (
             self.isin,
             self.exchange,
+            self.currency,
             self.type,
             self.etf_kind,
             self.sector,
@@ -430,8 +432,8 @@ class InstrumentOverride(SettingsModel):
         if all(value is None for value in settings):
             raise PydanticCustomError(
                 "nothing_to_set",
-                "must set at least one of isin, exchange, type, etf_kind, sector, "
-                "country and tags",
+                "must set at least one of isin, exchange, currency, type, etf_kind, "
+                "sector, country and tags",
             )
         return self
 

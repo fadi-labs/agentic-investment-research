@@ -13,7 +13,7 @@ Entities, pure functions and tables for [spec.md](spec.md). Reasons are in [rese
 | `Link` | source, identity or None, reason or None, isin_source, exchange_source | Exactly one of identity and reason |
 | `Unresolved` (reason) | `missing_isin`, `ambiguous_isin`, `missing_market`, `unknown_market`, `ambiguous_exchange`, `missing_currency`, `conflicting_overrides` | |
 | `SleeveProblem` | `missing_type`, `no_sleeve_rule`, `conflicting_sleeve_rules` (with the tags) | |
-| `ResolutionInputs` | holding sources (ref, broker, account, name, isin, ticker, market text, currency, is_current), transaction sources (ref, broker, account, type, name, isin, ticker, price currency), overrides, watchlist entries, benchmarks, markets maps per broker, market lists, sleeve rules, stored instruments | Plain values; no settings object |
+| `ResolutionInputs` | holding sources (ref, broker, account, name, isin, ticker, market text, currency, is_current), transaction sources (ref, broker, account, type, name, isin, ticker, price currency), overrides (position, match, `isin`, `exchange`, `currency`, reference fields), watchlist entries, benchmarks, markets maps per broker, market lists, sleeve rules, stored instruments | Plain values; no settings object |
 | `Resolution` | instruments (stored ones changed, new ones, completed past ones), links, benchmarks, notes (`invalid_isin`, override replaced broker ISIN (also when the broker's was not valid), conflicts, unused overrides, `reference_disagrees` with the kinds of source that differ) | |
 
 Pure functions, each test-first:
