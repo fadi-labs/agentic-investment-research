@@ -179,6 +179,8 @@ Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status`
 
 **Non-goals:** values in the base currency (slice 7), returns and risk (Phase 4), tax.
 
+**Known case: a split with redemption shares (Nordnet).** Seen in real exports. A split with redemption ("Split med inlösen") is booked as a `transfer_in` of redemption shares with no cash. On the redemption day ("Indløsning") two rows follow: a `transfer_out` of those shares and a `corporate_action` row, each carrying the same cash amount; a `tax_withheld` row may follow days later, with the same quantity. The rebuild must treat the pair as one event: the shares leave once, the cash comes in once, and the `corporate_action` row's quantity is not shares. The cost basis of the original line is split between the new shares and the redemption shares. Add a synthetic sample of this sequence, with tests that the shares net to 0 and the cash is counted once. `scripts/sql/reconcile_holdings.sql` is the interim check until this slice.
+
 ```text
 /speckit-specify Phase 2, slice 6 "Ledger rebuild, lots and cost basis" from docs/phases/phase-02-data-foundation.md. Rebuild daily positions, cash and cost basis from the transaction ledger, keep one lot per purchase with average cost (default) or FIFO from analytics.yaml, compute realised results labelled "not a tax calculation", and reconcile against the latest holdings snapshot within analytics.reconcile_tolerance. Test against hand-calculated cases and with property tests. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-052, FR-053, NFR-030, NFR-031, ADR-0005.
 ```
