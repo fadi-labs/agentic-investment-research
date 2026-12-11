@@ -21,6 +21,7 @@ allowed_fields:
   - instruments_unresolved
   - links_changed
   - skipped
+  - isin_gaps
   - error_type
   - error_location
 tracing:

@@ -27,6 +27,7 @@ from agentic_investment_research.domain.broker_export import (
     TransactionRow,
     TransactionType,
 )
+from agentic_investment_research.domain.instruments import FillCandidate, isin_is_valid
 from agentic_investment_research.domain.portfolio import (
     ImportFile,
     PortfolioSnapshot,
@@ -243,6 +244,20 @@ class FakeSession:
             if t.account_broker == account.broker and t.row.dedup_key in keys
         }
 
+    def fill_candidates(self, account: StoredAccount) -> tuple[FillCandidate, ...]:
+        return tuple(
+            FillCandidate(
+                name=t.row.name,
+                ticker=t.row.ticker,
+                isin=t.row.isin,
+                price_currency=t.row.price.currency if t.row.price else None,
+            )
+            for t in self._state.transactions
+            if t.account_broker == account.broker
+            and t.row.isin is not None
+            and isin_is_valid(t.row.isin)
+        )
+
     def add_transactions(
         self,
         account: StoredAccount,
@@ -349,7 +364,9 @@ def holding(row: int, **changes: object) -> HoldingRow:
         "row_number": row,
         "account_ref": None,
         "name": f"Synthetic Holding {row}",
-        "isin": None,
+        # Valid, so that the holding needs no override (spec 011); tests of a gap
+        # pass `isin=None`
+        "isin": "DK0000000019",
         "ticker": None,
         "exchange": None,
         "currency": "DKK",

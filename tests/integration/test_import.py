@@ -65,7 +65,7 @@ from agentic_investment_research.infrastructure.database.ledger import (
 from agentic_investment_research.interfaces import composition
 from agentic_investment_research.interfaces.cli import main as main_module
 from agentic_investment_research.interfaces.cli.main import main
-from tests.brokers import HASH_KEY, SAMPLES, loaded_mapping
+from tests.brokers import HASH_KEY, SAMPLES, loaded_mapping, write_overrides
 from tests.integration.conftest import Query
 
 NOW = datetime(2026, 12, 9, 20, 15, tzinfo=UTC)
@@ -100,6 +100,9 @@ def loaded(
     """The real settings with one Nordnet account, in a temporary folder."""
     monkeypatch.chdir(root)
     use(settings, monkeypatch)
+    # The samples keep their gaps, which spec 011 holds back unless an override closes
+    # them: these tests import the samples for other reasons
+    write_overrides(root)
     return configured([NORDNET])
 
 
@@ -726,6 +729,7 @@ def test_nothing_sensitive_reaches_logs_spans_reports_or_other_columns(
             "instruments_unresolved",
             "links_changed",
             "skipped",
+            "isin_gaps",
         }, line
     (command,) = [span for span in spans if span["name"] == "import"]
     assert command["attributes"]["command"] == "import"
@@ -814,6 +818,7 @@ def with_examplebroker(
     monkeypatch.chdir(root)
     use(settings, monkeypatch)
     monkeypatch.setenv("AIR_BROKERS__ENABLED", '["nordnet", "examplebroker"]')
+    write_overrides(root)  # for the gaps of the samples (spec 011)
     return configured(accounts)
 
 

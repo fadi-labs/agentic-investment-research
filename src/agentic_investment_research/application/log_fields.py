@@ -52,7 +52,7 @@ _ACCEPTED: dict[LogFieldName, tuple[str, ...]] = {
     "profile": PROFILES,
     "outcome": get_args(Outcome),
 }
-# The counts of one resolution run (`skipped` is 0 or 1). A count is a plain whole
+# The counts of one resolution run (`skipped` is 0 or 1) and the ISIN gaps of an import. A count is a plain whole
 # number, which holds no name, ISIN or amount; anything else under these names is
 # left out.
 COUNT_FIELDS: tuple[LogFieldName, ...] = (
@@ -62,6 +62,7 @@ COUNT_FIELDS: tuple[LogFieldName, ...] = (
     "instruments_unresolved",
     "links_changed",
     "skipped",
+    "isin_gaps",
 )
 _MAX_COUNT = 1_000_000  # not a setting: the largest number that is taken for a count
 

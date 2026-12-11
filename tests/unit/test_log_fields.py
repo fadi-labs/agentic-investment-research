@@ -25,6 +25,7 @@ TABLE = [
     "instruments_unresolved",
     "links_changed",
     "skipped",
+    "isin_gaps",
     "error_type",
     "error_location",
 ]
@@ -36,6 +37,7 @@ COUNTS = [
     "instruments_unresolved",
     "links_changed",
     "skipped",
+    "isin_gaps",  # spec 011, research R9: the ISIN gaps of one import
 ]
 FITTING = {
     "event": [

@@ -33,6 +33,7 @@ from agentic_investment_research.domain.broker_export import (
     TransactionRow,
     TransactionType,
 )
+from agentic_investment_research.domain.instruments import FillCandidate
 from agentic_investment_research.domain.portfolio import (
     AsOfSource,
     FailureReason,
@@ -1102,3 +1103,64 @@ def test_more_keys_than_one_statement_can_take(ledger: PostgresLedger) -> None:
     assert sorted(found) == sorted(r.dedup_key for r in rows[: MANY // 2])
     assert len(everything) == MANY
     assert everything[rows[-1].dedup_key] == rows[-1]
+
+
+# Fill candidates (spec 011, research R5)
+
+
+def test_fill_candidates_are_the_accounts_transactions_with_a_valid_isin(
+    ledger: PostgresLedger,
+) -> None:
+    valid = replace(
+        FULL_TRANSACTION,
+        dedup_key="nordnet:id:900000010",
+        isin="US0000000010",
+        ticker="SYNT",
+        name="Synthetic Tech Inc",
+        price=Amount(Decimal("171.020"), "USD"),
+    )
+    no_price = replace(
+        BARE_TRANSACTION,
+        dedup_key="nordnet:id:900000011",
+        isin="DK0000000019",
+        ticker=None,
+        name="Synthetic Bank A/S",
+        price=None,
+    )
+    invalid = replace(
+        FULL_TRANSACTION, dedup_key="nordnet:id:900000012", isin="US0000000011"
+    )
+    without = replace(BARE_TRANSACTION, dedup_key="nordnet:id:900000013")
+    other = replace(valid, dedup_key="examplebroker:id:1", isin="IE0000000012")
+    with ledger.unit_of_work() as session:
+        nordnet = new_account(session)
+        file_id = session.add_import_file(record(), nordnet)
+        session.add_transactions(nordnet, file_id, [valid, no_price, invalid, without])
+        examplebroker = session.create_account("examplebroker", NOW)
+        other_file = session.add_import_file(
+            record(broker="examplebroker", file_hash="c" * 64), examplebroker
+        )
+        session.add_transactions(examplebroker, other_file, [other])
+        empty = session.create_account("emptybroker", NOW)
+
+    with ledger.unit_of_work() as session:
+        found = session.fill_candidates(nordnet)
+        others = session.fill_candidates(examplebroker)
+        none = session.fill_candidates(empty)
+
+    assert sorted(found, key=lambda c: c.isin) == [
+        FillCandidate(
+            name="Synthetic Bank A/S",
+            ticker=None,
+            isin="DK0000000019",
+            price_currency=None,
+        ),
+        FillCandidate(
+            name="Synthetic Tech Inc",
+            ticker="SYNT",
+            isin="US0000000010",
+            price_currency="USD",
+        ),
+    ]
+    assert [c.isin for c in others] == ["IE0000000012"]
+    assert none == ()

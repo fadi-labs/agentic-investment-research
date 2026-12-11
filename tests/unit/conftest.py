@@ -77,6 +77,28 @@ def documented() -> dict[str, dict[str, Any]]:
             "failed_folder": "data/imports/failed",
             "max_file_mb": 20,
             "stale_after_days": 7,
+            "lookup_links": [
+                {
+                    "label": "Nasdaq-listed US symbols (no ISINs)",
+                    "url": "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt",
+                },
+                {
+                    "label": "Other US-listed symbols (no ISINs)",
+                    "url": "https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt",
+                },
+                {
+                    "label": "ESMA register of instruments (ISINs, EU and Denmark)",
+                    "url": "https://registers.esma.europa.eu/publication/searchRegister?core=esma_registers_firds",
+                },
+                {
+                    "label": "Nasdaq Nordic shares",
+                    "url": "https://www.nasdaqomxnordic.com/shares",
+                },
+                {
+                    "label": "Xetra instrument lists",
+                    "url": "https://www.xetra.com/xetra-en/instruments",
+                },
+            ],
             "account_hash_key": None,
         },
         "providers": {
@@ -320,6 +342,7 @@ def documented() -> dict[str, dict[str, Any]]:
                 "instruments_unresolved",
                 "links_changed",
                 "skipped",
+                "isin_gaps",
                 "error_type",
                 "error_location",
             ],

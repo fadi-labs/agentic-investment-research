@@ -25,6 +25,7 @@ from agentic_investment_research.domain.broker_export import (
     TransactionRow,
     TransactionType,
 )
+from agentic_investment_research.domain.instruments import FillCandidate, isin_is_valid
 from agentic_investment_research.domain.portfolio import (
     AsOfSource,
     FailureReason,
@@ -255,6 +256,25 @@ class PostgresSession:
                 row=_transaction(row),
             )
             for row in found
+        )
+
+    def fill_candidates(self, account: StoredAccount) -> tuple[FillCandidate, ...]:
+        """The name, ticker, ISIN and price currency of the account's transactions
+        that have a valid ISIN, each combination once (spec 011, research R5)."""
+        columns = transactions.c
+        found = self._connection.execute(
+            select(columns.name, columns.ticker, columns.isin, columns.price_currency)
+            .where(columns.account_id == account.key, columns.isin.is_not(None))
+            .order_by(columns.id)
+        )
+        distinct = dict.fromkeys(
+            (row.name, row.ticker, row.isin, row.price_currency)
+            for row in found
+            if isin_is_valid(row.isin)
+        )
+        return tuple(
+            FillCandidate(name=n, ticker=t, isin=i, price_currency=c)
+            for n, t, i, c in distinct
         )
 
     # Status

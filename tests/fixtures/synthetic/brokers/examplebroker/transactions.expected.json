@@ -280,5 +280,75 @@
     "cancelled_on": null,
     "pair_ref": null,
     "text": "Synthetic merger"
+  },
+  {
+    "row_number": 13,
+    "dedup_key": "examplebroker:fp:f6356479adf264a8ef34d21f4c80c41e9fdc6ac985745bbe525c73dd7eeae69d:1",
+    "broker_txn_id": null,
+    "account_ref": "462b72537a09d3f1415da11f76b144c220bc4e46c2f07a9fad9ffdab9050b3cf",
+    "trade_date": "2026-04-20",
+    "settle_date": "2026-04-22",
+    "booking_date": null,
+    "type": "buy",
+    "reversal": false,
+    "isin": "US0000000044",
+    "ticker": "SYND",
+    "name": "Synthetic Dual Corp",
+    "quantity": "5",
+    "price": {
+      "value": "40.00",
+      "currency": "USD"
+    },
+    "fees": {
+      "value": "1.50",
+      "currency": "EUR"
+    },
+    "brokerage": null,
+    "cost_basis": null,
+    "realised_result": null,
+    "amount": {
+      "value": "-184.63",
+      "currency": "EUR"
+    },
+    "fx_rate": "1.0921",
+    "fx_direction": "price_per_amount",
+    "cancelled_on": null,
+    "pair_ref": null,
+    "text": "Synthetic purchase"
+  },
+  {
+    "row_number": 14,
+    "dedup_key": "examplebroker:fp:4ed0ad138971ed5c73139d78479ef7eff62ea8d35fdc9c5b5aad804f329f4d37:1",
+    "broker_txn_id": null,
+    "account_ref": "462b72537a09d3f1415da11f76b144c220bc4e46c2f07a9fad9ffdab9050b3cf",
+    "trade_date": "2026-04-22",
+    "settle_date": "2026-04-24",
+    "booking_date": null,
+    "type": "buy",
+    "reversal": false,
+    "isin": "US0000000051",
+    "ticker": "SYND",
+    "name": "Synthetic Dual Corp",
+    "quantity": "7",
+    "price": {
+      "value": "40.50",
+      "currency": "USD"
+    },
+    "fees": {
+      "value": "1.50",
+      "currency": "EUR"
+    },
+    "brokerage": null,
+    "cost_basis": null,
+    "realised_result": null,
+    "amount": {
+      "value": "-261.09",
+      "currency": "EUR"
+    },
+    "fx_rate": "1.0921",
+    "fx_direction": "price_per_amount",
+    "cancelled_on": null,
+    "pair_ref": null,
+    "text": "Synthetic purchase"
   }
 ]

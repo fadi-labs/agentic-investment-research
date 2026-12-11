@@ -53,6 +53,7 @@ __all__ = [
     "run_import",
     "start_command_log",
     "start_command_span",
+    "status_files",
 ]
 _logger = logging.getLogger(__name__)
 _UNEXPECTED_ERROR: Event = "unexpected_error"
@@ -94,6 +95,16 @@ def _markets_of(loaded: LoadedSettings[Settings]) -> dict[str, dict[str, str]]:
     return {m.broker: dict(m.mapping.markets) for m in loaded.broker_mappings}
 
 
+def status_files(loaded: LoadedSettings[Settings]) -> StatusFiles:
+    """The files where the investor makes the changes that `status` and `import`
+    suggest: the ones the settings are read from for the active profile."""
+    return StatusFiles(
+        overrides=area_file("instrument_overrides", loaded.profile, Path.cwd()),
+        mappings_folder=loaded.settings.brokers.mappings_folder,
+        mappings={m.broker: m.source for m in loaded.broker_mappings},
+    )
+
+
 def run_import(
     loaded: LoadedSettings[Settings], confirm_as_of: ConfirmAsOf, clock: Clock
 ) -> ImportSummary:
@@ -122,6 +133,8 @@ def run_import(
         clock,
     )
     reader = MappingExportReader(loaded.broker_mappings, brokers.account_hash_key)
+    config = ResolutionConfig.from_settings(settings)
+    markets = _markets_of(loaded)
     with store.exclusive():
         summary = import_exports(
             folder=folder,
@@ -133,15 +146,16 @@ def run_import(
             accounts=settings.portfolio.accounts,
             max_file_mb=brokers.max_file_mb,
             imports_days=settings.retention.imports_days,
+            overrides=config.overrides,
+            markets=markets,
         )
         # Also when no file was imported: the settings may have changed
-        markets = _markets_of(loaded)
         try:
             resolved = resolve_instruments(
                 PostgresInstrumentStore(settings.database),
                 clock,
                 markets=markets,
-                config=ResolutionConfig.from_settings(settings),
+                config=config,
             )
         except Exception as error:
             # Only the type and place are logged. The imports stay stored
@@ -187,12 +201,9 @@ def read_status(loaded: LoadedSettings[Settings], clock: Clock) -> StatusReport:
             clock,
             ZoneInfo(settings.markets.timezone),
         )
-    files = StatusFiles(
-        overrides=area_file("instrument_overrides", loaded.profile, Path.cwd()),
-        mappings_folder=settings.brokers.mappings_folder,
-        mappings={m.broker: m.source for m in loaded.broker_mappings},
+    found = instrument_status(
+        store, markets=markets, files=status_files(loaded), config=config
     )
-    found = instrument_status(store, markets=markets, files=files, config=config)
     return replace(report, instruments=replace(found, import_running=running))
 
 

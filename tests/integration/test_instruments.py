@@ -11,14 +11,19 @@ from pathlib import Path
 
 import pytest
 
+from agentic_investment_research.application import importing
 from agentic_investment_research.application.importing import ImportSummary
 from agentic_investment_research.application.instruments import StatusFiles
 from agentic_investment_research.application.settings import LoadedSettings
-from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.application.settings_models import (
+    DatabaseSettings,
+    Settings,
+)
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.database.ledger import PostgresLedger
 from agentic_investment_research.interfaces import composition
 from agentic_investment_research.interfaces.cli.main import main
+from tests.brokers import SC001_OVERRIDES
 from tests.integration.conftest import Query
 from tests.integration.test_import import (
     NORDNET,
@@ -27,8 +32,8 @@ from tests.integration.test_import import (
     configured,
     put,
     run_import,
+    use,
 )
-from tests.integration.test_import import loaded as loaded  # noqa: F401
 
 TABLES = ("instruments", "instrument_links", "benchmarks", "instrument_resolution")
 MARKETS = """markets:
@@ -36,6 +41,31 @@ MARKETS = """markets:
   Synthetic Nasdaq: XNAS
   Synthetic Xetra: XETR
 """
+
+
+@pytest.fixture
+def loaded(
+    root: Path,
+    settings: DatabaseSettings,
+    monkeypatch: pytest.MonkeyPatch,
+    restored_process: None,
+) -> LoadedSettings[Settings]:
+    """The real settings with one Nordnet account and no override: unlike the other
+    importers of the samples, these tests look at the gaps themselves."""
+    monkeypatch.chdir(root)
+    use(settings, monkeypatch)
+    return configured([NORDNET])
+
+
+@pytest.fixture(autouse=True)
+def stored_before_spec_011(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests look at how resolution treats rows without an ISIN, which `import`
+    no longer lets in (spec 011). Such rows still exist where they were stored before,
+    and `status` keeps listing them (REQ-008), so the import's gap checks are left off
+    here, as they were when those rows were stored. The gap checks are tested in
+    `test_isin_gaps.py`."""
+    for check in ("transaction_gaps", "holding_gaps"):
+        monkeypatch.setattr(f"{importing.__name__}.{check}", lambda *a, **k: ())
 
 
 @pytest.fixture
@@ -600,15 +630,6 @@ def test_each_planted_gap_is_listed_with_its_override_and_the_override_resolves_
     assert resolved.unresolved == ()
     assert resolved.held == 4
     assert resolved.unused_overrides == ()
-
-
-SC001_OVERRIDES = """instruments:
-  - {match: {name: Synthetic Tech Inc}, isin: US0000000010, exchange: XNAS, type: stock}
-  - {match: {ticker: SYNSP}, isin: US0000000036, exchange: XNYS, currency: USD, type: stock}
-  - {match: {isin: DK0000000019}, type: stock}
-  - {match: {isin: IE0000000012}, type: etf, etf_kind: broad}
-  - {match: {isin: DK0000000027}, type: etf, etf_kind: broad}
-"""
 
 
 def sc001_report(

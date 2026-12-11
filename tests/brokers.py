@@ -221,3 +221,33 @@ def loaded_mapping(broker: str) -> LoadedMapping:
     source = MAPPING_FILES[broker]
     values = parse_yaml((ROOT / source).read_text(encoding="utf-8"))
     return LoadedMapping(broker, source, BrokerMapping.model_validate(values))
+
+
+# The overrides that close the planted ISIN gaps of the shared Nordnet samples (the US
+# stock without an ISIN, the SYNSP corporate action) and give their instruments a type
+# (spec 010, SC-001). Every ISIN is made up, with a valid check digit
+SC001_OVERRIDES = """instruments:
+  - {match: {name: Synthetic Tech Inc}, isin: US0000000010, exchange: XNAS, type: stock}
+  - {match: {ticker: SYNSP}, isin: US0000000036, exchange: XNYS, currency: USD, type: stock}
+  - {match: {isin: DK0000000019}, type: stock}
+  - {match: {isin: IE0000000012}, type: etf, etf_kind: broad}
+  - {match: {isin: DK0000000027}, type: etf, etf_kind: broad}
+"""
+
+# Those of Nordnet, and the gaps of the example broker samples: the holdings without
+# an ISIN (SYNS), with an invalid one (SYNX) and with two ISINs that fit (SYND, two
+# purchases with different ISINs), spec 011, REQ-009. Tests that import the shared
+# samples for other behaviour write this file, so that the samples import
+SAMPLE_OVERRIDES = (
+    SC001_OVERRIDES
+    + """  - {match: {ticker: SYNM}, isin: US0000000036, exchange: XNYS, currency: USD}
+  - {match: {name: Synthetic Small Cap}, isin: SE0000000010, exchange: XSTO, type: stock}
+  - {match: {name: Synthetic Bad Check Fund}, isin: LU0000000058, exchange: XPAR, type: etf}
+  - {match: {name: Synthetic Dual Corp}, isin: US0000000044, exchange: XNYS, currency: USD}
+"""
+)
+
+
+def write_overrides(root: Path, text: str = SAMPLE_OVERRIDES) -> None:
+    """Write the overrides file of a test settings copy (`config/` of `root`)."""
+    (root / "config/instrument_overrides.yaml").write_text(text, encoding="utf-8")

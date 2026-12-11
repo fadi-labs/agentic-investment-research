@@ -608,6 +608,8 @@ def test_a_whole_import_logs_no_name_hash_account_or_cell(
         ],
         max_file_mb=1,
         imports_days=30,
+        overrides=(),
+        markets={},
     )
 
     written = lines()
@@ -637,6 +639,7 @@ COUNTS = {
     "instruments_unresolved": 3,
     "links_changed": 9,
     "skipped": 1,
+    "isin_gaps": 4,
 }
 
 
