@@ -904,6 +904,42 @@ def test_every_group_gets_values_and_a_target_with_no_bars_gets_no_history(
     assert own.result.reason is Unavailable.OWN_BENCHMARK
 
 
+def test_a_benchmark_set_later_without_bars_replaces_no_benchmark(
+    documented: Documented,
+) -> None:
+    # US4-AS3: once a benchmark is set, its missing history is the reason, even when an
+    # earlier `no_benchmark` value has the same bars
+    held = listed(1)
+    first = build(documented, held, answers=scripted([daily(260)], ["[]"]))
+    first.run()
+    key = ("relative_strength", "", (("lookback_days", 63),))
+    assert values(first, 1)[key].result.reason is Unavailable.NO_BENCHMARK
+
+    benchmark = listed(1, first=2, held=False, benchmark_markets=("XCSE",))
+    later = build(
+        documented,
+        held,
+        benchmark,
+        answers=scripted([daily(260)], ["[]"]),
+        history_store=first.history_store,
+        **limit(2),
+    )
+    later.run()
+
+    reasons = [
+        row.result.reason
+        for row in later.history_store.indicators
+        if row.instrument_id == 1 and row.result.name == "relative_strength"
+    ]
+    assert reasons == [Unavailable.NO_BENCHMARK, Unavailable.BENCHMARK_HISTORY]
+    current = [
+        row
+        for row in later.history_store.current_indicators(adjusted=True)
+        if row.instrument_id == 1 and row.result.name == "relative_strength"
+    ]
+    assert [row.result.reason for row in current] == [Unavailable.BENCHMARK_HISTORY]
+
+
 def test_a_split_list_that_was_never_fetched_gives_splits_pending(
     documented: Documented,
 ) -> None:

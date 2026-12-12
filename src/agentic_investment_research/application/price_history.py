@@ -489,11 +489,10 @@ def compute_and_store_indicators(
         as_of = own.bars[-1].as_of if own.bars else latest or run.closed_day(calendar)
         source = own.source(target.source)
         base = series_key(own.bars, own.events, adjustment=own.adjustment)
+        # No benchmark (None) and a benchmark with no bars (()) must give different
+        # keys, or a later `benchmark_history` hits the earlier `no_benchmark` row
         compared_key = series_key(
-            own.bars,
-            own.events,
-            benchmark_bars if benchmark_bars is not None else (),
-            adjustment=own.adjustment,
+            own.bars, own.events, benchmark_bars, adjustment=own.adjustment
         )
         against = (
             None if other is None or compared is None else compared.source(other.source)
