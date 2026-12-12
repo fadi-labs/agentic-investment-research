@@ -1,2 +1,4 @@
 # Synthetic placeholder key in the slice 006 quickstart, replaced in a later commit
 1ba4e1918eaa8019d4bf93ccb2e6aa31bf7985fe:specs/006-health-compose-stack/quickstart.md:finnhub-access-token:30
+# False positive in slice 013: `key, computed_at=NOW` read as an API key assignment; the variable is renamed in a later commit
+d6b8d2e0059749b53511b19588ad9b3413ae0830:tests/integration/test_price_history_store.py:generic-api-key:925

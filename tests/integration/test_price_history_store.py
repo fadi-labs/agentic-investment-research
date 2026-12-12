@@ -161,7 +161,7 @@ def test_migration_0005_applies_on_slice_4_rows_and_sets_volume_adjusted(
     query("postgres", f"create database {settings.name}")
     upgrade_to(settings, "0004")
     with connected(settings) as connection:
-        key = an_instrument(connection)
+        owner = an_instrument(connection)
         # Rows as slice 4 stored them, with no high, low or `volume_adjusted`
         for source, volume in (
             ("eodhd", 5),
@@ -171,7 +171,7 @@ def test_migration_0005_applies_on_slice_4_rows_and_sets_volume_adjusted(
             add(
                 connection,
                 "price_points",
-                instrument_id=key,
+                instrument_id=owner,
                 as_of=date(2026, 12, 10),
                 close=Decimal("101.25"),
                 volume=volume,
@@ -234,26 +234,28 @@ def test_each_new_check_of_price_points_refuses_a_bad_row(
     migrated: DatabaseSettings, bad: dict[str, Any]
 ) -> None:
     with connected(migrated) as connection:
-        key = an_instrument(connection)
+        owner = an_instrument(connection)
         with pytest.raises((errors.CheckViolation, errors.NotNullViolation)):
-            add(connection, "price_points", **price(key, **bad))
+            add(connection, "price_points", **price(owner, **bad))
 
 
 def test_a_bar_with_a_high_and_a_low_around_the_close_is_accepted(
     migrated: DatabaseSettings,
 ) -> None:
     with connected(migrated) as connection:
-        key = an_instrument(connection)
+        owner = an_instrument(connection)
         add(
             connection,
             "price_points",
-            **price(key, high=Decimal("102"), low=Decimal("100"), volume_adjusted=True),
+            **price(
+                owner, high=Decimal("102"), low=Decimal("100"), volume_adjusted=True
+            ),
         )
         add(
             connection,
             "price_points",
             **price(
-                key,
+                owner,
                 as_of=date(2026, 12, 9),
                 high=Decimal("101.25"),
                 low=Decimal("101.25"),
@@ -273,10 +275,10 @@ def test_a_bar_that_differs_in_high_low_or_volume_adjusted_is_a_new_row(
     migrated: DatabaseSettings, changes: dict[str, Any]
 ) -> None:
     with connected(migrated) as connection:
-        key = an_instrument(connection)
-        add(connection, "price_points", **price(key))
+        owner = an_instrument(connection)
+        add(connection, "price_points", **price(owner))
 
-        add(connection, "price_points", **price(key, **changes))
+        add(connection, "price_points", **price(owner, **changes))
 
         assert connection.execute("select count(*) from price_points").fetchone() == (
             2,
@@ -287,8 +289,8 @@ def test_the_same_bar_twice_is_refused_by_the_unique_key(
     migrated: DatabaseSettings,
 ) -> None:
     with connected(migrated) as connection:
-        key = an_instrument(connection)
-        bar = price(key, high=Decimal("102"), low=Decimal("100"), volume=5)
+        owner = an_instrument(connection)
+        bar = price(owner, high=Decimal("102"), low=Decimal("100"), volume=5)
         add(connection, "price_points", **bar)
 
         with pytest.raises(errors.UniqueViolation):
@@ -312,8 +314,8 @@ def test_each_check_of_split_lists_refuses_a_bad_row(
     migrated: DatabaseSettings, bad: dict[str, Any]
 ) -> None:
     with connected(migrated) as connection:
-        key = an_instrument(connection)
-        row = split_list(key)
+        owner = an_instrument(connection)
+        row = split_list(owner)
         row.update(bad)
         with pytest.raises(
             (errors.CheckViolation, errors.ForeignKeyViolation, errors.NotNullViolation)
@@ -325,16 +327,16 @@ def test_a_split_list_is_kept_once_per_instrument_source_and_content(
     migrated: DatabaseSettings,
 ) -> None:
     with connected(migrated) as connection:
-        key = an_instrument(connection)
-        add(connection, "split_lists", **split_list(key))
+        owner = an_instrument(connection)
+        add(connection, "split_lists", **split_list(owner))
 
-        add(connection, "split_lists", **split_list(key, content_key=key_of("other")))
-        add(connection, "split_lists", **split_list(key, source="twelvedata"))
+        add(connection, "split_lists", **split_list(owner, content_key=key_of("other")))
+        add(connection, "split_lists", **split_list(owner, source="twelvedata"))
         with pytest.raises(errors.UniqueViolation):
             add(
                 connection,
                 "split_lists",
-                **split_list(key, retrieved_at=datetime.now(UTC)),
+                **split_list(owner, retrieved_at=datetime.now(UTC)),
             )
 
 
@@ -354,8 +356,8 @@ def test_each_check_of_split_events_refuses_a_bad_row(
     migrated: DatabaseSettings, bad: dict[str, Any]
 ) -> None:
     with connected(migrated) as connection:
-        key = an_instrument(connection)
-        listed = add(connection, "split_lists", **split_list(key))
+        owner = an_instrument(connection)
+        listed = add(connection, "split_lists", **split_list(owner))
         row = {
             "split_list_id": listed,
             "ex_date": date(2026, 7, 24),
@@ -371,8 +373,8 @@ def test_split_events_keep_exact_non_standard_ratios_once_per_ex_date(
     migrated: DatabaseSettings,
 ) -> None:
     with connected(migrated) as connection:
-        key = an_instrument(connection)
-        listed = add(connection, "split_lists", **split_list(key))
+        owner = an_instrument(connection)
+        listed = add(connection, "split_lists", **split_list(owner))
         add(
             connection,
             "split_events",
@@ -412,21 +414,21 @@ def test_each_check_of_price_histories_refuses_a_bad_row(
     migrated: DatabaseSettings, bad: dict[str, Any]
 ) -> None:
     with connected(migrated) as connection:
-        key = an_instrument(connection)
+        owner = an_instrument(connection)
         with pytest.raises((errors.CheckViolation, errors.NotNullViolation)):
-            add(connection, "price_histories", **history(key, **bad))
+            add(connection, "price_histories", **history(owner, **bad))
 
 
 def test_a_history_state_is_kept_once_per_instrument_and_source_and_can_change(
     migrated: DatabaseSettings,
 ) -> None:
     with connected(migrated) as connection:
-        key = an_instrument(connection)
-        add(connection, "price_histories", **history(key))
-        add(connection, "price_histories", **history(key, source="twelvedata"))
+        owner = an_instrument(connection)
+        add(connection, "price_histories", **history(owner))
+        add(connection, "price_histories", **history(owner, source="twelvedata"))
 
         with pytest.raises(errors.UniqueViolation):
-            add(connection, "price_histories", **history(key))
+            add(connection, "price_histories", **history(owner))
         connection.execute("update price_histories set state = 'limited'")
 
 
@@ -451,9 +453,9 @@ def test_each_check_of_indicator_values_refuses_a_bad_row(
     migrated: DatabaseSettings, bad: dict[str, Any]
 ) -> None:
     with connected(migrated) as connection:
-        key = an_instrument(connection)
+        owner = an_instrument(connection)
         with pytest.raises((errors.CheckViolation, errors.NotNullViolation)):
-            add(connection, "indicator_values", **indicator(key, **bad))
+            add(connection, "indicator_values", **indicator(owner, **bad))
 
 
 @pytest.mark.parametrize(
@@ -474,22 +476,22 @@ def test_the_status_of_an_indicator_value_must_match_its_value_and_reason(
     migrated: DatabaseSettings, bad: dict[str, Any]
 ) -> None:
     with connected(migrated) as connection:
-        key = an_instrument(connection)
+        owner = an_instrument(connection)
         with pytest.raises(errors.CheckViolation, match="status_matches_value"):
-            add(connection, "indicator_values", **indicator(key, **bad))
+            add(connection, "indicator_values", **indicator(owner, **bad))
 
 
 def test_valid_indicator_values_are_accepted_and_keep_their_exact_decimals(
     migrated: DatabaseSettings,
 ) -> None:
     with connected(migrated) as connection:
-        key = an_instrument(connection)
-        add(connection, "indicator_values", **indicator(key))
+        owner = an_instrument(connection)
+        add(connection, "indicator_values", **indicator(owner))
         add(
             connection,
             "indicator_values",
             **indicator(
-                key,
+                owner,
                 parameters=Jsonb({"period": 200}),
                 parameters_key='{"period":200}',
                 status="unavailable",
@@ -502,7 +504,7 @@ def test_valid_indicator_values_are_accepted_and_keep_their_exact_decimals(
         add(
             connection,
             "indicator_values",
-            **indicator(key, name="macd", component="line", value=Decimal("-0.5")),
+            **indicator(owner, name="macd", component="line", value=Decimal("-0.5")),
         )
 
         assert connection.execute(
@@ -514,22 +516,24 @@ def test_an_indicator_value_is_kept_once_per_its_inputs(
     migrated: DatabaseSettings,
 ) -> None:
     with connected(migrated) as connection:
-        key = an_instrument(connection)
-        add(connection, "indicator_values", **indicator(key))
+        owner = an_instrument(connection)
+        add(connection, "indicator_values", **indicator(owner))
 
-        add(connection, "indicator_values", **indicator(key, series_key=key_of("new")))
-        add(connection, "indicator_values", **indicator(key, as_of=date(2026, 12, 9)))
+        add(
+            connection, "indicator_values", **indicator(owner, series_key=key_of("new"))
+        )
+        add(connection, "indicator_values", **indicator(owner, as_of=date(2026, 12, 9)))
         add(
             connection,
             "indicator_values",
-            **indicator(key, parameters_key='{"period":21}'),
+            **indicator(owner, parameters_key='{"period":21}'),
         )
-        add(connection, "indicator_values", **indicator(key, component="line"))
+        add(connection, "indicator_values", **indicator(owner, component="line"))
         with pytest.raises(errors.UniqueViolation):
             add(
                 connection,
                 "indicator_values",
-                **indicator(key, computed_at=datetime.now(UTC), value=Decimal("1")),
+                **indicator(owner, computed_at=datetime.now(UTC), value=Decimal("1")),
             )
 
 
@@ -563,8 +567,8 @@ def test_the_trigger_refuses_update_delete_and_truncate(
     migrated: DatabaseSettings, table: str
 ) -> None:
     with connected(migrated) as connection:
-        key = an_instrument(connection)
-        listed = add(connection, "split_lists", **split_list(key))
+        owner = an_instrument(connection)
+        listed = add(connection, "split_lists", **split_list(owner))
         if table == "split_events":
             add(
                 connection,
@@ -576,7 +580,7 @@ def test_the_trigger_refuses_update_delete_and_truncate(
             )
             column, value = "ratio_new", "1"
         elif table == "indicator_values":
-            add(connection, table, **indicator(key))
+            add(connection, table, **indicator(owner))
             column, value = "value", "1"
         else:
             column, value = "source", "'x'"
@@ -597,7 +601,7 @@ def test_the_trigger_refuses_update_delete_and_truncate(
 
 def test_a_stored_unavailable_value_has_no_number(migrated: DatabaseSettings) -> None:
     with connected(migrated) as connection:
-        key = an_instrument(connection)
+        owner = an_instrument(connection)
         for number, reason in enumerate(
             ("no_history", "splits_pending", "no_benchmark", "own_benchmark")
         ):
@@ -605,7 +609,7 @@ def test_a_stored_unavailable_value_has_no_number(migrated: DatabaseSettings) ->
                 connection,
                 "indicator_values",
                 **indicator(
-                    key,
+                    owner,
                     parameters_key=f'{{"period":{number}}}',
                     status="unavailable",
                     reason=reason,
@@ -665,15 +669,17 @@ def bar(instrument_id: int, as_of: date, **changes: Any) -> PricePoint:
 def test_bars_make_a_round_trip_with_exact_decimals(migrated: DatabaseSettings) -> None:
     store = PostgresMarketDataStore(migrated)
     with connected(migrated) as connection:
-        key = an_instrument(connection)
+        owner = an_instrument(connection)
     sent = [
-        bar(key, date(2026, 12, 9), close=Decimal("101.250"), high=Decimal("102.5000")),
-        bar(key, date(2026, 12, 10), volume=None, high=None, low=None),
+        bar(
+            owner, date(2026, 12, 9), close=Decimal("101.250"), high=Decimal("102.5000")
+        ),
+        bar(owner, date(2026, 12, 10), volume=None, high=None, low=None),
     ]
 
     assert store.add_bars(sent) == 2
 
-    found = store.bars(key, "eodhd", None)
+    found = store.bars(owner, "eodhd", None)
     assert [(b.as_of, b.close, b.high, b.low, b.volume) for b in found] == [
         (
             date(2026, 12, 9),
@@ -695,13 +701,13 @@ def test_bars_make_a_round_trip_with_exact_decimals(migrated: DatabaseSettings) 
 def test_the_same_bar_twice_adds_one_row(migrated: DatabaseSettings) -> None:
     store = PostgresMarketDataStore(migrated)
     with connected(migrated) as connection:
-        key = an_instrument(connection)
-    first = [bar(key, date(2026, 12, 10)), bar(key, date(2026, 12, 9))]
+        owner = an_instrument(connection)
+    first = [bar(owner, date(2026, 12, 10)), bar(owner, date(2026, 12, 9))]
 
     assert store.add_bars(first) == 2
     again = [replace_time(each, NOW + timedelta(days=1)) for each in first]
     assert store.add_bars(again) == 0
-    assert store.add_bars([*again, bar(key, date(2026, 12, 8))]) == 1
+    assert store.add_bars([*again, bar(owner, date(2026, 12, 8))]) == 1
 
     with connected(migrated) as connection:
         assert connection.execute("select count(*) from price_points").fetchone() == (
@@ -721,45 +727,45 @@ def test_bars_returns_the_latest_retrieval_per_date_and_never_a_snapshot_price(
 ) -> None:
     store = PostgresMarketDataStore(migrated)
     with connected(migrated) as connection:
-        key = an_instrument(connection)
+        owner = an_instrument(connection)
     day = date(2026, 12, 10)
     store.add_bars(
         [
-            bar(key, day, volume=5_000, retrieved_at=NOW),
+            bar(owner, day, volume=5_000, retrieved_at=NOW),
             # A later answer: the provider rewrote the volume after a split
-            bar(key, day, volume=10_000, retrieved_at=NOW + timedelta(days=1)),
-            bar(key, date(2026, 12, 9), volume=7_000, retrieved_at=NOW),
-            bar(key, day, source="twelvedata", volume=1, volume_adjusted=False),
-            bar(key, day, source="holdings_export", volume=None, high=None, low=None),
+            bar(owner, day, volume=10_000, retrieved_at=NOW + timedelta(days=1)),
+            bar(owner, date(2026, 12, 9), volume=7_000, retrieved_at=NOW),
+            bar(owner, day, source="twelvedata", volume=1, volume_adjusted=False),
+            bar(owner, day, source="holdings_export", volume=None, high=None, low=None),
         ]
     )
 
-    found = store.bars(key, "eodhd", None)
+    found = store.bars(owner, "eodhd", None)
 
     assert [(b.as_of, b.volume) for b in found] == [
         (date(2026, 12, 9), 7_000),
         (day, 10_000),
     ]
-    assert [(b.as_of, b.source) for b in store.bars(key, "twelvedata", None)] == [
+    assert [(b.as_of, b.source) for b in store.bars(owner, "twelvedata", None)] == [
         (day, "twelvedata")
     ]
     # A snapshot price is not a bar, even when asked for by its source name
-    assert store.bars(key, "holdings_export", None) == ()
-    assert store.bars(key, "frankfurter", None) == ()
+    assert store.bars(owner, "holdings_export", None) == ()
+    assert store.bars(owner, "frankfurter", None) == ()
 
 
 def test_bars_since_a_date_leaves_out_older_ones(migrated: DatabaseSettings) -> None:
     store = PostgresMarketDataStore(migrated)
     with connected(migrated) as connection:
-        key = an_instrument(connection)
+        owner = an_instrument(connection)
         other = int(add(connection, "instruments", **instrument(isin="DK0000000027")))
-    store.add_bars([bar(key, date(2026, 12, n)) for n in (7, 8, 9, 10)])
+    store.add_bars([bar(owner, date(2026, 12, n)) for n in (7, 8, 9, 10)])
     store.add_bars([bar(other, date(2026, 12, 10))])
 
-    found = store.bars(key, "eodhd", date(2026, 12, 9))
+    found = store.bars(owner, "eodhd", date(2026, 12, 9))
 
     assert [b.as_of for b in found] == [date(2026, 12, 9), date(2026, 12, 10)]
-    assert {b.instrument_id for b in found} == {key}
+    assert {b.instrument_id for b in found} == {owner}
 
 
 def test_an_unchanged_split_list_adds_no_list_and_returns_the_existing_id(
@@ -767,14 +773,14 @@ def test_an_unchanged_split_list_adds_no_list_and_returns_the_existing_id(
 ) -> None:
     store = PostgresPriceHistoryStore(migrated)
     with connected(migrated) as connection:
-        key = an_instrument(connection)
+        owner = an_instrument(connection)
     events = [
         SplitEvent(date(2026, 7, 24), Decimal("2.000000"), Decimal("1.000000")),
         SplitEvent(date(2026, 2, 19), Decimal("1"), Decimal("4")),
     ]
 
-    first = store.add_split_list(key, "eodhd", events, NOW)
-    again = store.add_split_list(key, "eodhd", events[::-1], NOW + timedelta(days=1))
+    first = store.add_split_list(owner, "eodhd", events, NOW)
+    again = store.add_split_list(owner, "eodhd", events[::-1], NOW + timedelta(days=1))
 
     assert again == first
     with connected(migrated) as connection:
@@ -797,13 +803,13 @@ def test_a_changed_split_list_adds_a_new_list_and_keeps_the_old_one(
 ) -> None:
     store = PostgresPriceHistoryStore(migrated)
     with connected(migrated) as connection:
-        key = an_instrument(connection)
+        owner = an_instrument(connection)
     reverse = SplitEvent(date(2026, 2, 19), Decimal("1"), Decimal("4"))
     forward = SplitEvent(date(2026, 7, 24), Decimal("2"), Decimal("1"))
 
-    first = store.add_split_list(key, "eodhd", [reverse], NOW)
-    second = store.add_split_list(key, "eodhd", [reverse, forward], NOW)
-    other_source = store.add_split_list(key, "twelvedata", [reverse], NOW)
+    first = store.add_split_list(owner, "eodhd", [reverse], NOW)
+    second = store.add_split_list(owner, "eodhd", [reverse, forward], NOW)
+    other_source = store.add_split_list(owner, "twelvedata", [reverse], NOW)
 
     assert len({first, second, other_source}) == 3
     old, new = store.split_list(first), store.split_list(second)
@@ -818,26 +824,26 @@ def test_an_empty_split_list_is_stored_once_and_has_no_events(
 ) -> None:
     store = PostgresPriceHistoryStore(migrated)
     with connected(migrated) as connection:
-        key = an_instrument(connection)
+        owner = an_instrument(connection)
 
-    first = store.add_split_list(key, "eodhd", [], NOW)
+    first = store.add_split_list(owner, "eodhd", [], NOW)
 
-    assert store.add_split_list(key, "eodhd", [], NOW) == first
+    assert store.add_split_list(owner, "eodhd", [], NOW) == first
     found = store.split_list(first)
     assert found is not None
     assert found.events == ()
     # A list that gains an event is another list
     added = SplitEvent(date(2026, 7, 24), Decimal("2"), Decimal("1"))
-    assert store.add_split_list(key, "eodhd", [added], NOW) != first
+    assert store.add_split_list(owner, "eodhd", [added], NOW) != first
 
 
 def test_history_states_are_inserted_and_replaced(migrated: DatabaseSettings) -> None:
     store = PostgresPriceHistoryStore(migrated)
     with connected(migrated) as connection:
-        key = an_instrument(connection)
-    listed = store.add_split_list(key, "eodhd", [], NOW)
+        owner = an_instrument(connection)
+    listed = store.add_split_list(owner, "eodhd", [], NOW)
     state = StoredHistory(
-        instrument_id=key,
+        instrument_id=owner,
         source="eodhd",
         state=HistoryState.LIMITED,
         reason=None,
@@ -852,10 +858,10 @@ def test_history_states_are_inserted_and_replaced(migrated: DatabaseSettings) ->
 
     assert store.history_states() == {}
     store.save_history_state(state)
-    assert store.history_states() == {(key, "eodhd"): state}
+    assert store.history_states() == {(owner, "eodhd"): state}
 
     later = StoredHistory(
-        instrument_id=key,
+        instrument_id=owner,
         source="eodhd",
         state=HistoryState.FAILED,
         reason=Reason.RATE_LIMIT,
@@ -873,8 +879,8 @@ def test_history_states_are_inserted_and_replaced(migrated: DatabaseSettings) ->
     )
 
     found = store.history_states()
-    assert found[(key, "eodhd")] == later
-    assert found[(key, "twelvedata")].sessions == 249
+    assert found[(owner, "eodhd")] == later
+    assert found[(owner, "twelvedata")].sessions == 249
     assert len(found) == 2
 
 
@@ -918,11 +924,11 @@ def test_an_indicator_value_is_stored_once_per_series(
     # US6-AS1: the same value again adds nothing
     store = PostgresPriceHistoryStore(migrated)
     with connected(migrated) as connection:
-        key = an_instrument(connection)
+        owner = an_instrument(connection)
 
-    first = store.add_indicator_values([value_row(key), value_row(key, period=10)])
+    first = store.add_indicator_values([value_row(owner), value_row(owner, period=10)])
     again = store.add_indicator_values(
-        [value_row(key, computed_at=NOW + timedelta(days=1))]
+        [value_row(owner, computed_at=NOW + timedelta(days=1))]
     )
 
     assert (first, again) == (2, 0)
@@ -938,18 +944,18 @@ def test_the_current_value_is_the_newest_as_of_then_the_latest_computed(
     # REQ-016 and US6-AS3: a new series for the same date follows the older one
     store = PostgresPriceHistoryStore(migrated)
     with connected(migrated) as connection:
-        key = an_instrument(connection)
+        owner = an_instrument(connection)
     store.add_indicator_values(
         [
-            value_row(key, as_of=date(2026, 12, 9), value="1", series="old-day"),
-            value_row(key, value="2", series="before-split"),
+            value_row(owner, as_of=date(2026, 12, 9), value="1", series="old-day"),
+            value_row(owner, value="2", series="before-split"),
             value_row(
-                key,
+                owner,
                 value="3",
                 series="after-split",
                 computed_at=NOW + timedelta(days=1),
             ),
-            value_row(key, value="4", series="other-period", period=10),
+            value_row(owner, value="4", series="other-period", period=10),
         ]
     )
 
@@ -974,14 +980,14 @@ def test_the_current_value_follows_the_current_adjusted_prices_setting(
     # REQ-016: adjusted on, off, then on again within one day
     store = PostgresPriceHistoryStore(migrated)
     with connected(migrated) as connection:
-        key = an_instrument(connection)
+        owner = an_instrument(connection)
     store.add_indicator_values(
-        [value_row(key, value="1", series="adjusted", adjustment="split")]
+        [value_row(owner, value="1", series="adjusted", adjustment="split")]
     )
     store.add_indicator_values(
         [
             value_row(
-                key,
+                owner,
                 value="2",
                 series="raw",
                 adjustment="none",
@@ -1004,8 +1010,8 @@ def test_an_unavailable_value_is_read_back_with_its_reason_and_no_number(
 ) -> None:
     store = PostgresPriceHistoryStore(migrated)
     with connected(migrated) as connection:
-        key = an_instrument(connection)
-    store.add_indicator_values([value_row(key, value=None)])
+        owner = an_instrument(connection)
+    store.add_indicator_values([value_row(owner, value=None)])
 
     (row,) = store.current_indicators(adjusted=True)
 
