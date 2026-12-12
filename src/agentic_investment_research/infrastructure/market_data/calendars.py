@@ -209,6 +209,52 @@ class ExchangeCalendars:
         zone = _ECB_ZONE if name == ECB else self._calendar(name).tz
         return now.astimezone(zone).date()
 
+    def session_back(self, name: str, last: date, count: int) -> date | None:
+        if count < 1:
+            raise ValueError("count must be at least 1")
+        if name == ECB:
+            return self._ecb_session_back(last, count)
+        import pandas
+
+        calendar = self._calendar(name)
+        stamp = pandas.Timestamp(last)
+        if stamp < calendar.first_session:
+            return None
+        stamp = min(stamp, calendar.last_session)
+        session = calendar.date_to_session(stamp, direction="previous")
+        try:
+            found: Any = calendar.session_offset(session, -(count - 1))
+        except ValueError:  # the calendar's data does not reach back that far
+            return None
+        result: date = found.date()
+        return result
+
+    def sessions_between(self, name: str, first: date, last: date) -> tuple[date, ...]:
+        if last < first:
+            return ()
+        if name == ECB:
+            return tuple(day for day in _days(first, last) if _ecb_session(day))
+        import pandas
+
+        calendar = self._calendar(name)
+        start = max(pandas.Timestamp(first), calendar.first_session)
+        end = min(pandas.Timestamp(last), calendar.last_session)
+        if end < start:
+            return ()
+        found: Any = calendar.sessions_in_range(start, end)
+        return tuple(stamp.date() for stamp in found)
+
+    @staticmethod
+    def _ecb_session_back(last: date, count: int) -> date | None:
+        day, found = last, 0
+        while day >= date(_FIRST_YEAR, 1, 1):
+            if _ecb_session(day):
+                found += 1
+                if found == count:
+                    return day
+            day -= timedelta(days=1)
+        return None
+
     def _calendar(self, name: str) -> Any:
         found = self._loaded.get(name)
         if found is None:

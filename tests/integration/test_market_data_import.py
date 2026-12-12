@@ -233,3 +233,72 @@ def test_the_wait_for_a_minute_limit_is_reported(
 
     assert [p for p, _ in waits] == ["frankfurter"]
     assert len(sleeper.waits) == 1
+
+
+def test_import_then_status_show_the_histories_and_the_indicators(
+    root: Path,
+    loaded: LoadedSettings[Settings],  # noqa: F811
+) -> None:
+    # US7-AS1 to US7-AS4: the demo recordings hold one bar each
+    give(root, *DEMO_FILES)
+
+    summary = import_demo(loaded)
+
+    found = summary.market_data
+    assert found is not None
+    assert summary.market_data_failed is False
+    assert found.history["eodhd"].backfilled == 3
+    assert found.history["eodhd"].split_lists == 3
+    # 14 values for each of the 3 histories: one bar is too few for every one of them
+    assert found.indicators["eodhd"].computed == 0
+    assert found.indicators["eodhd"].unavailable == 42
+    assert found.history_failed is False
+    assert found.indicators_failed is False
+
+    report = composition.read_status(loaded, FrozenClock(NOW))
+
+    assert report.price_history is not None
+    rows = {row.source: [] for row in report.price_history.rows}
+    for row in report.price_history.rows:
+        rows[row.source].append(row)
+    assert {row.state.value for row in rows["eodhd"]} == {"limited"}
+    assert all(row.sessions == 1 for row in rows["eodhd"])
+    assert {row.state.value for row in rows[HOLDINGS_EXPORT]} == {"no_source"}
+    assert all(row.ok + row.unavailable == 14 for row in report.price_history.rows)
+
+
+def test_a_failing_history_step_is_reported_and_does_not_fail_the_import(
+    root: Path,
+    loaded: LoadedSettings[Settings],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # REQ-017: the prices stay stored, the exit code is as it was
+    give(root, *DEMO_FILES)
+
+    def broken(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("secret-looking text 5647382910")
+
+    monkeypatch.setattr(
+        "agentic_investment_research.application.price_history.finish_histories",
+        broken,
+    )
+    monkeypatch.setattr(
+        "agentic_investment_research.application.price_history."
+        "compute_and_store_indicators",
+        broken,
+    )
+
+    summary = import_demo(loaded)
+
+    assert summary.succeeded
+    assert summary.market_data_failed is False
+    found = summary.market_data
+    assert found is not None
+    assert found.history_failed is True
+    assert found.indicators_failed is True
+    assert found.sources["eodhd"].fetched == 3  # the prices were stored
+    errors = [r for r in caplog.records if r.levelname == "ERROR"]
+    assert len(errors) == 2
+    assert all("5647382910" not in r.getMessage() for r in errors)
+    assert all(r.exc_info and r.exc_info[1].__traceback__ is None for r in errors)

@@ -76,7 +76,7 @@ def test_the_listings_are_constants_for_the_markets_of_the_providers() -> None:
 
 def answers(request: ProviderRequest) -> Response:
     if request.provider == "twelvedata":
-        if request.parameters.get("outputsize") == "5000":
+        if request.parameters.get("start_date") == "1990-01-01":
             return ok(
                 '{"values":[{"datetime":"2026-12-10"},{"datetime":"2001-03-01"}]}'
             )
@@ -201,3 +201,99 @@ def test_a_provider_without_a_key_is_skipped_with_a_note_and_the_other_runs() ->
         "Skipping twelvedata: AIR_PROVIDERS__TWELVEDATA_API_KEY is not set."
     ]
     assert "k2" not in block + "".join(notes)
+
+
+def window_answers(request: ProviderRequest) -> Response:
+    """The eodhd window and split list as recorded; the rest as `answers` gives."""
+    if request.provider == "eodhd" and request.path.startswith("/splits/"):
+        return ok(
+            '[{"date":"2014-06-09","split":"7.000000/1.000000"},'
+            '{"date":"2020-08-31","split":"4.000000/1.000000"}]'
+        )
+    if (
+        request.provider == "eodhd"
+        and request.path == "/eod/AAPL.US"
+        and request.parameters.get("order") == "d"
+    ):
+        return ok(
+            '[{"date":"2026-12-10","close":10,"high":11,"low":9,"volume":5},'
+            '{"date":"2026-12-09","close":10,"high":11,"low":9,"volume":5}]'
+        )
+    return answers(request)
+
+
+def test_the_eodhd_window_and_a_split_list_are_reported(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # spec 013, R13: rows, high, low and volume, and whether the split list parses
+    out: list[str] = []
+
+    code = smoke.run(
+        ["--live"],
+        keys=KEYS,
+        transport=FakeTransport(window_answers),
+        adapters={
+            "twelvedata": TwelveDataPrices(settings()),
+            "eodhd": EodhdPrices(settings()),
+        },
+        today=TODAY,
+        out=out.append,
+    )
+
+    assert code == 0
+    (block,) = out
+    eodhd = block.split("#### eodhd", 1)[1]
+    assert (
+        "- Window of 260 sessions: 2 rows, high and low present, volume present"
+        in eodhd
+    )
+    assert (
+        "- Split list (AAPL.US, since 1990-01-01): parsed, 2 events, oldest 2014-06-09"
+        in eodhd
+    )
+    assert "Window of 260" not in block.split("#### eodhd", 1)[0]  # not for twelvedata
+
+
+def test_a_window_with_no_high_is_reported_as_missing() -> None:
+    def no_high(request: ProviderRequest) -> Response:
+        if request.provider == "eodhd" and request.path == "/eod/AAPL.US":
+            if request.parameters.get("order") == "d":
+                return ok('[{"date":"2026-12-10","close":10,"volume":5}]')
+        return window_answers(request)
+
+    out: list[str] = []
+
+    smoke.run(
+        ["--live"],
+        keys=KEYS,
+        transport=FakeTransport(no_high),
+        adapters={"eodhd": EodhdPrices(settings())},
+        today=TODAY,
+        out=out.append,
+    )
+
+    assert "high and low missing, volume present" in out[0]
+
+
+def test_the_window_request_asks_from_about_260_sessions_back() -> None:
+    transport = FakeTransport(window_answers)
+
+    smoke.run(
+        ["--live"],
+        keys={"twelvedata": "", "eodhd": "k2"},
+        transport=transport,
+        adapters={"eodhd": EodhdPrices(settings())},
+        today=TODAY,
+        out=lambda text: None,
+    )
+
+    window = [
+        r
+        for r in transport.sent
+        if r.path == "/eod/AAPL.US" and r.parameters.get("order") == "d"
+    ]
+    assert [r.parameters["from"] for r in window] == ["2025-12-12"]
+    splits = [r for r in transport.sent if r.path.startswith("/splits/")]
+    assert [r.path for r in splits] == ["/splits/AAPL.US"]
+    # The whole split list, not the window's: AAPL's last split is older than a year
+    assert [r.parameters["from"] for r in splits] == ["1990-01-01"]

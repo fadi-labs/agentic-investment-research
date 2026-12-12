@@ -25,6 +25,7 @@ from agentic_investment_research.application.market_data import (
 from agentic_investment_research.application.transport import (
     ProviderRequest,
     ProviderTransport,
+    Response,
     TransportFailed,
     TransportTimeout,
 )
@@ -40,10 +41,14 @@ LISTINGS: tuple[tuple[str, str, str, str, str, str], ...] = (
     ("eodhd", "KO.US", "XNYS", "USD", "US1912161007", "large-cap stock"),
     ("eodhd", "SPY.US", "XNYS", "USD", "US78462F1030", "broad index ETF"),
 )
+# A public listing with a split in its past, for the split list check (spec 013, R13)
+SPLIT_LISTING = ("eodhd", "AAPL.US", "XNAS", "USD", "US0378331005")
+WINDOW_SESSIONS = 260  # not a setting: the default history window, for the probe
 KEY_SETTINGS = {
     "twelvedata": "AIR_PROVIDERS__TWELVEDATA_API_KEY",
     "eodhd": "AIR_PROVIDERS__EODHD_API_KEY",
 }
+WINDOW_DAYS = 14  # not a setting: a short window is enough to check the parser
 FULL_HISTORY_FROM = date(1990, 1, 1)  # not a setting: a fixed probe of the depth
 
 
@@ -66,6 +71,73 @@ class ProviderResult:
     adjust_none_accepted: bool | None = None
     history_rows: int | None = None
     history_from: date | None = None
+    # Spec 013: the window request of 260 sessions and the split list of a listing
+    window_rows: int | None = None
+    window_high_low: bool | None = None  # every bar has a high and a low
+    window_volume: bool | None = None  # every bar has a volume
+    split_parsed: bool | None = None
+    split_events: int | None = None
+    split_oldest: date | None = None  # ex-date of the oldest split in the answer
+
+
+def _splits(result: ProviderResult) -> str:
+    if not result.split_parsed:
+        return "not parsed"
+    text = f"parsed, {result.split_events} events"
+    if result.split_oldest is not None:
+        text += f", oldest {result.split_oldest}"
+    return text
+
+
+def _yes(value: bool | None) -> str:
+    return {True: "present", False: "missing", None: "not checked"}[value]
+
+
+def window_and_splits(
+    adapter: PriceProvider,
+    transport: ProviderTransport,
+    today: date,
+    result: ProviderResult,
+) -> None:
+    """One window request from about 260 sessions back, and one split list, for a public
+    listing. Only what the maintainer needs for docs/brd/05 is kept."""
+    provider, symbol, market, currency, isin = SPLIT_LISTING
+    instrument = InstrumentRef(isin, market, currency)
+    first = today - timedelta(
+        days=WINDOW_SESSIONS * 7 // 5
+    )  # not a setting: 5 in 7 days
+    try:
+        response = transport.send(adapter.latest(symbol, instrument, today, first))
+        found = adapter.parse_latest(
+            response, instrument, currency, today - timedelta(days=1)
+        )
+    except (TransportFailed, TransportTimeout):
+        return
+    bars = found.bars or ()
+    result.window_rows = len(bars)
+    result.window_high_low = bool(bars) and all(
+        each.high is not None and each.low is not None for each in bars
+    )
+    result.window_volume = bool(bars) and all(each.volume is not None for each in bars)
+    # The whole split list, not only the window's: a listing whose last split is older
+    # than the window would answer an empty list, which proves little. It also shows
+    # whether the plan's one year of history limits split lists too
+    try:
+        listed = adapter.parse_splits(
+            adapter_splits(adapter, transport, symbol, FULL_HISTORY_FROM)
+        )
+    except (TransportFailed, TransportTimeout):
+        return
+    result.split_parsed = listed.reason is None
+    result.split_events = len(listed.events)
+    if listed.events:
+        result.split_oldest = min(each.ex_date for each in listed.events)
+
+
+def adapter_splits(
+    adapter: PriceProvider, transport: ProviderTransport, symbol: str, first: date
+) -> Response:
+    return transport.send(adapter.splits(symbol, first))
 
 
 def missing_keys(keys: dict[str, str]) -> list[str]:
@@ -107,8 +179,16 @@ def markdown(results: Sequence[ProviderResult], today: date) -> str:
             "",
             f"- `adjust=none` accepted: {accepted}",
             f"- History depth: {depth}",
-            "",
         ]
+        if result.window_rows is not None:
+            lines += [
+                f"- Window of {WINDOW_SESSIONS} sessions: {result.window_rows} rows, "
+                f"high and low {_yes(result.window_high_low)}, "
+                f"volume {_yes(result.window_volume)}",
+                f"- Split list ({SPLIT_LISTING[1]}, since {FULL_HISTORY_FROM}): "
+                + _splits(result),
+            ]
+        lines.append("")
     return "\n".join(lines)
 
 
@@ -125,7 +205,11 @@ def check_provider(
         each = ListingResult(name, symbol, market, kind)
         instrument = InstrumentRef(isin, market, currency)
         try:
-            response = transport.send(adapter.latest(symbol, instrument, today))
+            response = transport.send(
+                adapter.latest(
+                    symbol, instrument, today, today - timedelta(days=WINDOW_DAYS)
+                )
+            )
             # Yesterday at the latest: without a calendar the script cannot tell
             # whether today's session has closed, and a bar of a session still open
             # is never a close (spec 012, edge case "A session still open")
@@ -163,6 +247,7 @@ def history(name: str, transport: ProviderTransport, result: ProviderResult) -> 
                 "symbol": symbol,
                 "mic_code": market,
                 "interval": "1day",
+                "start_date": FULL_HISTORY_FROM.isoformat(),
                 "outputsize": "5000",
                 "adjust": "none",
             },
@@ -221,6 +306,8 @@ def run(
             continue
         result = check_provider(name, adapter, transport, day)
         history(name, transport, result)
+        if adapter.descriptor.has_split_list:
+            window_and_splits(adapter, transport, day, result)
         results.append(result)
     out(markdown(results, day))
     return 0

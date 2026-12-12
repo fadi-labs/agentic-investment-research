@@ -30,6 +30,14 @@ allowed_fields:
   - unchanged
   - not_fetched
   - failed
+  - backfilled
+  - extended
+  - pending
+  - split_lists
+  - splits_signalled
+  - computed
+  - unavailable
+  - already_stored
   - error_type
   - error_location
 tracing:

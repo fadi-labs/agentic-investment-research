@@ -31,6 +31,9 @@ from agentic_investment_research.application.market_data import (
     market_data_status,
     update_market_data,
 )
+from agentic_investment_research.application.price_history import (
+    price_history_status,
+)
 from agentic_investment_research.application.settings import (
     LoadedSettings,
     SettingsError,
@@ -230,6 +233,9 @@ def _update_market_data(
         PostgresMarketDataStore,
         PostgresRequestBudget,
     )
+    from agentic_investment_research.infrastructure.database.price_history import (
+        PostgresPriceHistoryStore,
+    )
     from agentic_investment_research.infrastructure.market_data.calendars import (
         ExchangeCalendars,
     )
@@ -264,6 +270,7 @@ def _update_market_data(
             "eodhd": EodhdPrices(providers.eodhd),
         },
         fx_provider=FrankfurterRates(providers.frankfurter),
+        history_store=PostgresPriceHistoryStore(settings.database),
         observer=LoggingRequestObserver(),
         on_wait=on_wait,
         retry_failed=retry_failed,
@@ -288,6 +295,9 @@ def read_status(loaded: LoadedSettings[Settings], clock: Clock) -> StatusReport:
     )
     from agentic_investment_research.infrastructure.database.market_data import (
         PostgresMarketDataStore,
+    )
+    from agentic_investment_research.infrastructure.database.price_history import (
+        PostgresPriceHistoryStore,
     )
     from agentic_investment_research.infrastructure.market_data.calendars import (
         ExchangeCalendars,
@@ -321,6 +331,13 @@ def read_status(loaded: LoadedSettings[Settings], clock: Clock) -> StatusReport:
         instruments=replace(found, import_running=running),
         market_data=market_data_status(
             store=PostgresMarketDataStore(settings.database),
+            calendars=ExchangeCalendars(),
+            clock=clock,
+            config=MarketDataConfig.from_settings(settings),
+        ),
+        price_history=price_history_status(
+            store=PostgresMarketDataStore(settings.database),
+            history_store=PostgresPriceHistoryStore(settings.database),
             calendars=ExchangeCalendars(),
             clock=clock,
             config=MarketDataConfig.from_settings(settings),

@@ -3780,6 +3780,7 @@ def test_each_source_has_a_line_with_its_counts_in_order(
         "  twelvedata       5 fetched, 3 already current, 1 failed\n"
         "  eodhd            3 fetched, 2 not fetched (rate limit)\n"
         "  holdings export  2 stored, 1 already current\n"
+        "Price history: nothing to fetch.\n"
         "Run status for details.\n"
         "Nothing to import in data/imports. Deleted 0 old files.\n"
     )
@@ -3805,6 +3806,7 @@ def test_market_data_follows_the_instruments_line(
         "Instruments: 14 in use, no changes.\n"
         "Market data:\n"
         "  frankfurter  2 fetched\n"
+        "Price history: nothing to fetch.\n"
         "Nothing to import in data/imports. Deleted 0 old files.\n"
     )
 
@@ -3827,6 +3829,7 @@ def test_a_count_of_zero_is_left_out_and_every_reason_has_its_own_count(
         "Market data:\n"
         "  eodhd  1 already current, 2 not fetched (rate limit), "
         "1 not fetched (no api key)\n"
+        "Price history: nothing to fetch.\n"
         "Run status for details.\n"
     )
 
@@ -3844,6 +3847,7 @@ def test_nothing_to_fetch_is_one_line_and_no_status_hint(
 
     assert output == (
         "Market data: nothing to fetch.\n"
+        "Price history: nothing to fetch.\n"
         "Nothing to import in data/imports. Deleted 0 old files.\n"
     )
 
@@ -3904,3 +3908,325 @@ def test_a_summary_without_market_data_prints_no_line_for_it(
     run(monkeypatch, "import")
 
     assert "Market data" not in import_output(capsys)[0]
+
+
+# Price history and indicators (specs/013-price-history-technicals/contracts/cli.md)
+
+from agentic_investment_research.application.market_data import (  # noqa: E402
+    HistorySummary,
+    IndicatorSummary,
+)
+from agentic_investment_research.application.price_history import (  # noqa: E402
+    PriceHistoryRow,
+    PriceHistoryStatus,
+)
+from agentic_investment_research.domain.technicals import HistoryState  # noqa: E402
+
+
+def history_summary(
+    history: dict[str, HistorySummary],
+    indicators: dict[str, IndicatorSummary],
+    **changes: Any,
+) -> MarketDataSummary:
+    return MarketDataSummary(
+        {"eodhd": SourceSummary(fetched=1)}, history, indicators, **changes
+    )
+
+
+def test_import_prints_a_history_line_per_provider_and_the_indicator_totals(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    # US7-AS1
+    found = history_summary(
+        {
+            "eodhd": HistorySummary(
+                backfilled=12,
+                extended=3,
+                pending={Reason.RATE_LIMIT: 2},
+                failed=1,
+                split_lists=13,
+                splits_signalled=1,
+            ),
+            "twelvedata": HistorySummary(extended=5),
+        },
+        {
+            "eodhd": IndicatorSummary(computed=100, unavailable=20, already_stored=5),
+            "twelvedata": IndicatorSummary(
+                computed=80, unavailable=6, already_stored=7
+            ),
+        },
+    )
+    summary = ImportSummary((), retention=RetentionResult(0, 0), market_data=found)
+
+    _, output = import_with_market_data(monkeypatch, capsys, importer, summary)
+
+    assert output == (
+        "Market data:\n"
+        "  eodhd  1 fetched\n"
+        "Price history:\n"
+        "  eodhd       12 backfilled, 3 extended, 2 pending (rate limit), 1 failed\n"
+        "              split lists: 13 fetched, 1 after a split signal\n"
+        "  twelvedata  5 extended\n"
+        "Indicators: 180 computed, 26 unavailable, 12 already stored\n"
+        "Run status for details.\n"
+        "Nothing to import in data/imports. Deleted 0 old files.\n"
+    )
+
+
+def test_a_pending_history_with_no_reason_waits_for_its_split_list(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    found = history_summary(
+        {"eodhd": HistorySummary(pending={None: 1})},
+        {"eodhd": IndicatorSummary(computed=1)},
+    )
+    summary = ImportSummary((), retention=RetentionResult(0, 0), market_data=found)
+
+    _, output = import_with_market_data(monkeypatch, capsys, importer, summary)
+
+    assert "  eodhd  1 pending (split list)\n" in output
+    assert "Indicators: 1 computed\n" in output
+    assert "Run status for details.\n" in output
+
+
+def test_a_complete_update_has_no_status_hint(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    found = history_summary(
+        {"eodhd": HistorySummary(extended=1)},
+        {"eodhd": IndicatorSummary(already_stored=14)},
+    )
+    summary = ImportSummary((), retention=RetentionResult(0, 0), market_data=found)
+
+    _, output = import_with_market_data(monkeypatch, capsys, importer, summary)
+
+    assert "Indicators: 14 already stored\n" in output
+    assert "Run status" not in output
+
+
+def test_a_failed_history_or_indicator_step_is_said_and_does_not_fail_the_command(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    # US7-AS5, REQ-017
+    found = history_summary({}, {}, history_failed=True, indicators_failed=True)
+    summary = ImportSummary((), retention=RetentionResult(0, 0), market_data=found)
+
+    code, output = import_with_market_data(monkeypatch, capsys, importer, summary)
+
+    assert code == 0
+    assert "Price history could not be updated.\n" in output
+    assert "Indicators could not be computed.\n" in output
+
+
+def history_row(**changes: Any) -> PriceHistoryRow:
+    values: dict[str, Any] = {
+        "instrument_id": 1,
+        "name": "Synthetic Bank A/S",
+        "isin": "DK0000000019",
+        "market": "XCSE",
+        "group": Group.HOLDING,
+        "benchmark_markets": (),
+        "source": "eodhd",
+        "state": HistoryState.COMPLETE,
+        "reason": None,
+        "sessions": 260,
+        "oldest": date(2025, 11, 24),
+        "newest": date(2026, 12, 10),
+        "missing_sessions": 0,
+        "ok": 13,
+        "unavailable": 0,
+        "unavailable_reason": None,
+    }
+    return PriceHistoryRow(**{**values, **changes})
+
+
+def show_history(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+    found: PriceHistoryStatus,
+) -> str:
+    status_step.report = StatusReport(
+        (),
+        0,
+        no_accounts=True,
+        instruments=InstrumentStatus(empty=True, files=FILES),
+        price_history=found,
+    )
+    assert run(monkeypatch, "status") == 0
+    output, errors = import_output(capsys)
+    assert errors == []
+    return output.split("Instruments\n  none yet\n", 1)[1]
+
+
+def test_status_without_a_history_report_prints_no_section(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    assert run(monkeypatch, "status") == 0
+
+    assert "Price history" not in import_output(capsys)[0]
+
+
+def test_no_history_and_no_target_says_none_yet(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    shown = show_history(monkeypatch, capsys, status_step, PriceHistoryStatus(260, ()))
+
+    assert shown == "Price history and indicators\n  none yet\n"
+
+
+def test_each_history_state_has_its_row_and_hint(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    # US7-AS2 to US7-AS4
+    rows = (
+        history_row(),
+        history_row(
+            instrument_id=2,
+            name="Synthetic Shipping",
+            state=HistoryState.LIMITED,
+            sessions=249,
+            oldest=date(2025, 12, 11),
+            ok=12,
+            unavailable=1,
+            unavailable_reason="insufficient_history",
+        ),
+        history_row(
+            instrument_id=3,
+            name="Synthetic Tech Inc",
+            market="XNAS",
+            newest=date(2026, 12, 9),
+            oldest=date(2025, 12, 1),
+            missing_sessions=1,
+            ok=12,
+            unavailable=1,
+            unavailable_reason="no_benchmark",
+        ),
+        history_row(
+            instrument_id=4,
+            name="Synthetic Index ETF",
+            group=Group.BENCHMARK,
+            benchmark_markets=("XCSE",),
+            state=HistoryState.PENDING,
+            reason=Reason.RATE_LIMIT,
+            sessions=0,
+            oldest=None,
+            newest=None,
+            ok=0,
+            unavailable=13,
+            unavailable_reason="no_history",
+        ),
+        history_row(
+            instrument_id=8,
+            name="Synthetic Old Watch",
+            group=Group.WATCHLIST,
+            state=HistoryState.PENDING,
+            reason=None,
+            sessions=1,
+            oldest=date(2026, 12, 10),
+            newest=date(2026, 12, 10),
+            ok=0,
+            unavailable=13,
+            unavailable_reason="insufficient_history",
+        ),
+        history_row(
+            instrument_id=5,
+            name="Synthetic Watch Co",
+            group=Group.WATCHLIST,
+            state=HistoryState.PENDING,
+            reason=None,
+            ok=0,
+            unavailable=13,
+            unavailable_reason="splits_pending",
+            splits_wait=True,
+        ),
+        history_row(
+            instrument_id=6,
+            name="Synthetic Theme ETF",
+            market="XETR",
+            source="holdings_export",
+            state=HistoryState.NO_SOURCE,
+            reason=Reason.NO_SOURCE,
+            sessions=0,
+            oldest=None,
+            newest=None,
+            ok=0,
+            unavailable=13,
+            unavailable_reason="no_history",
+        ),
+    )
+
+    shown = show_history(
+        monkeypatch, capsys, status_step, PriceHistoryStatus(260, rows)
+    )
+
+    def squeezed(text: str) -> str:
+        """Columns are padded to the widest cell, so compare them one gap wide."""
+        return re.sub(r"(?<=\S) {2,}(?=\S)", "  ", text)
+
+    assert squeezed(shown) == (
+        "Price history and indicators (window = 260 sessions)\n"
+        '    "Synthetic Bank A/S"  XCSE  complete  260/260  '
+        "2025-11-24 → 2026-12-10  13 ok\n"
+        '    "Synthetic Shipping"  XCSE  limited  249/260  '
+        "2025-12-11 → 2026-12-10  12 ok, 1 unavailable (insufficient_history)\n"
+        "        the provider has no older sessions; the window fills as days pass\n"
+        '    "Synthetic Tech Inc"  XNAS  complete  260/260  '
+        "2025-12-01 → 2026-12-09  1 session with no bar  12 ok, 1 unavailable "
+        "(no_benchmark)\n"
+        '    "Synthetic Index ETF"  XCSE  pending  0/260  —  '
+        "13 unavailable (no_history)  (benchmark XCSE)\n"
+        "        the history waits for budget: continues on the next import\n"
+        '    "Synthetic Old Watch"  XCSE  pending  1/260  '
+        "2026-12-10 → 2026-12-10  13 unavailable (insufficient_history)  (watchlist)\n"
+        "        the history waits for budget: continues on the next import\n"
+        '    "Synthetic Watch Co"  XCSE  pending  260/260  '
+        "2025-11-24 → 2026-12-10  13 unavailable (splits_pending)  (watchlist)\n"
+        "        the split list waits for budget\n"
+        '    "Synthetic Theme ETF"  XETR  no source  0/260  —  '
+        "13 unavailable (no_history)\n"
+        "        XETR has no price provider: route it in providers.prices.routing "
+        "for history\n"
+    )
+
+
+def test_a_failed_history_shows_its_reason_and_the_retry_hint(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    row = history_row(
+        state=HistoryState.FAILED,
+        reason=Reason.TIMEOUT,
+        retry_after=date(2026, 12, 20),
+        sessions=0,
+        oldest=None,
+        newest=None,
+        ok=0,
+        unavailable=13,
+        unavailable_reason="no_history",
+    )
+
+    shown = show_history(
+        monkeypatch, capsys, status_step, PriceHistoryStatus(260, (row,))
+    )
+
+    assert "        last attempt failed: timeout\n" in shown
+    assert (
+        "        run import --retry-failed to try again now (otherwise on 2026-12-20)\n"
+        in shown
+    )

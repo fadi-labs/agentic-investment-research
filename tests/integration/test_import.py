@@ -739,6 +739,15 @@ def test_nothing_sensitive_reaches_logs_spans_reports_or_other_columns(
             "unchanged",
             "not_fetched",
             "failed",
+            # The price history events (spec 013): counts only
+            "backfilled",
+            "extended",
+            "pending",
+            "split_lists",
+            "splits_signalled",
+            "computed",
+            "unavailable",
+            "already_stored",
         }, line
     (command,) = [span for span in spans if span["name"] == "import"]
     assert command["attributes"]["command"] == "import"

@@ -106,7 +106,7 @@ TABLES = """
     where schemaname not in ('pg_catalog', 'information_schema')
     order by 1
 """
-# The tables of every migration up to the latest, 0004
+# The tables of every migration up to the latest, 0005
 MIGRATED = [
     ("public.accounts",),
     ("public.alembic_version",),
@@ -114,14 +114,18 @@ MIGRATED = [
     ("public.fetch_attempts",),
     ("public.fx_rates",),
     ("public.import_files",),
+    ("public.indicator_values",),
     ("public.instrument_links",),
     ("public.instrument_resolution",),
     ("public.instruments",),
     ("public.portfolio_snapshots",),
+    ("public.price_histories",),
     ("public.price_points",),
     ("public.provider_symbols",),
     ("public.request_windows",),
     ("public.snapshot_holdings",),
+    ("public.split_events",),
+    ("public.split_lists",),
     ("public.transactions",),
 ]
 # Everything in the database that is not part of PostgreSQL itself
@@ -146,7 +150,7 @@ def test_missing_database_is_created_and_migrated(
     prepare_database(settings)
 
     assert query(settings.name, TABLES) == MIGRATED
-    assert query(settings.name, "table alembic_version") == [("0004",)]
+    assert query(settings.name, "table alembic_version") == [("0005",)]
 
 
 def test_database_name_may_be_a_reserved_word(
@@ -156,7 +160,7 @@ def test_database_name_may_be_a_reserved_word(
     try:
         prepare_database(reserved)
 
-        assert query("select", "table alembic_version") == [("0004",)]
+        assert query("select", "table alembic_version") == [("0005",)]
     finally:
         query("postgres", 'drop database if exists "select" with (force)')
 
@@ -180,8 +184,8 @@ def test_only_the_missing_migration_is_applied(
     later = 'op.execute("create table added (id int)")'
     prepare_database(settings, migrations(f'op.execute("{table}")', later))
 
-    # Applying 0005 again would fail, because the table exists
-    assert query(settings.name, "table alembic_version") == [("0006",)]
+    # Applying 0006 again would fail, because the table exists
+    assert query(settings.name, "table alembic_version") == [("0007",)]
     assert query(settings.name, "table kept") == [(1,)]
     assert ("public.added",) in query(settings.name, TABLES)
 
@@ -295,7 +299,7 @@ def test_two_steps_at_once_apply_each_migration_once(
 
     assert results == [(0, ""), (0, "")]
     assert query(settings.name, "table counted") == [(1,)]
-    assert query(settings.name, "table alembic_version") == [("0005",)]
+    assert query(settings.name, "table alembic_version") == [("0006",)]
 
 
 NOT_ALLOWED = (
@@ -334,13 +338,13 @@ FIRST = 'op.execute("create table first (id int)")'
 def kept(
     query: Query, settings: DatabaseSettings, migrations: Migrations
 ) -> DatabaseSettings:
-    """A database at migration 0005, with one row in the table `kept`."""
+    """A database at migration 0006, with one row in the table `kept`."""
     prepare_database(settings, migrations(KEPT))
     return settings
 
 
 def assert_unchanged(query: Query, settings: DatabaseSettings) -> None:
-    assert query(settings.name, "table alembic_version") == [("0005",)]
+    assert query(settings.name, "table alembic_version") == [("0006",)]
     assert query(settings.name, "table kept") == [(1,)]
     assert ("public.first",) not in query(settings.name, TABLES)
 
@@ -373,7 +377,7 @@ def test_failed_migration_applies_nothing(
 ) -> None:
     error, _ = failure_in(kept, migrations(KEPT, FIRST, failing))
 
-    assert str(error) == "Database migration 0007 failed. No migration was applied."
+    assert str(error) == "Database migration 0008 failed. No migration was applied."
     assert error.kind == "migration_failed"
     assert_unchanged(query, kept)
 
@@ -609,7 +613,7 @@ def test_output_is_safe_at_every_level(
 
     failing = f"op.execute('select * from \"{FAKE_USER} {FAKE_PASSWORD}\"')"
     failed = run_command(tmp_path, settings, migrations(failing), level)
-    assert_safe(failed, "Database migration 0005 failed. No migration was applied.")
+    assert_safe(failed, "Database migration 0006 failed. No migration was applied.")
 
 
 def test_successful_step_adds_no_library_lines_at_info(

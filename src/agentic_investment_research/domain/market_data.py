@@ -74,7 +74,12 @@ def _positive(value: Decimal, name: str) -> None:
 @dataclass(frozen=True, kw_only=True)
 class PricePoint:
     """One end-of-day price of one instrument. `published_at` is the market close of
-    `as_of`, the time it became public (REQ-007)."""
+    `as_of`, the time it became public (REQ-007).
+
+    A bar of a history also has the day's `high` and `low`, as the provider gave them
+    (spec 013, REQ-008), and `volume_adjusted`: whether the provider already adjusted the
+    volume for splits. The prices of a bar are never adjusted here.
+    """
 
     instrument_id: int
     as_of: date
@@ -86,11 +91,24 @@ class PricePoint:
     retrieved_at: datetime
     published_at: datetime
     note: Note | None = None
+    high: Decimal | None = None
+    low: Decimal | None = None
+    volume_adjusted: bool = False
 
     def __post_init__(self) -> None:
         _positive(self.close, "close")
         _aware(self.retrieved_at, "retrieved_at")
         _aware(self.published_at, "published_at")
+        if self.high is not None:
+            _positive(self.high, "high")
+            if self.close > self.high:
+                raise ValueError("close must not be above high")
+        if self.low is not None:
+            _positive(self.low, "low")
+            if self.close < self.low:
+                raise ValueError("close must not be below low")
+        if self.high is not None and self.low is not None and self.high < self.low:
+            raise ValueError("high must not be below low")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -194,6 +212,9 @@ def same_value(a: PricePoint | FxRate, b: PricePoint | FxRate) -> bool:
             a.volume,
             a.currency,
             a.adjusted,
+            a.high,
+            a.low,
+            a.volume_adjusted,
         ) == (
             b.instrument_id,
             b.as_of,
@@ -202,6 +223,9 @@ def same_value(a: PricePoint | FxRate, b: PricePoint | FxRate) -> bool:
             b.volume,
             b.currency,
             b.adjusted,
+            b.high,
+            b.low,
+            b.volume_adjusted,
         )
     if isinstance(a, FxRate) and isinstance(b, FxRate):
         return (a.base, a.quote, a.as_of, a.source, a.rate) == (

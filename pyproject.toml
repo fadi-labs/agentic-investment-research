@@ -110,6 +110,7 @@ testpaths = ["tests"]
 addopts = ["--import-mode=importlib"]
 strict_config = true
 strict_markers = true
+markers = ["slow: a timing test, skipped unless asked for with -m slow"]
 
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14"]

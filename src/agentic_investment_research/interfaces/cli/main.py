@@ -46,10 +46,15 @@ from agentic_investment_research.application.log_fields import (
 )
 from agentic_investment_research.application.market_data import (
     HOLDINGS_EXPORT,
+    HistorySummary,
     MarketDataStatus,
     MarketDataSummary,
     PriceRow,
     SourceSummary,
+)
+from agentic_investment_research.application.price_history import (
+    PriceHistoryRow,
+    PriceHistoryStatus,
 )
 from agentic_investment_research.application.settings import (
     SETTINGS_VERSION,
@@ -77,6 +82,7 @@ from agentic_investment_research.domain.market_data import (
     Reason,
 )
 from agentic_investment_research.domain.portfolio import AsOfSource, FailureReason
+from agentic_investment_research.domain.technicals import HistoryState
 from agentic_investment_research.interfaces.composition import (
     CommandSpan,
     load_settings,
@@ -298,8 +304,62 @@ def _print_market_data_lines(found: MarketDataSummary) -> None:
     for name, each in found.sources.items():
         counts = _source_counts(name, each)
         _say(f"  {names[name].ljust(width)}  {counts}".rstrip())
-    if found.needs_attention:
-        _say("Run status for details.")
+
+
+def _reason_text(reason: Reason | None) -> str:
+    """`rate limit`; a pending history with no reason waits for its split list."""
+    return "split list" if reason is None else reason.value.replace("_", " ")
+
+
+def _history_counts(found: HistorySummary) -> str:
+    """`12 backfilled, 3 extended, 2 pending (rate limit), 1 failed`, without zeros."""
+    parts = []
+    if found.backfilled:
+        parts.append(f"{found.backfilled} backfilled")
+    if found.extended:
+        parts.append(f"{found.extended} extended")
+    parts += [
+        f"{count} pending ({_reason_text(reason)})"
+        for reason, count in found.pending.items()
+    ]
+    if found.failed:
+        parts.append(f"{found.failed} failed")
+    return ", ".join(parts) or "already up to date"
+
+
+def _print_history_lines(found: MarketDataSummary) -> None:
+    """The `Price history:` and `Indicators:` lines (spec 013, contracts/cli.md)."""
+    if found.history_failed:
+        _say("Price history could not be updated.")
+    elif not found.history:
+        _say("Price history: nothing to fetch.")
+    else:
+        _say("Price history:")
+        names = {name: _source_text(name) for name in found.history}
+        width = max(len(text) for text in names.values())
+        for name, each in found.history.items():
+            _say(f"  {names[name].ljust(width)}  {_history_counts(each)}")
+            if each.split_lists:
+                lists = f"split lists: {each.split_lists} fetched"
+                if each.splits_signalled:
+                    lists += f", {each.splits_signalled} after a split signal"
+                _say(f"  {' ' * width}  {lists}")
+    if found.indicators_failed:
+        _say("Indicators could not be computed.")
+    elif found.indicators:
+        computed = sum(each.computed for each in found.indicators.values())
+        unavailable = sum(each.unavailable for each in found.indicators.values())
+        stored = sum(each.already_stored for each in found.indicators.values())
+        parts = [
+            f"{count} {word}"
+            for count, word in (
+                (computed, "computed"),
+                (unavailable, "unavailable"),
+                (stored, "already stored"),
+            )
+            if count
+        ]
+        _say(f"Indicators: {', '.join(parts) or 'nothing new'}")
 
 
 def _gap_line(group: GapGroup) -> str:
@@ -379,6 +439,9 @@ def _print_summary(
         _say("Market data could not be updated.")
     elif summary.market_data is not None:
         _print_market_data_lines(summary.market_data)
+        _print_history_lines(summary.market_data)
+        if summary.market_data.needs_attention:
+            _say("Run status for details.")
     if summary.outcomes:
         line = (
             f"Imported {summary.count(FileResult.IMPORTED)}, "
@@ -778,6 +841,95 @@ def _print_market_data(found: MarketDataStatus, files: StatusFiles | None) -> No
         _say(f"  Missing API keys: {shown}")
 
 
+_HISTORY_HINTS = {
+    HistoryState.LIMITED: "the provider has no older sessions; the window fills as "
+    "days pass",
+}
+
+
+def _history_hint(row: PriceHistoryRow) -> str | None:
+    """The line under a row that needs an explanation or an action."""
+    match row.state:
+        case HistoryState.LIMITED:
+            return _HISTORY_HINTS[HistoryState.LIMITED]
+        case HistoryState.NO_SOURCE:
+            market = _text(row.market)
+            return (
+                f"{market} has no price provider: route it in "
+                "providers.prices.routing for history"
+            )
+        case HistoryState.PENDING if row.reason is Reason.NO_API_KEY:
+            return "waits for an API key, see Missing API keys above"
+        case HistoryState.PENDING if row.splits_wait:
+            return "the split list waits for budget"
+        case HistoryState.PENDING:
+            return "the history waits for budget: continues on the next import"
+        case _:
+            return None
+
+
+def _history_state_text(state: HistoryState) -> str:
+    return state.value.replace("_", " ")
+
+
+def _indicator_counts(row: PriceHistoryRow) -> str:
+    """`1 session with no bar  12 ok, 1 unavailable (no_benchmark)`."""
+    parts = []
+    if row.ok:
+        parts.append(f"{row.ok} ok")
+    if row.unavailable:
+        why = f" ({row.unavailable_reason})" if row.unavailable_reason else ""
+        parts.append(f"{row.unavailable} unavailable{why}")
+    counts = ", ".join(parts) or "no values yet"
+    if row.missing_sessions:
+        return f"{_plural(row.missing_sessions, 'session')} with no bar  {counts}"
+    return counts
+
+
+def _print_price_history(found: PriceHistoryStatus) -> None:
+    if found.empty:
+        _say("Price history and indicators")
+        _say("  none yet")
+        return
+    _say(f"Price history and indicators (window = {found.history_days} sessions)")
+    cells = [
+        [
+            *(_quoted(row.name) or [_text(row.isin)]),
+            _text(row.market),
+            _history_state_text(row.state),
+            f"{row.sessions}/{found.history_days}",
+            _NO_DATE
+            if row.oldest is None or row.newest is None
+            else f"{row.oldest.isoformat()} → {row.newest.isoformat()}",
+            _indicator_counts(row),
+        ]
+        for row in found.rows
+    ]
+    notes = []
+    for row in found.rows:
+        if row.group is Group.BENCHMARK:
+            markets = ", ".join(_text(m) for m in row.benchmark_markets)
+            notes.append(f"(benchmark {markets})")
+        elif row.group is Group.WATCHLIST:
+            notes.append("(watchlist)")
+        else:
+            notes.append("")
+    for row, line in zip(found.rows, _aligned(cells, notes), strict=True):
+        _say(line)
+        if row.state is HistoryState.FAILED:
+            reason = "" if row.reason is None else f": {row.reason.value}"
+            _say(f"        last attempt failed{reason}")
+            if row.retry_after is not None:
+                _say(
+                    "        run import --retry-failed to try again now "
+                    f"(otherwise on {row.retry_after.isoformat()})"
+                )
+            continue
+        hint = _history_hint(row)
+        if hint is not None:
+            _say(f"        {hint}")
+
+
 def _print_status(report: StatusReport) -> None:
     _print_imports(report)
     if report.instruments is not None:
@@ -785,6 +937,8 @@ def _print_status(report: StatusReport) -> None:
     if report.market_data is not None:
         files = None if report.instruments is None else report.instruments.files
         _print_market_data(report.market_data, files)
+    if report.price_history is not None:
+        _print_price_history(report.price_history)
 
 
 def _status(loaded: LoadedSettings[Settings]) -> Outcome:

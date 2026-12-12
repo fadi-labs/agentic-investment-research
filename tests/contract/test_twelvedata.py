@@ -10,6 +10,7 @@ import pytest
 
 from agentic_investment_research.application.market_data import (
     InstrumentRef,
+    ParsedBar,
     PriceResult,
     SendResult,
     SymbolResult,
@@ -31,13 +32,14 @@ from tests.market_data_fakes import RecordingSleeper
 ADAPTER = "twelvedata"
 INSTRUMENT = InstrumentRef(isin="US0000000010", market="XNAS", currency="USD")
 TODAY_DATE = date(2026, 12, 11)
+FIRST = date(2025, 12, 11)  # the first session of the history window
 prices = TwelveDataPrices(settings())
 
 
 def price(scenario: str) -> tuple[SendResult, PriceResult]:
     """Send the price request of the scenario, and parse an answer if there is one."""
     transport = replay(ADAPTER, scenario)
-    sent = fetch(transport, prices.latest("SYNT", INSTRUMENT, TODAY_DATE))
+    sent = fetch(transport, prices.latest("SYNT", INSTRUMENT, TODAY_DATE, FIRST))
     assert_requests_are_clean(transport)
     if sent.response is None:
         return sent, PriceResult()
@@ -51,12 +53,15 @@ def test_the_descriptor_declares_its_coverage_freshness_and_limit() -> None:
     assert descriptor.markets == {"XNYS", "XNAS"}
     assert descriptor.freshness == "end_of_day"
     assert (descriptor.rate_limit.requests, descriptor.rate_limit.per) == (1000, "day")
+    # No split list in this slice, and a raw volume (spec 013, research R2)
+    assert descriptor.has_split_list is False
+    assert descriptor.volume_split_adjusted is False
 
 
-def test_the_price_request_names_the_exchange_and_asks_for_an_unadjusted_close() -> (
+def test_the_price_request_asks_for_the_whole_window_in_one_request_unadjusted() -> (
     None
 ):
-    request = prices.latest("SYNT", INSTRUMENT, TODAY_DATE)
+    request = prices.latest("SYNT", INSTRUMENT, TODAY_DATE, FIRST)
 
     assert (request.provider, request.method, request.path) == (
         "twelvedata",
@@ -67,9 +72,84 @@ def test_the_price_request_names_the_exchange_and_asks_for_an_unadjusted_close()
         "symbol": "SYNT",
         "exchange": "NASDAQ",
         "interval": "1day",
-        "outputsize": "2",
+        "start_date": "2025-12-11",
+        "outputsize": "5000",
         "adjust": "none",
     }
+
+
+def test_a_provider_without_a_split_list_has_no_split_request() -> None:
+    with pytest.raises(NotImplementedError):
+        prices.splits("SYNT", FIRST)
+    with pytest.raises(NotImplementedError):
+        prices.parse_splits(Response(200, {}, "[]"))
+
+
+def test_the_answer_gives_every_session_as_a_bar() -> None:
+    body = (
+        '{"meta":{"mic_code":"XNGS","currency":"USD"},"values":['
+        '{"datetime":"2026-12-10","open":"1","high":"216.00","low":"213.50",'
+        '"close":"215.30","volume":"1234500"},'
+        '{"datetime":"2026-12-09","close":"214.00"},'
+        '{"datetime":"2026-12-11","close":"999"}],"status":"ok"}'
+    )
+
+    result = prices.parse_latest(Response(200, {}, body), INSTRUMENT, None, TODAY_DATE)
+
+    # `today` is the newest day that a bar may have, so the row of 11 December is one
+    assert [b.as_of for b in result.bars] == [
+        date(2026, 12, 9),
+        date(2026, 12, 10),
+        date(2026, 12, 11),
+    ]
+    assert result.bars[0] == ParsedBar(date(2026, 12, 9), Decimal("214.00"))
+    assert result.bars[1] == ParsedBar(
+        date(2026, 12, 10),
+        Decimal("215.30"),
+        Decimal("216.00"),
+        Decimal("213.50"),
+        1_234_500,
+    )
+
+
+def test_a_row_after_the_closed_day_is_not_a_bar() -> None:
+    body = (
+        '{"meta":{"mic_code":"XNGS","currency":"USD"},"values":['
+        '{"datetime":"2026-12-12","close":"999"},'
+        '{"datetime":"2026-12-10","close":"215.30"}],"status":"ok"}'
+    )
+
+    result = prices.parse_latest(Response(200, {}, body), INSTRUMENT, None, TODAY_DATE)
+
+    assert [b.as_of for b in result.bars] == [date(2026, 12, 10)]
+    assert result.as_of == date(2026, 12, 10)
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        '{"datetime":"2026-12-09","close":"5","high":"4","low":"3"}',
+        '{"datetime":"2026-12-09","close":"2","high":"4","low":"3"}',
+        '{"datetime":"2026-12-09","close":"3.5","high":"3","low":"4"}',
+        '{"datetime":"2026-12-09","close":"3","high":"0","low":"0"}',
+        '{"datetime":"2026-12-09","close":"3","high":"abc"}',
+        '{"datetime":"2026-12-10","close":"3"}',  # a second bar for one date
+    ],
+)
+def test_an_invalid_bar_makes_the_whole_answer_invalid_and_stores_no_bar(
+    row: str,
+) -> None:
+    body = (
+        '{"meta":{"mic_code":"XNGS","currency":"USD"},"values":['
+        '{"datetime":"2026-12-10","close":"3","high":"4","low":"2"},'
+        + row
+        + '],"status":"ok"}'
+    )
+
+    result = prices.parse_latest(Response(200, {}, body), INSTRUMENT, None, TODAY_DATE)
+
+    assert result.reason is Reason.INVALID_RESPONSE
+    assert (result.bars, result.close) == ((), None)
 
 
 def test_a_valid_answer_gives_the_close_the_date_and_the_volume() -> None:
@@ -105,7 +185,9 @@ def test_a_timeout_on_every_attempt_is_a_timeout_after_four_attempts() -> None:
     sleeper = RecordingSleeper()
     transport = replay(ADAPTER, "price-timeout")
 
-    sent = fetch(transport, prices.latest("SYNT", INSTRUMENT, TODAY_DATE), sleeper)
+    sent = fetch(
+        transport, prices.latest("SYNT", INSTRUMENT, TODAY_DATE, FIRST), sleeper
+    )
 
     assert (sent.reason, sent.attempts, sent.response) == (Reason.TIMEOUT, 4, None)
     assert sleeper.waits == [1, 2, 4]
@@ -374,7 +456,7 @@ def test_a_malformed_search_answer_is_invalid(body: str) -> None:
 
 def test_the_replay_of_a_scenario_never_reaches_the_network() -> None:
     transport = replay(ADAPTER, "price-ok")
-    fetch(transport, prices.latest("SYNT", INSTRUMENT, TODAY_DATE))
+    fetch(transport, prices.latest("SYNT", INSTRUMENT, TODAY_DATE, FIRST))
 
     assert len(transport.received) == 1
     assert TODAY.year == 2026
