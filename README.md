@@ -2,15 +2,17 @@
 
 **You already check your portfolio. This makes that check count.**
 
-A research assistant for one private investor, running on your own machine. You run one command when you review your portfolio or think about buying or selling. It shows what has changed since your last run, what matters for your holdings, and how a possible trade fits your own investment rules.
+A personal investment research assistant for individual investors, running locally on your own machine.
 
-It provides research and decision support only. **It never places trades.**
+Run a single command whenever you review your portfolio or consider an investment decision. It identifies what has changed since your last review, explains what matters for your holdings, and evaluates potential trades against your investment strategy and predefined rules.
+
+It provides research, analysis, and decision support — **never trade execution**.
 
 **AI for analysis. Code for discipline. History for accountability.**
 
-- **AI** interprets news and filings, and explains what they mean for your holdings.
-- **Code** does every calculation and checks your rules. A model never produces a number.
-- **History** records every recommendation and scores it against the market.
+- **AI** interprets financial news, company filings, and market developments, explaining their relevance to your holdings and potential investments.
+- **Code** performs all calculations, evaluates indicators, and enforces investment rules. AI models never generate or determine numerical results.
+- **History** preserves research findings, recommendations, and decisions, allowing you to track outcomes and evaluate them against subsequent market performance.
 
 ## Contents
 
