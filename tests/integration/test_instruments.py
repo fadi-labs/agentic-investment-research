@@ -429,6 +429,7 @@ def test_status_reads_the_gaps_of_the_imported_holdings(
         overrides="config/instrument_overrides.yaml",
         mappings_folder=loaded.settings.brokers.mappings_folder,
         mappings={"nordnet": "config/brokers/nordnet.yaml"},
+        cost_allocations="config/cost_allocations.yaml",
     )
 
 

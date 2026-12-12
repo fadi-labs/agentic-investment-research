@@ -90,3 +90,12 @@ The holdings equal what the transactions add up to: Synthetic Motors Inc 25 (30 
 10 sold, 5 from the merger row, which the mapping does not classify) and Synthetic Euro
 Bond Fund 40. The Motors average cost of 168.32 USD spreads the cost of the 20 shares
 left from purchases over all 25, the merger shares at no cost.
+
+## The planted difference
+
+The `Merger` row is the one planted difference (spec 015, REQ-019). The mapping does not
+classify it, so the ledger rebuild lists it as `unclassified` and counts no shares from
+it: it rebuilds Synthetic Motors Inc at 20 against 25 in the holdings, and `status`
+flags that line `quantity_difference`. Every other holding of both accounts matches,
+and the cancelled index ETF purchase is paired with its `ANNULLERET KØB` partner. The
+fixtures do not change.

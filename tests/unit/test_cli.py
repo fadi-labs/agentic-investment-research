@@ -49,6 +49,13 @@ from agentic_investment_research.application.instruments import (
     StatusFiles,
     UnresolvedGroup,
 )
+from agentic_investment_research.application.positions import (
+    NOT_TAX,
+    AccountReconciliation,
+    FixItem,
+    FixKind,
+    ReconciliationStatus,
+)
 from agentic_investment_research.application.settings import LoadedSettings, masked
 from agentic_investment_research.application.settings_models import (
     LoggingSettings,
@@ -61,17 +68,30 @@ from agentic_investment_research.application.status import (
     StatusReport,
 )
 from agentic_investment_research.domain.broker_export import (
+    Amount,
     ExportKind,
     RowWarning,
     TransactionType,
 )
 from agentic_investment_research.domain.instruments import (
+    Identity,
     IsinGap,
     IsinGapReason,
     SleeveProblem,
     Unresolved,
 )
+from agentic_investment_research.domain.ledger import (
+    CostBasisMethod,
+    NotAppliedReason,
+    Unavailable,
+)
 from agentic_investment_research.domain.portfolio import AsOfSource, FailureReason
+from agentic_investment_research.domain.reconciliation import (
+    NoSnapshot,
+    ReconcileFlag,
+    ReconcileLine,
+    Reconciliation,
+)
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.settings.yaml_values import parse_yaml
 from agentic_investment_research.infrastructure.telemetry import logs
@@ -220,7 +240,7 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> FrozenClock:
 
 # The output of `health` with the defaults, a ready database and nothing else set
 HEALTH = re.compile(
-    r"configuration: ok \(profile dev, settings version 9, settings hash "
+    r"configuration: ok \(profile dev, settings version 10, settings hash "
     r"[0-9a-f]{64}\)\n"
     r"database: ok \(research_dev is at the latest migration\)\n"
     r"twelvedata key: not needed \(no market is routed to twelvedata\)\n"
@@ -280,10 +300,10 @@ def test_health_shows_the_hash_of_config_show(
     first = capsys.readouterr().out.splitlines()[0]
     assert shown == [
         "# profile: prod",
-        "# settings version: 9",
+        "# settings version: 10",
         f"# settings hash: {first.split()[-1].rstrip(')')}",
     ]
-    assert first.startswith("configuration: ok (profile prod, settings version 9, ")
+    assert first.startswith("configuration: ok (profile prod, settings version 10, ")
 
 
 def test_health_with_keys_and_foundry_set(
@@ -484,12 +504,12 @@ def test_config_show_prints_the_defaults(
 
     output = capsys.readouterr().out
     header = (
-        "# profile: dev\n# settings version: 9\n# settings hash: [0-9a-f]{64}\n"
+        "# profile: dev\n# settings version: 10\n# settings hash: [0-9a-f]{64}\n"
         "# broker mapping: nordnet, version 2, config/brokers/nordnet[.]yaml\n"
     )
     assert re.match(header + re.escape(DEFAULTS), output)
     assert parse_yaml(output) == documented
-    assert len(documented) == 20
+    assert len(documented) == 21
     for name in (
         "twelvedata_api_key",
         "eodhd_api_key",
@@ -510,7 +530,7 @@ def test_config_show_lists_the_instrument_overrides(
     assert run(monkeypatch, "config", "show") == 0
 
     output = capsys.readouterr().out
-    assert "\n# settings version: 9\n" in output
+    assert "\n# settings version: 10\n" in output
     assert "\ninstrument_overrides:\n  instruments: []\n" in output
 
 
@@ -3302,7 +3322,7 @@ def test_config_show_lists_the_fx_calendar_and_the_symbols_of_overrides(
     assert run(monkeypatch, "config", "show") == 0
 
     output = capsys.readouterr().out
-    assert "\n# settings version: 9\n" in output
+    assert "\n# settings version: 10\n" in output
     assert "\n  fx_calendar: ECB\n" in output
     assert "\n      eodhd: SYN.CO\n" in output
 
@@ -4280,3 +4300,531 @@ def test_a_failed_history_shows_its_reason_and_the_retry_hint(
         "        run import --retry-failed to try again now (otherwise on 2026-12-20)\n"
         in shown
     )
+
+
+# The `Positions and reconciliation` section (spec 015, US7)
+
+POSITIONS_HEADING = (
+    "Positions and reconciliation (cost basis: average; not a tax calculation)\n"
+)
+MOTORS = Identity(isin="US0000000036", mic="XNYS", currency="USD")
+BANK_ID = Identity(isin="DK0000000019", mic="XCSE", currency="DKK")
+REDEEM = Identity(isin="DK0000000035", mic="XCSE", currency="DKK")
+OLD = Identity(isin="DK0000000043", mic="XCSE", currency="DKK")
+POSITION_NAMES = {
+    MOTORS: "Synthetic Motors Inc",
+    BANK_ID: "Synthetic Bank A/S",
+    REDEEM: "Synthetic Redeem Rights",
+    OLD: "Synthetic Old Holding",
+}
+
+
+def position_line(
+    instrument: Identity | None, flag: ReconcileFlag, **values: Any
+) -> ReconcileLine:
+    found: dict[str, Any] = {
+        "instrument": instrument,
+        "row_numbers": (1,),
+        "flag": flag,
+        "rebuilt_quantity": None,
+        "snapshot_quantity": None,
+        "quantity_difference": None,
+        "rebuilt_cost": None,
+        "snapshot_cost": None,
+        "value_difference_pct": None,
+    }
+    return ReconcileLine(**{**found, **values})
+
+
+def reconciled(as_of: date, *lines: ReconcileLine) -> Reconciliation:
+    return Reconciliation(
+        snapshot_id=1,
+        as_of=as_of,
+        quantity_tolerance=Decimal(0),
+        value_pct_tolerance=Decimal("0.5"),
+        rebuilt_at=NOW,
+        lines=lines,
+    )
+
+
+def positions_account(
+    label: str,
+    broker: str,
+    found: Reconciliation | NoSnapshot,
+    *,
+    counts: dict[NotAppliedReason, int] | None = None,
+    to_fix: tuple[FixItem, ...] = (),
+) -> AccountReconciliation:
+    return AccountReconciliation(
+        id=label.lower(),
+        label=label,
+        broker=broker,
+        reconciliation=found,
+        not_applied_counts=counts or {},
+        to_fix=to_fix,
+    )
+
+
+def show_positions(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+    found: ReconciliationStatus,
+) -> str:
+    status_step.report = StatusReport(
+        (),
+        0,
+        no_accounts=True,
+        instruments=InstrumentStatus(empty=True, files=FILES),
+        reconciliation=found,
+    )
+    assert run(monkeypatch, "status") == 0
+    output, errors = import_output(capsys)
+    assert errors == []
+    return output.split("Instruments\n  none yet\n", 1)[1]
+
+
+def status_of_positions(
+    accounts: tuple[AccountReconciliation, ...],
+    *,
+    unused: tuple[int, ...] = (),
+    empty: bool = False,
+    failed: bool = False,
+) -> ReconciliationStatus:
+    return ReconciliationStatus(
+        method=CostBasisMethod.AVERAGE,
+        accounts=accounts,
+        unused_allocations=unused,
+        empty=empty,
+        failed=failed,
+        allocations_file="config/local/cost_allocations.yaml",
+        names=POSITION_NAMES,
+    )
+
+
+def test_status_positions_without_a_report_prints_no_section(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    assert run(monkeypatch, "status") == 0
+
+    assert "Positions and reconciliation" not in import_output(capsys)[0]
+
+
+def test_status_positions_shows_the_contract_example(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    depot = positions_account(
+        "Demo depot",
+        "nordnet",
+        reconciled(
+            date(2026, 9, 30),
+            *(
+                position_line(BANK_ID, ReconcileFlag.MATCH, row_numbers=(n,))
+                for n in range(4)
+            ),
+        ),
+    )
+    pension = positions_account(
+        "Demo pension",
+        "examplebroker",
+        reconciled(
+            date(2026, 6, 30),
+            position_line(BANK_ID, ReconcileFlag.MATCH),
+            position_line(
+                MOTORS,
+                ReconcileFlag.QUANTITY_DIFFERENCE,
+                rebuilt_quantity=Decimal(20),
+                snapshot_quantity=Decimal(25),
+                quantity_difference=Decimal(-5),
+            ),
+        ),
+        counts={NotAppliedReason.UNCLASSIFIED: 1},
+        to_fix=(
+            FixItem(
+                FixKind.ALLOCATION_MISSING,
+                REDEEM,
+                "Synthetic Redeem Rights",
+                date(2026, 4, 20),
+                "- {isin: DK0000000035, original_isin: DK0000000019, "
+                "date: 2026-04-20, cost_fraction: }",
+            ),
+            FixItem(
+                FixKind.HELD_WITHOUT_HISTORY, OLD, "Synthetic Old Holding", None, None
+            ),
+            FixItem(
+                FixKind.COST_UNKNOWN,
+                BANK_ID,
+                "Synthetic Moved In",
+                date(2026, 2, 3),
+                None,
+            ),
+            FixItem(
+                FixKind.HISTORY_INCOMPLETE,
+                BANK_ID,
+                "Synthetic Shipping A/S",
+                date(2026, 5, 12),
+                None,
+            ),
+        ),
+    )
+
+    shown = show_positions(
+        monkeypatch,
+        capsys,
+        status_step,
+        status_of_positions((depot, pension), unused=(2,)),
+    )
+
+    assert shown == (
+        POSITIONS_HEADING
+        + "  Demo depot (nordnet)  reconciled with holdings of 2026-09-30\n"
+        "    4 of 4 holdings match\n"
+        "    not applied: 0\n"
+        "  Demo pension (examplebroker)  reconciled with holdings of 2026-06-30\n"
+        "    1 of 2 holdings match\n"
+        '    "Synthetic Motors Inc"  XNYS  quantity_difference  '
+        "rebuilt 20  holdings 25  difference -5\n"
+        "    not applied: 1 unclassified\n"
+        "  To fix\n"
+        '    "Synthetic Redeem Rights"  allocation_missing  2026-04-20\n'
+        "      the cost of the original line cannot be split without the fraction; "
+        "add to config/local/cost_allocations.yaml, filling in cost_fraction:\n"
+        "        - {isin: DK0000000035, original_isin: DK0000000019, "
+        "date: 2026-04-20, cost_fraction: }\n"
+        '    "Synthetic Old Holding"  held_without_history\n'
+        "      the holdings show it but the ledger never bought it: export the "
+        "account's transactions from its start and import them\n"
+        '    "Synthetic Moved In"  cost_unknown  2026-02-03\n'
+        "      shares moved in from another broker: their cost is unknown, so cost "
+        "basis and realised results for this instrument stay unavailable\n"
+        '    "Synthetic Shipping A/S"  history_incomplete  2026-05-12\n'
+        "      a sale of more shares than the ledger holds: export the account's "
+        "transactions from its start and import them\n"
+        "    cost_allocations entry 2 matches no event\n"
+    )
+
+
+def test_status_positions_shows_each_flag_with_its_figures(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    found = reconciled(
+        date(2026, 9, 30),
+        position_line(
+            BANK_ID,
+            ReconcileFlag.VALUE_DIFFERENCE,
+            rebuilt_quantity=Decimal(10),
+            snapshot_quantity=Decimal(10),
+            quantity_difference=Decimal(0),
+            rebuilt_cost=Amount(Decimal("1006.005"), "DKK"),
+            snapshot_cost=Amount(Decimal(1000), "DKK"),
+            value_difference_pct=Decimal("0.6005"),
+        ),
+        position_line(
+            OLD, ReconcileFlag.HELD_WITHOUT_HISTORY, snapshot_quantity=Decimal("7.5")
+        ),
+        position_line(
+            REDEEM, ReconcileFlag.NOT_IN_HOLDINGS, rebuilt_quantity=Decimal("0.333")
+        ),
+        position_line(
+            MOTORS,
+            ReconcileFlag.COST_UNAVAILABLE,
+            rebuilt_quantity=Decimal(3),
+            snapshot_quantity=Decimal(3),
+            quantity_difference=Decimal(0),
+            rebuilt_cost=Unavailable(NotAppliedReason.COST_UNKNOWN),
+            snapshot_cost=Amount(Decimal(300), "USD"),
+        ),
+        ReconcileLine(
+            instrument=None,
+            row_numbers=(9,),
+            flag=ReconcileFlag.INSTRUMENT_UNRESOLVED,
+            rebuilt_quantity=None,
+            snapshot_quantity=Decimal(1),
+            quantity_difference=None,
+            rebuilt_cost=None,
+            snapshot_cost=None,
+            value_difference_pct=None,
+            name="Synthetic Unknown Fund",
+        ),
+        position_line(BANK_ID, ReconcileFlag.MATCH),
+    )
+    account = positions_account("Demo depot", "nordnet", found)
+
+    shown = show_positions(
+        monkeypatch, capsys, status_step, status_of_positions((account,))
+    )
+
+    assert shown.splitlines()[1:-1] == [
+        "  Demo depot (nordnet)  reconciled with holdings of 2026-09-30",
+        "    1 of 5 holdings match",  # the unresolved row is not compared
+        '    "Synthetic Bank A/S"  XCSE  value_difference  '
+        "cost 1006.00 DKK  holdings 1000.00 DKK  difference +0.60%",
+        '    "Synthetic Old Holding"  XCSE  held_without_history  holdings 7.5',
+        '    "Synthetic Redeem Rights"  XCSE  not_in_holdings  rebuilt 0.333',
+        '    "Synthetic Motors Inc"  XNYS  cost_unavailable  '
+        "quantities agree; cost unavailable (cost_unknown)",
+        '    "Synthetic Unknown Fund"  instrument_unresolved  see Instruments',
+    ]
+
+
+def test_status_positions_every_cost_is_under_a_heading_with_the_label(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    # US2-AS5, SC-004: the label is on the heading above every block that shows a cost
+    found = reconciled(
+        date(2026, 9, 30),
+        position_line(
+            BANK_ID,
+            ReconcileFlag.VALUE_DIFFERENCE,
+            rebuilt_cost=Amount(Decimal(10), "DKK"),
+            snapshot_cost=Amount(Decimal(20), "DKK"),
+            value_difference_pct=Decimal(-50),
+        ),
+    )
+
+    shown = show_positions(
+        monkeypatch,
+        capsys,
+        status_step,
+        status_of_positions((positions_account("Demo", "nordnet", found),)),
+    )
+
+    lines = shown.splitlines()
+    assert lines[0].startswith("Positions and reconciliation (")
+    assert NOT_TAX in lines[0]
+    # Every cost is printed below that heading, and nowhere above it
+    assert any("cost 10.00 DKK" in line for line in lines[1:])
+    assert not any("cost 10.00" in line for line in lines[:1])
+
+
+def test_status_positions_an_account_without_a_snapshot_says_so(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    account = positions_account("Demo depot", "nordnet", NoSnapshot())
+
+    shown = show_positions(
+        monkeypatch, capsys, status_step, status_of_positions((account,))
+    )
+
+    assert shown == (
+        POSITIONS_HEADING
+        + "  Demo depot (nordnet)  no holdings snapshot: nothing to reconcile\n"
+        "    not applied: 0\n"
+    )
+
+
+def test_status_positions_an_account_without_a_snapshot_still_counts_not_applied(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    account = positions_account(
+        "Demo depot",
+        "nordnet",
+        NoSnapshot(),
+        counts={NotAppliedReason.UNCLASSIFIED: 2, NotAppliedReason.COST_UNKNOWN: 1},
+    )
+
+    shown = show_positions(
+        monkeypatch, capsys, status_step, status_of_positions((account,))
+    )
+
+    assert shown == (
+        POSITIONS_HEADING
+        + "  Demo depot (nordnet)  no holdings snapshot: nothing to reconcile\n"
+        "    not applied: 2 unclassified, 1 cost_unknown\n"
+    )
+
+
+def test_status_positions_not_applied_counts_follow_the_reason_order(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    account = positions_account(
+        "Demo",
+        "nordnet",
+        reconciled(date(2026, 9, 30)),
+        counts={NotAppliedReason.CORPORATE_ACTION: 1, NotAppliedReason.UNCLASSIFIED: 2},
+    )
+
+    shown = show_positions(
+        monkeypatch, capsys, status_step, status_of_positions((account,))
+    )
+
+    assert "    not applied: 1 corporate_action, 2 unclassified\n" in shown
+
+
+def test_status_positions_a_lone_arrival_asks_for_the_original_isin_too(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    item = FixItem(
+        FixKind.ALLOCATION_MISSING,
+        REDEEM,
+        "Synthetic Redeem Rights",
+        date(2026, 4, 20),
+        "- {isin: DK0000000035, original_isin: , date: 2026-04-20, cost_fraction: }",
+    )
+    account = positions_account(
+        "Demo", "nordnet", reconciled(date(2026, 9, 30)), to_fix=(item,)
+    )
+
+    shown = show_positions(
+        monkeypatch, capsys, status_step, status_of_positions((account,))
+    )
+
+    assert (
+        "add to config/local/cost_allocations.yaml, fill in original_isin and cost_fraction:\n"
+        in shown
+    )
+
+
+def test_status_positions_nothing_to_reconcile_on_an_empty_database(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    shown = show_positions(
+        monkeypatch, capsys, status_step, status_of_positions((), empty=True)
+    )
+
+    assert shown == POSITIONS_HEADING + "  nothing to reconcile\n"
+
+
+def test_status_positions_a_failure_is_one_line_and_keeps_the_exit_code(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    shown = show_positions(
+        monkeypatch, capsys, status_step, status_of_positions((), failed=True)
+    )  # `show_positions` asserts that the exit code is 0
+
+    assert shown == POSITIONS_HEADING + "  Reconciliation could not be computed.\n"
+
+
+def test_status_positions_prints_a_broker_text_with_its_control_characters_escaped(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    line = ReconcileLine(
+        instrument=None,
+        row_numbers=(1,),
+        flag=ReconcileFlag.INSTRUMENT_UNRESOLVED,
+        rebuilt_quantity=None,
+        snapshot_quantity=Decimal(1),
+        quantity_difference=None,
+        rebuilt_cost=None,
+        snapshot_cost=None,
+        value_difference_pct=None,
+        name="Fund\x1b[31m",
+    )
+    account = positions_account("Demo", "nordnet", reconciled(date(2026, 9, 30), line))
+
+    shown = show_positions(
+        monkeypatch, capsys, status_step, status_of_positions((account,))
+    )
+
+    assert "\x1b" not in shown
+    assert "x1b" in shown
+
+
+def test_status_positions_an_event_with_several_lines_adds_the_carry_on_advice(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    item = FixItem(
+        FixKind.ALLOCATION_MISSING,
+        REDEEM,
+        "Synthetic Redeem Rights",
+        date(2026, 4, 20),
+        "- {isin: DK0000000035, original_isin: DK0000000019, "
+        "date: 2026-04-20, cost_fraction: }",
+        several=True,
+    )
+    account = positions_account(
+        "Demo", "nordnet", reconciled(date(2026, 9, 30)), to_fix=(item,)
+    )
+
+    shown = show_positions(
+        monkeypatch, capsys, status_step, status_of_positions((account,))
+    )
+
+    assert (
+        "      the cost of the original line cannot be split without the fraction; "
+        "add to config/local/cost_allocations.yaml, filling in cost_fraction; "
+        "add an entry for each except the line that carries on, which keeps the rest:\n"
+        "        - {isin: DK0000000035, original_isin: DK0000000019, "
+        "date: 2026-04-20, cost_fraction: }\n"
+    ) in shown
+
+
+def test_status_positions_an_incomplete_event_is_listed_after_the_missing_ones(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    incomplete = FixItem(
+        FixKind.ALLOCATION_INCOMPLETE,
+        BANK_ID,
+        "Synthetic Bank",
+        date(2026, 4, 20),
+        None,
+        total=Decimal("1.2"),
+    )
+    missing = FixItem(
+        FixKind.ALLOCATION_MISSING,
+        REDEEM,
+        "Synthetic Redeem Rights",
+        date(2026, 4, 20),
+        "- {isin: DK0000000035, original_isin: DK0000000019, "
+        "date: 2026-04-20, cost_fraction: }",
+    )
+    history = FixItem(
+        FixKind.HISTORY_INCOMPLETE, BANK_ID, "Synthetic Bank", date(2026, 5, 1), None
+    )
+    account = positions_account(
+        "Demo",
+        "nordnet",
+        reconciled(date(2026, 9, 30)),
+        counts={NotAppliedReason.ALLOCATION_INCOMPLETE: 2},
+        to_fix=(history, incomplete, missing),
+    )
+
+    shown = show_positions(
+        monkeypatch, capsys, status_step, status_of_positions((account,))
+    )
+
+    order = [
+        shown.index(f"  {kind}  2026-0")
+        for kind in (
+            "allocation_missing",
+            "allocation_incomplete",
+            "history_incomplete",
+        )
+    ]
+    assert order == sorted(order)
+    assert (
+        '    "Synthetic Bank"  allocation_incomplete  2026-04-20\n'
+        "      the fractions from DK0000000019 sum to 1.2: they must sum to exactly 1 "
+        "when every incoming line has an entry, and to less than 1 otherwise, so "
+        "the line without an entry keeps the rest "
+        "(in config/local/cost_allocations.yaml)\n"
+    ) in shown
+    assert "do not sum to 1" not in shown
+    assert "cost_fraction: }\n        - {isin: DK0000000019" not in shown
+    assert "    not applied: 2 allocation_incomplete\n" in shown

@@ -251,7 +251,9 @@ def test_status_on_an_empty_database(
         "Market data\n"
         "  none yet\n"
         "Price history and indicators\n"
-        "  none yet\n",
+        "  none yet\n"
+        "Positions and reconciliation (cost basis: average; not a tax calculation)\n"
+        "  nothing to reconcile\n",
     )
 
 

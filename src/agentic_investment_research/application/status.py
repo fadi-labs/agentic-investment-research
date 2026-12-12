@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 from agentic_investment_research.application.clock import Clock, local_date
 from agentic_investment_research.application.instruments import InstrumentStatus
 from agentic_investment_research.application.market_data import MarketDataStatus
+from agentic_investment_research.application.positions import ReconciliationStatus
 from agentic_investment_research.application.price_history import PriceHistoryStatus
 from agentic_investment_research.application.settings import LoadedMapping
 from agentic_investment_research.application.settings_models import AccountSettings
@@ -76,6 +77,8 @@ class StatusReport:
     market_data: MarketDataStatus | None = None
     # The fourth part (spec 013): price histories and their indicators
     price_history: PriceHistoryStatus | None = None
+    # The fifth part (spec 015): positions and reconciliation
+    reconciliation: ReconciliationStatus | None = None
 
 
 def import_status(

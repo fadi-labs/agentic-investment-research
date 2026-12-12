@@ -502,6 +502,7 @@ class StatusFiles:
     mappings: Mapping[str, str] = field(
         default_factory=dict
     )  # enabled broker: its file
+    cost_allocations: str = ""  # the file to add a cost allocation entry to (spec 015)
 
     def mapping(self, broker: str) -> str:
         """The mapping file of a broker: the one that was loaded, and for a broker that

@@ -38,7 +38,13 @@ _PROFILE = f"{_PREFIX}PROFILE"
 _LOCAL_FOLDER = "config/local"
 # Real accounts and limits must not show up in demos or affect tests
 _PROFILES_WITH_LOCAL_FILES: tuple[Profile, ...] = ("dev", "prod")
-_AREAS_WITH_INSTRUMENTS = ("portfolio", "watchlist", "markets", "instrument_overrides")
+_AREAS_WITH_INSTRUMENTS = (
+    "portfolio",
+    "watchlist",
+    "markets",
+    "instrument_overrides",
+    "cost_allocations",
+)
 # python-dotenv also accepts lines without "=", other names and values over many lines
 _ENV_LINE = re.compile(r"(export[ \t]+)?\w+[ \t]*=.*")
 

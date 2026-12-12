@@ -38,6 +38,11 @@ allowed_fields:
   - computed
   - unavailable
   - already_stored
+  - accounts
+  - transactions
+  - not_applied
+  - flagged
+  - matched
   - error_type
   - error_location
 tracing:
