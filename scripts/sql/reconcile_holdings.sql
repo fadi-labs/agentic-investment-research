@@ -7,8 +7,10 @@
 --
 -- Run:  psql -d <database.name> -f scripts/sql/reconcile_holdings.sql
 --
--- This is a sanity check, not the ledger rebuild (Phase 2, slice 6). It does
--- not adjust for splits or pair cancelled trades. Shares counted: buy, sell,
+-- Replaced by `status`, whose `Positions and reconciliation` section rebuilds the
+-- ledger and reconciles it (spec 015, FR-052). This script stays as a cross-check
+-- for the maintainer: it is not the ledger rebuild, does not adjust for splits and
+-- does not pair cancelled trades. Shares counted: buy, sell,
 -- transfer_in, transfer_out, split and corporate_action rows that are not
 -- cancelled; a corporate_action row that carries cash (such as a redemption
 -- payout) counts no shares. Only rows that do not match are listed.

@@ -14,7 +14,7 @@
 - **Empty values:** a key with nothing after it, or only a comment, is an error in every source, even if a later source overrides it. Only a written `null` or `~` sets null. An empty or comment-only profile or local file changes nothing.
 - **Number format:** numbers are written plainly, such as `50` or `0.07`, and load exactly. Other forms, such as `.5`, `050`, `1_000`, `1:30` or `1.5e+3`, are errors, so text that looks like a number needs quotes.
 - **Validation:** all settings are Pydantic models, validated at start-up; an invalid value stops the app with a clear message. Unknown keys, `AIR_` variables and file names are errors. A settings file or folder, or `.env`, that exists but cannot be read is an error too, also if it is a broken link.
-- **Error messages:** they contain no values and no part of a secret. An unknown name is shown only inside an area that holds neither environment-only settings nor instruments. It is hidden in `portfolio`, `watchlist`, `markets`, `instrument_overrides`, `brokers`, `providers`, `models` and `database`, and where an area name belongs. The message then gives the source and the closest setting, or the line in `.env`. Entries of maps whose keys the user chooses are never named.
+- **Error messages:** they contain no values and no part of a secret. An unknown name is shown only inside an area that holds neither environment-only settings nor instruments. It is hidden in `portfolio`, `watchlist`, `markets`, `instrument_overrides`, `cost_allocations`, `brokers`, `providers`, `models` and `database`, and where an area name belongs. The message then gives the source and the closest setting, or the line in `.env`. Entries of maps whose keys the user chooses are never named.
 - **Locked settings:** "only" in the tables below marks a setting that accepts a single value, because an FR, NFR or ADR requires it. Changing one needs a decision and a code change.
 - **Hard-coded values:** a test searches `domain/` and `application/` for numbers, times and the names used in `config/`. A value that is not a setting gets `# not a setting: <reason>` at the end of its line.
 - **Traceability:** each run records a hash and version of the effective settings (secrets excluded), so results can be reproduced.
@@ -37,7 +37,7 @@
 
 ## Settings catalogue (defaults)
 
-Accepted values and the rules between settings are in `specs/002-typed-settings/spec.md` and `specs/003-settings-catalogue/spec.md`, except where this page differs: ADR-0018 removed the `schedule` and `notifications` areas and changed a few settings (settings version 4). Slice 5 added `database.yaml` (settings version 5; `specs/005-database-migrations/spec.md`). Spec 008 added `brokers.account_hash_key` and the broker mapping files (settings version 6; `specs/008-broker-mapping-files/spec.md`). Spec 010 added `instrument_overrides.yaml`, the new watchlist and benchmark fields and the `markets` key of the broker mappings (settings version 7; `specs/010-instrument-resolution/contracts/settings.md`). Spec 011 added `brokers.lookup_links` and the log field `isin_gaps` (settings version 8; `specs/011-strict-isin-import/contracts/settings.md`). Spec 012 added `providers.fx_calendar`, the `symbols` key of override entries and the market data log fields (settings version 9; `specs/012-prices-fx/contracts/settings.md`).
+Accepted values and the rules between settings are in `specs/002-typed-settings/spec.md` and `specs/003-settings-catalogue/spec.md`, except where this page differs: ADR-0018 removed the `schedule` and `notifications` areas and changed a few settings (settings version 4). Slice 5 added `database.yaml` (settings version 5; `specs/005-database-migrations/spec.md`). Spec 008 added `brokers.account_hash_key` and the broker mapping files (settings version 6; `specs/008-broker-mapping-files/spec.md`). Spec 010 added `instrument_overrides.yaml`, the new watchlist and benchmark fields and the `markets` key of the broker mappings (settings version 7; `specs/010-instrument-resolution/contracts/settings.md`). Spec 011 added `brokers.lookup_links` and the log field `isin_gaps` (settings version 8; `specs/011-strict-isin-import/contracts/settings.md`). Spec 012 added `providers.fx_calendar`, the `symbols` key of override entries and the market data log fields (settings version 9; `specs/012-prices-fx/contracts/settings.md`). Spec 015 added `cost_allocations.yaml` and the reconciliation log fields (settings version 10; `specs/015-ledger-rebuild-cost-basis/contracts/settings.md`).
 
 ### `portfolio.yaml`
 
@@ -91,6 +91,14 @@ Manual corrections and reference data for instruments the exports cannot give (s
 | `instruments` | [] (list of entries; each has `match` with exactly one of `name`, `ticker` or `isin`, and at least one of `isin`, `exchange` (MIC), `currency` (three capital letters), `type`, `etf_kind`, `sector`, `country` or `tags`; no two entries with the same match; an override beats the broker's row, except `currency`, which only fills the price currency of a transaction that has none) |
 
 `status` lists each gap with the entry to copy, and reports entries that conflict or match nothing. Messages name the file and key, never an entry's value. Unknown names inside this area are not shown.
+
+### `cost_allocations.yaml`
+
+The fraction of the original line's cost that goes to the shares of one split with redemption (spec 015). The broker's export does not say it, and it is never guessed: without an entry, the cost of the redemption shares stays unavailable (`allocation_missing`) and `status` lists the event under `To fix`, with the entry to copy. An entry has `isin` (the redemption shares), `original_isin` (the line whose cost is split), `date` (the trade date the redemption shares came in) and `cost_fraction` (above 0 and below 1, such as `0.10`). All four are required, and unknown keys are refused. No two entries may have the same `isin`, `original_isin` and `date`. An entry that matches no event is not an error: `status` reports it by its position. Put your own entries in `config/local/cost_allocations.yaml`; the shipped file is empty, and the demo portfolio needs none. `status` names the file that supplies the entries under the profile, as it does for the overrides.
+
+| Setting | Default |
+| --- | --- |
+| `entries` | [] (list of {isin, original_isin, date, cost_fraction}) |
 
 ### `brokers.yaml`
 
@@ -299,7 +307,7 @@ These settings can only narrow what is sent; fields outside the allowlist in brd
 | `reports.format` | [markdown, html] |
 | `reports.disclaimer` | "Research and decision support only. This is not financial or tax advice, and results are not guaranteed. You make your own investment decisions." |
 | `logging.level` | INFO |
-| `logging.allowed_fields` | [timestamp, level, logger, event, run_id, correlation_id, command, profile, settings_hash, settings_version, duration_ms, outcome, instruments, instruments_new, instruments_completed, instruments_unresolved, links_changed, skipped, isin_gaps, provider, reason, attempt, requests, fetched, unchanged, not_fetched, failed, backfilled, extended, pending, split_lists, splits_signalled, computed, unavailable, already_stored, error_type, error_location] (explicit allow-list; can only narrow the field table below) |
+| `logging.allowed_fields` | [timestamp, level, logger, event, run_id, correlation_id, command, profile, settings_hash, settings_version, duration_ms, outcome, instruments, instruments_new, instruments_completed, instruments_unresolved, links_changed, skipped, isin_gaps, accounts, transactions, not_applied, flagged, matched, provider, reason, attempt, requests, fetched, unchanged, not_fetched, failed, backfilled, extended, pending, split_lists, splits_signalled, computed, unavailable, already_stored, error_type, error_location] (explicit allow-list; can only narrow the field table below) |
 | `logging.tracing.exporter` | none (or console, otlp) |
 | `logging.tracing.otlp_endpoint` | http://localhost:4318/v1/traces (http or https address without user name, password, query or fragment) |
 | `logging.tracing.otlp_timeout_seconds` | 5 (whole number, 1 or more) |
@@ -325,6 +333,7 @@ These settings can only narrow what is sent; fields outside the allowlist in brd
 | `instruments`, `instruments_new`, `instruments_completed`, `instruments_unresolved`, `links_changed` | Counts from instrument resolution (`instruments_resolved`): whole numbers, 0 or more. Never a name, ticker, ISIN or market text | |
 | `skipped` | 1 when resolution found nothing changed and wrote nothing, else 0 | |
 | `isin_gaps` | Whole number, 0 to 1,000,000: the rows of a file held back by `import` for a missing, invalid or ambiguous ISIN (on `import_file_held`), and the total of the run (in the `import` span). Never a name, ticker, ISIN or file name | |
+| `accounts`, `transactions`, `not_applied`, `flagged`, `matched` | Whole numbers, 0 to 1,000,000: the counts of one `status` run's positions section (`positions_reconciled`): accounts, ledger rows, rows not fully applied, flagged holdings and matching holdings. Never an instrument, quantity, price, amount, cost, result or account number | |
 | `provider` | `twelvedata`, `eodhd`, `frankfurter` or `holdings_export`: the source of a market data event | |
 | `reason` | The reason of a failed or skipped request, from a fixed list in code (`timeout`, `rate_limit`, `no_api_key` and so on) | |
 | `attempt`, `requests`, `fetched`, `unchanged`, `not_fetched`, `failed` | Whole numbers, 0 to 1,000,000: the attempt number of a request (`market_data_request`, DEBUG) and the counts of one source in one update (`market_data_updated`). Never a symbol, ISIN, name, price or address | |
