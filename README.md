@@ -2,17 +2,15 @@
 
 **You already check your portfolio. This makes that check count.**
 
-A personal investment research assistant for individual investors, running locally on your own machine.
+A local-first investment research workbench for one private investor.
 
-Run a single command whenever you review your portfolio or consider an investment decision. It identifies what has changed since your last review, explains what matters for your holdings, and evaluates potential trades against your investment strategy and predefined rules.
+Import your broker exports, maintain a structured view of your holdings and market data, and calculate technical indicators using deterministic code. The planned research workflow builds on that foundation to identify what has changed, explain why it matters to your portfolio, and assess potential investment decisions against your strategy.
 
-It provides research, analysis, and decision support — **never trade execution**.
+Research and decision support — never trade execution.
 
-**AI for analysis. Code for discipline. History for accountability.**
+**AI for interpretation. Code for accuracy. Rules for discipline. History for accountability.**
 
-- **AI** interprets financial news, company filings, and market developments, explaining their relevance to your holdings and potential investments.
-- **Code** performs all calculations, evaluates indicators, and enforces investment rules. AI models never generate or determine numerical results.
-- **History** preserves research findings, recommendations, and decisions, allowing you to track outcomes and evaluate them against subsequent market performance.
+> **Current state:** The foundation and initial market-data pipeline are implemented. Portfolio analytics, investment policy checks and AI-powered research are still in development.
 
 ## Contents
 
@@ -103,17 +101,26 @@ Read [how it works](docs/guide/how-it-works.md) for the details: where the data 
 
 ## Why not just use a chat agent?
 
-A capable chat agent can do much of this with the right files, tools and instructions. This project makes the process repeatable, consistent and measurable.
+A capable chat agent can research companies, analyse financial news, calculate indicators and make investment recommendations. With the right tools, data and instructions, it can do much of what this project aims to do.
 
-| | Cloud chat agent | This project |
-| --- | --- | --- |
-| **Portfolio review** | You assemble the context and instructions | One command checks your holdings and highlights what's new |
-| **Calculations** | Depend on the tools and code it uses | Always run through the same tested code, never the model |
-| **Your rules** | Instructions the agent may overlook | Checked in code every time |
-| **Track record** | Doesn't score its past advice by default | Recommendations are saved and scored against the market |
-| **Privacy** | Depends on what you share | Models see positions as percentages and purchase price per share, never quantities, position values or account numbers |
+The difference is not what the AI can answer. It is how the investment process is organised.
 
-Use a chat agent to explore an idea. Use this project to check it against your portfolio and your rules.
+A chat agent is primarily a conversational interface. This project is designed as a persistent, repeatable and measurable investment workflow, where portfolio data, calculations, investment rules and historical decisions are managed consistently.
+
+| Area | Chat agent | This project |
+|---|---|---|
+| **Portfolio context** | You provide the context or connect the necessary tools for each workflow. | Broker data is imported into a structured, persistent portfolio database. |
+| **Market data** | Depends on the connected data sources and how the agent retrieves them. | A defined data pipeline maintains prices, FX rates, price history and technical indicators. |
+| **Calculations** | Can use code and tools, but the implementation must be supplied and verified. | Calculations run through the same tested code, never through model-generated arithmetic. |
+| **Investment rules** | Relies on instructions unless executable checks are explicitly implemented. | Explicit investment policies are designed to be evaluated consistently in code. |
+| **Decision history** | Conversations provide context, but structured decision tracking needs additional tooling. | Research, recommendations and decisions are intended to be preserved and evaluated against subsequent market performance. |
+| **Privacy** | Depends on the provider, connected tools and information shared. | Portfolio data is stored locally, broker account identifiers are keyed-hashed, and model inputs are designed to be restricted to the information needed for analysis. |
+
+Some of these capabilities are already implemented; others are part of the planned research workflow.
+
+The goal is not to build an AI that gives better answers to individual investment questions. It is to make the entire investment review process more consistent, transparent and accountable.
+
+**Use a chat agent to explore an investment idea. Use this project to evaluate it in the context of your portfolio, your rules and your previous decisions.**
 
 ## Quick start
 
