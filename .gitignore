@@ -9,6 +9,7 @@
 # Personal data and local overrides (NFR-013, brd/08)
 /data/
 /config/local/
+/QA.md
 
 # Python
 .venv/
