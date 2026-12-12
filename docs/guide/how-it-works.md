@@ -1,0 +1,81 @@
+# How it works
+
+This page describes what works today: the import of broker exports, instruments, end-of-day prices and FX rates, and price history with technical indicators (Phase 2, slices 1 to 5). Cost basis, valuation, policy checks and the AI research come later; see the [roadmap](../roadmap.md).
+
+Nothing runs in the background. Data is fetched only when you run `import`, and `status` only reads what is stored.
+
+## Where the data comes from
+
+| Data | Source | How it gets in |
+| --- | --- | --- |
+| Holdings and transactions | Your broker's export files | You download them and save them in `data/imports/`; `import` reads them |
+| Instrument details (ISIN, exchange, currency, type) | The exports, plus your entries in `instrument_overrides` | `import` and `status` link each row to an instrument |
+| End-of-day prices and price history, US exchanges and Copenhagen | EODHD | `import` fetches the latest close; the same request brings up to 260 sessions of history |
+| Splits | EODHD split list | Fetched once per instrument, and again only after a split |
+| Prices on other markets, such as Xetra | The price in your last holdings export | Read with the export; no request, and no history |
+| FX rates | Frankfurter (ECB reference rates) | `import` fetches one daily rate per currency in `portfolio.currencies` |
+| Provider symbols | EODHD symbol search, from the ISIN | Searched once per instrument and stored |
+
+Which provider prices which market is the setting `providers.prices.routing`. The research behind the choices is in [data sources](../brd/05-data-sources.md).
+
+## What is calculated, and where
+
+Everything below is deterministic code. No model is involved, and the same input always gives the same result.
+
+- **Reading exports.** Each broker's mapping file says how to read numbers, dates, columns and transaction types. Amounts and quantities are exact decimals, never floating point.
+- **Hashing account numbers.** A keyed hash replaces each account number as soon as it is read.
+- **Duplicates.** Rows already stored are skipped, so overlapping exports are fine.
+- **Instrument resolution.** Rows are linked to an instrument by ISIN, exchange and currency, using your overrides where the export is incomplete. Each held instrument gets a sleeve from `portfolio.sleeve_rules`.
+- **Freshness.** A price counts as fresh when it is at most `policy.max_data_age_trading_days` sessions old on its market's own trading calendar. FX rates follow the ECB calendar.
+- **Request budget.** Requests to each provider are counted against its limit across commands, and spent in a fixed order (see below).
+- **Split adjustment.** Bars are stored as the provider gave them. The split-adjusted series is worked out from the split list each time it is needed. Dividends are not adjusted for.
+- **Technical indicators.** SMA, EMA, MACD, RSI, ATR, distance from the 52-week high and low, volume ratio, and relative strength against the market's benchmark, with the periods in `technicals.indicators`. Each value is stored once per set of inputs, with its date, parameters and source series, and each formula is tested against independent reference values.
+
+Coming next: lots and cost basis, valuation and exposure, and policy checks. They will be computed the same way, from stored data and settings only.
+
+## Limits of the data
+
+| Limit | What it means for you |
+| --- | --- |
+| **EODHD free plan: 20 requests a day** | Shared by every instrument on the US exchanges and Copenhagen: one request per instrument per day, plus one symbol search the first time an instrument is seen. With 5 such holdings and 3 benchmarks, about 12 watchlist names get a fresh close each day |
+| **One year of history on EODHD** | The free plan gives about 249 sessions, below the default 260. Such histories show as `limited` and grow by one session a day. Until then, an indicator that needs more sessions than are stored is `unavailable (insufficient_history)` |
+| **No history outside the routed markets** | Instruments priced from the broker export, such as on Xetra, have no history, so no indicators |
+| **End-of-day only** | Prices are the close of the last finished session. An unfinished day is never used |
+| **Other markets** | Instruments on markets not routed to a provider, such as Xetra, are only as fresh as your last holdings export |
+| **Twelve Data free plan** | Its terms forbid displaying the data, even on your own screen, so no market is routed to it by default. A paid plan can be routed in `providers.prices.routing`. It has no split list yet, so its indicators stay `unavailable (splits_pending)` while `technicals.use_adjusted_prices` is on |
+| **Personal use only** | The provider terms allow you to view the data yourself, not to share or publish it ([Market data](market-data.md#data-usage)) |
+| **Cache** | A stored price is not fetched again for `providers.cache_ttl.prices_hours` (12) while it is current |
+
+When the daily budget runs out, holdings go first, then benchmarks, then the watchlist names with the oldest price. The rest rotate over the following days and show as `stale` in between. [How many instruments fit the free plans](market-data.md#how-many-instruments-fit-the-free-plans) has the details.
+
+## When data is missing
+
+Nothing is estimated or guessed. Missing data is reported, with what to do about it.
+
+| Situation | What happens |
+| --- | --- |
+| A row has no ISIN (holdings, buys, sells, dividends, splits, corporate actions) | The whole file is held back, nothing is stored, and `import` exits 1. The message gives an override entry to copy |
+| An instrument cannot be resolved | `status` lists it, with the reason and an entry to copy |
+| A held instrument has no sleeve | `status` lists it |
+| A file belongs to an account you have not configured | It stays in `data/imports/` and `import` exits 1 |
+| A file cannot be read | It moves to `data/imports/failed/`, with an error file that names each bad row and column, never a value |
+| A provider has no API key | It is skipped. `status` names the key only when an instrument needs it |
+| The daily request limit is reached | The summary says `not fetched (rate limit)`, and `status` shows the price as stale |
+| A symbol search finds none or several matches | `status` shows the override entry to add. It is not tried again for 7 days (`providers.cache_ttl.reference_data_days`), unless you run `import --retry-failed` or change the override |
+| No benchmark is chosen for a market | `status` lists the benchmarks not chosen. By default none is, so relative strength is `unavailable (no_benchmark)` |
+| The budget runs out before a history or split list is fetched | The history shows as `pending` and continues on the next import. Due prices always go first |
+| A history is too short for an indicator | The indicator is `unavailable`, with its reason, and is never estimated ([reasons](market-data.md#price-history-and-indicators)) |
+| A currency has no configured rate | `status` lists it |
+
+A market data failure never changes the exit code of `import`.
+
+## What you do by hand
+
+- **Export from your broker** after your holdings change: a buy, a sell, or anything else that changes a quantity, such as a split or a transfer. Save the files in `data/imports/`. Between exports, prices are fetched by the app, so there is nothing to export ([When to export again](importing.md#when-to-export-again)).
+- **Give a date** for a Nordnet holdings export, which has none: answer the question, or pass `--as-of 2026-12-08` or `--yes`.
+- **Once:** add your accounts to `config/local/portfolio.yaml`, create the account hash key, and get an EODHD API key.
+- **Fix what `status` reports:** copy its suggested entries into `config/local/instrument_overrides.yaml` and fill in the ISIN, exchange or symbol.
+- **Choose** your benchmarks (`markets.benchmark_per_market`), one for each exchange you hold or watch something on, and your watchlist (`watchlist.instruments`): [Watchlist and benchmarks](watchlist-and-benchmarks.md).
+- **For another broker,** write a mapping file once ([Broker mappings](importing.md#broker-mappings)).
+
+Next: [getting started](getting-started.md) and [importing your portfolio](importing.md).

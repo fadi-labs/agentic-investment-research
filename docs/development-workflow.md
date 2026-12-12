@@ -38,6 +38,33 @@ Start from an up-to-date `main`.
 | Ship | `/git-commit-push-pr` | Commits, pushes and opens a draft PR |
 | | `/git-commit-push-pr --ready` | PR marked ready. ✋ Review and squash-merge |
 
+## Example: one slice from start to PR
+
+Phase 2, slice 5 (price history and technical indicators), as it ran. Each step names where it finds its input, so you know what survives a `/clear`.
+
+| # | You type | It reads | It leaves behind |
+| --- | --- | --- | --- |
+| 0 | `git switch main`, `git pull`, then `git switch -c feat/spec-013-price-history-technicals` | — | The slice's branch. Take the next spec number not used on `main` or any other branch |
+| 1 | `/speckit-specify` followed by the prompt in the slice's section of `docs/phases/phase-02-data-foundation.md` | The phase file | `specs/013-price-history-technicals/spec.md`, and `.specify/feature.json` pointing at that folder |
+| 2 | `/speckit-clarify` (optional) | `feature.json` and the spec | Answers in the spec. ✋ Approve it; Claude sets the statuses |
+| | **`/clear`** | | |
+| 3 | `/speckit-plan for specs/013-price-history-technicals` | The spec | `plan.md` and design files |
+| 4 | `/speckit-tasks`, then `/speckit-analyze` (optional) | `feature.json`, spec and plan | `tasks.md`. ✋ Approve plan and tasks; Claude sets the status |
+| 5 | `/git-commit` | The git diff | Spec, plan and tasks committed on the branch |
+| | **`/clear`** | | |
+| 6 | `@agent-implementer build specs/013-price-history-technicals` | The folder named in the prompt | Code, tests, ticked tasks, and a report **in the chat**: tasks not done, check results, assumptions, deviations and blockers |
+| 7 | Read the report. Settle any blocker or deviation; if the spec was wrong, fix the spec first | The report | Decisions, in the chat |
+| 8 | `@agent-spec-reviewer review specs/013-price-history-technicals` | The folder and the code, in a fresh context of its own | `PASS`, or numbered findings **in the chat** |
+| 9 | `@agent-implementer fix findings 1 and 3`, then `@agent-spec-reviewer review the fixes for findings 1 and 3`, until `PASS` | The findings in the chat | Fixes. On `PASS`, Claude sets the slice to `done` in the phase file |
+| 10 | `/git-commit-push-pr`, later `/git-commit-push-pr --ready` | The branch and the diff | Draft PR, then ready. ✋ Review and squash-merge |
+| | **`/clear`**, then the next slice from step 0 | | |
+
+**Where `/clear` is safe.** Everything a step needs after a `/clear` is in a file: the phase file, the `specs/` folder, `.specify/feature.json` and git. Do not clear from step 6 to step 10: the implementer's report and the reviewer's findings exist only in the chat. Do not clear between specify and clarify, or between plan, tasks and analyze, either. They work without it, but the discussion that led to the answers is lost.
+
+**In a new worktree, or when unsure,** name the spec folder in the prompt, as steps 3, 6 and 8 do. `.specify/feature.json` is git-ignored and belongs to one checkout, so another worktree does not have it.
+
+**Keep the review unbiased.** The reviewer runs in its own context and never sees this conversation. Give it only the folder, and for fixes the finding numbers. Do not paste the implementer's report or its claims into the prompt. To have a point checked, ask it as a question, such as "also check how a split is handled".
+
 `@agent-...` is Claude Code syntax. In Copilot CLI, pick the agent with `/agent`, or start with `copilot --agent implementer`, then give it the same prompt. The skills have the same names in both.
 
 In opencode, pick `implementer` or `spec-reviewer` with `/agents`, or ask it to use that subagent, then give it the same prompt. Mention a skill as `@speckit-specify`, not `/speckit-specify`. `opencode.json` loads `.claude/rules/`, and `.opencode/agents/` points to the instructions in `.claude/agents/`.
@@ -83,7 +110,7 @@ One-time GitHub setting: allow squash merging only, with the default message "Pu
 
 ## Tips
 
-- Run `/clear` when the next step needs only the files: after the slices are approved and committed, after the spec is approved, after the plan and tasks are committed, and after the PR is merged. Update the statuses first. Do not clear between specify and clarify, between plan, tasks and analyze, or between a review and its fixes.
+- Run `/clear` when the next step needs only the files: after the slices are approved and committed, and at the points in the [example](#example-one-slice-from-start-to-pr). Update the statuses first.
 - Review once, when the whole slice is built. Build large slices in parts, for example `tasks T001 to T010`, but review a part on its own only if it is high-risk.
 - Fix findings directly. Add them to `tasks.md` only if they change the plan.
 - If the spec turns out to be wrong, fix the spec before the code. The reviewer checks against the spec.

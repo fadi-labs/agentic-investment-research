@@ -9,6 +9,8 @@ How it is used with the coding assistant:
 - **Slice specs** (`specs/<number>-<name>/`) hold the spec, plan and tasks for one slice, written with spec-kit and approved by the maintainer before implementation.
 - **CLAUDE.md files** hold standing rules for the assistant (repo-wide now; agent folders get their own in Phases 3 and 4, only where they need specific rules).
 
+This folder is for design and development. To install, configure and use the app, start with the [README](../README.md) and the guides in [guide/](guide/).
+
 Read in this order.
 
 | Document | What it settles |
