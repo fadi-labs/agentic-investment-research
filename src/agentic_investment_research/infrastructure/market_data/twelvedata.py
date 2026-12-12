@@ -1,4 +1,5 @@
-"""Twelve Data: symbol search by ISIN and the latest end-of-day price (research R6).
+"""Twelve Data: symbol search by ISIN and the end-of-day history (spec 012 R6, spec 013
+R3). It has no split list in this slice: no market is routed to it.
 
 The adapter builds requests and reads answers. Sending, retrying and counting are done by
 the use case, and the key is added by the real transport, so no request here holds one.
@@ -10,8 +11,10 @@ from typing import Any
 
 from agentic_investment_research.application.market_data import (
     InstrumentRef,
+    ParsedBar,
     PriceResult,
     ProviderDescriptor,
+    SplitsResult,
     SymbolResult,
 )
 from agentic_investment_research.application.settings_models import ProviderSettings
@@ -33,9 +36,10 @@ _LISTINGS = {
     "XNYS": ("NYSE", frozenset({"XNYS"})),
 }  # not a setting: a provider fact
 _MARKETS = frozenset(_LISTINGS)
-# Today's bar while the market is open and the last session's: the newest closed one is
-# picked (REQ-007)
-_ROWS = "2"  # not a setting: a provider fact
+# The most rows one request may return, so that the whole history window comes in one
+# request. Today's bar while the market is open is among them: the newest closed one is
+# the price (REQ-007)
+_MAX_ROWS = "5000"  # not a setting: a provider fact
 # The status inside an answer that says it failed, as the provider documents it
 _BODY_REASONS = {
     401: Reason.UNAUTHORISED,
@@ -54,6 +58,8 @@ class TwelveDataPrices:
             markets=_MARKETS,
             freshness="end_of_day",
             rate_limit=settings.rate_limit,
+            volume_split_adjusted=False,  # not a setting: `adjust=none` gives raw volume
+            has_split_list=False,  # not a setting: no split list in this slice
         )
 
     @property
@@ -93,7 +99,7 @@ class TwelveDataPrices:
         return SymbolResult(symbol=symbols.pop(), listing_currency=instrument.currency)
 
     def latest(
-        self, symbol: str, instrument: InstrumentRef, today: date
+        self, symbol: str, instrument: InstrumentRef, today: date, first: date
     ) -> ProviderRequest:
         return ProviderRequest(
             NAME,
@@ -103,7 +109,8 @@ class TwelveDataPrices:
                 "symbol": symbol,
                 "exchange": _LISTINGS[instrument.market][0],
                 "interval": "1day",
-                "outputsize": _ROWS,
+                "start_date": first.isoformat(),
+                "outputsize": _MAX_ROWS,
                 "adjust": "none",
             },
         )
@@ -130,33 +137,72 @@ class TwelveDataPrices:
         # A symbol, an override's too, that the provider placed on another market
         if not _on_market(mic_code, instrument.market):
             return PriceResult(reason=Reason.SYMBOL_NOT_FOUND)
-        newest: tuple[date, Decimal, Any] | None = None
+        bars: dict[date, ParsedBar] = {}
         for row in values:
             if not isinstance(row, dict):
                 return PriceResult(reason=Reason.INVALID_RESPONSE)
             as_of = as_date(row.get("datetime"))
-            close: Decimal | None = as_positive(row.get("close"))
-            if as_of is None or close is None:
+            if as_of is None:
                 return PriceResult(reason=Reason.INVALID_RESPONSE)
             # A row after `today` is a session still open, or the provider's clock
             # ahead of ours: it is left out, and never stored under another date
-            if as_of <= today and (newest is None or as_of > newest[0]):
-                newest = (as_of, close, row.get("volume"))
-        if newest is None:
+            if as_of > today:
+                continue
+            found = _bar(as_of, row)
+            if found is None or as_of in bars:  # an invalid bar, or two for one date
+                return PriceResult(reason=Reason.INVALID_RESPONSE)
+            bars[as_of] = found
+        if not bars:
             return PriceResult(reason=Reason.INVALID_RESPONSE)
-        as_of, close, volume = newest
+        ordered = tuple(bars[day] for day in sorted(bars))
+        newest = ordered[-1]
         currency = meta.get("currency")
         if not isinstance(currency, str) or not currency:
             return PriceResult(reason=Reason.INVALID_RESPONSE)
         if currency != instrument.currency:
             return PriceResult(reason=Reason.CURRENCY_MISMATCH)
         return PriceResult(
-            as_of=as_of,
-            close=close,
-            volume=as_volume(volume),
+            as_of=newest.as_of,
+            close=newest.close,
+            volume=newest.volume,
             currency=currency,
             adjusted=False,
+            bars=ordered,
         )
+
+    def splits(self, symbol: str, first: date) -> ProviderRequest:
+        raise NotImplementedError("Twelve Data has no split list in this slice")
+
+    def parse_splits(self, response: Response) -> SplitsResult:
+        raise NotImplementedError("Twelve Data has no split list in this slice")
+
+
+def _bar(as_of: date, row: dict[str, Any]) -> ParsedBar | None:
+    """The bar of a row, or None when it is invalid: a close, high or low that is not a
+    positive number, a high below the low, or a close outside them. A high, low or
+    volume that is missing (absent or null) is left out."""
+    close = as_positive(row.get("close"))
+    if close is None:
+        return None
+    ends: dict[str, Decimal | None] = {}
+    for key in ("high", "low"):
+        value = row.get(key)
+        found = None if value is None else as_positive(value)
+        if value is not None and found is None:
+            return None  # present, but not a positive number
+        ends[key] = found
+    high, low = ends["high"], ends["low"]
+    if high is not None and (close > high or (low is not None and high < low)):
+        return None
+    if low is not None and close < low:
+        return None
+    return ParsedBar(
+        as_of=as_of,
+        close=close,
+        high=high,
+        low=low,
+        volume=as_volume(row.get("volume")),
+    )
 
 
 def _on_market(mic_code: Any, market: str) -> bool:

@@ -39,6 +39,9 @@ COLUMNS = {
         "retrieved_at",
         "published_at",
         "note",
+        "high",
+        "low",
+        "volume_adjusted",
     },
     "fx_rates": {
         "id",
@@ -89,6 +92,7 @@ def price(instrument_id: int, **changes: Any) -> dict[str, Any]:
         "source": "eodhd",
         "retrieved_at": NOW,
         "published_at": NOW,
+        "volume_adjusted": False,
         **changes,
     }
 
@@ -122,7 +126,8 @@ def test_migration_0004_applies_on_the_instrument_migration(
 
     prepare_database(settings)
 
-    assert query(settings.name, "table alembic_version") == [("0004",)]
+    # Slice 5 added 0005, which has its own tests
+    assert query(settings.name, "table alembic_version") == [("0005",)]
     tables = query(
         settings.name,
         "select tablename from pg_tables where schemaname = 'public' order by 1",

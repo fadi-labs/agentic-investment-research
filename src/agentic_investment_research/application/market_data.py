@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from time import perf_counter
-from typing import Literal, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol
 from zoneinfo import ZoneInfo
 
 from agentic_investment_research.application.clock import Clock
@@ -45,11 +45,22 @@ from agentic_investment_research.domain.market_data import (
     freshness,
     newer_close_due,
 )
+from agentic_investment_research.domain.technicals import IndicatorSpec, SplitEvent
+
+if TYPE_CHECKING:
+    from agentic_investment_research.application.price_history import (
+        PriceHistoryStore,
+        StoredHistory,
+    )
 
 _logger = logging.getLogger(__name__)
 _UPDATED: Event = "market_data_updated"
+_UNEXPECTED_ERROR: Event = "unexpected_error"
+_HISTORY_UPDATED: Event = "price_history_updated"
+_INDICATORS_COMPUTED: Event = "indicators_computed"
 _MILLISECONDS = 1000  # not a setting: seconds to milliseconds
 _BACKOFF_BASE = 2  # not a setting: the retry wait doubles
+SPLITS_FROM = date(1990, 1, 1)  # not a setting: the split list is asked for whole
 HOLDINGS_EXPORT = "holdings_export"  # the price source that makes no provider call  # not a setting: the name of a source that is not a provider
 
 
@@ -61,6 +72,11 @@ class ProviderDescriptor:
     markets: frozenset[str]  # the markets it serves
     freshness: Literal["end_of_day"]
     rate_limit: RateLimit
+    # Spec 013: whether the provider already adjusts its volume for splits, so that a
+    # changed volume of a stored session signals a split (R5), and whether it has a list
+    # of an instrument's splits
+    volume_split_adjusted: bool = False
+    has_split_list: bool = False
 
 
 @dataclass(frozen=True)
@@ -82,8 +98,20 @@ class SymbolResult:
 
 
 @dataclass(frozen=True)
+class ParsedBar:
+    """One session of a history answer, as the provider gave it (spec 013, REQ-008)."""
+
+    as_of: date
+    close: Decimal
+    high: Decimal | None = None
+    low: Decimal | None = None
+    volume: int | None = None
+
+
+@dataclass(frozen=True)
 class PriceResult:
-    """A parsed end-of-day price, or the reason there is none."""
+    """A parsed end-of-day price, or the reason there is none. `bars` holds every valid
+    session of the answer up to the closed day, the newest of which is the price."""
 
     as_of: date | None = None
     close: Decimal | None = None
@@ -91,6 +119,16 @@ class PriceResult:
     currency: str | None = None
     adjusted: bool = False
     note: Note | None = None
+    reason: Reason | None = None
+    bars: tuple[ParsedBar, ...] = ()
+
+
+@dataclass(frozen=True)
+class SplitsResult:
+    """The parsed split list of an instrument, or the reason there is none. An empty list
+    is an answer: the instrument has no split."""
+
+    events: tuple[SplitEvent, ...] = ()
     reason: Reason | None = None
 
 
@@ -112,8 +150,11 @@ class PriceProvider(Protocol):
     ) -> SymbolResult: ...
 
     def latest(
-        self, symbol: str, instrument: InstrumentRef, today: date
-    ) -> ProviderRequest: ...
+        self, symbol: str, instrument: InstrumentRef, today: date, first: date
+    ) -> ProviderRequest:
+        """The price and the history of the symbol from the session `first` on: one
+        request whatever its length (spec 013, REQ-002)."""
+        ...
 
     def parse_latest(
         self,
@@ -125,6 +166,13 @@ class PriceProvider(Protocol):
         """`listing_currency` is the currency found by the search, None for an override
         symbol."""
         ...
+
+    def splits(self, symbol: str, first: date) -> ProviderRequest:
+        """The split events from `first` on (the use case passes a fixed early date, so the list is whole). Only called when the descriptor says that
+        the provider has a split list."""
+        ...
+
+    def parse_splits(self, response: Response) -> SplitsResult: ...
 
 
 class FxProvider(Protocol):
@@ -155,6 +203,16 @@ class MarketCalendars(Protocol):
 
     def today(self, name: str, now: datetime) -> date:
         """The date at `now` in the calendar's time zone."""
+        ...
+
+    def session_back(self, name: str, last: date, count: int) -> date | None:
+        """The `count`-th session counting back from `last`, which counts as the first
+        when it is a session (otherwise the newest session before it does). None when the
+        calendar's data does not reach back that far."""
+        ...
+
+    def sessions_between(self, name: str, first: date, last: date) -> tuple[date, ...]:
+        """The sessions from `first` to `last`, both included, oldest first."""
         ...
 
 
@@ -260,6 +318,18 @@ class MarketDataStore(Protocol):
 
     def add_price(self, point: PricePoint) -> bool:
         """Store the point unless the same value is stored. Whether a row was added."""
+        ...
+
+    def add_bars(self, points: Sequence[PricePoint]) -> int:
+        """Store each bar unless the same value is stored (spec 013, REQ-008). How many
+        rows were added. A changed bar is a new row beside the old one."""
+        ...
+
+    def bars(
+        self, instrument_id: int, source: str, since: date | None
+    ) -> tuple[PricePoint, ...]:
+        """The bars of the source from `since` on, oldest first: per date the one with
+        the latest retrieval. Rows of `holdings_export` never count (research R7)."""
         ...
 
     def add_rate(self, rate: FxRate) -> bool: ...
@@ -443,6 +513,9 @@ def _observe(
 _DAY_END = time.max  # not a setting: the last moment of a date
 # Days back that cover the longest run of days without a session
 _SESSION_LOOKBACK_DAYS = 14  # not a setting: a fact of the calendars
+# A market with no calendar: the sessions of a window are about 5 of every 7 days
+_DAYS_PER_WEEK = 7  # not a setting: days in a week
+_SESSIONS_PER_WEEK = 5  # not a setting: weekdays in a week
 
 
 @dataclass(frozen=True)
@@ -475,6 +548,9 @@ class MarketDataConfig:
     reference_data_days: int
     max_age_days: int
     timezone: str
+    history_days: int  # technicals.history_days (spec 013)
+    use_adjusted_prices: bool  # technicals.use_adjusted_prices
+    indicators: tuple[IndicatorSpec, ...]  # technicals.indicators, one per period
     overrides: tuple[SymbolOverride, ...] = ()
     benchmark_markets_unset: tuple[str, ...] = ()
     watchlist_markets: frozenset[str] = frozenset()
@@ -522,6 +598,9 @@ class MarketDataConfig:
             reference_data_days=providers.cache_ttl.reference_data_days,
             max_age_days=settings.policy.max_data_age_trading_days,
             timezone=markets.timezone,
+            history_days=settings.technicals.history_days,
+            use_adjusted_prices=settings.technicals.use_adjusted_prices,
+            indicators=settings.technicals.indicator_specs(),
             overrides=tuple(overrides),
             benchmark_markets_unset=tuple(
                 market
@@ -632,15 +711,51 @@ class SourceSummary:
 
 
 @dataclass(frozen=True)
-class MarketDataSummary:
-    """What an update did, per source: FX first, then the price providers, then the
-    holdings export. Only sources that had a target appear."""
+class HistorySummary:
+    """What one update did for the histories of the targets routed to one provider, as
+    counts only (spec 013, REQ-017). `pending` and `failed` count the targets that are
+    so when the update ends, whatever the day they became so."""
 
-    sources: Mapping[str, SourceSummary] = field(default_factory=dict)
+    backfilled: int = 0  # windows filled for the first time in this run
+    extended: int = 0  # histories that gained sessions in this run
+    pending: Mapping[Reason | None, int] = field(default_factory=dict)
+    failed: int = 0
+    split_lists: int = 0  # split list requests that were answered
+    splits_signalled: int = 0  # split lists fetched after a split signal
+    requests: int = 0  # history-only and split list requests sent
 
     @property
     def needs_attention(self) -> bool:
-        return any(each.needs_attention for each in self.sources.values())
+        return bool(self.failed or self.pending)
+
+
+@dataclass(frozen=True)
+class IndicatorSummary:
+    """The indicator values of one update, as counts only (spec 013, REQ-017)."""
+
+    computed: int = 0  # `ok` values added in this run
+    unavailable: int = 0  # `unavailable` values added in this run
+    already_stored: int = 0  # values whose inputs were stored already (REQ-016)
+
+
+@dataclass(frozen=True)
+class MarketDataSummary:
+    """What an update did, per source: FX first, then the price providers, then the
+    holdings export. Only sources that had a target appear. `history` and `indicators`
+    have the providers that have a routed target (spec 013)."""
+
+    sources: Mapping[str, SourceSummary] = field(default_factory=dict)
+    history: Mapping[str, HistorySummary] = field(default_factory=dict)
+    indicators: Mapping[str, IndicatorSummary] = field(default_factory=dict)
+    # A failure of either step does not fail the update (REQ-017)
+    history_failed: bool = False
+    indicators_failed: bool = False
+
+    @property
+    def needs_attention(self) -> bool:
+        return any(each.needs_attention for each in self.sources.values()) or any(
+            each.needs_attention for each in self.history.values()
+        )
 
 
 class _Counts:
@@ -727,10 +842,12 @@ class _Update:
         fx_provider: FxProvider,
         observer: RequestObserver | None,
         on_wait: Callable[[str, int], None] | None,
+        history_store: "PriceHistoryStore",
         retry_failed: bool = False,
     ) -> None:
         self.retry_failed = retry_failed
         self.store = store
+        self.history_store = history_store
         self.budget = budget
         self.calendars = calendars
         self.transport = transport
@@ -747,6 +864,21 @@ class _Update:
         self.blocked: set[str] = set()  # providers that said or showed a limit is hit
         # Subject and source of the waiting failures that this run repeats
         self.kept: set[tuple[str, str]] = set()
+        # Spec 013: the history of each target, as stored when the run began, and what
+        # this run did for it. Instrument ids only: never logged
+        self.histories: dict[tuple[int, str], StoredHistory] = (
+            history_store.history_states()
+        )
+        self.signalled: set[int] = set()  # a split was signalled by the price answer
+        self.price_requested: set[int] = set()  # a price request was sent for it
+        self.price_current: set[int] = set()  # its price is current: none is due
+        # The first session of the window that this run's answer covered
+        self.asked_from: dict[int, date] = {}
+        # The newest split list of a target and when it was fetched, if this run did
+        self.split_ids: dict[int, int] = {}
+        self.splits_checked: dict[int, datetime] = {}
+        self.history_counts: dict[str, dict[str, int]] = {}
+        self._first_sessions: dict[str | None, date] = {}
 
     # Bookkeeping
 
@@ -761,10 +893,14 @@ class _Update:
         reason: Reason | None = None,
         *,
         hash_of_overrides: str | None = None,
+        count: bool = True,
     ) -> None:
-        """Count the outcome and save the attempt."""
+        """Count the outcome and save the attempt. A request that is not for a price
+        (a history or a split list) is saved and not counted as one."""
         counts = self._count(source)
-        if state is FetchState.FETCHED:
+        if not count:
+            pass
+        elif state is FetchState.FETCHED:
             counts.fetched += 1
         elif state is FetchState.UNCHANGED:
             counts.unchanged += 1
@@ -785,10 +921,19 @@ class _Update:
             )
         )
 
-    def _skip(self, source: str, state: FetchState, reason: Reason | None) -> None:
+    def _skip(
+        self,
+        source: str,
+        state: FetchState,
+        reason: Reason | None,
+        *,
+        count: bool = True,
+    ) -> None:
         """Count an outcome that leaves the stored attempt as it is."""
         counts = self._count(source)
-        if state is FetchState.UNCHANGED:
+        if not count:
+            pass
+        elif state is FetchState.UNCHANGED:
             counts.unchanged += 1
         elif state is FetchState.FAILED:
             counts.failed += 1
@@ -820,7 +965,7 @@ class _Update:
             return self.calendars.today(calendar, self.now)
         return self.now.astimezone(ZoneInfo(self.config.timezone)).date()
 
-    def _closed_day(self, calendar: str | None) -> date:
+    def closed_day(self, calendar: str | None) -> date:
         """The newest as-of date a price may have: today once its session has closed,
         otherwise yesterday, so a bar of a session still open is never stored as its
         close (REQ-007). It may fall on a day with no session: it is only a bound."""
@@ -832,15 +977,55 @@ class _Update:
             return today - timedelta(days=1)
         return today
 
-    def _latest_session(self, calendar: str) -> date | None:
+    def latest_session(self, calendar: str) -> date | None:
         """The date of the newest session that has closed. None when there is none in
         the days looked at."""
-        day = self._closed_day(calendar)
+        day = self.closed_day(calendar)
         for _ in range(_SESSION_LOOKBACK_DAYS):
             if self.calendars.is_session(calendar, day):
                 return day
             day -= timedelta(days=1)
         return None
+
+    def first_session(self, calendar: str | None) -> date:
+        """The first session of the history window: the `history_days`-th session of the
+        market's calendar counting back from the latest closed one (spec 013, REQ-002).
+        A market with no calendar, or one whose data does not reach so far, gets a count
+        of days that is long enough."""
+        found = self._first_sessions.get(calendar)
+        if found is None:
+            found = self._work_out_first(calendar)
+            self._first_sessions[calendar] = found
+        return found
+
+    def _work_out_first(self, calendar: str | None) -> date:
+        days = self.config.history_days
+        if calendar is not None and self.calendars.known(calendar):
+            latest = self.latest_session(calendar)
+            first = (
+                None
+                if latest is None
+                else self.calendars.session_back(calendar, latest, days)
+            )
+            if first is not None:
+                return first
+        return self.closed_day(calendar) - timedelta(
+            days=days * _DAYS_PER_WEEK // _SESSIONS_PER_WEEK + _SESSION_LOOKBACK_DAYS
+        )
+
+    def window_filled(self, target: Target, first: date) -> bool:
+        """Whether a window answer that reaches the first session of today's window was
+        stored: a `limited` history is filled too, and is never asked for again."""
+        stored = self.histories.get((target.instrument_id, target.source))
+        return (
+            stored is not None
+            and stored.asked_from is not None
+            and stored.asked_from <= first
+        )
+
+    def count_history(self, source: str, name: str, amount: int = 1) -> None:
+        counts = self.history_counts.setdefault(source, {})
+        counts[name] = counts.get(name, 0) + amount
 
     # The cache rule (research R10)
 
@@ -862,10 +1047,10 @@ class _Update:
         closes = self.calendars.closes_between(calendar, attempt.retrieved_at, self.now)
         if newer_close_due(attempt.retrieved_at, closes):
             return False
-        latest = self._latest_session(calendar)
+        latest = self.latest_session(calendar)
         return latest is None or (newest_as_of is not None and newest_as_of >= latest)
 
-    def _is_backing_off(
+    def is_backing_off(
         self, attempt: FetchAttempt | None, *, with_override: bool
     ) -> bool:
         """Whether a failed attempt is not repeated yet (REQ-016d). A run for
@@ -908,13 +1093,13 @@ class _Update:
         base = self.config.base_currency
         sent = self._send(self.fx.latest(currency, base), source, rules)
         if sent.response is None:
-            self._fail(subject, source, sent.reason)
+            self.fail(subject, source, sent.reason)
             return
         result = self.fx.parse_latest(
             sent.response, currency, base, self._today(self.config.fx_calendar)
         )
         if result.as_of is None or result.rate is None:
-            self._fail(subject, source, result.reason or Reason.INVALID_RESPONSE)
+            self.fail(subject, source, result.reason or Reason.INVALID_RESPONSE)
             return
         close = self.calendars.close(self.config.fx_calendar, result.as_of)
         added = self.store.add_rate(
@@ -932,13 +1117,15 @@ class _Update:
             subject, source, FetchState.FETCHED if added else FetchState.UNCHANGED
         )
 
-    def _fail(self, subject: str, source: str, reason: Reason | None) -> None:
+    def fail(
+        self, subject: str, source: str, reason: Reason | None, *, count: bool = True
+    ) -> None:
         """A request ended without a usable answer: a rate limit is a skip, and any other
         reason a failure. Nothing is stored for the target."""
         reason = reason or Reason.INVALID_RESPONSE
         if reason is Reason.RATE_LIMIT:
             self.blocked.add(source)
-            self._not_sent(subject, source)
+            self.not_sent(subject, source, count=count)
         elif reason is Reason.NOT_FOUND:
             # It waits, unless the `symbols` entries change (REQ-016d)
             self._record(
@@ -947,17 +1134,24 @@ class _Update:
                 FetchState.FAILED,
                 reason,
                 hash_of_overrides=self.config.overrides_hash,
+                count=count,
             )
         else:
-            self._record(subject, source, FetchState.FAILED, reason)
+            self._record(subject, source, FetchState.FAILED, reason, count=count)
 
-    def _not_sent(self, subject: str, source: str) -> None:
+    def not_sent(self, subject: str, source: str, *, count: bool = True) -> None:
         """A target that no request was left for. A failure that waits and that this
         run only repeats for `--retry-failed` keeps its stored attempt (REQ-016e)."""
         if (subject, source) in self.kept:
-            self._skip(source, FetchState.NOT_FETCHED, Reason.RATE_LIMIT)
+            self._skip(source, FetchState.NOT_FETCHED, Reason.RATE_LIMIT, count=count)
         else:
-            self._record(subject, source, FetchState.NOT_FETCHED, Reason.RATE_LIMIT)
+            self._record(
+                subject,
+                source,
+                FetchState.NOT_FETCHED,
+                Reason.RATE_LIMIT,
+                count=count,
+            )
 
     # Prices
 
@@ -1053,30 +1247,50 @@ class _Update:
         has_override = target.symbol_override is not None or target.override_conflict
         attempt = self.attempts.get((subject, source))
         calendar = self.config.calendars.get(target.market)
-        if self._is_backing_off(attempt, with_override=has_override):
+        if self.is_backing_off(attempt, with_override=has_override):
             self._skip(source, FetchState.FAILED, None)
             return
         if self._answered_recently(attempt, calendar, target.routed_as_of):
             self._skip(source, FetchState.UNCHANGED, None)
+            self.price_current.add(target.instrument_id)
             return
         if target.override_conflict:
             self._record(subject, source, FetchState.FAILED, Reason.AMBIGUOUS_SYMBOL)
             return
         if source in self.blocked:
-            self._not_sent(subject, source)
+            self.not_sent(subject, source)
             return
+        self.window_request(target, source, subject, count=True)
+
+    def window_request(
+        self, target: Target, source: str, subject: str, *, count: bool
+    ) -> bool:
+        """Ask for the whole history window and store its bars. The price request of an
+        instrument and the history-only request of one whose price is current are this
+        one request; only the attempt's subject and what is counted differ (REQ-002).
+        True when the window was answered."""
+        provider = self.price_providers[source]
+        rules = self.config.providers[source]
+        calendar = self.config.calendars.get(target.market)
         reference = InstrumentRef(target.isin, target.market, target.currency)
         symbol, listing = self._symbol(target, provider, source, rules, reference)
         if symbol is None:
-            return
+            return False
+        first = self.first_session(calendar)
         sent = self._send(
-            provider.latest(symbol, reference, self._today(calendar)), source, rules
+            provider.latest(symbol, reference, self._today(calendar), first),
+            source,
+            rules,
         )
+        if count:
+            self.price_requested.add(target.instrument_id)
+        else:
+            self.count_history(source, "requests", sent.attempts)
         if sent.response is None:
-            self._fail(subject, source, sent.reason)
-            return
+            self.fail(subject, source, sent.reason, count=count)
+            return False
         result = provider.parse_latest(
-            sent.response, reference, listing, self._closed_day(calendar)
+            sent.response, reference, listing, self.closed_day(calendar)
         )
         if (
             result.reason is not None
@@ -1086,20 +1300,129 @@ class _Update:
         ):
             if result.reason is Reason.RATE_LIMIT:
                 self.budget.exhaust(source, rules.rate_limit, self.now)
-            self._fail(subject, source, result.reason)
-            return
-        added = self._store_price(
-            target,
-            source,
-            result.as_of,
-            result.close,
-            result.volume,
-            result.currency,
-            result.note,
-        )
+            self.fail(subject, source, result.reason, count=count)
+            return False
+        points = self._bar_points(target, source, provider, result, first, calendar)
+        if self._split_signalled(target, source, provider, points, first):
+            self.signalled.add(target.instrument_id)
+        filled = self.window_filled(target, first)
+        added = self.store.add_bars(points)
+        self.asked_from[target.instrument_id] = first
+        if not filled:
+            self.count_history(source, "backfilled")
+        elif added:
+            self.count_history(source, "extended")
         self._record(
-            subject, source, FetchState.FETCHED if added else FetchState.UNCHANGED
+            subject,
+            source,
+            FetchState.FETCHED if added else FetchState.UNCHANGED,
+            count=count,
         )
+        return True
+
+    def split_request(self, target: Target, source: str, subject: str) -> bool:
+        """Ask for the split list of an instrument and store it. True when answered."""
+        provider = self.price_providers[source]
+        rules = self.config.providers[source]
+        reference = InstrumentRef(target.isin, target.market, target.currency)
+        symbol, _ = self._symbol(target, provider, source, rules, reference)
+        if symbol is None:
+            return False
+        sent = self._send(provider.splits(symbol, SPLITS_FROM), source, rules)
+        self.count_history(source, "requests", sent.attempts)
+        if sent.response is None:
+            self.fail(subject, source, sent.reason, count=False)
+            return False
+        result = provider.parse_splits(sent.response)
+        if result.reason is not None:
+            if result.reason is Reason.RATE_LIMIT:
+                self.budget.exhaust(source, rules.rate_limit, self.now)
+            self.fail(subject, source, result.reason, count=False)
+            return False
+        list_id = self.history_store.add_split_list(
+            target.instrument_id, source, result.events, self.now
+        )
+        self.split_ids[target.instrument_id] = list_id
+        self.splits_checked[target.instrument_id] = self.now
+        self.count_history(source, "split_lists")
+        if target.instrument_id in self.signalled:
+            self.count_history(source, "splits_signalled")
+        self._record(subject, source, FetchState.FETCHED, count=False)
+        return True
+
+    def _bar_points(
+        self,
+        target: Target,
+        source: str,
+        provider: PriceProvider,
+        result: PriceResult,
+        first: date,
+        calendar: str | None,
+    ) -> list[PricePoint]:
+        """A price point for each session of the answer from the first of the window,
+        and for the newest whatever its date. Prices are as the provider gave them."""
+        assert result.as_of is not None
+        assert result.close is not None
+        assert result.currency is not None
+        bars = result.bars or (
+            ParsedBar(result.as_of, result.close, None, None, result.volume),
+        )
+        points = []
+        for bar in bars:
+            if bar.as_of < first and bar.as_of != result.as_of:
+                continue
+            session_close = (
+                None if calendar is None else self.calendars.close(calendar, bar.as_of)
+            )
+            note = result.note
+            if calendar is not None and session_close is None:
+                note = Note.NOT_A_SESSION
+            points.append(
+                PricePoint(
+                    instrument_id=target.instrument_id,
+                    as_of=bar.as_of,
+                    close=bar.close,
+                    volume=bar.volume,
+                    currency=result.currency,
+                    adjusted=False,
+                    source=source,
+                    retrieved_at=self.now,
+                    published_at=session_close or _end_of_day(bar.as_of),
+                    note=note,
+                    high=bar.high,
+                    low=bar.low,
+                    volume_adjusted=provider.descriptor.volume_split_adjusted,
+                )
+            )
+        return points
+
+    def _split_signalled(
+        self,
+        target: Target,
+        source: str,
+        provider: PriceProvider,
+        points: Sequence[PricePoint],
+        first: date,
+    ) -> bool:
+        """Whether a field that the provider split-adjusts changed for a stored session:
+        its volume, when it is non-zero (research R5). Checked before the bars are
+        stored, against the stored bar of the same date and source."""
+        if not provider.descriptor.volume_split_adjusted:
+            return False
+        stored = {
+            each.as_of: each
+            for each in self.store.bars(target.instrument_id, source, first)
+        }
+        for point in points:
+            before = stored.get(point.as_of)
+            if (
+                before is not None
+                and before.volume
+                and point.volume is not None
+                and point.volume != before.volume
+            ):
+                return True
+        return False
 
     def _symbol(
         self,
@@ -1119,14 +1442,14 @@ class _Update:
             return stored.symbol, stored.listing_currency
         sent = self._send(provider.search(target.isin), source, rules)
         if sent.response is None:
-            self._fail(subject, source, sent.reason)
+            self.fail(subject, source, sent.reason)
             return None, None
         found = provider.parse_search(sent.response, reference)
         if found.symbol is None:
             reason = found.reason or Reason.INVALID_RESPONSE
             if reason is Reason.RATE_LIMIT:
                 self.budget.exhaust(source, rules.rate_limit, self.now)
-                self._fail(subject, source, reason)
+                self.fail(subject, source, reason)
             else:
                 self._record(
                     subject,
@@ -1147,12 +1470,24 @@ class _Update:
         self.kept.discard((subject, source))  # the symbol was found: nothing waits
         return found.symbol, found.listing_currency
 
-    def summary(self) -> MarketDataSummary:
+    def summary(
+        self,
+        history: Mapping[str, HistorySummary] | None = None,
+        indicators: Mapping[str, IndicatorSummary] | None = None,
+        history_failed: bool = False,
+        indicators_failed: bool = False,
+    ) -> MarketDataSummary:
         fx = self.fx.descriptor.name
         order = [fx, *self.price_providers, HOLDINGS_EXPORT]
         names = [name for name in order if name in self.counts]
         names += [name for name in self.counts if name not in names]
-        return MarketDataSummary({name: self.counts[name].freeze() for name in names})
+        return MarketDataSummary(
+            {name: self.counts[name].freeze() for name in names},
+            history or {},
+            indicators or {},
+            history_failed,
+            indicators_failed,
+        )
 
 
 def update_market_data(
@@ -1166,11 +1501,15 @@ def update_market_data(
     config: MarketDataConfig,
     price_providers: Mapping[str, PriceProvider],
     fx_provider: FxProvider,
+    history_store: "PriceHistoryStore",
     observer: RequestObserver | None = None,
     on_wait: Callable[[str, int], None] | None = None,
     retry_failed: bool = False,
 ) -> MarketDataSummary:
     """Fetch the FX rates and the end-of-day prices that are due, within the budgets.
+
+    A price request asks for the whole history window, so the price and the history
+    come from one request (spec 013, REQ-002); the history states are saved at the end.
 
     `retry_failed` ignores the waits of failed attempts for this run only (REQ-016e);
     the cache rule, the budgets, the order and the symbols stay as they are.
@@ -1193,11 +1532,44 @@ def update_market_data(
         fx_provider=fx_provider,
         observer=observer,
         on_wait=on_wait,
+        history_store=history_store,
         retry_failed=retry_failed,
     )
+    # Not at the top: the history module reads this one
+    from agentic_investment_research.application.price_history import (
+        compute_and_store_indicators,
+        finish_histories,
+    )
+
+    inputs = store.target_inputs()
+    targets = fetch_order(build_targets(inputs, config))
+    benchmarks = {
+        market: each.instrument_id
+        for each in inputs
+        for market in each.benchmark_markets
+    }
     run.fx_rates()
-    run.prices(fetch_order(build_targets(store.target_inputs(), config)))
-    summary = run.summary()
+    run.prices(targets)
+    history: Mapping[str, HistorySummary] = {}
+    indicators: Mapping[str, IndicatorSummary] = {}
+    history_failed = indicators_failed = False
+    try:
+        history = finish_histories(run, targets)
+    except Exception as error:
+        # Only the type and place are logged: the prices are stored already
+        _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))
+        history_failed = True
+    try:
+        indicators = compute_and_store_indicators(run, targets, benchmarks)
+    except Exception as error:
+        _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))
+        indicators_failed = True
+    summary = run.summary(
+        history=history,
+        indicators=indicators,
+        history_failed=history_failed,
+        indicators_failed=indicators_failed,
+    )
     duration = round((perf_counter() - started) * _MILLISECONDS)
     for source, found in summary.sources.items():
         _logger.info(
@@ -1209,6 +1581,35 @@ def update_market_data(
                 "not_fetched": sum(found.not_fetched.values()),
                 "failed": found.failed,
                 "requests": found.requests,
+                "duration_ms": duration,
+            },
+        )
+    for source, each in summary.history.items():
+        _logger.info(
+            _HISTORY_UPDATED,
+            extra={
+                "provider": source,
+                "backfilled": each.backfilled,
+                "extended": each.extended,
+                "pending": sum(each.pending.values()),
+                "failed": each.failed,
+                "split_lists": each.split_lists,
+                "splits_signalled": each.splits_signalled,
+                "requests": each.requests,
+                "duration_ms": duration,
+            },
+        )
+    if summary.indicators:
+        _logger.info(
+            _INDICATORS_COMPUTED,
+            extra={
+                "computed": sum(each.computed for each in summary.indicators.values()),
+                "unavailable": sum(
+                    each.unavailable for each in summary.indicators.values()
+                ),
+                "already_stored": sum(
+                    each.already_stored for each in summary.indicators.values()
+                ),
                 "duration_ms": duration,
             },
         )

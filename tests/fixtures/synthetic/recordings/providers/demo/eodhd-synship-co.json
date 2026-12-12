@@ -10,7 +10,7 @@
     "parameters": {
       "fmt": "json",
       "order": "d",
-      "from": "2026-09-22"
+      "from": "2025-09-17"
     }
   },
   "responses": [

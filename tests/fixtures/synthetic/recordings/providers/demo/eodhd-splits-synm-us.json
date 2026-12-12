@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A made-up split list of SYNM.US with no split, for the demo portfolio",
+  "request": {
+    "provider": "eodhd",
+    "method": "GET",
+    "path": "/splits/SYNM.US",
+    "parameters": {
+      "fmt": "json",
+      "from": "1990-01-01"
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "[]"
+    }
+  ]
+}

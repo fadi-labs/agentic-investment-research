@@ -5,14 +5,15 @@ only gain rows, and a value that is stored already is not stored again.
 """
 
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal, cast
 
 from sqlalchemy import Connection, Row, case, delete, func, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import distinct_on, insert
 
 from agentic_investment_research.application.market_data import (
+    HOLDINGS_EXPORT,
     FetchAttempt,
     HoldingsPrice,
     StoredSymbol,
@@ -285,23 +286,47 @@ class PostgresMarketDataStore(_Connected):
     def add_price(self, point: PricePoint) -> bool:
         statement = (
             insert(price_points)
-            .values(
-                instrument_id=point.instrument_id,
-                as_of=point.as_of,
-                close=point.close,
-                volume=point.volume,
-                currency=point.currency,
-                adjusted=point.adjusted,
-                source=point.source,
-                retrieved_at=point.retrieved_at,
-                published_at=point.published_at,
-                note=None if point.note is None else point.note.value,
-            )
+            .values(**_values(point))
             .on_conflict_do_nothing()
             .returning(price_points.c.id)
         )
         with self._connect() as connection, connection.begin():
             return connection.execute(statement).first() is not None
+
+    def add_bars(self, points: Sequence[PricePoint]) -> int:
+        if not points:
+            return 0
+        statement = (
+            insert(price_points)
+            .values([_values(point) for point in points])
+            .on_conflict_do_nothing()
+            .returning(price_points.c.id)
+        )
+        with self._connect() as connection, connection.begin():
+            return len(connection.execute(statement).all())
+
+    def bars(
+        self, instrument_id: int, source: str, since: date | None
+    ) -> tuple[PricePoint, ...]:
+        if source == HOLDINGS_EXPORT:
+            return ()  # a price from a snapshot is not a bar
+        query = (
+            select(price_points)
+            .where(
+                price_points.c.instrument_id == instrument_id,
+                price_points.c.source == source,
+            )
+            .ext(distinct_on(price_points.c.as_of))
+            .order_by(
+                price_points.c.as_of,
+                price_points.c.retrieved_at.desc(),
+                price_points.c.id.desc(),
+            )
+        )
+        if since is not None:
+            query = query.where(price_points.c.as_of >= since)
+        with self._connect() as connection:
+            return tuple(_price(row) for row in connection.execute(query))
 
     def add_rate(self, rate: FxRate) -> bool:
         statement = (
@@ -415,6 +440,24 @@ def _attempt(row: Row[Any]) -> FetchAttempt:
     )
 
 
+def _values(point: PricePoint) -> dict[str, Any]:
+    return {
+        "instrument_id": point.instrument_id,
+        "as_of": point.as_of,
+        "close": point.close,
+        "high": point.high,
+        "low": point.low,
+        "volume": point.volume,
+        "currency": point.currency,
+        "adjusted": point.adjusted,
+        "volume_adjusted": point.volume_adjusted,
+        "source": point.source,
+        "retrieved_at": point.retrieved_at,
+        "published_at": point.published_at,
+        "note": None if point.note is None else point.note.value,
+    }
+
+
 def _price(row: Row[Any]) -> PricePoint:
     return PricePoint(
         instrument_id=row.instrument_id,
@@ -427,6 +470,9 @@ def _price(row: Row[Any]) -> PricePoint:
         retrieved_at=_utc(row.retrieved_at),
         published_at=_utc(row.published_at),
         note=None if row.note is None else Note(row.note),
+        high=row.high,
+        low=row.low,
+        volume_adjusted=row.volume_adjusted,
     )
 
 

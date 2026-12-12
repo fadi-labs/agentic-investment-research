@@ -249,6 +249,8 @@ def test_status_on_an_empty_database(
         "Instruments\n"
         "  none yet\n"
         "Market data\n"
+        "  none yet\n"
+        "Price history and indicators\n"
         "  none yet\n",
     )
 

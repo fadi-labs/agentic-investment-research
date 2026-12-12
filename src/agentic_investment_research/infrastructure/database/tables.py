@@ -1,4 +1,4 @@
-"""The tables of migrations 0002 to 0004, for queries. The migrations own them."""
+"""The tables of migrations 0002 to 0005, for queries. The migrations own them."""
 
 from sqlalchemy import (
     CHAR,
@@ -191,6 +191,9 @@ price_points = Table(
     _time("retrieved_at"),
     _time("published_at"),
     Column("note", Text),
+    _number("high"),
+    _number("low"),
+    Column("volume_adjusted", Boolean, nullable=False),
 )
 
 fx_rates = Table(
@@ -235,4 +238,59 @@ request_windows = Table(
     Column("provider", Text, primary_key=True),
     Column("window_start", DateTime(timezone=True), primary_key=True),
     Column("requests", Integer, nullable=False),
+)
+
+split_lists = Table(
+    "split_lists",
+    metadata,
+    Column("id", BigInteger, primary_key=True),
+    Column("instrument_id", BigInteger, ForeignKey("instruments.id"), nullable=False),
+    Column("source", Text, nullable=False),
+    _time("retrieved_at"),
+    Column("content_key", Text, nullable=False),
+)
+
+split_events = Table(
+    "split_events",
+    metadata,
+    Column("split_list_id", BigInteger, ForeignKey("split_lists.id"), primary_key=True),
+    Column("ex_date", Date, primary_key=True),
+    Column("ratio_new", Numeric(asdecimal=True), nullable=False),
+    Column("ratio_old", Numeric(asdecimal=True), nullable=False),
+)
+
+price_histories = Table(
+    "price_histories",
+    metadata,
+    Column("instrument_id", BigInteger, ForeignKey("instruments.id"), primary_key=True),
+    Column("source", Text, primary_key=True),
+    Column("state", Text, nullable=False),
+    Column("reason", Text),
+    Column("oldest", Date),
+    Column("newest", Date),
+    Column("sessions", Integer, nullable=False),
+    Column("asked_from", Date),
+    Column("split_list_id", BigInteger, ForeignKey("split_lists.id")),
+    Column("splits_checked_at", DateTime(timezone=True)),
+    _time("updated_at"),
+)
+
+indicator_values = Table(
+    "indicator_values",
+    metadata,
+    Column("id", BigInteger, primary_key=True),
+    Column("instrument_id", BigInteger, ForeignKey("instruments.id"), nullable=False),
+    Column("as_of", Date, nullable=False),
+    Column("name", Text, nullable=False),
+    Column("component", Text, nullable=False),
+    Column("parameters", JSONB, nullable=False),
+    Column("parameters_key", Text, nullable=False),
+    Column("status", Text, nullable=False),
+    Column("reason", Text),
+    Column("needed", Integer),
+    Column("available", Integer),
+    _number("value"),
+    Column("source_series", JSONB, nullable=False),
+    Column("series_key", Text, nullable=False),
+    _time("computed_at"),
 )
