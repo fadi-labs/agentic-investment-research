@@ -102,13 +102,13 @@ Unique `(instrument_id, source, content_key)`; inserts use `on conflict do nothi
 | reason | text | required when `unavailable`, null when `ok` |
 | needed, available | integer | for `insufficient_history` and `benchmark_history`; sessions, or calendar days for `range_52w` |
 | value | numeric | required when `ok`, null when `unavailable` |
-| source_series | jsonb, not null | provider, adjustment (`split` or `none`), first and last session, latest retrieval of the bars used, split_list_id, and the benchmark's same fields for relative strength |
+| source_series | jsonb, not null | provider, adjustment (`split`, `none`, or `pending` when adjusted prices are on but the split list is missing, still needed, or not offered by the provider, so the values are `splits_pending`), first and last session, latest retrieval of the bars used, split_list_id, and the benchmark's same fields for relative strength |
 | series_key | text, not null | research R6 |
 | computed_at | timestamptz, not null | |
 
 - Unique `(instrument_id, as_of, name, component, parameters_key, series_key)`; inserts use `on conflict do nothing`.
 - Check: `(status = 'ok') = (value is not null and reason is null)`.
-- Current value per instrument, name, component and parameters: among values whose `source_series.adjustment` matches the current `use_adjusted_prices`, newest `as_of`, then newest `computed_at` (spec REQ-016).
+- Current value per instrument, name, component and parameters: among values whose `source_series.adjustment` matches the current `use_adjusted_prices` (`none` when off; `split` or `pending` when on), newest `as_of`, then newest `computed_at` (spec REQ-016).
 
 ## State transitions of a history
 

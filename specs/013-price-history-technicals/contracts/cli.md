@@ -36,7 +36,7 @@ Price history and indicators (window = 260 sessions)
         the history waits for budget: continues on the next import
   "Synthetic Watch Co"     XCSE  pending   260/260  2025-11-24 → 2026-12-10  14 unavailable (splits_pending)  (watchlist)
         the split list waits for budget
-  "Synthetic Theme ETF"    XETR  no source  —        —                        14 unavailable (no_history)
+  "Synthetic Theme ETF"    XETR  no source  0/260    —                        14 unavailable (no_history)
         XETR has no price provider: route it in providers.prices.routing for history
 ```
 
