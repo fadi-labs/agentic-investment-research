@@ -33,6 +33,10 @@ uv run agentic-investment-research status
 
 After the files, `import` prints `Instruments: 14 in use, 2 new, 1 completed, 3 unresolved. Run status for details.` The imported rows are linked to instruments (ISIN, exchange and currency); `status` also runs this when something changed.
 
+## When to run it
+
+Prices are end-of-day closes, so run `import` in the morning, before the European markets open. The US and European markets have then all finished their previous day, holidays aside. Running before a market's close is safe: you get its previous close.
+
 ## When to export again
 
 Export again only when your holdings change: after a buy or a sell, or anything else that changes a quantity, such as a split, a spin-off or a transfer between accounts. Export both files, holdings and transactions, so they stay in step. Exporting a period that overlaps the last export is fine: rows already stored are skipped.
