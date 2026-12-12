@@ -13,7 +13,7 @@ Price history:
 Indicators: 180 computed, 26 unavailable, 12 already stored
 ```
 
-- One line per provider that has a routed target. Counts in this order, a count of 0 left out: `backfilled` (window filled in this run), `extended` (newest sessions added), `pending (<reason>)`, `failed`.
+- One line per provider that has a routed target. Counts in this order, a count of 0 left out: `backfilled` (window filled in this run), `extended` (newest sessions added), `pending (<reason>)`, `failed`. A history that waits only for its split list, with no reason, is counted as `pending (split list)`.
 - The `split lists:` line is shown only when a split list was requested.
 - `Indicators:` counts the values added in this run by status, and those already stored (same inputs, spec REQ-016).
 - With no routed target: `Price history: nothing to fetch.` The `Indicators:` line is always shown when there is a target.
@@ -43,7 +43,7 @@ Price history and indicators (window = 260 sessions)
 - Rows follow the `Market data` order: group, then name. The same `(benchmark <MIC>)` and `(watchlist)` suffixes.
 - Columns: name, market, history state, sessions in the window of `history_days`, oldest → newest session, sessions of the market's calendar with no bar (left out when 0), then the counts of current indicator values `ok` and `unavailable`, with the most common reason.
 - A `failed` row shows `last attempt failed: <reason>` and, while it waits, the same `import --retry-failed` hint as slice 4.
-- A `pending` row says what waits: `the history waits for budget` while its window was never filled, whatever bars slice 4 left, and `the split list waits for budget` once it was. An instrument with no stored history state yet (right after upgrading) is shown as `pending 0/260`, or `no source`.
+- A `pending` row says what waits: `the history waits for budget` while the current window (for today's `history_days`) was never filled, whatever bars slice 4 left or an earlier, shorter window gave, and `the split list waits for budget` once it was. A missing API key shows its own hint. An instrument with no stored history state yet (right after upgrading) is shown as the update would store it, as far as what is stored tells: `no source` when routed to `holdings_export` or when its price request found no source for the market, `pending (no_api_key)` without an API key, otherwise `pending 0/260`.
 - `status` never fetches and never computes. With no targets, the section shows the heading then `  none yet`.
 - Indicator values themselves are not printed: they are read by the `get_technicals` tool in Phase 3.
 

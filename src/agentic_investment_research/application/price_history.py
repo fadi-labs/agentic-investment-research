@@ -23,6 +23,7 @@ from agentic_investment_research.application.market_data import (
     MarketDataStore,
     build_targets,
     failure_wait_ends,
+    first_session,
     subject_of_instrument,
 )
 from agentic_investment_research.domain.market_data import (
@@ -593,15 +594,28 @@ def price_history_status(
     for target in build_targets(inputs, config):
         found = states.get((target.instrument_id, target.source))
         if found is None:
-            # No state yet, right after an upgrade: shown, never left out (REQ-018)
-            has_provider = (
-                target.source != HOLDINGS_EXPORT and target.source in config.providers
+            # No state yet, right after an upgrade: shown, never left out (REQ-018),
+            # with the rules of the update where what is stored allows (US7-AS4)
+            rules = config.providers.get(target.source)
+            price = attempts.get(
+                (subject_of_instrument(target.instrument_id), target.source)
+            )
+            no_source = (
+                target.source == HOLDINGS_EXPORT
+                or rules is None
+                or (price is not None and price.reason is Reason.NO_SOURCE)
             )
             found = StoredHistory(
                 instrument_id=target.instrument_id,
                 source=target.source,
-                state=HistoryState.PENDING if has_provider else HistoryState.NO_SOURCE,
-                reason=None if has_provider else Reason.NO_SOURCE,
+                state=HistoryState.NO_SOURCE if no_source else HistoryState.PENDING,
+                reason=(
+                    Reason.NO_SOURCE
+                    if no_source
+                    else None
+                    if rules is not None and rules.has_key
+                    else Reason.NO_API_KEY
+                ),
                 oldest=None,
                 newest=None,
                 sessions=0,
@@ -668,7 +682,10 @@ def price_history_status(
                     else ends.astimezone(ZoneInfo(config.timezone)).date()
                 ),
                 splits_wait=(
-                    found.state is HistoryState.PENDING and found.asked_from is not None
+                    found.state is HistoryState.PENDING
+                    and found.asked_from is not None
+                    and found.asked_from
+                    <= first_session(calendars, now, config, calendar)
                 ),
             )
         )

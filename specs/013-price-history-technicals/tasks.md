@@ -2,7 +2,7 @@
 
 **Status**: Approved <!-- set to Approved only when the maintainer approves the plan and tasks -->
 
-**Change (2026-12-12, review)**: the spec review found defects, and the maintainer approved spec changes: a `pending` history in `status` says whether the history or the split list waits, and an instrument with no stored state is shown (REQ-018); `insufficient_history` for the 52-week range counts calendar days (REQ-014); the current value follows the current `use_adjusted_prices` (REQ-016); the whole split list is fetched (REQ-005). Accepted implementation choices are recorded in the design documents (`TechnicalsSettings.indicator_specs()`, the loader's start-up message, 14 default values, Twelve Data's history state). T026 to T028 were added; the list has 28 tasks.
+**Change (2026-12-12, review)**: the spec review found defects, and the maintainer approved spec changes: a `pending` history in `status` says whether the history or the split list waits, and an instrument with no stored state is shown (REQ-018); `insufficient_history` for the 52-week range counts calendar days (REQ-014); the current value follows the current `use_adjusted_prices` (REQ-016); the whole split list is fetched (REQ-005). Accepted implementation choices are recorded in the design documents (`TechnicalsSettings.indicator_specs()`, the loader's start-up message, 14 default values, Twelve Data's history state). T026 to T028 were added. The second review (PASS) found three minor points, fixed in T029; the list has 29 tasks.
 
 **Input**: Design documents from `specs/013-price-history-technicals/`
 
@@ -326,6 +326,7 @@ Each of T014 to T016 adds its hand-worked cases to `tech/hand-worked.json`: abou
   - US5-AS1: `split_adjust` on `raw_bars` and `splits` from `tech/reference-series.json` gives the fixture's `window` (tests/unit/test_technicals_reference.py).
   - `tests/conftest.py`: move the slow-test hook above the xdist comment, so `@pytest.hookimpl(tryfirst=True)` is back on `pytest_sessionstart`.
   - Then run every check in CLAUDE.md.
+- [X] T029 Second review fixes (N1 to N3): the split list hint only once the current window was filled (`first_session` is now a module function in `application/market_data.py`, shared by the update and `status`); a target with no stored state shows `no_api_key` or `no source` as the update would; `pending (split list)` documented in contracts/cli.md. Tests in tests/unit/test_price_history_status.py, each checked to fail with its rule reverted.
 
 ---
 
@@ -380,4 +381,5 @@ Each of T014 to T016 adds its hand-worked cases to `tech/hand-worked.json`: abou
 | SC-011 | T025 | tests/unit/test_technicals_speed.py |
 | Review: US7-AS2, US7-AS4 (REQ-018) | T026 | tests/unit/test_cli.py |
 | Review: REQ-005 whole split list, REQ-016 current value | T027 | tests/unit/test_price_history_use_case.py, tests/integration/test_price_history_store.py |
+| Review 2: US7-AS2 after raising `history_days`, US7-AS4 stand-in rows, import summary text | T029 | tests/unit/test_price_history_status.py |
 | Review: REQ-002 order, US2-AS7, US5-AS1, conftest | T028 | tests/unit/test_price_history_use_case.py, test_technicals_reference.py |

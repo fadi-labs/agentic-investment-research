@@ -6,11 +6,17 @@ Every instrument is made up. Nothing is fetched or computed.
 from datetime import date
 from typing import Any
 
+from agentic_investment_research.application.market_data import (
+    FetchAttempt,
+    first_session,
+    subject_of_instrument,
+)
 from agentic_investment_research.application.price_history import (
     PriceHistoryRow,
     StoredHistory,
     price_history_status,
 )
+from agentic_investment_research.domain.market_data import FetchState, Reason
 from agentic_investment_research.domain.technicals import HistoryState
 from tests.market_data_harness import BANK, NOW, THEME, World, instrument
 
@@ -83,3 +89,54 @@ def test_a_pending_history_says_whether_the_window_or_the_split_list_waits(
 
     assert rows[1].splits_wait is False
     assert rows[7].splits_wait is True
+
+
+def test_the_split_list_waits_only_once_the_current_window_was_filled(
+    documented: Documented,
+) -> None:
+    # US7-AS2, REQ-018: after `history_days` is raised, the longer window waits
+    w = World(documented, inputs=[BANK])
+    first = first_session(w.calendars, NOW, w.config, w.config.calendars.get("XCSE"))
+    state = stored(1, state=HistoryState.PENDING, asked_from=first)
+    w.history_store.save_history_state(state)
+    assert status_rows(w)[1].splits_wait is True
+
+    raised = World(
+        documented,
+        inputs=[BANK],
+        history_store=w.history_store,
+        technicals__history_days=300,
+    )
+
+    assert status_rows(raised)[1].splits_wait is False
+
+
+def test_with_no_stored_history_a_missing_api_key_is_shown_as_the_update_would(
+    documented: Documented,
+) -> None:
+    # US7-AS4: the update would store `pending (no_api_key)`
+    w = World(documented, inputs=[BANK], keys=("twelvedata",))
+
+    bank = status_rows(w)[1]
+
+    assert (bank.state, bank.reason) == (HistoryState.PENDING, Reason.NO_API_KEY)
+
+
+def test_with_no_stored_history_a_market_the_provider_cannot_name_has_no_source(
+    documented: Documented,
+) -> None:
+    # US7-AS4: the price request already recorded that no source serves the market
+    w = World(documented, inputs=[BANK])
+    w.store.save_attempt(
+        FetchAttempt(
+            subject=subject_of_instrument(1),
+            source="eodhd",
+            attempted_at=NOW,
+            state=FetchState.NOT_FETCHED,
+            reason=Reason.NO_SOURCE,
+        )
+    )
+
+    bank = status_rows(w)[1]
+
+    assert (bank.state, bank.reason) == (HistoryState.NO_SOURCE, Reason.NO_SOURCE)

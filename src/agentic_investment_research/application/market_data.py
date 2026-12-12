@@ -825,6 +825,71 @@ def _end_of_day(day: date) -> datetime:
     return datetime.combine(day, _DAY_END, tzinfo=UTC)
 
 
+def _today(
+    calendars: MarketCalendars,
+    now: datetime,
+    config: "MarketDataConfig",
+    calendar: str | None,
+) -> date:
+    if calendar is not None:
+        return calendars.today(calendar, now)
+    return now.astimezone(ZoneInfo(config.timezone)).date()
+
+
+def closed_day(
+    calendars: MarketCalendars,
+    now: datetime,
+    config: "MarketDataConfig",
+    calendar: str | None,
+) -> date:
+    """The newest as-of date a price may have: today once its session has closed,
+    otherwise yesterday, so a bar of a session still open is never stored as its
+    close (REQ-007). It may fall on a day with no session: it is only a bound."""
+    today = _today(calendars, now, config, calendar)
+    if calendar is None:
+        return today - timedelta(days=1)  # the close of today cannot be known
+    close = calendars.close(calendar, today)
+    if close is not None and close > now:
+        return today - timedelta(days=1)
+    return today
+
+
+def latest_session(
+    calendars: MarketCalendars, now: datetime, config: "MarketDataConfig", calendar: str
+) -> date | None:
+    """The date of the newest session that has closed. None when there is none in
+    the days looked at."""
+    day = closed_day(calendars, now, config, calendar)
+    for _ in range(_SESSION_LOOKBACK_DAYS):
+        if calendars.is_session(calendar, day):
+            return day
+        day -= timedelta(days=1)
+    return None
+
+
+def first_session(
+    calendars: MarketCalendars,
+    now: datetime,
+    config: "MarketDataConfig",
+    calendar: str | None,
+) -> date:
+    """The first session of the history window: the `history_days`-th session of the
+    market's calendar counting back from the latest closed one (spec 013, REQ-002).
+    A market with no calendar, or one whose data does not reach so far, gets a count
+    of days that is long enough."""
+    days = config.history_days
+    if calendar is not None and calendars.known(calendar):
+        latest = latest_session(calendars, now, config, calendar)
+        first = (
+            None if latest is None else calendars.session_back(calendar, latest, days)
+        )
+        if first is not None:
+            return first
+    return closed_day(calendars, now, config, calendar) - timedelta(
+        days=days * _DAYS_PER_WEEK // _SESSIONS_PER_WEEK + _SESSION_LOOKBACK_DAYS
+    )
+
+
 class _Update:
     """One run of `update_market_data`, with what it needs in one place."""
 
@@ -960,58 +1025,18 @@ class _Update:
             self.blocked.add(source)
         return sent
 
-    def _today(self, calendar: str | None) -> date:
-        if calendar is not None:
-            return self.calendars.today(calendar, self.now)
-        return self.now.astimezone(ZoneInfo(self.config.timezone)).date()
-
     def closed_day(self, calendar: str | None) -> date:
-        """The newest as-of date a price may have: today once its session has closed,
-        otherwise yesterday, so a bar of a session still open is never stored as its
-        close (REQ-007). It may fall on a day with no session: it is only a bound."""
-        today = self._today(calendar)
-        if calendar is None:
-            return today - timedelta(days=1)  # the close of today cannot be known
-        close = self.calendars.close(calendar, today)
-        if close is not None and close > self.now:
-            return today - timedelta(days=1)
-        return today
+        return closed_day(self.calendars, self.now, self.config, calendar)
 
     def latest_session(self, calendar: str) -> date | None:
-        """The date of the newest session that has closed. None when there is none in
-        the days looked at."""
-        day = self.closed_day(calendar)
-        for _ in range(_SESSION_LOOKBACK_DAYS):
-            if self.calendars.is_session(calendar, day):
-                return day
-            day -= timedelta(days=1)
-        return None
+        return latest_session(self.calendars, self.now, self.config, calendar)
 
     def first_session(self, calendar: str | None) -> date:
-        """The first session of the history window: the `history_days`-th session of the
-        market's calendar counting back from the latest closed one (spec 013, REQ-002).
-        A market with no calendar, or one whose data does not reach so far, gets a count
-        of days that is long enough."""
         found = self._first_sessions.get(calendar)
         if found is None:
-            found = self._work_out_first(calendar)
+            found = first_session(self.calendars, self.now, self.config, calendar)
             self._first_sessions[calendar] = found
         return found
-
-    def _work_out_first(self, calendar: str | None) -> date:
-        days = self.config.history_days
-        if calendar is not None and self.calendars.known(calendar):
-            latest = self.latest_session(calendar)
-            first = (
-                None
-                if latest is None
-                else self.calendars.session_back(calendar, latest, days)
-            )
-            if first is not None:
-                return first
-        return self.closed_day(calendar) - timedelta(
-            days=days * _DAYS_PER_WEEK // _SESSIONS_PER_WEEK + _SESSION_LOOKBACK_DAYS
-        )
 
     def window_filled(self, target: Target, first: date) -> bool:
         """Whether a window answer that reaches the first session of today's window was
@@ -1096,7 +1121,10 @@ class _Update:
             self.fail(subject, source, sent.reason)
             return
         result = self.fx.parse_latest(
-            sent.response, currency, base, self._today(self.config.fx_calendar)
+            sent.response,
+            currency,
+            base,
+            _today(self.calendars, self.now, self.config, self.config.fx_calendar),
         )
         if result.as_of is None or result.rate is None:
             self.fail(subject, source, result.reason or Reason.INVALID_RESPONSE)
@@ -1278,7 +1306,12 @@ class _Update:
             return False
         first = self.first_session(calendar)
         sent = self._send(
-            provider.latest(symbol, reference, self._today(calendar), first),
+            provider.latest(
+                symbol,
+                reference,
+                _today(self.calendars, self.now, self.config, calendar),
+                first,
+            ),
             source,
             rules,
         )
