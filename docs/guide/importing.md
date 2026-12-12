@@ -1,0 +1,83 @@
+# Importing your portfolio
+
+How to get your broker's exports into the app, check them with `status` and fix what it reports. Do the [set-up](getting-started.md) first. Prices and FX rates, which `import` also fetches, are in [market data](market-data.md).
+
+## `import` and `status`
+
+1. Add your account to `config/local/portfolio.yaml`, one per broker, with an `id` you choose, never the account number:
+
+    ```yaml
+    accounts:
+      - {id: depot, broker: nordnet, type: regular, label: Nordnet depot}
+    ```
+
+2. Set the [account hash key](#account-hash-key) in `.env`.
+3. Export the holdings and transactions files from your broker and save them in `data/imports/`. The folder is created on the first import.
+4. Run the import:
+
+    ```shell
+    uv run agentic-investment-research import
+    ```
+
+It prints one line per file, then a summary. Imported files move to `data/imports/processed/`. A file that fails moves to `data/imports/failed/`, with `<name>.error.txt` next to it, which names each bad row and column but never a value; nothing from it is stored. A file of a broker with no account, or of another account, is held back and stays in `data/imports/`. Exporting a period that overlaps the last export is fine: rows already stored are skipped. Files in `processed/` and `failed/` are deleted after `retention.imports_days`; what was imported stays.
+
+Nordnet's holdings export has no date. The import asks for one, with the file's date as the default. Give it with `--as-of 2026-12-08`, or accept each file's date with `--yes`, to run without questions.
+
+The exit code is 0 when every file was imported or was a duplicate, and 1 when any file failed or was held back.
+
+```shell
+uv run agentic-investment-research status
+```
+
+`status` shows, for each account, when each kind of export was last imported, how many rows were new, the date of the current holdings and any failures since. Its `Market data` section is described in [market data](market-data.md). It never shows an amount, a quantity or an account number.
+
+After the files, `import` prints `Instruments: 14 in use, 2 new, 1 completed, 3 unresolved. Run status for details.` The imported rows are linked to instruments (ISIN, exchange and currency); `status` also runs this when something changed.
+
+## When to export again
+
+Export again only when your holdings change: after a buy or a sell, or anything else that changes a quantity, such as a split, a spin-off or a transfer between accounts. Export both files, holdings and transactions, so they stay in step. Exporting a period that overlaps the last export is fine: rows already stored are skipped.
+
+There is no need to export just to get new prices. Each `import` fetches them for the US exchanges and Copenhagen ([market data](market-data.md)), even when there is no new file. The exception is an instrument on a market no provider covers, such as Xetra: its price is the one in your last holdings export.
+
+## Fixing unresolved instruments
+
+`status` lists, under `Instruments`, each row that has no instrument, with the reason and an entry to copy, and the held instruments that have no sleeve. Copy the entry into the file `status` names (`config/local/instrument_overrides.yaml` under `dev` and `prod`; under `demo`, `config/profiles/demo.yaml`, which holds the synthetic demo entries) and fill in the `<...>` parts:
+
+```yaml
+instruments:
+  - match: {name: Synthetic Tech Inc}
+    isin: US0000000010
+    exchange: XNAS
+  - match: {isin: IE0000000012}
+    type: etf
+    etf_kind: broad
+```
+
+An entry matches by exactly one of `name`, `ticker` or `isin`, and sets at least one of `isin`, `exchange`, `currency`, `type`, `etf_kind`, `sector`, `country` or `tags`. A `currency` fills the price currency of a transaction that has none (for example a spin-off); it never replaces one the broker gave. For an unknown market, `status` suggests adding the text to the `markets` map of your broker mapping instead. The next `status` or `import` resolves again; nothing is guessed. The keys are in [brd/08](../brd/08-configuration.md#instrument_overridesyaml).
+
+`import` also needs an ISIN. A holdings row, or a buy, sell, dividend, split or corporate action row of a transactions export, without a valid ISIN holds its whole file back: nothing is stored, the file stays in the import folder and the command exits 1. Cash rows (deposits, interest, fees and so on) never block. The message lists each instrument once with the entry to copy. Copy the entries into the overrides file it names, fill in the `<ISIN>` (and `<MIC>`, the exchange code, where it shows one), and run `import` again; do not edit the export. Where the ISIN is not at hand, the message lists lookup links; they are the setting `brokers.lookup_links` in [config/README.md](../../config/README.md). A holding whose ISIN is blank but whose name or ticker and currency match exactly one ISIN in the account's transactions is filled from them; Nordnet holdings give a name and its transactions a ticker, so for Nordnet an override is the fix.
+
+The synthetic demo portfolio in `tests/fixtures/synthetic/demo/` shows what exports look like.
+
+## Broker mappings
+
+Your broker's exports are read through a mapping file, which describes the format of each export: encoding, separator, number and date style, which column holds which value, the transaction types, and the columns to hash or drop. `config/brokers/nordnet.yaml` ships with the app. `config show` lists each mapping in use with its version and file.
+
+To add a broker without changing code:
+
+1. Export the holdings and transactions files from your broker, and look at their format on your own machine. Never commit them, nor copy them into the repository: the hook and CI refuse any file with the header of a known export outside `tests/fixtures/synthetic/`.
+2. Write `config/local/brokers/<broker>.yaml`, with `broker: <broker>`. The keys are in [brd/08](../brd/08-configuration.md#broker-mapping-files-configbrokersbrokeryaml), and `config/brokers/nordnet.yaml` and `tests/fixtures/synthetic/brokers/examplebroker/examplebroker.yaml` are examples. A file there named like a shipped one replaces it whole.
+3. Enable it in `config/local/brokers.yaml`, for example `enabled: [nordnet, <broker>]`.
+4. Run `uv run agentic-investment-research config show`. A mistake in the mapping stops every command with a message that names the file and the key.
+
+To ship a mapping with the app instead, put it in `config/brokers/`, with synthetic samples and their expected rows in `tests/fixtures/synthetic/brokers/<broker>/` and a case in `tests/contract/test_broker_mappings.py`. The `demo` and `test` profiles read only shipped mappings.
+
+## Account hash key
+
+Account numbers are replaced by a keyed hash as soon as an export is read, so the number itself is never stored, logged or shown. The key is `AIR_BROKERS__ACCOUNT_HASH_KEY`, at least 32 characters. It is a random value you create once, never a broker password:
+
+```shell
+uv run python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Put the result in `.env` in single quotes, as `AIR_BROKERS__ACCOUNT_HASH_KEY='...'`, and keep it with your other secrets. **Never change or lose it:** with another key, the same account gets another hash, and an import would take it for a different account. Commands that read no export do not need it.
