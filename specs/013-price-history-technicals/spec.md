@@ -153,7 +153,7 @@ Computing again from the same bars and settings gives the same values and stores
 **Acceptance Scenarios**:
 
 1. **Given** histories in each state, **When** `status` runs, **Then** each held, benchmark and watchlist instrument shows its history state, sessions stored of `history_days`, oldest and newest session, and the number of indicators `ok` and `unavailable`, with the most common reason.
-2. **Given** a `pending` history, **When** `status` runs, **Then** it says the history waits for budget and will continue on the next update.
+2. **Given** a `pending` history, **When** `status` runs, **Then** it says whether the history or the split list waits, and why: the provider's rate limit, in which case it continues on the next update, or not asked for yet, in which case the next update asks for it.
 3. **Given** a `limited` history, **When** `status` runs, **Then** it shows that the provider returned no older sessions, and the date of the oldest one.
 4. **Given** no stored history, **When** `status` runs, **Then** it still works and shows every instrument as `pending` or `no source`.
 5. **Given** `import` ran the update, **When** its output ends, **Then** the market data summary also counts histories backfilled, extended, pending and failed, and indicators computed and unavailable, per provider.

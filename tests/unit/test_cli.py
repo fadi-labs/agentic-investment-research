@@ -4190,18 +4190,68 @@ def test_each_history_state_has_its_row_and_hint(
         "(no_benchmark)\n"
         '    "Synthetic Index ETF"  XCSE  pending  0/260  —  '
         "13 unavailable (no_history)  (benchmark XCSE)\n"
-        "        the history waits for budget: continues on the next import\n"
+        "        the history waits for the eodhd rate limit: continues on the next "
+        "import\n"
         '    "Synthetic Old Watch"  XCSE  pending  1/260  '
         "2026-12-10 → 2026-12-10  13 unavailable (insufficient_history)  (watchlist)\n"
-        "        the history waits for budget: continues on the next import\n"
+        "        the history is due: the next import asks for it\n"
         '    "Synthetic Watch Co"  XCSE  pending  260/260  '
         "2025-11-24 → 2026-12-10  13 unavailable (splits_pending)  (watchlist)\n"
-        "        the split list waits for budget\n"
+        "        the split list is due: the next import asks for it\n"
         '    "Synthetic Theme ETF"  XETR  no source  0/260  —  '
         "13 unavailable (no_history)\n"
         "        XETR has no price provider: route it in providers.prices.routing "
         "for history\n"
     )
+
+
+@pytest.mark.parametrize(
+    ("reason", "splits_wait", "hint"),
+    [
+        (None, False, "the history is due: the next import asks for it"),
+        (None, True, "the split list is due: the next import asks for it"),
+        (
+            Reason.RATE_LIMIT,
+            False,
+            "the history waits for the eodhd rate limit: continues on the next import",
+        ),
+        (
+            Reason.RATE_LIMIT,
+            True,
+            "the split list waits for the eodhd rate limit: continues on the next "
+            "import",
+        ),
+        (
+            Reason.NO_API_KEY,
+            False,
+            "waits for an API key, see Missing API keys above",
+        ),
+    ],
+)
+def test_a_pending_history_says_what_waits_and_why(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+    reason: Reason | None,
+    splits_wait: bool,
+    hint: str,
+) -> None:
+    # A history never asked for is due, not waiting for budget; a wait names the
+    # provider whose rate limit it waits for
+    row = history_row(
+        state=HistoryState.PENDING,
+        reason=reason,
+        splits_wait=splits_wait,
+        ok=0,
+        unavailable=13,
+        unavailable_reason="splits_pending",
+    )
+
+    shown = show_history(
+        monkeypatch, capsys, status_step, PriceHistoryStatus(260, (row,))
+    )
+
+    assert shown.splitlines()[-1] == f"        {hint}"
 
 
 def test_a_failed_history_shows_its_reason_and_the_retry_hint(
