@@ -31,11 +31,11 @@ Price history and indicators (window = 260 sessions)
         the provider has no older sessions; the window fills as days pass
   "Synthetic Tech Inc"     XNAS  complete  260/260  2025-12-01 → 2026-12-09  1 session with no bar  13 ok, 1 unavailable (no_benchmark)
   "Synthetic Index ETF"    XCSE  pending   0/260    —                        14 unavailable (no_history)  (benchmark XCSE)
-        the history waits for budget: continues on the next import
+        the history waits for the eodhd rate limit: continues on the next import
   "Synthetic Old Watch"    XCSE  pending   1/260    2026-12-10 → 2026-12-10  14 unavailable (insufficient_history)  (watchlist)
-        the history waits for budget: continues on the next import
+        the history is due: the next import asks for it
   "Synthetic Watch Co"     XCSE  pending   260/260  2025-11-24 → 2026-12-10  14 unavailable (splits_pending)  (watchlist)
-        the split list waits for budget
+        the split list waits for the eodhd rate limit: continues on the next import
   "Synthetic Theme ETF"    XETR  no source  0/260    —                        14 unavailable (no_history)
         XETR has no price provider: route it in providers.prices.routing for history
 ```
@@ -43,7 +43,7 @@ Price history and indicators (window = 260 sessions)
 - Rows follow the `Market data` order: group, then name. The same `(benchmark <MIC>)` and `(watchlist)` suffixes.
 - Columns: name, market, history state, sessions in the window of `history_days`, oldest → newest session, sessions of the market's calendar with no bar (left out when 0), then the counts of current indicator values `ok` and `unavailable`, with the most common reason.
 - A `failed` row shows `last attempt failed: <reason>` and, while it waits, the same `import --retry-failed` hint as slice 4.
-- A `pending` row says what waits: `the history waits for budget` while the current window (for today's `history_days`) was never filled, whatever bars slice 4 left or an earlier, shorter window gave, and `the split list waits for budget` once it was. A missing API key shows its own hint. An instrument with no stored history state yet (right after upgrading) is shown as the update would store it, as far as what is stored tells: `no source` when routed to `holdings_export` or when its price request found no source for the market, `pending (no_api_key)` without an API key, otherwise `pending 0/260`.
+- A `pending` row says what waits and why. What: `the history` while the current window (for today's `history_days`) was never filled, whatever bars slice 4 left or an earlier, shorter window gave, and `the split list` once it was. Why: `waits for the <provider> rate limit: continues on the next import` when the budget ran out, and `is due: the next import asks for it` when it was never asked for (for example, an instrument added since the last import). A missing API key shows its own hint. An instrument with no stored history state yet (right after upgrading) is shown as the update would store it, as far as what is stored tells: `no source` when routed to `holdings_export` or when its price request found no source for the market, `pending (no_api_key)` without an API key, otherwise `pending 0/260`.
 - `status` never fetches and never computes. With no targets, the section shows the heading then `  none yet`.
 - Indicator values themselves are not printed: they are read by the `get_technicals` tool in Phase 3.
 

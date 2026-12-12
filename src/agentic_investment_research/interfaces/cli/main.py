@@ -860,10 +860,22 @@ def _history_hint(row: PriceHistoryRow) -> str | None:
             )
         case HistoryState.PENDING if row.reason is Reason.NO_API_KEY:
             return "waits for an API key, see Missing API keys above"
-        case HistoryState.PENDING if row.splits_wait:
-            return "the split list waits for budget"
         case HistoryState.PENDING:
-            return "the history waits for budget: continues on the next import"
+            # `splits_wait`: the window is filled, so only the split list is missing
+            what = "split list" if row.splits_wait else "history"
+            if row.reason is None:
+                # Never asked for, e.g. a target added since the last import
+                return f"the {what} is due: the next import asks for it"
+            if row.reason is Reason.RATE_LIMIT:
+                provider = _source_text(row.source)
+                return (
+                    f"the {what} waits for the {provider} rate limit: "
+                    "continues on the next import"
+                )
+            return (
+                f"the {what} waits ({_reason_text(row.reason)}): "
+                "continues on the next import"
+            )
         case _:
             return None
 
