@@ -1,6 +1,6 @@
 # Test strategy
 
-All layers except live evaluations run in CI on every push and pull request, for free and without calling data providers, models or other external services. Pinned build dependencies (base images by digest, packages by `uv.lock` hash) may be downloaded.
+All test and evaluation layers except live evaluations run in CI on every push and pull request, for free and without calling data providers, models or other external services. Pinned build dependencies (base images by digest, packages by `uv.lock` hash) may be downloaded. A separate SkillSpector check scans tracked agent skills with LLM analysis disabled; its vulnerability lookup may send package names and versions to public OSV.dev, but never full skill contents. Its findings may change as advisories are updated.
 
 | Layer | What it proves | Runs against | Where / when | Introduced |
 | --- | --- | --- | --- | --- |
@@ -10,6 +10,7 @@ All layers except live evaluations run in CI on every push and pull request, for
 | Integration | The database start-up step and migrations up and down, `health` against the database, the app image (not root, no `.env`, `data/`, `config/local/` or keys) and the Docker Compose stack with the optional trace viewer (Phase 1); adapters and repositories against a real PostgreSQL; import to database (Phase 2) | PostgreSQL: a service container in CI, Testcontainers locally (one server per test run, a fresh database per test). The image and stack tests build the image from a copy of the project and run the real Docker Compose, each test as its own project with its own ports and throwaway `.env`; no image is pushed. Fails, never skips, without Docker | CI, every push | Phase 1 |
 | Evaluation layer 1 | Deterministic agent checks on recorded model responses, including recorded guardrail blocks (HTTP 400 `content_filter` and `finish_reason: content_filter`) handled as FR-048 (ADR-0010, ADR-0012) | Recorded responses | CI, every push | Phase 3 |
 | **End-to-end workflow** | The whole `run` workflow works as one system (below) | PostgreSQL container, recorded providers and models | CI, every push | Phase 5 (skeleton from Phase 3) |
+| Skill security scan | Advisory static analysis of tracked agent skills; findings, incomplete scans and scanner errors are reported but never gate CI | Repository skills; package coordinates may be sent to OSV.dev for advisory lookup | CI, every push and pull request | Phase 1, slice 8 |
 | Evaluation layer 2 | Reasoning quality with Foundry evaluators (including the agent evaluators Intent Resolution, Task Adherence and Tool Call Accuracy) and a custom rubric evaluator, logged to the Foundry project; planted document attacks must be blocked and normal Danish and English announcements must pass (ADR-0010, ADR-0012) | Live Foundry models | Manual, before prompt or model changes | Phase 3 |
 | Live provider smoke | Each real provider still answers as recorded | Live providers | Manual | Phase 2 |
 

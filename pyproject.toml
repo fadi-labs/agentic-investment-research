@@ -28,6 +28,9 @@ dev = [
     "testcontainers==4.15.0",
     "types-pyyaml==6.0.12.20261206",
 ]
+skillspector = [
+    "skillspector",
+]
 
 [project.scripts]
 agentic-investment-research = "agentic_investment_research.interfaces.cli.main:main"
@@ -111,6 +114,9 @@ addopts = ["--import-mode=importlib"]
 strict_config = true
 strict_markers = true
 markers = ["slow: a timing test, skipped unless asked for with -m slow"]
+
+[tool.uv.sources]
+skillspector = { git = "https://github.com/NVIDIA/skillspector.git", rev = "9af01233e8f77a83c230829787e243e56d5c24e7" }
 
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14"]
