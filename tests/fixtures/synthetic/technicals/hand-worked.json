@@ -1,0 +1,501 @@
+{
+ "header": {
+  "synthetic": true,
+  "source": "worked by hand with exact fractions (no library); every step is written out so a reviewer can check it",
+  "version": "n/a",
+  "method": "formulas of spec 013 REQ-012; `value` is an exact fraction; each case runs on the last `bars` bars of `bars`/`benchmark`"
+ },
+ "bars": [
+  [
+   "2025-11-01",
+   "22",
+   "18",
+   "20",
+   100
+  ],
+  [
+   "2025-11-21",
+   "23",
+   "21",
+   "22",
+   120
+  ],
+  [
+   "2025-12-11",
+   "23",
+   "20",
+   "21",
+   90
+  ],
+  [
+   "2025-12-31",
+   "24",
+   "21",
+   "23",
+   110
+  ],
+  [
+   "2026-01-20",
+   "27",
+   "24",
+   "25",
+   130
+  ],
+  [
+   "2026-02-09",
+   "25",
+   "23",
+   "24",
+   100
+  ],
+  [
+   "2026-03-01",
+   "28",
+   "24",
+   "26",
+   140
+  ],
+  [
+   "2026-03-21",
+   "29",
+   "27",
+   "28",
+   120
+  ],
+  [
+   "2026-04-10",
+   "29",
+   "26",
+   "27",
+   80
+  ],
+  [
+   "2026-04-30",
+   "30",
+   "27",
+   "29",
+   150
+  ],
+  [
+   "2026-05-20",
+   "33",
+   "30",
+   "31",
+   110
+  ],
+  [
+   "2026-06-09",
+   "31",
+   "29",
+   "30",
+   100
+  ],
+  [
+   "2026-06-29",
+   "30",
+   "26",
+   "28",
+   160
+  ],
+  [
+   "2026-07-19",
+   "30",
+   "28",
+   "29",
+   90
+  ],
+  [
+   "2026-08-08",
+   "34",
+   "31",
+   "32",
+   120
+  ],
+  [
+   "2026-08-28",
+   "35",
+   "32",
+   "34",
+   130
+  ],
+  [
+   "2026-09-17",
+   "35",
+   "32",
+   "33",
+   100
+  ],
+  [
+   "2026-10-07",
+   "36",
+   "34",
+   "35",
+   140
+  ],
+  [
+   "2026-10-27",
+   "36",
+   "32",
+   "34",
+   110
+  ],
+  [
+   "2026-11-16",
+   "37",
+   "35",
+   "36",
+   170
+  ]
+ ],
+ "benchmark": [
+  [
+   "2025-11-01",
+   "201",
+   "199",
+   "200",
+   1000
+  ],
+  [
+   "2025-11-21",
+   "203",
+   "201",
+   "202",
+   1000
+  ],
+  [
+   "2025-12-11",
+   "202",
+   "200",
+   "201",
+   1000
+  ],
+  [
+   "2025-12-31",
+   "206",
+   "204",
+   "205",
+   1000
+  ],
+  [
+   "2026-01-20",
+   "208",
+   "206",
+   "207",
+   1000
+  ],
+  [
+   "2026-02-09",
+   "207",
+   "205",
+   "206",
+   1000
+  ],
+  [
+   "2026-03-01",
+   "211",
+   "209",
+   "210",
+   1000
+  ],
+  [
+   "2026-03-21",
+   "213",
+   "211",
+   "212",
+   1000
+  ],
+  [
+   "2026-04-10",
+   "212",
+   "210",
+   "211",
+   1000
+  ],
+  [
+   "2026-04-30",
+   "216",
+   "214",
+   "215",
+   1000
+  ],
+  [
+   "2026-05-20",
+   "218",
+   "216",
+   "217",
+   1000
+  ],
+  [
+   "2026-06-09",
+   "217",
+   "215",
+   "216",
+   1000
+  ],
+  [
+   "2026-06-29",
+   "215",
+   "213",
+   "214",
+   1000
+  ],
+  [
+   "2026-07-19",
+   "219",
+   "217",
+   "218",
+   1000
+  ],
+  [
+   "2026-08-08",
+   "221",
+   "219",
+   "220",
+   1000
+  ],
+  [
+   "2026-08-28",
+   "225",
+   "223",
+   "224",
+   1000
+  ],
+  [
+   "2026-09-17",
+   "223",
+   "221",
+   "222",
+   1000
+  ],
+  [
+   "2026-10-07",
+   "227",
+   "225",
+   "226",
+   1000
+  ],
+  [
+   "2026-10-27",
+   "229",
+   "227",
+   "228",
+   1000
+  ],
+  [
+   "2026-11-16",
+   "231",
+   "229",
+   "230",
+   1000
+  ]
+ ],
+ "cases": [
+  {
+   "name": "sma",
+   "component": "",
+   "parameters": {
+    "period": 5
+   },
+   "bars": 20,
+   "value": "172/5",
+   "steps": [
+    "last 5 closes = [34, 33, 35, 34, 36]",
+    "sum = 172",
+    "mean = 172/5 = 172/5"
+   ]
+  },
+  {
+   "name": "ema",
+   "component": "",
+   "parameters": {
+    "period": 5
+   },
+   "bars": 20,
+   "value": "817014476/23914845",
+   "steps": [
+    "alpha = 2/(5+1) = 1/3",
+    "seed = mean of the first 5 closes [20, 22, 21, 23, 25] = 111/5",
+    "close #6 = 24: ema = ema_prev + (close - ema_prev)/3 = 114/5",
+    "close #7 = 26: ema = ema_prev + (close - ema_prev)/3 = 358/15",
+    "close #8 = 28: ema = ema_prev + (close - ema_prev)/3 = 1136/45",
+    "close #9 = 27: ema = ema_prev + (close - ema_prev)/3 = 3487/135",
+    "close #10 = 29: ema = ema_prev + (close - ema_prev)/3 = 10889/405",
+    "close #11 = 31: ema = ema_prev + (close - ema_prev)/3 = 34333/1215",
+    "close #12 = 30: ema = ema_prev + (close - ema_prev)/3 = 105116/3645",
+    "close #13 = 28: ema = ema_prev + (close - ema_prev)/3 = 312292/10935",
+    "close #14 = 29: ema = ema_prev + (close - ema_prev)/3 = 941699/32805",
+    "close #15 = 32: ema = ema_prev + (close - ema_prev)/3 = 2933158/98415",
+    "close #16 = 34: ema = ema_prev + (close - ema_prev)/3 = 9212426/295245",
+    "close #17 = 33: ema = ema_prev + (close - ema_prev)/3 = 28167937/885735",
+    "close #18 = 35: ema = ema_prev + (close - ema_prev)/3 = 87336599/2657205",
+    "close #19 = 34: ema = ema_prev + (close - ema_prev)/3 = 265018168/7971615",
+    "close #20 = 36: ema = ema_prev + (close - ema_prev)/3 = 817014476/23914845"
+   ]
+  },
+  {
+   "name": "macd",
+   "component": "line",
+   "parameters": {
+    "fast": 3,
+    "slow": 5,
+    "signal": 3
+   },
+   "bars": 20,
+   "value": "617909032847/783641640960",
+   "steps": [
+    "fast 3, slow 5, signal 3: both EMAs start at the 5th session",
+    "fast seed = mean of closes #3..#5 = [21, 23, 25] = 23",
+    "slow seed = mean of closes #1..#5 = [20, 22, 21, 23, 25] = 111/5",
+    "line #5 = 4/5",
+    "line #6..#20 = fast ema (alpha 1/2) - slow ema (alpha 1/3): 7/10, 53/60, 407/360, 1853/2160, 12407/12960, 90533/77760, 407087/466560, 830093/2799360, 3724967/16796160, 66502133/100776960, 622369247/604661760, 2953897373/3627970560, 20464791767/21767823360, 86038950533/130606940160, 617909032847/783641640960",
+    "line = 617909032847/783641640960; histogram = line - signal = 18868962821/1567283281920"
+   ]
+  },
+  {
+   "name": "macd",
+   "component": "signal",
+   "parameters": {
+    "fast": 3,
+    "slow": 5,
+    "signal": 3
+   },
+   "bars": 20,
+   "value": "1216949102873/1567283281920",
+   "steps": [
+    "fast 3, slow 5, signal 3: both EMAs start at the 5th session",
+    "fast seed = mean of closes #3..#5 = [21, 23, 25] = 23",
+    "slow seed = mean of closes #1..#5 = [20, 22, 21, 23, 25] = 111/5",
+    "signal seed = mean of the first 3 line values = 143/180",
+    "signal after the rest of the line (alpha 1/2) = 1216949102873/1567283281920"
+   ]
+  },
+  {
+   "name": "macd",
+   "component": "histogram",
+   "parameters": {
+    "fast": 3,
+    "slow": 5,
+    "signal": 3
+   },
+   "bars": 20,
+   "value": "18868962821/1567283281920",
+   "steps": [
+    "fast 3, slow 5, signal 3: both EMAs start at the 5th session",
+    "fast seed = mean of closes #3..#5 = [21, 23, 25] = 23",
+    "slow seed = mean of closes #1..#5 = [20, 22, 21, 23, 25] = 111/5",
+    "line #5 = 4/5",
+    "line #6..#20 = fast ema (alpha 1/2) - slow ema (alpha 1/3): 7/10, 53/60, 407/360, 1853/2160, 12407/12960, 90533/77760, 407087/466560, 830093/2799360, 3724967/16796160, 66502133/100776960, 622369247/604661760, 2953897373/3627970560, 20464791767/21767823360, 86038950533/130606940160, 617909032847/783641640960",
+    "signal seed = mean of the first 3 line values = 143/180",
+    "signal after the rest of the line (alpha 1/2) = 1216949102873/1567283281920",
+    "line = 617909032847/783641640960; histogram = line - signal = 18868962821/1567283281920"
+   ]
+  },
+  {
+   "name": "rsi",
+   "component": "",
+   "parameters": {
+    "period": 5
+   },
+   "bars": 20,
+   "value": "1934460671300/25671092419",
+   "steps": [
+    "changes = [2, -1, 2, 2, -1, 2, 2, -1, 2, 2, -1, -2, 1, 3, 2, -1, 2, -1, 2]",
+    "first average gain = 6/5 = 6/5, average loss = 2/5 = 2/5",
+    "change #6 = 2: avg gain = 34/25, avg loss = 8/25",
+    "change #7 = 2: avg gain = 186/125, avg loss = 32/125",
+    "change #8 = -1: avg gain = 744/625, avg loss = 253/625",
+    "change #9 = 2: avg gain = 4226/3125, avg loss = 1012/3125",
+    "change #10 = 2: avg gain = 23154/15625, avg loss = 4048/15625",
+    "change #11 = -1: avg gain = 92616/78125, avg loss = 31817/78125",
+    "change #12 = -2: avg gain = 370464/390625, avg loss = 283518/390625",
+    "change #13 = 1: avg gain = 1872481/1953125, avg loss = 1134072/1953125",
+    "change #14 = 3: avg gain = 13349299/9765625, avg loss = 4536288/9765625",
+    "change #15 = 2: avg gain = 72928446/48828125, avg loss = 18145152/48828125",
+    "change #16 = -1: avg gain = 291713784/244140625, avg loss = 121408733/244140625",
+    "change #17 = 2: avg gain = 1655136386/1220703125, avg loss = 485634932/1220703125",
+    "change #18 = -1: avg gain = 6620545544/6103515625, avg loss = 3163242853/6103515625",
+    "change #19 = 2: avg gain = 38689213426/30517578125, avg loss = 12652971412/30517578125",
+    "RSI = 100 - 100/(1 + 38689213426/30517578125/12652971412/30517578125) = 1934460671300/25671092419"
+   ]
+  },
+  {
+   "name": "atr",
+   "component": "",
+   "parameters": {
+    "period": 5
+   },
+   "bars": 20,
+   "value": "20049258239/6103515625",
+   "steps": [
+    "true ranges from the 2nd bar = [3, 3, 3, 4, 2, 4, 3, 3, 3, 4, 2, 4, 2, 5, 3, 3, 3, 4, 3]",
+    "first ATR = 15/5 = 3",
+    "tr #6 = 4: atr = 16/5",
+    "tr #7 = 3: atr = 79/25",
+    "tr #8 = 3: atr = 391/125",
+    "tr #9 = 3: atr = 1939/625",
+    "tr #10 = 4: atr = 10256/3125",
+    "tr #11 = 2: atr = 47274/15625",
+    "tr #12 = 4: atr = 251596/78125",
+    "tr #13 = 2: atr = 1162634/390625",
+    "tr #14 = 5: atr = 6603661/1953125",
+    "tr #15 = 3: atr = 32274019/9765625",
+    "tr #16 = 3: atr = 158392951/48828125",
+    "tr #17 = 3: atr = 780056179/244140625",
+    "tr #18 = 4: atr = 4096787216/1220703125",
+    "tr #19 = 3: atr = 20049258239/6103515625"
+   ]
+  },
+  {
+   "name": "range_52w",
+   "component": "from_high",
+   "parameters": {},
+   "bars": 20,
+   "value": "-100/37",
+   "steps": [
+    "as-of 2026-11-16, start of the 52 weeks = 2025-11-17; the oldest bar (2025-11-01) is on or before it",
+    "bars from 2025-11-21: highest high = 37, lowest low = 20",
+    "from_high = (36/37 - 1) x 100 = -100/37"
+   ]
+  },
+  {
+   "name": "range_52w",
+   "component": "from_low",
+   "parameters": {},
+   "bars": 20,
+   "value": "80",
+   "steps": [
+    "as-of 2026-11-16, start of the 52 weeks = 2025-11-17; the oldest bar (2025-11-01) is on or before it",
+    "bars from 2025-11-21: highest high = 37, lowest low = 20",
+    "from_low = (36/20 - 1) x 100 = 80"
+   ]
+  },
+  {
+   "name": "volume_ratio",
+   "component": "",
+   "parameters": {
+    "period": 5
+   },
+   "bars": 20,
+   "value": "17/12",
+   "steps": [
+    "volume of the last session = 170",
+    "the 5 sessions before = [120, 130, 100, 140, 110], mean = 120",
+    "ratio = 170/120 = 17/12"
+   ]
+  },
+  {
+   "name": "relative_strength",
+   "component": "",
+   "parameters": {
+    "lookback_days": 5
+   },
+   "bars": 20,
+   "value": "175/23",
+   "steps": [
+    "instrument: 36/32 - 1 = 1/8",
+    "benchmark: 230/220 - 1 = 1/22",
+    "((1 + r_i)/(1 + r_b) - 1) x 100 = 175/23"
+   ]
+  }
+ ]
+}

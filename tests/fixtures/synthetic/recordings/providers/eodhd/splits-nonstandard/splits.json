@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "Made-up splits with a ratio that is not a whole number: 104 for 100, and 3 for 2",
+  "request": {
+    "provider": "eodhd",
+    "method": "GET",
+    "path": "/splits/SYN.CO",
+    "parameters": {
+      "fmt": "json",
+      "from": "2025-12-11"
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "[{\"date\":\"2026-03-02\",\"split\":\"104.000000/100.000000\"},{\"date\":\"2026-09-14\",\"split\":\"3.000000/2.000000\"}]"
+    }
+  ]
+}

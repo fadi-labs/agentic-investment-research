@@ -113,6 +113,7 @@ testpaths = ["tests"]
 addopts = ["--import-mode=importlib"]
 strict_config = true
 strict_markers = true
+markers = ["slow: a timing test, skipped unless asked for with -m slow"]
 
 [tool.uv.sources]
 skillspector = { git = "https://github.com/NVIDIA/skillspector.git", rev = "9af01233e8f77a83c230829787e243e56d5c24e7" }

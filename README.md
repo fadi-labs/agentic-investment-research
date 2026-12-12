@@ -197,6 +197,19 @@ Run status for details.
 
 `status` has a `Market data` section: the date, source and freshness of each current price and rate (fresh means at most `policy.max_data_age_trading_days` sessions old on the market's own calendar), the last failure beside a stale or missing value, the benchmarks not chosen, currencies without a configured rate and missing keys. It never fetches.
 
+### Price history and indicators
+
+The one price request of an instrument asks for the whole history window (`technicals.history_days`, 260 sessions by default), so the price and the history come together. A split list costs one more request per instrument, and the budget is spent on due prices first. Bars are stored as the provider gave them; split adjustment is worked out in code and never stored. After each update every configured indicator is computed in code for each held, benchmark and watchlist instrument and stored once per set of inputs, with a reason when it is `unavailable`:
+
+```text
+Price history:
+  eodhd  12 backfilled, 3 extended, 2 pending (rate limit)
+         split lists: 12 fetched
+Indicators: 180 computed, 26 unavailable, 12 already stored
+```
+
+`status` has a `Price history and indicators` section: the state of each history (`complete`, `limited`, `pending`, `failed`, `no source`), its sessions and dates, and the counts of current indicator values. EODHD's free year is below 260 sessions, so such histories stay `limited` until they grow. Start-up fails if `technicals.history_days` is shorter than a configured indicator needs.
+
 Each provider finds its symbol from the ISIN and stores it. Where a search finds none or several, `status` shows the entry to add to your overrides file:
 
 ```yaml

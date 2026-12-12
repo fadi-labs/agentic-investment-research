@@ -32,7 +32,7 @@ Filings, announcements, news and agents. This also leaves out:
 | 3 | Instruments | FR-006, FR-021 (reference data part) | 2 | done | [010](../../specs/010-instrument-resolution/) |
 | 3a | ISIN required on import | FR-006, FR-007 | 3 | done | [011](../../specs/011-strict-isin-import/) |
 | 4 | Prices and FX | FR-010 to FR-014 | 3, Phase 1 slice 7 | done | [012](../../specs/012-prices-fx/) |
-| 5 | Price history and technical indicators | FR-024 to FR-026 | 4 | planned | |
+| 5 | Price history and technical indicators | FR-024 to FR-026 | 4 | done | [013](../../specs/013-price-history-technicals/) |
 | 6 | Ledger rebuild, lots and cost basis | FR-052, FR-053 | 3 | planned | |
 | 7 | Valuation, exposure and concentration | FR-020, FR-021, FR-054 | 4, 6 | planned | |
 | 8 | Policy checks and purchase simulation | FR-022, FR-023 (purchases) | 5, 7 | planned | |

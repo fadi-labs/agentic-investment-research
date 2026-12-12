@@ -3,10 +3,12 @@
 Every instrument, ISIN, price and rate is made up. Nothing here reads the network.
 """
 
+import json
 import logging
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -23,6 +25,7 @@ from agentic_investment_research.application.transport import (
     TransportTimeout,
 )
 from agentic_investment_research.domain.market_data import FetchState, Group, Reason
+from agentic_investment_research.domain.technicals import HistoryState
 from tests.market_data_fakes import ok, status
 from tests.market_data_harness import (
     BANK,
@@ -273,8 +276,11 @@ def test_the_bar_of_a_closed_session_is_stored(documented: Documented) -> None:
 
     w.run()
 
-    (stored,) = w.store.prices
-    assert (stored.as_of, stored.close) == (date(2026, 12, 11), Decimal("9.99"))
+    # The history window comes with the price (spec 013): the sessions up to the newest
+    # closed one are stored, and the newest is the current price
+    newest = max(w.store.prices, key=lambda p: p.as_of)
+    assert (newest.as_of, newest.close) == (date(2026, 12, 11), Decimal("9.99"))
+    assert date(2026, 12, 12) not in {p.as_of for p in w.store.prices}
 
 
 def test_a_price_in_another_currency_is_stored_nowhere(documented: Documented) -> None:
@@ -1282,8 +1288,9 @@ def test_a_market_with_no_calendar_takes_yesterday_as_the_newest_date(
 
     w.run()
 
-    (stored,) = w.store.prices
-    assert (stored.as_of, stored.close) == (date(2026, 12, 11), Decimal("9.99"))
+    newest = max(w.store.prices, key=lambda p: p.as_of)
+    assert (newest.as_of, newest.close) == (date(2026, 12, 11), Decimal("9.99"))
+    assert date(2026, 12, 12) not in {p.as_of for p in w.store.prices}
 
 
 def test_a_newer_price_from_another_source_does_not_make_the_routed_one_current(
@@ -1303,3 +1310,231 @@ def test_a_newer_price_from_another_source_does_not_make_the_routed_one_current(
     w.run()
 
     assert [r.path for r in w.requests("eodhd")][sent:] == ["/eod/SYN.CO"]
+
+
+# The price request asks for the whole history window (spec 013, T010)
+
+RECORDINGS = Path(__file__).parents[1] / "fixtures/synthetic/recordings/providers/eodhd"
+REFERENCE = (
+    Path(__file__).parents[1] / "fixtures/synthetic/technicals/reference-series.json"
+)
+# The weekday of the reference series that had no session: a holiday of the calendar
+MISSING_SESSION = date(2026, 4, 2)
+
+
+def recorded(scenario: str) -> tuple[dict[str, str], str]:
+    """The request parameters and the body of a recording of the window answer."""
+    found = json.loads((RECORDINGS / scenario / "eod.json").read_text("utf-8"))
+    return found["request"]["parameters"], found["responses"][0]["body"]
+
+
+def window_answers(scenario: str) -> Any:
+    _, body = recorded(scenario)
+
+    def answers(request: ProviderRequest) -> Response:
+        if request.path.startswith("/eod/"):
+            return ok(body)
+        return good_answers(request)
+
+    return answers
+
+
+def history_world(
+    documented: Documented, scenario: str, *inputs: Any, **kwargs: Any
+) -> World:
+    kwargs.setdefault("holidays", {"XCSE": [MISSING_SESSION]})
+    kwargs.setdefault("answers", window_answers(scenario))
+    return world(documented, *inputs, **kwargs)
+
+
+def test_a_full_history_stores_the_newest_260_sessions_as_given_and_is_complete(
+    documented: Documented,
+) -> None:
+    # US1-AS1: 300 bars come back, and the window of 260 sessions is stored
+    parameters, _ = recorded("history-full")
+    w = history_world(documented, "history-full", BANK)
+
+    summary = w.run()
+
+    (request,) = w.requests("eodhd")
+    assert dict(request.parameters) == parameters  # from the 260th session back
+    stored = w.store.bars(1, "eodhd", None)
+    assert len(stored) == 260
+    assert stored[0].as_of == date.fromisoformat(parameters["from"])
+    assert stored[-1].as_of == date(2026, 12, 10)
+    assert all(p.source == "eodhd" for p in stored)
+    assert all(p.retrieved_at == NOW for p in stored)
+    assert all(p.high is not None and p.low is not None for p in stored)
+    assert all(p.volume is not None and p.volume_adjusted for p in stored)
+    assert all(p.adjusted is False for p in stored)
+    assert summary.sources["eodhd"].fetched == 1
+    state = w.history_store.states[(1, "eodhd")]
+    assert (state.state, state.sessions, state.reason) == (
+        HistoryState.COMPLETE,
+        260,
+        None,
+    )
+    assert (state.oldest, state.newest) == (stored[0].as_of, date(2026, 12, 10))
+    assert state.asked_from == stored[0].as_of
+    assert summary.history["eodhd"].backfilled == 1
+
+
+def test_the_bars_are_stored_with_the_close_time_of_their_session(
+    documented: Documented,
+) -> None:
+    w = history_world(documented, "history-full", BANK)
+
+    w.run()
+
+    by_day = {p.as_of: p for p in w.store.prices}
+    assert by_day[date(2026, 12, 10)].published_at == datetime(
+        2026, 12, 10, 16, 0, tzinfo=UTC
+    )
+    assert by_day[date(2026, 12, 9)].published_at == datetime(
+        2026, 12, 9, 16, 0, tzinfo=UTC
+    )
+
+
+def test_the_same_answer_again_stores_nothing_and_asks_nothing(
+    documented: Documented,
+) -> None:
+    w = history_world(documented, "history-full", BANK)
+    w.run()
+    stored = len(w.store.prices)
+
+    summary = w.run()
+
+    assert len(w.requests("eodhd")) == 1
+    assert len(w.store.prices) == stored
+    assert summary.sources["eodhd"].unchanged == 1
+    assert summary.history["eodhd"].backfilled == 0
+
+
+def test_a_short_history_is_limited_and_never_asked_for_again(
+    documented: Documented,
+) -> None:
+    # US1-AS7: 249 bars for a 260-session request
+    parameters, _ = recorded("history-short")
+    w = history_world(documented, "history-short", BANK)
+
+    summary = w.run()
+
+    stored = w.store.bars(1, "eodhd", None)
+    assert len(stored) == 249
+    state = w.history_store.states[(1, "eodhd")]
+    assert (state.state, state.sessions) == (HistoryState.LIMITED, 249)
+    assert state.oldest == stored[0].as_of
+    assert state.oldest > date.fromisoformat(parameters["from"])
+    assert summary.history["eodhd"].backfilled == 1
+
+    # Later: the price is not due, so nothing is sent for the older sessions
+    w.run()
+    assert len(w.requests("eodhd")) == 1
+
+    # A later session asks for the whole window again, at the cost of the price request
+    w.clock.advance(timedelta(days=3))
+    w.run()
+    later = w.requests("eodhd")[1:]
+    assert len(later) == 1
+    assert later[0].parameters["from"] > parameters["from"]
+    state = w.history_store.states[(1, "eodhd")]
+    assert state.state is HistoryState.LIMITED
+    assert w.history_store.states[(1, "eodhd")].asked_from == date.fromisoformat(
+        parameters["from"]
+    )
+
+
+def test_an_instrument_routed_to_the_holdings_export_gets_no_history_request(
+    documented: Documented,
+) -> None:
+    # US1-AS8: Xetra has no price provider by default
+    w = history_world(documented, "history-full", THEME)
+    w.store.holdings_prices[3] = HoldingsPrice(
+        Decimal("101.25"), "EUR", date(2026, 12, 9), NOW
+    )
+
+    summary = w.run()
+
+    assert [r for r in w.requests() if r.provider != "frankfurter"] == []
+    state = w.history_store.states[(3, HOLDINGS_EXPORT)]
+    assert (state.state, state.sessions) == (HistoryState.NO_SOURCE, 0)
+    assert summary.history == {}  # not a provider
+
+
+@pytest.mark.parametrize(
+    ("answer", "state", "reason"),
+    [
+        (TransportTimeout(), HistoryState.FAILED, Reason.TIMEOUT),
+        (status(500), HistoryState.FAILED, Reason.HTTP_ERROR),
+        (status(401), HistoryState.FAILED, Reason.UNAUTHORISED),
+        (status(404), HistoryState.FAILED, Reason.NOT_FOUND),
+        (ok("not json"), HistoryState.FAILED, Reason.INVALID_RESPONSE),
+        (
+            ok('[{"date":"2026-12-10","close":5,"high":4,"low":3}]'),
+            HistoryState.FAILED,
+            Reason.INVALID_RESPONSE,
+        ),
+        (status(429), HistoryState.PENDING, Reason.RATE_LIMIT),
+    ],
+)
+def test_a_failed_history_request_stores_no_bar_and_the_others_continue(
+    documented: Documented, answer: Any, state: HistoryState, reason: Reason
+) -> None:
+    # US1-AS10: the slice 4 rules for each failure apply
+    def answers(request: ProviderRequest) -> Response | Exception:
+        if request.provider == "eodhd" and request.path.startswith("/eod/"):
+            return answer
+        return good_answers(request)
+
+    w = world(documented, BANK, TECH, answers=answers, **TWELVEDATA_US)
+
+    summary = w.run()
+
+    assert [p.instrument_id for p in w.store.prices] != []
+    assert {p.instrument_id for p in w.store.prices} == {2}  # TECH, at Twelve Data
+    stored = w.history_store.states[(1, "eodhd")]
+    assert (stored.state, stored.reason, stored.sessions) == (state, reason, 0)
+    assert w.history_store.states[(2, "twelvedata")].state is HistoryState.LIMITED
+    assert summary.sources["twelvedata"].fetched == 1
+
+
+def test_a_provider_without_a_key_leaves_the_history_pending(
+    documented: Documented,
+) -> None:
+    w = history_world(documented, "history-full", BANK, keys=("twelvedata",))
+
+    summary = w.run()
+
+    state = w.history_store.states[(1, "eodhd")]
+    assert (state.state, state.reason) == (HistoryState.PENDING, Reason.NO_API_KEY)
+    assert summary.history["eodhd"].pending == {Reason.NO_API_KEY: 1}
+
+
+def test_a_market_the_provider_cannot_name_has_no_source(
+    documented: Documented,
+) -> None:
+    w = history_world(
+        documented,
+        "history-full",
+        THEME,
+        providers__prices__routing={"XCSE": "eodhd", "fallback": "twelvedata"},
+    )
+
+    w.run()
+
+    state = w.history_store.states[(3, "twelvedata")]
+    assert (state.state, state.reason) == (HistoryState.NO_SOURCE, Reason.NO_SOURCE)
+
+
+def test_a_market_with_no_calendar_asks_from_a_count_of_days(
+    documented: Documented,
+) -> None:
+    w = world(documented, THEME, **without_xetr_calendar(documented))
+
+    w.run()
+
+    (request,) = w.requests("eodhd")
+    # 260 sessions are at most 260 * 7 / 5 days and two weeks to spare
+    assert date.fromisoformat(request.parameters["from"]) == date(
+        2026, 12, 10
+    ) - timedelta(days=260 * 7 // 5 + 14)

@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 from agentic_investment_research.application.clock import Clock, local_date
 from agentic_investment_research.application.instruments import InstrumentStatus
 from agentic_investment_research.application.market_data import MarketDataStatus
+from agentic_investment_research.application.price_history import PriceHistoryStatus
 from agentic_investment_research.application.settings import LoadedMapping
 from agentic_investment_research.application.settings_models import AccountSettings
 from agentic_investment_research.domain.broker_export import ExportKind
@@ -73,6 +74,8 @@ class StatusReport:
     instruments: InstrumentStatus | None = None
     # The third part (spec 012): prices and FX rates
     market_data: MarketDataStatus | None = None
+    # The fourth part (spec 013): price histories and their indicators
+    price_history: PriceHistoryStatus | None = None
 
 
 def import_status(

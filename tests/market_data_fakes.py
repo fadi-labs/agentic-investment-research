@@ -11,12 +11,18 @@ from decimal import Decimal
 from typing import Literal
 
 from agentic_investment_research.application.market_data import (
+    HOLDINGS_EXPORT,
     FetchAttempt,
     HoldingsPrice,
     StoredSymbol,
     TargetInput,
     window_end,
     window_start,
+)
+from agentic_investment_research.application.price_history import (
+    IndicatorRow,
+    SplitList,
+    StoredHistory,
 )
 from agentic_investment_research.application.settings_models import RateLimit
 from agentic_investment_research.application.transport import (
@@ -28,6 +34,7 @@ from agentic_investment_research.domain.market_data import (
     PricePoint,
     current_value,
 )
+from agentic_investment_research.domain.technicals import SplitEvent, split_list_key
 from agentic_investment_research.infrastructure.clock import FrozenClock
 
 type Answer = Response | Exception
@@ -147,6 +154,20 @@ class FakeCalendars:
     def today(self, name: str, now: datetime) -> date:
         return now.date()
 
+    def session_back(self, name: str, last: date, count: int) -> date | None:
+        day, found = last, 0
+        while day >= date(2000, 1, 1):
+            if self.is_session(name, day):
+                found += 1
+                if found == count:
+                    return day
+            day -= timedelta(days=1)
+        return None
+
+    def sessions_between(self, name: str, first: date, last: date) -> tuple[date, ...]:
+        days = (first + timedelta(days=n) for n in range((last - first).days + 1))
+        return tuple(day for day in days if self.is_session(name, day))
+
 
 class FakeStore:
     """A `MarketDataStore` in memory, with the rules of the real one."""
@@ -221,6 +242,28 @@ class FakeStore:
         self.prices.append(point)
         return True
 
+    def add_bars(self, points: Sequence[PricePoint]) -> int:
+        return sum(self.add_price(point) for point in points)
+
+    def bars(
+        self, instrument_id: int, source: str, since: date | None
+    ) -> tuple[PricePoint, ...]:
+        if source == HOLDINGS_EXPORT:
+            return ()
+        latest: dict[date, PricePoint] = {}
+        for point in self.prices:
+            if (
+                point.instrument_id == instrument_id
+                and point.source == source
+                and (since is None or point.as_of >= since)
+                and (
+                    point.as_of not in latest
+                    or point.retrieved_at >= latest[point.as_of].retrieved_at
+                )
+            ):
+                latest[point.as_of] = point
+        return tuple(latest[day] for day in sorted(latest))
+
     def add_rate(self, rate: FxRate) -> bool:
         key = (rate.base, rate.quote, rate.as_of, rate.source, rate.rate)
         if any((r.base, r.quote, r.as_of, r.source, r.rate) == key for r in self.rates):
@@ -258,6 +301,90 @@ def _price_key(point: PricePoint) -> tuple[object, ...]:
         point.volume,
         point.currency,
         point.adjusted,
+        point.high,
+        point.low,
+        point.volume_adjusted,
+    )
+
+
+class FakePriceHistoryStore:
+    """A `PriceHistoryStore` in memory, with the rules of the real one."""
+
+    def __init__(self) -> None:
+        self.states: dict[tuple[int, str], StoredHistory] = {}
+        self.lists: dict[int, SplitList] = {}
+        self._keys: dict[tuple[int, str, str], int] = {}
+        self.indicators: list[IndicatorRow] = []
+
+    def history_states(self) -> dict[tuple[int, str], StoredHistory]:
+        return dict(self.states)
+
+    def save_history_state(self, state: StoredHistory) -> None:
+        self.states[(state.instrument_id, state.source)] = state
+
+    def add_split_list(
+        self,
+        instrument_id: int,
+        source: str,
+        events: Sequence[SplitEvent],
+        retrieved_at: datetime,
+    ) -> int:
+        key = (instrument_id, source, split_list_key(events))
+        if key in self._keys:
+            return self._keys[key]
+        list_id = len(self.lists) + 1
+        self._keys[key] = list_id
+        self.lists[list_id] = SplitList(
+            list_id,
+            instrument_id,
+            source,
+            retrieved_at,
+            tuple(sorted(events, key=lambda event: event.ex_date)),
+        )
+        return list_id
+
+    def split_list(self, list_id: int) -> SplitList | None:
+        return self.lists.get(list_id)
+
+    def add_indicator_values(self, rows: Sequence[IndicatorRow]) -> int:
+        stored = {_indicator_key(each) for each in self.indicators}
+        added = 0
+        for each in rows:
+            key = _indicator_key(each)
+            if key not in stored:
+                stored.add(key)
+                self.indicators.append(each)
+                added += 1
+        return added
+
+    def current_indicators(self, *, adjusted: bool) -> tuple[IndicatorRow, ...]:
+        newest: dict[tuple[object, ...], IndicatorRow] = {}
+        for each in self.indicators:
+            if (each.source_series.get("adjustment") != "none") is not adjusted:
+                continue
+            key = (
+                each.instrument_id,
+                each.result.name,
+                each.result.component,
+                each.result.parameters,
+            )
+            old = newest.get(key)
+            if old is None or (each.as_of, each.computed_at) >= (
+                old.as_of,
+                old.computed_at,
+            ):
+                newest[key] = each
+        return tuple(newest.values())
+
+
+def _indicator_key(row: IndicatorRow) -> tuple[object, ...]:
+    return (
+        row.instrument_id,
+        row.as_of,
+        row.result.name,
+        row.result.component,
+        row.result.parameters,
+        row.series_key,
     )
 
 

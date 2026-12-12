@@ -21,6 +21,7 @@ from agentic_investment_research.application.market_data import (
     TargetInput,
     update_market_data,
 )
+from agentic_investment_research.application.price_history import PriceHistoryStore
 from agentic_investment_research.application.settings_models import Settings
 from agentic_investment_research.application.transport import (
     ProviderRequest,
@@ -38,6 +39,7 @@ from agentic_investment_research.infrastructure.market_data.twelvedata import (
 from tests.market_data_fakes import (
     FakeBudget,
     FakeCalendars,
+    FakePriceHistoryStore,
     FakeStore,
     FakeTransport,
     RecordingSleeper,
@@ -125,6 +127,8 @@ def settings_with(
     )
     for provider in keys:
         values["providers"][f"{provider}_api_key"] = SecretStr(f"key-for-{provider}")
+    # The slice 4 tests are about prices: no split list request unless asked for
+    edits.setdefault("technicals__use_adjusted_prices", False)
     for path, value in edits.items():
         *parents, last = path.split("__")
         target: Any = values
@@ -179,6 +183,8 @@ def answers_for_day(day: str) -> Callable[[ProviderRequest], Response]:
             return ok(td_body(mic_code=mic_code, day=day))
         if request.provider == "eodhd" and request.path.startswith("/eod/"):
             return ok(eod_body(day=day))
+        if request.provider == "eodhd" and request.path.startswith("/splits/"):
+            return ok("[]")  # a split list with no split
         raise AssertionError(f"no answer for {request.provider} {request.path}")
 
     return answers
@@ -197,20 +203,26 @@ class World:
         inputs: Sequence[TargetInput] = (),
         answers: Callable[[ProviderRequest], Any] | Sequence[Any] | None = None,
         store: MarketDataStore | None = None,
+        history_store: PriceHistoryStore | None = None,
         budget: RequestBudget | None = None,
         transport: ProviderTransport | None = None,
         now: datetime = NOW,
         keys: Sequence[str] = ("twelvedata", "eodhd"),
+        holidays: Mapping[str, Sequence[date]] | None = None,
         **edits: Any,
     ) -> None:
         self.settings = settings_with(documented, keys=keys, **edits)
         self.config = MarketDataConfig.from_settings(self.settings)
         self.clock = FrozenClock(now)
         self.store: Any = store if store is not None else FakeStore(inputs)
-        self.budget: Any = budget if budget is not None else FakeBudget()
-        self.calendars = FakeCalendars(
-            CLOSES, {"XCSE": [date(2026, 12, 24), date(2026, 12, 25)]}
+        self.history_store: Any = (
+            history_store if history_store is not None else FakePriceHistoryStore()
         )
+        self.budget: Any = budget if budget is not None else FakeBudget()
+        closed = {"XCSE": [date(2026, 12, 24), date(2026, 12, 25)]}
+        for market, days in (holidays or {}).items():
+            closed[market] = [*closed.get(market, []), *days]
+        self.calendars = FakeCalendars(CLOSES, closed)
         self.sleeper = RecordingSleeper(self.clock)
         self.transport: Any = (
             transport
@@ -236,6 +248,7 @@ class World:
             config=self.config,
             price_providers=self.price_providers,
             fx_provider=self.fx,
+            history_store=self.history_store,
             retry_failed=retry_failed,
             on_wait=lambda provider, seconds: self.waited.append((provider, seconds)),
         )

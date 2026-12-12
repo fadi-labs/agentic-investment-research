@@ -33,6 +33,9 @@ from agentic_investment_research.infrastructure.database.market_data import (
     PostgresMarketDataStore,
     PostgresRequestBudget,
 )
+from agentic_investment_research.infrastructure.database.price_history import (
+    PostgresPriceHistoryStore,
+)
 from agentic_investment_research.interfaces import composition
 from tests.integration.test_import import use
 from tests.integration.test_instrument_store import add, instrument
@@ -144,11 +147,20 @@ def symbols_for(count: int) -> dict[str, Any]:
     }
 
 
+# The weekday of the reference series that had no session: the recordings of the window
+# ask from the 260th session back with it closed (spec 013)
+NO_SESSION = date(2026, 4, 2)
+
+
 def world(base: Settings, db: DatabaseSettings, **kwargs: Any) -> World:
+    kwargs.setdefault(
+        "holidays", {market: [NO_SESSION] for market in ("XCSE", "XNYS", "XNAS")}
+    )
     return World(
         base,
         store=PostgresMarketDataStore(db),
         budget=PostgresRequestBudget(db),
+        history_store=PostgresPriceHistoryStore(db),
         **kwargs,
     )
 

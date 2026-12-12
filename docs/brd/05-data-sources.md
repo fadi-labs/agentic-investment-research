@@ -52,13 +52,28 @@ The app uses Frankfurter's v1 API, which serves the ECB's reference rates, so th
 Findings for later slices:
 
 - Most US ETFs trade on NYSE Arca (`ARCX`), and some are listed by the broker under NYSE American (`XASE`). Both are routed to EODHD, which files every US listing under one code (`US`), with the NYSE calendar (decided 2026-12-11). The Twelve Data adapter does not cover them.
-- Indicator history: EODHD's one year just covers `technicals.history_days`; Twelve Data has far more for US listings.
+- Indicator history: EODHD's free year (about 249 sessions) is below the default `technicals.history_days` of 260, so such histories stay `limited` until they grow by one session a day; Twelve Data has far more for US listings.
 
 ## Price history for technical indicators
 
-- Indicators need split-adjusted end-of-day prices **and volume** for at least 260 trading days per instrument (setting `technicals.history_days`). Checking that each free provider returns adjusted prices and volume is part of the Phase 2 terms-and-coverage check.
-- EODHD's free plan offers 1 year of history (249 rows found on 2026-12-11), which just covers the default. Twelve Data's free plan gave 5000 rows, its maximum per request, back to 2007.
-- Backfill: one EODHD call returns a ticker's full history, so 40 Copenhagen names take about 2 days at 20 calls/day. Backfill runs in the update step, after current prices, and resumes where it stopped. Indicators show "unavailable" until history is complete.
+- Indicators need end-of-day prices, highs, lows and volume for up to 260 trading days per instrument (setting `technicals.history_days`), adjusted for splits in code. EODHD gives raw open, high, low and close with a volume that it already adjusts for splits (its `adjusted_close` is ignored), and a split list on the free plan (`/splits`). The product stores the bars as the provider gave them and works out the split-adjusted series each time (ADR-0013). Twelve Data has no split list in this slice, so with `use_adjusted_prices: true` its indicators are `unavailable (splits_pending)`.
+- EODHD's free plan offers 1 year of history (249 rows found on 2026-12-11), which is below the default 260: the history is stored as `limited` and is not asked for again; the later price requests still ask for the whole window at no extra cost. Twelve Data's free plan gave 5000 rows, its maximum per request, back to 2007.
+- Backfill: the one request for an instrument's current price asks for the whole window, whatever its length, so price and history come together, and the split list costs one more request per instrument. 40 Copenhagen names take about 4 days at 20 calls/day. History-only and split list requests run after every due price and resume where they stopped. Indicators become available one by one as their needs are met, not only when the history is complete; each `unavailable` value has a reason. The live smoke check (`scripts/smoke_providers.py --live`) reports the window rows, whether high, low and volume are present, and whether a split list parses.
+
+### Live check of the history window (2026-12-12)
+
+The maintainer ran `scripts/smoke_providers.py --live` with an EODHD key. Only EODHD is shown: no market is routed to Twelve Data, whose results match the coverage check above.
+
+| Listing | Market | Kind | Parsed | Latest as-of | Volume |
+|---|---|---|---|---|---|
+| NOVO-B.CO | XCSE | large-cap stock | yes | 2026-12-11 | yes |
+| KO.US | XNYS | large-cap stock | yes | 2026-12-11 | yes |
+| SPY.US | XNYS | broad index ETF | yes | 2026-12-11 | yes |
+
+- `adjust=none` accepted: yes
+- History depth: 249 rows from 2025-12-12
+- Window of 260 sessions: 250 rows, high and low present, volume present
+- Split list (AAPL.US, since 1990-01-01): parsed, 4 events, oldest 2000-06-21. The free plan gives the whole split list, not only the last year, and real splits parse.
 
 ## History depth and point-in-time data (track record and E8)
 
