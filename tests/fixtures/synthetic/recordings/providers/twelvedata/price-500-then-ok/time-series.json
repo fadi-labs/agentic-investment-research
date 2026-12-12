@@ -11,7 +11,8 @@
       "symbol": "SYNT",
       "exchange": "NASDAQ",
       "interval": "1day",
-      "outputsize": "2",
+      "start_date": "2025-12-11",
+      "outputsize": "5000",
       "adjust": "none"
     }
   },

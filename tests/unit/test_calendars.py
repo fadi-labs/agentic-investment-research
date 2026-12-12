@@ -1,6 +1,6 @@
 """The calendars: the library's exchanges and our ECB calendar (research R3, R4)."""
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -176,3 +176,108 @@ def test_today_is_the_date_in_the_calendars_zone(calendars: ExchangeCalendars) -
     assert calendars.today("XCSE", now) == date(2026, 12, 12)
     assert calendars.today("XNYS", now) == date(2026, 12, 11)
     assert calendars.today("ECB", now) == date(2026, 12, 12)
+
+
+# session_back and sessions_between (spec 013, T007)
+
+
+def test_the_third_session_back_from_2026_01_05_crosses_new_year_on_xcse(
+    calendars: ExchangeCalendars,
+) -> None:
+    # 5 January and 2 January, then 30 December: 1 January and 31 December are closed
+    assert calendars.session_back("XCSE", date(2026, 1, 5), 3) == date(2025, 12, 30)
+
+
+def test_the_third_session_back_from_7_april_2026_crosses_easter_on_xcse(
+    calendars: ExchangeCalendars,
+) -> None:
+    # 7 April, 1 April, 31 March: Maundy Thursday, Good Friday and Easter Monday are closed
+    assert calendars.session_back("XCSE", date(2026, 4, 7), 3) == date(2026, 3, 31)
+
+
+def test_the_first_session_counts_itself_and_a_day_with_no_session_counts_for_nothing(
+    calendars: ExchangeCalendars,
+) -> None:
+    assert calendars.session_back("XCSE", date(2026, 12, 10), 1) == date(2026, 12, 10)
+    # Saturday 12 December: the newest session on or before it is Friday
+    assert calendars.session_back("XCSE", date(2026, 12, 12), 1) == date(2026, 12, 11)
+    assert calendars.session_back("XCSE", date(2026, 12, 12), 2) == date(2026, 12, 10)
+
+
+def test_the_260th_session_back_is_a_session_with_259_sessions_between_it_and_last(
+    calendars: ExchangeCalendars,
+) -> None:
+    last = date(2026, 12, 10)
+
+    first = calendars.session_back("XCSE", last, 260)
+
+    assert first is not None
+    assert calendars.is_session("XCSE", first)
+    between = calendars.sessions_between("XCSE", first, last)
+    assert len(between) == 260
+    assert between[0] == first
+    assert between[-1] == last
+    # The session before it would be the 261st
+    day = first - timedelta(days=1)
+    while not calendars.is_session("XCSE", day):
+        day -= timedelta(days=1)
+    assert len(calendars.sessions_between("XCSE", day, last)) == 261
+    # A year of sessions spans a little more than 52 weeks (Christmas and Easter)
+    assert 364 <= (last - first).days <= 380
+
+
+def test_a_count_beyond_the_calendars_data_gives_none(
+    calendars: ExchangeCalendars,
+) -> None:
+    assert calendars.session_back("XCSE", date(2005, 1, 10), 100) is None
+    assert calendars.session_back("XCSE", date(1999, 1, 10), 1) is None
+    assert calendars.session_back("ECB", date(2005, 1, 10), 100) is None
+
+
+def test_a_last_day_after_the_calendars_data_counts_back_from_its_last_session(
+    calendars: ExchangeCalendars,
+) -> None:
+    found = calendars.session_back("XCSE", date(2060, 6, 1), 1)
+
+    assert found is not None
+    assert found.year == 2045
+
+
+def test_sessions_between_leaves_out_the_holiday_week(
+    calendars: ExchangeCalendars,
+) -> None:
+    assert calendars.sessions_between(
+        "XCSE", date(2025, 12, 22), date(2025, 12, 31)
+    ) == (
+        date(2025, 12, 22),
+        date(2025, 12, 23),
+        date(2025, 12, 29),
+        date(2025, 12, 30),
+    )
+
+
+def test_sessions_between_has_both_ends_and_may_be_empty(
+    calendars: ExchangeCalendars,
+) -> None:
+    assert calendars.sessions_between(
+        "XCSE", date(2026, 12, 10), date(2026, 12, 10)
+    ) == (date(2026, 12, 10),)
+    # A weekend
+    assert (
+        calendars.sessions_between("XCSE", date(2026, 12, 12), date(2026, 12, 13)) == ()
+    )
+    assert (
+        calendars.sessions_between("XCSE", date(2026, 12, 11), date(2026, 12, 10)) == ()
+    )
+
+
+def test_the_ecb_calendar_counts_back_over_target_closing_days(
+    calendars: ExchangeCalendars,
+) -> None:
+    # 5 January, 2 January, 31 December: 1 January is a TARGET closing day
+    assert calendars.session_back("ECB", date(2026, 1, 5), 3) == date(2025, 12, 31)
+    assert calendars.sessions_between("ECB", date(2025, 12, 31), date(2026, 1, 5)) == (
+        date(2025, 12, 31),
+        date(2026, 1, 2),
+        date(2026, 1, 5),
+    )

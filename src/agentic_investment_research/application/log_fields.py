@@ -33,6 +33,10 @@ Event = Literal[
     # request sent, with its outcome only
     "market_data_updated",
     "market_data_request",
+    # Spec 013: one per provider with a history in an update, and one per update for
+    # the indicators, with counts only
+    "price_history_updated",
+    "indicators_computed",
 ]
 Command = Literal[
     "import",
@@ -84,6 +88,14 @@ COUNT_FIELDS: tuple[LogFieldName, ...] = (
     "unchanged",
     "not_fetched",
     "failed",
+    "backfilled",
+    "extended",
+    "pending",
+    "split_lists",
+    "splits_signalled",
+    "computed",
+    "unavailable",
+    "already_stored",
     "duration_ms",
 )
 _MAX_COUNT = 1_000_000  # not a setting: the largest number that is taken for a count

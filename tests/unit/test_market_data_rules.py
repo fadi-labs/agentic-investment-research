@@ -83,6 +83,45 @@ def test_a_price_point_needs_a_positive_close() -> None:
             point(close=bad)
 
 
+def test_a_bar_with_no_high_and_low_is_allowed() -> None:
+    found = point()
+
+    assert (found.high, found.low, found.volume_adjusted) == (None, None, False)
+
+
+def test_a_bar_with_a_high_and_low_around_the_close_is_allowed() -> None:
+    found = point(high=Decimal("102"), low=Decimal("100"), volume_adjusted=True)
+
+    assert (found.high, found.low, found.volume_adjusted) == (
+        Decimal("102"),
+        Decimal("100"),
+        True,
+    )
+    # The close may sit on either end
+    point(high=Decimal("101.25"), low=Decimal("101.25"))
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"high": Decimal("100"), "low": Decimal("101")},  # high below low
+        {"high": Decimal("101"), "low": Decimal("100")},  # close above the high
+        {"high": Decimal("103"), "low": Decimal("102")},  # close below the low
+        {"high": Decimal("0"), "low": Decimal("0")},
+        {"high": Decimal("102"), "low": Decimal("-1")},
+        {"high": Decimal("NaN"), "low": Decimal("100")},
+        {"high": Decimal("Infinity"), "low": Decimal("100")},
+        {"high": Decimal("-5")},
+        {"low": Decimal("0")},
+        {"high": Decimal("101")},  # a high alone is checked against the close
+        {"low": Decimal("102")},
+    ],
+)
+def test_a_bar_with_a_wrong_high_or_low_is_refused(changes: dict[str, object]) -> None:
+    with pytest.raises(ValueError, match="high|low"):
+        point(**changes)
+
+
 def test_a_price_point_needs_times_with_a_timezone() -> None:
     with pytest.raises(ValueError, match="published_at"):
         point(published_at=datetime(2026, 12, 10, 15, 30))  # noqa: DTZ001
@@ -254,6 +293,9 @@ def test_the_same_point_again_is_the_same_value_whatever_its_retrieval() -> None
         {"currency": "EUR"},
         {"adjusted": True},
         {"instrument_id": 2},
+        {"high": Decimal("102.00")},
+        {"low": Decimal("100.00")},
+        {"volume_adjusted": True},
     ],
 )
 def test_a_point_that_differs_in_a_keyed_field_is_another_value(

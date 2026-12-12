@@ -35,6 +35,7 @@ from agentic_investment_research.domain.instruments import (
     isin_is_valid,
     match_text,
 )
+from agentic_investment_research.domain.technicals import IndicatorSpec, needs
 
 
 def _number(
@@ -856,6 +857,46 @@ class TechnicalsSettings(SettingsModel):
     triggers: Triggers  # after `indicators`, which its check needs
     paper_trade: PaperTrade
 
+    def indicator_specs(self) -> tuple[IndicatorSpec, ...]:
+        """One spec for each configured indicator and period, in the order of
+        `indicators`; the 52-week range only when it is switched on."""
+        found = self.indicators
+        return (
+            *(IndicatorSpec("sma", (("period", n),)) for n in found.sma),
+            *(IndicatorSpec("ema", (("period", n),)) for n in found.ema),
+            IndicatorSpec(
+                "macd",
+                (
+                    ("fast", found.macd.fast),
+                    ("slow", found.macd.slow),
+                    ("signal", found.macd.signal),
+                ),
+            ),
+            IndicatorSpec("rsi", (("period", found.rsi.period),)),
+            IndicatorSpec("atr", (("period", found.atr.period),)),
+            *((IndicatorSpec("range_52w"),) if found.range_52w else ()),
+            IndicatorSpec("volume_ratio", (("period", found.volume_ratio.period),)),
+            IndicatorSpec(
+                "relative_strength",
+                (("lookback_days", found.relative_strength.lookback_days),),
+            ),
+        )
+
+    @model_validator(mode="after")
+    def _history_covers_the_indicators(self) -> "TechnicalsSettings":
+        """`history_days` is at least what every count-based indicator needs, or the
+        indicator could never have a value (spec 013, REQ-019). The first one that is
+        too long is named, in the order of `indicators`. The 52-week range is a span of
+        dates and is not checked. The message holds no value."""
+        specs = self.indicator_specs()
+        for spec in specs:
+            need = needs(spec)
+            if need is not None and self.history_days < need:
+                raise _conflict(
+                    ["history_days"], "too short for {other}", f"indicators.{spec.name}"
+                )
+        return self
+
     @field_validator("triggers")
     @classmethod
     def _trigger_has_an_average(cls, value: Triggers, info: ValidationInfo) -> Triggers:
@@ -963,6 +1004,14 @@ LogFieldName = Literal[
     "unchanged",
     "not_fetched",
     "failed",
+    "backfilled",
+    "extended",
+    "pending",
+    "split_lists",
+    "splits_signalled",
+    "computed",
+    "unavailable",
+    "already_stored",
     "error_type",
     "error_location",
 ]

@@ -207,7 +207,6 @@ POSITIVE = [
     *[f"models.agents.{name}.timeout_seconds" for name in AGENTS],
     "models.run.max_research_items",
     "evaluation.smoke_subset_size",
-    "technicals.history_days",
     "technicals.indicators.macd.signal",
     "technicals.indicators.rsi.period",
     "technicals.indicators.atr.period",
@@ -226,6 +225,9 @@ POSITIVE = [
 ]
 # Whole numbers with a rule of their own, with the lowest accepted value
 LOWEST = {
+    # MACD needs `slow + signal - 1` sessions, and `slow` is above `fast`, so 2 is the
+    # least that covers the smallest indicators (spec 013, REQ-019)
+    "technicals.history_days": 2,
     "technicals.indicators.macd.fast": 1,
     "technicals.indicators.macd.slow": 13,
     "technicals.triggers.close_below_sma.period": 20,
@@ -372,6 +374,28 @@ def with_unset_reference_fields(values: Values) -> Values:
     return values
 
 
+def room_for(values: Values, setting: str) -> Values:
+    """Make `technicals.history_days` and the indicators agree (spec 013, REQ-019), so
+    that a value of the catalogue is tested alone: a long period gets a long history,
+    and a short history gets small indicators."""
+    if not setting.startswith("technicals."):
+        return values
+    if setting == "technicals.history_days":
+        smallest = {
+            "sma": [1],
+            "ema": [1],
+            "macd": {"fast": 1, "slow": 2, "signal": 1},
+            "rsi": {"period": 1},
+            "atr": {"period": 1},
+            "range_52w": True,
+            "volume_ratio": {"period": 1},
+            "relative_strength": {"lookback_days": 1},
+        }
+        values = changed(values, "technicals.indicators", smallest)
+        return changed(values, "technicals.triggers.close_below_sma.period", 1)
+    return changed(values, "technicals.history_days", 10_000)
+
+
 @pytest.mark.parametrize(
     ("setting", "value"),
     [
@@ -439,6 +463,7 @@ def with_unset_reference_fields(values: Values) -> Values:
 )
 def test_catalogue_accepts(documented: Values, setting: str, value: object) -> None:
     values = changed(documented, setting, value)
+    values = room_for(values, setting)
 
     dumped = Settings.model_validate(values).model_dump(by_alias=True)
     assert dumped == with_unset_reference_fields(values)
@@ -740,6 +765,97 @@ def test_rule_between_settings(
     assert details["type"] == "conflict"
     assert details["ctx"]["at"] == at
     assert details["msg"] == message
+
+
+# `technicals.history_days` must cover every count-based indicator (spec 013, REQ-019)
+
+SMALL_INDICATORS: dict[str, object] = {
+    "sma": [5],
+    "ema": [5],
+    "macd": {"fast": 2, "slow": 3, "signal": 2},
+    "rsi": {"period": 2},
+    "atr": {"period": 2},
+    "range_52w": True,
+    "volume_ratio": {"period": 2},
+    "relative_strength": {"lookback_days": 2},
+}
+
+
+def with_history(
+    documented: Values, indicator: str, value: object, history_days: int
+) -> Values:
+    """Small needs for all indicators but one, whose value is given; the trigger's
+    period is one of the averages."""
+    indicators = {**SMALL_INDICATORS, indicator: value}
+    averages = indicators["sma"]
+    assert isinstance(averages, list)
+    values = changed(documented, "technicals.indicators", indicators)
+    values = changed(values, "technicals.triggers.close_below_sma.period", averages[0])
+    return changed(values, "technicals.history_days", history_days)
+
+
+COUNT_BASED = [
+    ("sma", [40], 40),
+    ("ema", [40], 40),
+    ("macd", {"fast": 12, "slow": 26, "signal": 9}, 34),
+    ("rsi", {"period": 40}, 41),
+    ("atr", {"period": 40}, 41),
+    ("volume_ratio", {"period": 40}, 41),
+    ("relative_strength", {"lookback_days": 40}, 41),
+]
+
+
+@pytest.mark.parametrize(("indicator", "value", "need"), COUNT_BASED)
+def test_history_days_one_below_the_need_of_an_indicator_is_refused(
+    documented: Values, indicator: str, value: object, need: int
+) -> None:
+    values = with_history(documented, indicator, value, need - 1)
+
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(values)
+
+    (details,) = error.value.errors()
+    assert details["type"] == "conflict"
+    assert details["ctx"]["at"] == ["history_days"]
+    assert details["ctx"]["other"] == f"indicators.{indicator}"
+    assert details["msg"] == "too short for indicators." + indicator
+    # The message names two settings and no value
+    assert str(need) not in details["msg"]
+    assert str(need - 1) not in details["msg"]
+
+
+@pytest.mark.parametrize(("indicator", "value", "need"), COUNT_BASED)
+def test_history_days_exactly_the_need_of_an_indicator_is_accepted(
+    documented: Values, indicator: str, value: object, need: int
+) -> None:
+    Settings.model_validate(with_history(documented, indicator, value, need))
+
+
+def test_the_default_history_days_cover_the_default_indicators(
+    documented: Values,
+) -> None:
+    Settings.model_validate(documented)
+
+
+def test_the_52_week_range_is_not_checked_against_history_days(
+    documented: Values,
+) -> None:
+    values = with_history(documented, "range_52w", True, 5)
+
+    Settings.model_validate(values)
+    Settings.model_validate(
+        with_history(documented, "range_52w", False, 5),
+    )
+
+
+def test_the_first_indicator_that_is_too_long_is_named(documented: Values) -> None:
+    values = changed(documented, "technicals.history_days", 100)
+
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(values)
+
+    (details,) = error.value.errors()
+    assert details["ctx"]["other"] == "indicators.sma"  # 200 sessions
 
 
 @pytest.mark.parametrize(

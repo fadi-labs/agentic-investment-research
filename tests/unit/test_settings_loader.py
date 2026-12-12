@@ -1257,6 +1257,17 @@ def test_nested_rule_names_both_settings(root: Path) -> None:
     ]
 
 
+def test_a_history_too_short_for_an_indicator_names_both_settings_and_no_value(
+    root: Path,
+) -> None:
+    # Spec 013, REQ-019: the message names `history_days` and the indicator setting
+    name = "AIR_TECHNICALS__HISTORY_DAYS"
+
+    assert problems(root, {name: "100"}) == [
+        f"{name}: too short for indicators.sma (config/technicals.yaml)"
+    ]
+
+
 def test_nested_overrides_change_only_what_they_name(
     root: Path, documented: dict[str, dict[str, Any]]
 ) -> None:
@@ -1448,7 +1459,7 @@ LOG_FIELDS = (
     "settings_hash, settings_version, duration_ms, outcome, instruments, "
     "instruments_new, instruments_completed, instruments_unresolved, links_changed, "
     "skipped, isin_gaps, provider, reason, attempt, requests, fetched, unchanged, "
-    "not_fetched, failed, error_type"
+    "not_fetched, failed, backfilled, extended, pending, split_lists, splits_signalled, computed, unavailable, already_stored, error_type"
 )
 REQUIRED_LOG_FIELDS = [
     "timestamp",

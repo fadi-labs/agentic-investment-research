@@ -192,8 +192,8 @@ Every key not marked optional is required, and unknown keys are errors. Position
 
 | Setting | Default |
 | --- | --- |
-| `history_days` | 260 trading days |
-| `use_adjusted_prices` | true |
+| `history_days` | 260 trading days. Start-up fails, naming this setting and the indicator, when it is below what a configured count-based indicator needs (for example 200 for `sma: [200]`); the 52-week range is a span of dates and is not checked |
+| `use_adjusted_prices` | true: split-only adjustment, worked out in code from the split list; dividends are not adjusted. A provider with no split list gives `unavailable (splits_pending)` indicators while it is on |
 | `indicators.sma` | [20, 50, 200] |
 | `indicators.ema` | [12, 26] |
 | `indicators.macd` | {fast: 12, slow: 26, signal: 9} |
@@ -299,7 +299,7 @@ These settings can only narrow what is sent; fields outside the allowlist in brd
 | `reports.format` | [markdown, html] |
 | `reports.disclaimer` | "Research and decision support only. This is not financial or tax advice, and results are not guaranteed. You make your own investment decisions." |
 | `logging.level` | INFO |
-| `logging.allowed_fields` | [timestamp, level, logger, event, run_id, correlation_id, command, profile, settings_hash, settings_version, duration_ms, outcome, instruments, instruments_new, instruments_completed, instruments_unresolved, links_changed, skipped, isin_gaps, provider, reason, attempt, requests, fetched, unchanged, not_fetched, failed, error_type, error_location] (explicit allow-list; can only narrow the field table below) |
+| `logging.allowed_fields` | [timestamp, level, logger, event, run_id, correlation_id, command, profile, settings_hash, settings_version, duration_ms, outcome, instruments, instruments_new, instruments_completed, instruments_unresolved, links_changed, skipped, isin_gaps, provider, reason, attempt, requests, fetched, unchanged, not_fetched, failed, backfilled, extended, pending, split_lists, splits_signalled, computed, unavailable, already_stored, error_type, error_location] (explicit allow-list; can only narrow the field table below) |
 | `logging.tracing.exporter` | none (or console, otlp) |
 | `logging.tracing.otlp_endpoint` | http://localhost:4318/v1/traces (http or https address without user name, password, query or fragment) |
 | `logging.tracing.otlp_timeout_seconds` | 5 (whole number, 1 or more) |
@@ -328,6 +328,7 @@ These settings can only narrow what is sent; fields outside the allowlist in brd
 | `provider` | `twelvedata`, `eodhd`, `frankfurter` or `holdings_export`: the source of a market data event | |
 | `reason` | The reason of a failed or skipped request, from a fixed list in code (`timeout`, `rate_limit`, `no_api_key` and so on) | |
 | `attempt`, `requests`, `fetched`, `unchanged`, `not_fetched`, `failed` | Whole numbers, 0 to 1,000,000: the attempt number of a request (`market_data_request`, DEBUG) and the counts of one source in one update (`market_data_updated`). Never a symbol, ISIN, name, price or address | |
+| `backfilled`, `extended`, `pending`, `split_lists`, `splits_signalled`, `computed`, `unavailable`, `already_stored` | Whole numbers, 0 to 1,000,000: the counts of one provider's histories (`price_history_updated`) and of the indicator values of one update (`indicators_computed`). Never a name, symbol, price, volume, split ratio or indicator value | |
 | `error_type` | Class name of a real exception | |
 | `error_location` | Module and line number of the last step in the app's own code | |
 

@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A made-up 1-for-4 reverse split of the made-up SYN.CO",
+  "request": {
+    "provider": "eodhd",
+    "method": "GET",
+    "path": "/splits/SYN.CO",
+    "parameters": {
+      "fmt": "json",
+      "from": "2025-12-11"
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "[{\"date\":\"2026-02-19\",\"split\":\"1.000000/4.000000\"}]"
+    }
+  ]
+}

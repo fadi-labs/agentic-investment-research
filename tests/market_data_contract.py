@@ -36,6 +36,7 @@ ALLOWED_PARAMETERS = {
     "fmt",
     "order",
     "from",
+    "start_date",
     "base",
     "symbols",
 }

@@ -6,6 +6,8 @@ A research assistant for one private investor, running on your own machine. You 
 
 It provides research and decision support only. **It never places trades.**
 
+**AI for analysis. Code for discipline. History for accountability.**
+
 - **AI** interprets news and filings, and explains what they mean for your holdings.
 - **Code** does every calculation and checks your rules. A model never produces a number.
 - **History** records every recommendation and scores it against the market.
@@ -48,7 +50,7 @@ The project is built in phases ([roadmap](docs/roadmap.md)). The foundation and 
 | `sell-check NOVO-B` | Should I sell some or all of this holding? | Planned |
 | `report`, `scorecard` | Reports and the track record of past recommendations | Planned |
 
-Run each one as `uv run agentic-investment-research <command>`. Nothing runs in the background: data is fetched only when you run a command. A planned command says that it is not implemented yet and exits with code 1.
+Run each one as `uv run agentic-investment-research <command>`. `run`, `allocate` and `sell-check` will first import new broker files and fetch the latest prices and news. Nothing runs in the background: data is fetched only when you run a command. A planned command says that it is not implemented yet and exits with code 1.
 
 ## How it works
 
