@@ -36,6 +36,7 @@ Filings, announcements, news and agents. This also leaves out:
 | 6 | Ledger rebuild, lots and cost basis | FR-052, FR-053 | 3 | done | [015](../../specs/015-ledger-rebuild-cost-basis/) |
 | 7 | Valuation, exposure and concentration | FR-020, FR-021, FR-054 | 4, 6 | done | [016](../../specs/016-valuation-exposure-concentration/) |
 | 8 | Policy checks and purchase simulation | FR-022, FR-023 (purchases) | 5, 7 | planned | |
+| 9 | Concentration and caps across listings | FR-021, FR-054, FR-022, FR-023 (same ISIN on several listings) | 7, 8 | planned | |
 
 Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status` starts in slice 2 and each later slice adds its own section. Everything `status` prints is local terminal output: the logging rules from Phase 1 still keep holdings, quantities, values and account numbers out of logs and traces.
 
@@ -231,6 +232,29 @@ Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status`
 /speckit-specify Phase 2, slice 8 "Policy checks and purchase simulation" from docs/phases/phase-02-data-foundation.md. Evaluate the investment policy from policy.yaml (single-stock, ETF and opportunity-sleeve caps, review drop by sleeve basis) with limit_scope as in docs/brd/02-investment-policy.md, simulate a candidate purchase as a new position or a top-up with before and after results, mark results that rest on stale data, and show policy results in status. Complete the synthetic demo portfolio so every case is covered. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-022, FR-023, ADR-0005.
 ```
 
+## Slice 9: Concentration and caps across listings
+
+**Delivers:** the same ISIN held on several listings, such as a USD and a EUR listing at two brokers, counts as one holding in exposure by instrument, concentration and the position caps. Today each listing counts on its own, which understates concentration.
+
+**Refs:** FR-021, FR-054, FR-022, FR-023 (purchases), NFR-030, NFR-031, ADR-0005, brd/02
+
+**Acceptance criteria**
+
+1. Exposure by instrument has one line per ISIN, with the summed value and weight, and shows the listings and their account split under it.
+2. The top-N weight and the effective number of holdings count each ISIN once. A synthetic case with one ISIN on two listings in two trading currencies matches hand-calculated values.
+3. The single-stock and ETF caps act on the combined weight of the ISIN. A synthetic case where each listing is under the cap and both together are over it is flagged.
+4. A simulated purchase on a second listing of a held ISIN is a top-up, not a new position, so `limit_scope` applies to it as a top-up.
+5. Values, costs, returns, the currency effect, the review drop, reconciliation and exposure by trading currency stay per listing. Instrument identity (ISIN + MIC + currency) does not change.
+6. When one listing has no value, the ISIN's line shows that something is left out, never a full figure.
+7. A portfolio with no ISIN on two listings gives the same results as before.
+8. brd/02 and brd/03 say that concentration and caps count an ISIN once.
+
+**Non-goals:** grouping different ISINs of one company (depositary receipts, share classes), resolving rows that are `missing_currency` or `ambiguous_exchange`, pooling cost basis across accounts or listings.
+
+```text
+/speckit-specify Phase 2, slice 9 "Concentration and caps across listings" from docs/phases/phase-02-data-foundation.md. Count the same ISIN on several listings as one holding in exposure by instrument, top-N weight, effective number of holdings, the single-stock and ETF caps and purchase simulation, with the listings shown under it. Instrument identity, values, costs, returns and exposure by trading currency stay per listing. Settle open question 6 in the phase file. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-021, FR-054, FR-022, FR-023, NFR-030, NFR-031, ADR-0005.
+```
+
 ## Coverage
 
 | FR | Slice |
@@ -250,15 +274,15 @@ Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status`
 | FR-013 | 4 |
 | FR-014 | 4 |
 | FR-020 | 7 |
-| FR-021 | 3 (reference data), 7 (exposure) |
-| FR-022 | 8 |
-| FR-023 | 8 (purchases; sales are Phase 4) |
+| FR-021 | 3 (reference data), 7 (exposure), 9 (one ISIN on several listings) |
+| FR-022 | 8, 9 (one ISIN on several listings) |
+| FR-023 | 8 (purchases; sales are Phase 4), 9 (one ISIN on several listings) |
 | FR-024 | 5 |
 | FR-025 | 5 |
 | FR-026 | 5 |
 | FR-052 | 6 |
 | FR-053 | 6 |
-| FR-054 | 7 |
+| FR-054 | 7, 9 (one ISIN on several listings) |
 
 | Acceptance criterion in the brief | Slice |
 | --- | --- |
@@ -327,6 +351,7 @@ Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status`
     - The cancellation is a separate row with its own `Id` and type `ANNULLERET KØB`. It has the same trade date, value date, instrument and quantity (positive) as the purchase, a booking date a few days later, and `Makuleringsdato` set.
     - The purchase and its cancellation share `Notanummer` and `Verifikationsnummer`. Slice 6 pairs them on those numbers, and the pair cancels out once: the trade counts neither as bought nor as cancelled twice. A cancelled row without its partner is flagged, never guessed. The slice 1 spec fixes how the mapping describes this pairing.
     - An order cancelled before it was filled leaves nothing in the export.
+6. **Listings of one ISIN with different sleeves or types (blocks slice 9).** Overrides by name or ticker can give two listings of one ISIN different reference fields, so a different sleeve or cap. Proposed: apply the strictest cap to the combined weight and say in `status` that the listings disagree.
 
 Phase 0 open items 2 (narrow-ETF cap), 4 (EU Data Zone pricing) and 5 (demo watchlist) do not block Phase 2.
 
