@@ -1,0 +1,10 @@
+# Defaults. Put your own entries in config/local/cost_allocations.yaml.
+# One entry per split with redemption: the fraction of the original line's cost
+# that goes to the redemption shares, for example from the issuer's notice.
+# status lists each event that needs one, with the entry to copy.
+# Example:
+#   - isin: DK0000000035          # the redemption shares
+#     original_isin: DK0000000019 # the line whose cost is split
+#     date: 2026-04-20            # the trade date the redemption shares came in
+#     cost_fraction: 0.10         # above 0 and below 1
+entries: []

@@ -41,7 +41,7 @@ Every import produces rows of two kinds. Amounts always carry their currency; no
 | `fx_direction` | no | Set with `fx_rate`, from the mapping: `amount_per_price` (units of the amount's currency for one unit of the price's currency) or `price_per_amount` |
 | `cost_basis`, `realised_result` | no | Broker's figures, kept for reconciliation |
 | `cancelled_on` | no | Date the broker cancelled the row |
-| `pair_ref` | no | The values of the mapping's `cancellation.pair_on` columns, shared by a row and its cancellation; paired in slice 6 |
+| `pair_ref` | no | The values of the mapping's `cancellation.pair_on` columns, shared by a row and its cancellation; paired by the ledger rebuild (spec 015): an original and a reversal of the same type and `pair_ref` cancel each other in the positions and keep their cash |
 | `dedup_key` | yes | `<broker>:id:<broker_txn_id>`, or `<broker>:fp:<SHA-256 of the fingerprint fields>:<occurrence number among identical rows of the file>` |
 | `text` | no | Free text, kept locally, never sent to a model |
 
@@ -131,7 +131,7 @@ Each file directly in the folder is handled on its own, in name order, and store
 - **`Valuta` appears five times** (positions 13, 15, 17, 19 and 28): the mapping binds each by position, as the currency of the amount before it (`fees`, `amount`, `cost_basis`, `realised_result`, `brokerage`). Fees, amount and brokerage are in DKK; `Indkøbsværdi` and `Resultat` are in the instrument's trading currency.
 - `Kurs` has no `Valuta` of its own: the price takes the currency of the `Valuta` after `Resultat`, which holds the trading currency even on a sale, or else of the one after `Indkøbsværdi`. A row with neither, such as a dividend, is imported without a price and with a warning.
 - `Vekslingskurs` is DKK per unit of the instrument's currency (`fx_direction: amount_per_price`).
-- `Antal` is positive on a sale and on an outgoing transfer (`OVERF.`) in the file; the mapping's sign rules make it negative. Splits, share exchanges and redemptions appear as transfers, which the position rebuild (slice 6) must not read as shares the investor moved, nor count the quantity of a redemption's cash row as shares.
+- `Antal` is positive on a sale and on an outgoing transfer (`OVERF.`) in the file; the mapping's sign rules make it negative. Splits, share exchanges and redemptions appear as transfers, which the ledger rebuild (spec 015) does not read as shares the investor moved, nor count the quantity of a redemption's cash row as shares. It reads same-day `transfer_in` and `transfer_out` rows with no cash, at least one of each, as one corporate event that carries the cost of the outgoing lines to the incoming ones, and a `transfer_out` and a `corporate_action` of one instrument, date and cash amount as one redemption. A `corporate_action` row with a positive quantity and an amount of 0 that is not part of a redemption (Nordnet `Fission indlæg`) is read as shares received in a spin-off: they count in the position, and their cost comes from an allocation entry like that of a redemption's shares, never from the export. The cost split of a split with redemption comes from `config/cost_allocations.yaml`, never from the export. A `split` row's quantity is the signed number of shares added or removed.
 - `Saldo` is dropped on read; `Rente`, `Totalt antal`, `Middelkurs` and `Oprindelig rente` are not read.
 - Transaction types, matched regardless of case (the export writes `KØBT`, the type list `Købt`):
 
@@ -145,7 +145,7 @@ Each file directly in the folder is handled on its own, in name order, and store
     | Depotrente, Overbelåningsrente | interest |
     | Udbytte | dividend |
     | Udbytteskat | tax_withheld |
-    | Fission indlæg | corporate_action |
+    | Fission indlæg | corporate_action (spin-off shares received, read as a spin-off by the ledger rebuild) |
     | Bytte indlæg  VP, Split indlæg  VP | transfer_in |
     | Bytte overf. VP, Split overf.  VP, Indløsning overf. VP | transfer_out |
     | Indløsning værdipapir likvid | corporate_action (the cash paid) |
@@ -153,7 +153,7 @@ Each file directly in the folder is handled on its own, in name order, and store
     | Annullering udbytteskat | tax_withheld, as a reversal |
 
     Any other type is imported as `unclassified` with a warning.
-- A cancelled purchase: the original `KØBT` row has `Makuleringsdato` set; its `ANNULLERET KØB` partner has its own `Id`, the same `Notanummer` and `Verifikationsnummer`, a positive quantity, a later booking date and `Makuleringsdato` set. Both rows are kept, with the same `pair_ref`; slice 6 pairs them.
+- A cancelled purchase: the original `KØBT` row has `Makuleringsdato` set; its `ANNULLERET KØB` partner has its own `Id`, the same `Notanummer` and `Verifikationsnummer`, a positive quantity, a later booking date and `Makuleringsdato` set. Both rows are kept, with the same `pair_ref`; the ledger rebuild (spec 015) pairs them.
 - `Depot` (account number) is replaced by its keyed hash on read and never logged or sent to a model.
 - De-duplication uses `Id`.
 

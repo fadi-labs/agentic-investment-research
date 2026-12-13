@@ -1,4 +1,5 @@
 import hashlib
+from datetime import date
 from decimal import Decimal
 from typing import Annotated, Any
 
@@ -924,7 +925,7 @@ def test_every_setting_is_required(documented: Values) -> None:
         for key in documented[area]
         if f"{area}.{key}" not in SECRETS
     ]
-    assert len(missing) == 114
+    assert len(missing) == 115
 
 
 @pytest.mark.parametrize(
@@ -1882,3 +1883,131 @@ def test_the_fx_calendar_must_be_text(documented: Values, value: object) -> None
         Settings.model_validate(changed(documented, "providers.fx_calendar", value))
 
     assert [e["loc"] for e in error.value.errors()] == [("providers", "fx_calendar")]
+
+
+# Cost allocations (spec 015, research R13)
+
+ALLOCATION = {
+    "isin": "DK0000000035",
+    "original_isin": "DK0000000019",
+    "date": "2026-04-20",
+    "cost_fraction": Decimal("0.10"),
+}
+
+
+def with_allocations(documented: Values, entries: object) -> Values:
+    return changed(documented, "cost_allocations.entries", entries)
+
+
+def test_cost_allocations_are_empty_by_default(documented: Values) -> None:
+    assert Settings.model_validate(documented).cost_allocations.entries == []
+
+
+def test_cost_allocations_a_valid_entry_keeps_an_exact_decimal_and_a_date(
+    documented: Values,
+) -> None:
+    settings = Settings.model_validate(with_allocations(documented, [ALLOCATION]))
+
+    (entry,) = settings.cost_allocations.entries
+    assert entry.isin == "DK0000000035"
+    assert entry.original_isin == "DK0000000019"
+    assert entry.date == date(2026, 4, 20)
+    assert entry.cost_fraction == Decimal("0.10")
+    assert str(entry.cost_fraction) == "0.10"
+
+
+def test_cost_allocations_two_events_on_one_date_are_accepted(
+    documented: Values,
+) -> None:
+    other = {**ALLOCATION, "isin": "US0000000010"}
+
+    settings = Settings.model_validate(
+        with_allocations(documented, [ALLOCATION, other])
+    )
+
+    assert len(settings.cost_allocations.entries) == 2
+
+
+@pytest.mark.parametrize(
+    ("entry", "place"),
+    [
+        ({"cost_fraction": Decimal(0)}, "entries.0.cost_fraction"),
+        ({"cost_fraction": Decimal(1)}, "entries.0.cost_fraction"),
+        ({"cost_fraction": Decimal("-0.1")}, "entries.0.cost_fraction"),
+        ({"cost_fraction": Decimal("1.5")}, "entries.0.cost_fraction"),
+        ({"cost_fraction": "0.1"}, "entries.0.cost_fraction"),
+        ({"cost_fraction": True}, "entries.0.cost_fraction"),
+        ({"isin": "DK0000000036"}, "entries.0.isin"),
+        ({"original_isin": "DK0000000018"}, "entries.0.original_isin"),
+        ({"original_isin": "DK0000000035"}, "entries.0.original_isin"),
+        ({"date": "2026-13-45"}, "entries.0.date"),
+        ({"date": "April 20th"}, "entries.0.date"),
+        ({"date": 20260420}, "entries.0.date"),
+        ({"extra": "Plantedname"}, "entries.0.extra"),
+    ],
+)
+def test_cost_allocations_bad_entries_are_rejected_without_values(
+    documented: Values, entry: dict[str, Any], place: str
+) -> None:
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(with_allocations(documented, [{**ALLOCATION, **entry}]))
+
+    (details,) = error.value.errors()
+    assert ".".join(map(str, details["loc"])) == f"cost_allocations.{place}"
+    for text in ("DK0000000035", "DK0000000019", "2026-04-20", "0.10", "Plantedname"):
+        assert text not in str(error.value), text
+
+
+def test_cost_allocations_the_same_isins_are_one_message(documented: Values) -> None:
+    entry = {**ALLOCATION, "original_isin": ALLOCATION["isin"]}
+
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(with_allocations(documented, [entry]))
+
+    (details,) = error.value.errors()
+    assert details["msg"] == "must differ from isin"
+
+
+def test_cost_allocations_a_repeated_event_is_rejected(documented: Values) -> None:
+    again = {**ALLOCATION, "cost_fraction": Decimal("0.5")}
+
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(with_allocations(documented, [ALLOCATION, again]))
+
+    (details,) = error.value.errors()
+    assert ".".join(map(str, details["loc"])) == "cost_allocations.entries"
+    assert details["msg"] == "must not repeat an event"
+
+
+def test_cost_allocations_an_entry_with_a_missing_key_is_rejected(
+    documented: Values,
+) -> None:
+    entry = {k: v for k, v in ALLOCATION.items() if k != "cost_fraction"}
+
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(with_allocations(documented, [entry]))
+
+    (details,) = error.value.errors()
+    assert ".".join(map(str, details["loc"])) == (
+        "cost_allocations.entries.0.cost_fraction"
+    )
+
+
+def test_cost_allocations_the_area_is_required(documented: Values) -> None:
+    del documented["cost_allocations"]
+
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(documented)
+
+    assert [e["loc"] for e in error.value.errors()] == [("cost_allocations",)]
+
+
+def test_cost_allocations_count_in_the_settings_hash(documented: Values) -> None:
+    before = settings_hash(Settings.model_validate(documented))
+    one = settings_hash(
+        Settings.model_validate(with_allocations(documented, [ALLOCATION]))
+    )
+    other = {**ALLOCATION, "cost_fraction": Decimal("0.2")}
+    two = settings_hash(Settings.model_validate(with_allocations(documented, [other])))
+
+    assert len({before, one, two}) == 3

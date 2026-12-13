@@ -4,11 +4,11 @@ import argparse
 import logging
 import os
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_EVEN, Decimal
 from typing import NoReturn
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -52,6 +52,13 @@ from agentic_investment_research.application.market_data import (
     PriceRow,
     SourceSummary,
 )
+from agentic_investment_research.application.positions import (
+    NOT_TAX,
+    AccountReconciliation,
+    FixItem,
+    FixKind,
+    ReconciliationStatus,
+)
 from agentic_investment_research.application.price_history import (
     PriceHistoryRow,
     PriceHistoryStatus,
@@ -68,12 +75,19 @@ from agentic_investment_research.application.settings_models import (
     Settings,
 )
 from agentic_investment_research.application.status import KindStatus, StatusReport
+from agentic_investment_research.domain.broker_export import Amount
 from agentic_investment_research.domain.instruments import (
     GapGroup,
+    Identity,
     IsinGapReason,
     OverrideGap,
     group_gaps,
     suggest_override,
+)
+from agentic_investment_research.domain.ledger import (
+    Figure,
+    NotAppliedReason,
+    Unavailable,
 )
 from agentic_investment_research.domain.market_data import (
     FetchState,
@@ -82,6 +96,11 @@ from agentic_investment_research.domain.market_data import (
     Reason,
 )
 from agentic_investment_research.domain.portfolio import AsOfSource, FailureReason
+from agentic_investment_research.domain.reconciliation import (
+    ReconcileFlag,
+    ReconcileLine,
+    Reconciliation,
+)
 from agentic_investment_research.domain.technicals import HistoryState
 from agentic_investment_research.interfaces.composition import (
     CommandSpan,
@@ -942,6 +961,185 @@ def _print_price_history(found: PriceHistoryStatus) -> None:
             _say(f"        {hint}")
 
 
+_CENTS = Decimal("0.01")  # not a setting: amounts are shown to two decimals
+_NO_ORIGINAL = "fill in original_isin and cost_fraction"
+_FIX_HELP = {
+    FixKind.HELD_WITHOUT_HISTORY: (
+        "the holdings show it but the ledger never bought it: export the account's "
+        "transactions from its start and import them"
+    ),
+    FixKind.COST_UNKNOWN: (
+        "shares moved in from another broker: their cost is unknown, so cost basis "
+        "and realised results for this instrument stay unavailable"
+    ),
+    FixKind.HISTORY_INCOMPLETE: (
+        "a sale of more shares than the ledger holds: export the account's "
+        "transactions from its start and import them"
+    ),
+}
+
+
+def _figure(value: Decimal) -> str:
+    """A quantity as stored, never in scientific form."""
+    return f"{value:f}"
+
+
+def _shown_amount(figure: Figure | None) -> str:
+    if not isinstance(figure, Amount):
+        return _NO_DATE
+    return f"{figure.value.quantize(_CENTS, ROUND_HALF_EVEN):f} {figure.currency}"
+
+
+def _signed(value: Decimal) -> str:
+    return f"{value:+f}"
+
+
+def _flag_figures(line: ReconcileLine) -> str:
+    flag = line.flag
+    if flag is ReconcileFlag.QUANTITY_DIFFERENCE:
+        assert line.rebuilt_quantity is not None
+        assert line.snapshot_quantity is not None
+        assert line.quantity_difference is not None
+        return (
+            f"rebuilt {_figure(line.rebuilt_quantity)}  "
+            f"holdings {_figure(line.snapshot_quantity)}  "
+            f"difference {_signed(line.quantity_difference)}"
+        )
+    if flag is ReconcileFlag.VALUE_DIFFERENCE:
+        pct = line.value_difference_pct
+        shown = (
+            _NO_DATE if pct is None else f"{pct.quantize(_CENTS, ROUND_HALF_EVEN):+f}%"
+        )
+        return (
+            f"cost {_shown_amount(line.rebuilt_cost)}  "
+            f"holdings {_shown_amount(line.snapshot_cost)}  difference {shown}"
+        )
+    if flag is ReconcileFlag.HELD_WITHOUT_HISTORY:
+        assert line.snapshot_quantity is not None
+        return f"holdings {_figure(line.snapshot_quantity)}"
+    if flag is ReconcileFlag.NOT_IN_HOLDINGS:
+        assert line.rebuilt_quantity is not None
+        return f"rebuilt {_figure(line.rebuilt_quantity)}"
+    if flag is ReconcileFlag.COST_UNAVAILABLE:
+        reasons = [
+            figure.reason.value
+            for figure in (line.rebuilt_cost, line.snapshot_cost)
+            if isinstance(figure, Unavailable)
+        ]
+        # Both are amounts, so they are in two currencies
+        reason = reasons[0] if reasons else NotAppliedReason.MIXED_CURRENCY.value
+        return f"quantities agree; cost unavailable ({reason})"
+    return "see Instruments"  # instrument_unresolved
+
+
+def _line_name(line: ReconcileLine, names: Mapping[Identity, str]) -> str:
+    if line.instrument is None:
+        return "".join(_quoted(line.name)) or _NO_DATE
+    return "".join(_quoted(names.get(line.instrument))) or _text(line.instrument.isin)
+
+
+def _say_not_applied(account: AccountReconciliation) -> None:
+    counts = ", ".join(
+        f"{count} {reason.value}"
+        for reason, count in account.not_applied_counts.items()
+    )
+    _say(f"    not applied: {counts or 0}")
+
+
+def _reconcile_lines(
+    account: AccountReconciliation, names: Mapping[Identity, str]
+) -> None:
+    found = account.reconciliation
+    if not isinstance(found, Reconciliation):
+        _say(
+            f"  {_text(account.label)} ({_text(account.broker)})  "
+            "no holdings snapshot: nothing to reconcile"
+        )
+        _say_not_applied(account)
+        return
+    _say(
+        f"  {_text(account.label)} ({_text(account.broker)})  "
+        f"reconciled with holdings of {found.as_of.isoformat()}"
+    )
+    compared = [
+        line
+        for line in found.lines
+        if line.flag is not ReconcileFlag.INSTRUMENT_UNRESOLVED
+    ]
+    matched = sum(line.flag is ReconcileFlag.MATCH for line in compared)
+    _say(f"    {matched} of {len(compared)} holdings match")
+    for line in found.lines:
+        if line.flag is ReconcileFlag.MATCH:
+            continue
+        mic = _NO_DATE if line.instrument is None else line.instrument.mic or _NO_DATE
+        market = "" if line.instrument is None else f"{_text(mic)}  "
+        _say(
+            f"    {_line_name(line, names)}  {market}{line.flag.value}  "
+            f"{_flag_figures(line)}"
+        )
+    _say_not_applied(account)
+
+
+def _print_fix(item: FixItem, allocations_file: str) -> None:
+    name = "".join(_quoted(item.name)) or (
+        _text(item.instrument.isin) if item.instrument else _NO_DATE
+    )
+    when = "" if item.on is None else f"  {item.on.isoformat()}"
+    _say(f"    {name}  {item.kind.value}{when}")
+    if item.kind is FixKind.ALLOCATION_MISSING:
+        assert item.entry is not None
+        fill = (
+            "filling in cost_fraction"
+            if "original_isin: ," not in item.entry
+            else _NO_ORIGINAL
+        )
+        carry_on = (
+            "; add an entry for each except the line that carries on, which keeps "
+            "the rest"
+            if item.several
+            else ""
+        )
+        _say(
+            "      the cost of the original line cannot be split without the "
+            f"fraction; add to {allocations_file}, {fill}{carry_on}:"
+        )
+        _say(f"        {item.entry}")
+    elif item.kind is FixKind.ALLOCATION_INCOMPLETE:
+        original = "" if item.instrument is None else _text(item.instrument.isin)
+        total = "" if item.total is None else f" {item.total:f}"
+        _say(
+            f"      the fractions from {original} sum to{total}: they must sum to "
+            "exactly 1 when every incoming line has an entry, and to less than 1 "
+            "otherwise, so the line without an entry keeps the rest "
+            f"(in {allocations_file})"
+        )
+    else:
+        _say(f"      {_FIX_HELP[item.kind]}")
+
+
+def _print_reconciliation(found: ReconciliationStatus) -> None:
+    _say(f"Positions and reconciliation (cost basis: {found.method}; {NOT_TAX})")
+    if found.failed:
+        _say("  Reconciliation could not be computed.")
+        return
+    if found.empty:
+        _say("  nothing to reconcile")
+        return
+    for account in found.accounts:
+        _reconcile_lines(account, found.names)
+    items = sorted(
+        (item for account in found.accounts for item in account.to_fix),
+        key=lambda item: list(FixKind).index(item.kind),
+    )
+    if not items and not found.unused_allocations:
+        return
+    _say("  To fix")
+    for item in items:
+        _print_fix(item, found.allocations_file)
+    for position in found.unused_allocations:
+        _say(f"    cost_allocations entry {position} matches no event")
+
+
 def _print_status(report: StatusReport) -> None:
     _print_imports(report)
     if report.instruments is not None:
@@ -951,15 +1149,23 @@ def _print_status(report: StatusReport) -> None:
         _print_market_data(report.market_data, files)
     if report.price_history is not None:
         _print_price_history(report.price_history)
+    if report.reconciliation is not None:
+        _print_reconciliation(report.reconciliation)
 
 
-def _status(loaded: LoadedSettings[Settings]) -> Outcome:
+def _status(
+    loaded: LoadedSettings[Settings], span: CommandSpan | None = None
+) -> Outcome:
     try:
         prepare_database(loaded)
     except DatabaseError as error:
         print(error, file=sys.stderr)
         return "failed"
-    _print_status(read_status(loaded, make_clock()))
+    report = read_status(loaded, make_clock())
+    if span is not None and report.reconciliation is not None:
+        # Counts only (REQ-023)
+        span.set_counts(report.reconciliation.counts)
+    _print_status(report)
     return "ok"
 
 
@@ -979,7 +1185,7 @@ def _execute(
         assert options is not None
         outcome = _import(loaded, options, span)
     elif command == "status":
-        outcome = _status(loaded)
+        outcome = _status(loaded, span)
     else:
         report = check_health(loaded, prepare_database)
         for check in report.checks:

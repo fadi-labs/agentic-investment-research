@@ -29,7 +29,7 @@ The exit code is 0 when every file was imported or was a duplicate, and 1 when a
 uv run agentic-investment-research status
 ```
 
-`status` shows, for each account, when each kind of export was last imported, how many rows were new, the date of the current holdings and any failures since. Its `Market data` section is described in [market data](market-data.md). It never shows an amount, a quantity or an account number.
+`status` shows, for each account, when each kind of export was last imported, how many rows were new, the date of the current holdings and any failures since. Its `Market data` section is described in [market data](market-data.md), and its `Positions and reconciliation` section [below](#positions-and-reconciliation). It never shows an account number. Apart from the `Positions and reconciliation` section, which prints your quantities and amounts to the terminal only (never to logs or traces), it shows no amount or quantity.
 
 After the files, `import` prints `Instruments: 14 in use, 2 new, 1 completed, 3 unresolved. Run status for details.` The imported rows are linked to instruments (ISIN, exchange and currency); `status` also runs this when something changed.
 
@@ -62,6 +62,40 @@ An entry matches by exactly one of `name`, `ticker` or `isin`, and sets at least
 `import` also needs an ISIN. A holdings row, or a buy, sell, dividend, split or corporate action row of a transactions export, without a valid ISIN holds its whole file back: nothing is stored, the file stays in the import folder and the command exits 1. Cash rows (deposits, interest, fees and so on) never block. The message lists each instrument once with the entry to copy. Copy the entries into the overrides file it names, fill in the `<ISIN>` (and `<MIC>`, the exchange code, where it shows one), and run `import` again; do not edit the export. Where the ISIN is not at hand, the message lists lookup links; they are the setting `brokers.lookup_links` in [config/README.md](../../config/README.md). A holding whose ISIN is blank but whose name or ticker and currency match exactly one ISIN in the account's transactions is filled from them; Nordnet holdings give a name and its transactions a ticker, so for Nordnet an override is the fix.
 
 The synthetic demo portfolio in `tests/fixtures/synthetic/demo/` shows what exports look like.
+
+## Positions and reconciliation
+
+`status` rebuilds each account's positions from its imported transactions, on every run, and checks them against the current holdings export. Nothing is stored. The heading names the cost basis method (`analytics.cost_basis_method`: `average` or `fifo`) and says `not a tax calculation`: the costs and results here are for your own review, not for a tax return.
+
+For each account it shows the date of the holdings it checked, `<n> of <m> holdings match`, one line for each holding that does not match, and `not applied: ...`, the number of transactions the rebuild could not fully use, by reason. The check always compares the average cost, whichever method is chosen, within `analytics.reconcile_tolerance`. The flags:
+
+| Flag | Meaning |
+| --- | --- |
+| `quantity_difference` | The rebuilt quantity differs from the holdings by more than the tolerance. Look for a transaction the export has no row for, or a row that is not classified |
+| `value_difference` | The quantities agree, but the average cost differs by more than `value_pct` percent |
+| `held_without_history` | The holdings show it, but no transaction bought it |
+| `not_in_holdings` | The transactions leave shares that the holdings do not show |
+| `cost_unavailable` | The quantities agree, but the rebuilt cost is unknown or in another currency than the holding's. It is neither a match nor a difference |
+| `instrument_unresolved` | The holding has no instrument yet. Fix it under `Instruments` first |
+
+`To fix` lists what needs you, grouped by kind:
+
+- **`allocation_missing`**: a split with redemption, or a spin-off (Nordnet `Fission indlæg`: shares received with no cash). The cost of the original line cannot be split without the fraction, and the app never guesses it. Add an entry to the file `status` names (`config/local/cost_allocations.yaml` under `dev` and `prod`), filling in `cost_fraction`, for example from the issuer's notice:
+
+    ```yaml
+    entries:
+      - {isin: DK0000000035, original_isin: DK0000000019, date: 2026-04-20, cost_fraction: 0.10}
+    ```
+
+    `cost_fraction` is above 0 and below 1. When `original_isin` is also empty, the original line could not be told from the export: fill that in too. A spin-off always needs it, because the export does not say which holding the shares came from. With the entry, the received shares take that fraction of the original holding's cost and keep its purchase dates, and the original holding keeps its shares and the rest of its cost. Without one, the received shares still count, but their cost, and the result of selling them, stay unavailable; no other holding's cost changes.
+
+    When an event brings in several lines and none has an entry, `status` asks for an entry for each except the line that carries on. That line keeps the rest of the cost, so its share is never entered. Which line carries on is never guessed from quantities or names.
+- **`allocation_incomplete`**: an event where the fractions entered for one original line do not fit. They must sum to exactly 1 when every incoming line has an entry, and to less than 1 otherwise, so that the line without an entry keeps the rest, whatever the number of lines without an entry. `status` shows the sum of your fractions and this rule. The cost from that line stays unavailable on every incoming line, and nothing is dropped. Change the fractions to fit: for example 0.9 and 0.1 when every line has an entry, or 0.6 and 0.3 when one line keeps the rest.
+- **`held_without_history`** and **`history_incomplete`** (a sale of more shares than the ledger holds): export the account's transactions from its start and import them.
+- **`cost_unknown`**: shares moved in from another broker. Their cost is unknown, so cost basis and realised results for that instrument stay unavailable. Exporting more history cannot fix it.
+- **`cost_allocations entry <n> matches no event`**: an entry that no event used. It is not an error.
+
+With no imported transaction or holdings, the section says `nothing to reconcile`. If the section cannot be computed, `status` says so and still exits 0.
 
 ## Broker mappings
 

@@ -568,7 +568,7 @@ def test_every_removed_default_is_reported(
         remove_each(area, whole, "")
         write(root, f"config/{area}.yaml", original)
     # 113 top-level settings and 123 below them
-    assert removed == 237
+    assert removed == 238
 
 
 def test_empty_default_file_reports_each_setting(root: Path) -> None:
@@ -1459,7 +1459,7 @@ LOG_FIELDS = (
     "settings_hash, settings_version, duration_ms, outcome, instruments, "
     "instruments_new, instruments_completed, instruments_unresolved, links_changed, "
     "skipped, isin_gaps, provider, reason, attempt, requests, fetched, unchanged, "
-    "not_fetched, failed, backfilled, extended, pending, split_lists, splits_signalled, computed, unavailable, already_stored, error_type"
+    "not_fetched, failed, backfilled, extended, pending, split_lists, splits_signalled, computed, unavailable, already_stored, accounts, transactions, not_applied, flagged, matched, error_type"
 )
 REQUIRED_LOG_FIELDS = [
     "timestamp",
@@ -2569,3 +2569,128 @@ def test_a_routing_value_for_an_unknown_provider_names_the_setting_and_the_marke
 
 def test_the_fx_calendar_comes_from_the_shipped_file(root: Path) -> None:
     assert load(Settings, root, {}).settings.providers.fx_calendar == "ECB"
+
+
+# Cost allocations (spec 015, research R13)
+
+ALLOCATIONS = "config/local/cost_allocations.yaml"
+ALLOCATION_ENTRY = (
+    "{isin: DK0000000035, original_isin: DK0000000019, date: 2026-04-20,"
+    " cost_fraction: 0.10}"
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "entries: [{isin: DK0000000035, original_isin: DK0000000019,"
+            " date: 2026-04-20, cost_fraction: 1.5}]",
+            f"{ALLOCATIONS}: entries.0.cost_fraction: must be a number above 0 and "
+            "below 1",
+        ),
+        (
+            "entries: [{isin: DK0000000035, original_isin: DK0000000019,"
+            " date: 2026-04-20, cost_fraction: 0}]",
+            f"{ALLOCATIONS}: entries.0.cost_fraction: must be a number above 0 and "
+            "below 1",
+        ),
+        (
+            "entries: [{isin: DK0000000036, original_isin: DK0000000019,"
+            " date: 2026-04-20, cost_fraction: 0.1}]",
+            f"{ALLOCATIONS}: entries.0.isin: must be an ISIN with a valid check digit",
+        ),
+        (
+            "entries: [{isin: DK0000000035, original_isin: DK0000000035,"
+            " date: 2026-04-20, cost_fraction: 0.1}]",
+            f"{ALLOCATIONS}: entries.0.original_isin: must differ from isin",
+        ),
+        (
+            "entries: [{isin: DK0000000035, original_isin: DK0000000019,"
+            " date: 2026-31-04, cost_fraction: 0.1}]",
+            f"{ALLOCATIONS}: entries.0.date: must be a date as YYYY-MM-DD",
+        ),
+        (
+            "entries: [{isin: DK0000000035, original_isin: DK0000000019,"
+            " date: 2026-04-20, cost_fraction: 0.1, other: 1}]",
+            f"{ALLOCATIONS}: entries.0: contains an unknown setting",
+        ),
+        (
+            f"entries: [{ALLOCATION_ENTRY}, {ALLOCATION_ENTRY}]",
+            f"{ALLOCATIONS}: entries: must not repeat an event",
+        ),
+    ],
+)
+def test_cost_allocations_errors_name_the_file_and_the_key(
+    root: Path, text: str, expected: str
+) -> None:
+    write(root, ALLOCATIONS, text)
+
+    messages = problems(root)
+
+    assert expected in messages
+    for line in messages:
+        for value in ("DK0000000035", "DK0000000019", "2026-04-20", "0.10"):
+            assert value not in line
+
+
+def test_cost_allocations_an_unknown_area_name_is_not_shown(root: Path) -> None:
+    write(root, ALLOCATIONS, "entries: []\nPlantedname: 1")
+
+    (message,) = problems(root)
+
+    assert "Plantedname" not in message
+    assert message.startswith(f"{ALLOCATIONS}:")
+
+
+def test_cost_allocations_the_shipped_file_loads_empty(root: Path) -> None:
+    text = (root / "config/cost_allocations.yaml").read_text(encoding="utf-8")
+
+    assert parse_yaml(text) == {"entries": []}
+    assert "config/local/cost_allocations.yaml" in text
+    assert load(Settings, root, {}).settings.cost_allocations.entries == []
+
+
+@pytest.mark.parametrize(
+    ("profile", "expected"),
+    [
+        ("dev", ALLOCATIONS),
+        ("prod", ALLOCATIONS),
+        ("test", "config/cost_allocations.yaml"),
+        ("demo", "config/cost_allocations.yaml"),  # the demo profile sets no entries
+    ],
+)
+def test_cost_allocations_file_to_edit_follows_the_profile(
+    root: Path, profile: Any, expected: str
+) -> None:
+    assert area_file("cost_allocations", profile, root) == expected
+
+
+@pytest.mark.parametrize("profile", ["dev", "prod"])
+def test_cost_allocations_come_from_the_local_file_under_dev_and_prod(
+    root: Path, profile: Any
+) -> None:
+    write(root, ALLOCATIONS, f"entries: [{ALLOCATION_ENTRY}]")
+
+    settings = load(Settings, root, {"AIR_PROFILE": profile}).settings
+
+    (entry,) = settings.cost_allocations.entries
+    assert entry.isin == "DK0000000035"
+    assert entry.cost_fraction == Decimal("0.10")
+
+
+def test_cost_allocations_local_file_is_not_read_under_test(root: Path) -> None:
+    write(root, ALLOCATIONS, f"entries: [{ALLOCATION_ENTRY}]")
+
+    settings = load(Settings, root, {"AIR_PROFILE": "test"}).settings
+
+    assert settings.cost_allocations.entries == []
+
+
+def test_cost_allocations_count_in_the_loaded_settings_hash(root: Path) -> None:
+    before = settings_hash(load(Settings, root, {}).settings)
+    write(root, ALLOCATIONS, f"entries: [{ALLOCATION_ENTRY}]")
+
+    after = settings_hash(load(Settings, root, {}).settings)
+
+    assert before != after

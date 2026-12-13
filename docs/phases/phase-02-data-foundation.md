@@ -33,7 +33,7 @@ Filings, announcements, news and agents. This also leaves out:
 | 3a | ISIN required on import | FR-006, FR-007 | 3 | done | [011](../../specs/011-strict-isin-import/) |
 | 4 | Prices and FX | FR-010 to FR-014 | 3, Phase 1 slice 7 | done | [012](../../specs/012-prices-fx/) |
 | 5 | Price history and technical indicators | FR-024 to FR-026 | 4 | done | [013](../../specs/013-price-history-technicals/) |
-| 6 | Ledger rebuild, lots and cost basis | FR-052, FR-053 | 3 | planned | |
+| 6 | Ledger rebuild, lots and cost basis | FR-052, FR-053 | 3 | done | [015](../../specs/015-ledger-rebuild-cost-basis/) |
 | 7 | Valuation, exposure and concentration | FR-020, FR-021, FR-054 | 4, 6 | planned | |
 | 8 | Policy checks and purchase simulation | FR-022, FR-023 (purchases) | 5, 7 | planned | |
 
@@ -315,7 +315,7 @@ Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status`
     | Overbelåningsrente | Renter og gebyrer | interest (charged on borrowing above the collateral value) |
     | Udbytte | Udbytte | dividend |
     | Udbytteskat | Udbytte | tax_withheld, on its own row |
-    | Fission indlæg | Corporate actions | corporate_action (spin-off shares received); slice 6 lists it as not applied |
+    | Fission indlæg | Corporate actions | corporate_action (spin-off shares received); slice 6 counts the shares, with a cost allocation entry for their cost |
 
     The export writes the types in capitals (`KØBT`, `ANNULLERET KØB`), so the slice 1 spec decides whether names match regardless of case. Any other type is imported as `unclassified` with a warning.
 

@@ -37,6 +37,8 @@ Event = Literal[
     # the indicators, with counts only
     "price_history_updated",
     "indicators_computed",
+    # Spec 015: one per `status` run with an account, with counts only
+    "positions_reconciled",
 ]
 Command = Literal[
     "import",
@@ -96,6 +98,11 @@ COUNT_FIELDS: tuple[LogFieldName, ...] = (
     "computed",
     "unavailable",
     "already_stored",
+    "accounts",
+    "transactions",
+    "not_applied",
+    "flagged",
+    "matched",
     "duration_ms",
 )
 _MAX_COUNT = 1_000_000  # not a setting: the largest number that is taken for a count

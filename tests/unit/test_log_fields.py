@@ -42,6 +42,11 @@ TABLE = [
     "computed",
     "unavailable",
     "already_stored",
+    "accounts",
+    "transactions",
+    "not_applied",
+    "flagged",
+    "matched",
     "error_type",
     "error_location",
 ]
@@ -70,6 +75,12 @@ COUNTS = [
     "computed",
     "unavailable",
     "already_stored",
+    # spec 015, research R18: the counts of one positions reconciliation
+    "accounts",
+    "transactions",
+    "not_applied",
+    "flagged",
+    "matched",
     "duration_ms",
 ]
 FITTING = {
@@ -93,6 +104,8 @@ FITTING = {
         # spec 012: one per source of an update, and one per request sent
         "market_data_updated",
         "market_data_request",
+        # spec 015: one per status run with an account, with counts only
+        "positions_reconciled",
     ],
     "provider": ["twelvedata", "eodhd", "frankfurter", "holdings_export"],
     "reason": [

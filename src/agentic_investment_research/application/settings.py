@@ -4,6 +4,7 @@ import hashlib
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 from typing import Literal, get_args
 
@@ -14,7 +15,7 @@ from agentic_investment_research.application.settings_models import fields_of, i
 
 # The structure of the settings. Raise it when a setting is added, removed, renamed
 # or changes meaning, not when a value changes.
-SETTINGS_VERSION = 9  # not a setting: identifies the structure
+SETTINGS_VERSION = 10  # not a setting: identifies the structure
 
 _MASK = "********"
 
@@ -71,6 +72,13 @@ def masked(settings: BaseModel) -> object:
     return _plain(settings, with_masks=True)
 
 
+def _json_default(value: object) -> str:
+    if isinstance(value, date):
+        return value.isoformat()
+    assert isinstance(value, Decimal)
+    return decimal_text(value)
+
+
 def decimal_text(value: Decimal) -> str:
     """Write 0.10 and 0.1 the same way. `normalize()` would round long values."""
     if not value:
@@ -94,7 +102,7 @@ def settings_hash(settings: BaseModel, mappings: Sequence[LoadedMapping] = ()) -
         }
     text = json.dumps(
         values,
-        default=decimal_text,
+        default=_json_default,
         separators=(",", ":"),
         sort_keys=True,
     )

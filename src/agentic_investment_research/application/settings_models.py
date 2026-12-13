@@ -6,6 +6,7 @@ what is expected and never contain the rejected value.
 
 import re
 from collections.abc import Callable, Iterable, Sequence
+from datetime import date
 from decimal import Decimal
 from ipaddress import AddressValueError, IPv4Address, IPv6Address
 from typing import Annotated, Literal, LiteralString, TypeVar, get_args
@@ -170,6 +171,24 @@ RoutingKey = Annotated[
     _text("[A-Z0-9]{4}|fallback", "market", "must be a market or fallback"),
 ]
 Isin = Annotated[str, AfterValidator(_isin)]
+
+
+def _iso_date(value: object) -> date:
+    """A date written `YYYY-MM-DD`. The YAML loader keeps dates as text."""
+    if isinstance(value, str):
+        try:
+            return date.fromisoformat(value)
+        except ValueError:
+            pass
+    raise PydanticCustomError("iso_date", "must be a date as YYYY-MM-DD")
+
+
+Day = date  # a field named `date` hides the type inside its class
+IsoDate = Annotated[Day, BeforeValidator(_iso_date)]
+Fraction = Annotated[
+    Decimal,
+    _number(lambda n: 0 < n < 1, "must be a number above 0 and below 1"),
+]
 # A provider's own symbol for an instrument, such as SYN.CO
 ProviderSymbol = Annotated[
     str,
@@ -482,6 +501,39 @@ class InstrumentOverridesSettings(SettingsModel):
     ) -> list[InstrumentOverride]:
         if len({entry.match_key() for entry in value}) < len(value):
             raise PydanticCustomError("duplicate", "must not repeat a match")
+        return value
+
+
+class CostAllocationEntry(SettingsModel):
+    """The fraction of the original line's cost that goes to the shares of one split
+    with redemption (spec 015, REQ-010)."""
+
+    isin: Isin  # the redemption shares
+    original_isin: Isin  # the line whose cost is split
+    date: IsoDate  # the trade date the redemption shares came in
+    cost_fraction: Fraction
+
+    @field_validator("original_isin")
+    @classmethod
+    def _isins_differ(cls, value: str, info: ValidationInfo) -> str:
+        if value == info.data.get("isin"):
+            raise PydanticCustomError("same_isin", "must differ from isin")
+        return value
+
+    def event(self) -> tuple[str, str, Day]:
+        return self.isin, self.original_isin, self.date
+
+
+class CostAllocationsSettings(SettingsModel):
+    entries: list[CostAllocationEntry]
+
+    @field_validator("entries")
+    @classmethod
+    def _one_entry_per_event(
+        cls, value: list[CostAllocationEntry]
+    ) -> list[CostAllocationEntry]:
+        if len({entry.event() for entry in value}) < len(value):
+            raise PydanticCustomError("duplicate", "must not repeat an event")
         return value
 
 
@@ -1012,6 +1064,11 @@ LogFieldName = Literal[
     "computed",
     "unavailable",
     "already_stored",
+    "accounts",
+    "transactions",
+    "not_applied",
+    "flagged",
+    "matched",
     "error_type",
     "error_location",
 ]
@@ -1162,6 +1219,7 @@ class Settings(SettingsModel):
     markets: MarketsSettings
     watchlist: WatchlistSettings
     instrument_overrides: InstrumentOverridesSettings
+    cost_allocations: CostAllocationsSettings
     brokers: BrokersSettings
     providers: ProvidersSettings
     models: ModelsSettings

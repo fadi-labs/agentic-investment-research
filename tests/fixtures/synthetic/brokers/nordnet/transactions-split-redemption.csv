@@ -1,0 +1,8 @@
+Id	Bogføringsdag	Handelsdag	Valørdag	Depot	Transaktionstype	Værdipapirer	ISIN	Antal	Kurs	Rente	Samlede afgifter	Valuta	Beløb	Valuta	Indkøbsværdi	Valuta	Resultat	Valuta	Totalt antal	Saldo	Vekslingskurs	Transaktionstekst	Makuleringsdato	Notanummer	Verifikationsnummer	Kurtage	Valuta	Middelkurs	Oprindelig rente
+100000101	2026-04-01	2026-04-01	2026-04-03	12345678	KØBT	SYNE	DK0000000050	100	100,00		0,00	DKK	-10.000,00	DKK				DKK				Synthetic purchase				0,00	DKK		
+100000102	2026-04-20	2026-04-20	2026-04-20	12345678	SPLIT OVERF.  VP	SYNE	DK0000000050	100					0,00	DKK								Synthetic split out							
+100000103	2026-04-20	2026-04-20	2026-04-20	12345678	SPLIT INDLÆG  VP	SYNE	DK0000000050	100					0,00	DKK								Synthetic split in							
+100000104	2026-04-20	2026-04-20	2026-04-20	12345678	SPLIT INDLÆG  VP	SYNR	DK0000000068	100					0,00	DKK								Synthetic redemption shares in							
+100000105	2026-04-21	2026-04-21	2026-04-21	12345678	INDLØSNING OVERF. VP	SYNR	DK0000000068	100					1.200,00	DKK								Synthetic redemption shares out							
+100000106	2026-04-21	2026-04-21	2026-04-21	12345678	INDLØSNING VÆRDIPAPIR LIKVID	SYNR	DK0000000068	100					1.200,00	DKK								Synthetic redemption cash							
+100000107	2026-04-24	2026-04-24	2026-04-24	12345678	UDBYTTESKAT	SYNR	DK0000000068	100					-324,00	DKK								Synthetic tax on the redemption							

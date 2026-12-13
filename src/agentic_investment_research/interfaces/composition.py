@@ -31,6 +31,12 @@ from agentic_investment_research.application.market_data import (
     market_data_status,
     update_market_data,
 )
+from agentic_investment_research.application.positions import (
+    PositionsConfig,
+    PositionsReader,
+    ReconciliationStatus,
+    reconciliation_status,
+)
 from agentic_investment_research.application.price_history import (
     price_history_status,
 )
@@ -72,6 +78,7 @@ __all__ = [
 ]
 _logger = logging.getLogger(__name__)
 _UNEXPECTED_ERROR: Event = "unexpected_error"
+_POSITIONS_RECONCILED: Event = "positions_reconciled"
 
 
 def load_settings() -> LoadedSettings[Settings]:
@@ -138,6 +145,7 @@ def status_files(loaded: LoadedSettings[Settings]) -> StatusFiles:
         overrides=area_file("instrument_overrides", loaded.profile, Path.cwd()),
         mappings_folder=loaded.settings.brokers.mappings_folder,
         mappings={m.broker: m.source for m in loaded.broker_mappings},
+        cost_allocations=area_file("cost_allocations", loaded.profile, Path.cwd()),
     )
 
 
@@ -296,6 +304,9 @@ def read_status(loaded: LoadedSettings[Settings], clock: Clock) -> StatusReport:
     from agentic_investment_research.infrastructure.database.market_data import (
         PostgresMarketDataStore,
     )
+    from agentic_investment_research.infrastructure.database.positions import (
+        PostgresPositionsReader,
+    )
     from agentic_investment_research.infrastructure.database.price_history import (
         PostgresPriceHistoryStore,
     )
@@ -329,6 +340,9 @@ def read_status(loaded: LoadedSettings[Settings], clock: Clock) -> StatusReport:
     return replace(
         report,
         instruments=replace(found, import_running=running),
+        reconciliation=positions_status(
+            loaded, PostgresPositionsReader(settings.database), clock
+        ),
         market_data=market_data_status(
             store=PostgresMarketDataStore(settings.database),
             calendars=ExchangeCalendars(),
@@ -343,6 +357,37 @@ def read_status(loaded: LoadedSettings[Settings], clock: Clock) -> StatusReport:
             config=MarketDataConfig.from_settings(settings),
         ),
     )
+
+
+def positions_status(
+    loaded: LoadedSettings[Settings], reader: PositionsReader, clock: Clock
+) -> ReconciliationStatus:
+    """The positions and reconciliation section of `status`. A failure gives a section
+    that says so: only its type and place are logged, and the exit code stays as it
+    was (research R14). The log line holds counts only (REQ-023)."""
+    settings = loaded.settings
+    config = PositionsConfig.from_settings(settings)
+    try:
+        found = reconciliation_status(
+            reader,
+            settings.portfolio.accounts,
+            loaded.broker_mappings,
+            config,
+            clock,
+            status_files(loaded),
+        )
+    except Exception as error:
+        _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))
+        return ReconciliationStatus(
+            method=config.method,
+            accounts=(),
+            unused_allocations=(),
+            empty=False,
+            failed=True,
+        )
+    if found.accounts:
+        _logger.info(_POSITIONS_RECONCILED, extra=found.counts)
+    return found
 
 
 def start_command_log(

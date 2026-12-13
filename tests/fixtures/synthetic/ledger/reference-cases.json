@@ -1,0 +1,1892 @@
+{
+  "us1_types": {
+    "description": "US1-AS1, US1-AS2, US1-AS4: every cash type, a sale, a corporate_action and an unclassified row",
+    "method": "both",
+    "rows": [
+      {
+        "key": "u1",
+        "date": "2026-01-05",
+        "type": "deposit",
+        "amount": "10000 DKK"
+      },
+      {
+        "key": "u2",
+        "date": "2026-01-06",
+        "type": "buy",
+        "instrument": "A",
+        "quantity": "10",
+        "price": "100 DKK",
+        "fees": "29 DKK",
+        "amount": "-1029 DKK"
+      },
+      {
+        "key": "u3",
+        "date": "2026-02-02",
+        "type": "dividend",
+        "instrument": "A",
+        "amount": "50 DKK"
+      },
+      {
+        "key": "u4",
+        "date": "2026-02-02",
+        "type": "tax_withheld",
+        "instrument": "A",
+        "amount": "-13.50 DKK"
+      },
+      {
+        "key": "u5",
+        "date": "2026-02-03",
+        "type": "interest",
+        "amount": "2 DKK"
+      },
+      {
+        "key": "u6",
+        "date": "2026-02-04",
+        "type": "fee",
+        "amount": "-10 DKK"
+      },
+      {
+        "key": "u7",
+        "date": "2026-02-05",
+        "type": "withdrawal",
+        "amount": "-1000 DKK"
+      },
+      {
+        "key": "u8",
+        "date": "2026-03-02",
+        "type": "sell",
+        "instrument": "A",
+        "quantity": "-4",
+        "price": "130 DKK",
+        "fees": "29 DKK",
+        "amount": "491 DKK"
+      },
+      {
+        "key": "u9",
+        "date": "2026-03-10",
+        "type": "corporate_action",
+        "instrument": "A",
+        "quantity": "5",
+        "amount": "5 DKK"
+      },
+      {
+        "key": "u10",
+        "date": "2026-03-11",
+        "type": "unclassified",
+        "amount": "-2 DKK"
+      }
+    ],
+    "expected": {
+      "both": {
+        "lots": [
+          {
+            "instrument": "A",
+            "source": "u2",
+            "trade_date": "2026-01-06",
+            "remaining_quantity": "6",
+            "cost_trading": "1029",
+            "cost_settlement": "1029",
+            "remaining_cost_trading": "617.4",
+            "remaining_cost_settlement": "617.4"
+          }
+        ],
+        "no_position": [
+          {
+            "on": "2026-01-05",
+            "instrument": "A"
+          }
+        ],
+        "positions": [
+          {
+            "on": "2026-01-06",
+            "instrument": "A",
+            "quantity": "10",
+            "cost_trading": "1029",
+            "cost_settlement": "1029"
+          },
+          {
+            "on": "2026-03-01",
+            "instrument": "A",
+            "quantity": "10",
+            "cost_trading": "1029",
+            "cost_settlement": "1029"
+          },
+          {
+            "on": "2026-03-02",
+            "instrument": "A",
+            "quantity": "6",
+            "cost_trading": "617.4",
+            "cost_settlement": "617.4"
+          },
+          {
+            "on": "2026-03-12",
+            "instrument": "A",
+            "quantity": "6",
+            "cost_trading": "617.4",
+            "cost_settlement": "617.4"
+          }
+        ],
+        "cash": [
+          {
+            "on": "2026-01-05",
+            "currency": "DKK",
+            "balance": "10000"
+          },
+          {
+            "on": "2026-01-06",
+            "currency": "DKK",
+            "balance": "8971"
+          },
+          {
+            "on": "2026-02-02",
+            "currency": "DKK",
+            "balance": "9007.5"
+          },
+          {
+            "on": "2026-02-03",
+            "currency": "DKK",
+            "balance": "9009.5"
+          },
+          {
+            "on": "2026-02-04",
+            "currency": "DKK",
+            "balance": "8999.5"
+          },
+          {
+            "on": "2026-02-05",
+            "currency": "DKK",
+            "balance": "7999.5"
+          },
+          {
+            "on": "2026-03-01",
+            "currency": "DKK",
+            "balance": "7999.5"
+          },
+          {
+            "on": "2026-03-02",
+            "currency": "DKK",
+            "balance": "8490.5"
+          },
+          {
+            "on": "2026-03-10",
+            "currency": "DKK",
+            "balance": "8495.5"
+          },
+          {
+            "on": "2026-03-11",
+            "currency": "DKK",
+            "balance": "8493.5"
+          }
+        ],
+        "realised": [
+          {
+            "source": "u8",
+            "instrument": "A",
+            "quantity": "4",
+            "proceeds_trading": "491",
+            "proceeds_settlement": "491",
+            "cost_trading": "411.6",
+            "cost_settlement": "411.6",
+            "result_trading": "79.4",
+            "result_settlement": "79.4"
+          }
+        ],
+        "not_applied": [
+          {
+            "source": "u9",
+            "reason": "corporate_action"
+          },
+          {
+            "source": "u10",
+            "reason": "unclassified"
+          }
+        ]
+      }
+    }
+  },
+  "r1_buys": {
+    "description": "US2-AS1: two purchases, two lots, average 112.90",
+    "method": "both",
+    "rows": [
+      {
+        "key": "b1",
+        "date": "2026-01-05",
+        "type": "buy",
+        "instrument": "A",
+        "quantity": "10",
+        "price": "100 DKK",
+        "fees": "29 DKK",
+        "amount": "-1029 DKK"
+      },
+      {
+        "key": "b2",
+        "date": "2026-01-12",
+        "type": "buy",
+        "instrument": "A",
+        "quantity": "10",
+        "price": "120 DKK",
+        "fees": "29 DKK",
+        "amount": "-1229 DKK"
+      }
+    ],
+    "expected": {
+      "both": {
+        "lots": [
+          {
+            "instrument": "A",
+            "source": "b1",
+            "trade_date": "2026-01-05",
+            "remaining_quantity": "10",
+            "cost_trading": "1029",
+            "cost_settlement": "1029",
+            "remaining_cost_trading": "1029",
+            "remaining_cost_settlement": "1029"
+          },
+          {
+            "instrument": "A",
+            "source": "b2",
+            "trade_date": "2026-01-12",
+            "remaining_quantity": "10",
+            "cost_trading": "1229",
+            "cost_settlement": "1229",
+            "remaining_cost_trading": "1229",
+            "remaining_cost_settlement": "1229"
+          }
+        ],
+        "positions": [
+          {
+            "on": "2026-01-05",
+            "instrument": "A",
+            "quantity": "10",
+            "cost_trading": "1029",
+            "average_trading": "102.9"
+          },
+          {
+            "on": "2026-01-12",
+            "instrument": "A",
+            "quantity": "20",
+            "cost_trading": "2258",
+            "cost_settlement": "2258",
+            "average_cost_trading": "2258",
+            "average_trading": "112.9"
+          }
+        ],
+        "cash": [
+          {
+            "on": "2026-01-12",
+            "currency": "DKK",
+            "balance": "-2258"
+          }
+        ],
+        "realised": [],
+        "not_applied": []
+      }
+    }
+  },
+  "r1_sale": {
+    "description": "US2-AS2 to US2-AS4: R1 then a sale of 5 at 130 with fees 29, under each method",
+    "method": "both",
+    "rows": [
+      {
+        "key": "b1",
+        "date": "2026-01-05",
+        "type": "buy",
+        "instrument": "A",
+        "quantity": "10",
+        "price": "100 DKK",
+        "fees": "29 DKK",
+        "amount": "-1029 DKK"
+      },
+      {
+        "key": "b2",
+        "date": "2026-01-12",
+        "type": "buy",
+        "instrument": "A",
+        "quantity": "10",
+        "price": "120 DKK",
+        "fees": "29 DKK",
+        "amount": "-1229 DKK"
+      },
+      {
+        "key": "s1",
+        "date": "2026-02-02",
+        "type": "sell",
+        "instrument": "A",
+        "quantity": "-5",
+        "price": "130 DKK",
+        "fees": "29 DKK",
+        "amount": "621 DKK"
+      }
+    ],
+    "expected": {
+      "average": {
+        "lots": [
+          {
+            "instrument": "A",
+            "source": "b1",
+            "remaining_quantity": "5",
+            "remaining_cost_trading": "514.5"
+          },
+          {
+            "instrument": "A",
+            "source": "b2",
+            "remaining_quantity": "10",
+            "remaining_cost_trading": "1229"
+          }
+        ],
+        "positions": [
+          {
+            "on": "2026-02-01",
+            "instrument": "A",
+            "quantity": "20",
+            "cost_trading": "2258"
+          },
+          {
+            "on": "2026-02-02",
+            "instrument": "A",
+            "quantity": "15",
+            "cost_trading": "1693.5",
+            "cost_settlement": "1693.5",
+            "average_cost_trading": "1693.5",
+            "average_trading": "112.9"
+          }
+        ],
+        "realised": [
+          {
+            "source": "s1",
+            "instrument": "A",
+            "quantity": "5",
+            "proceeds_trading": "621",
+            "proceeds_settlement": "621",
+            "cost_trading": "564.5",
+            "cost_settlement": "564.5",
+            "result_trading": "56.5",
+            "result_settlement": "56.5"
+          }
+        ],
+        "cash": [
+          {
+            "on": "2026-02-02",
+            "currency": "DKK",
+            "balance": "-1637"
+          }
+        ],
+        "not_applied": []
+      },
+      "fifo": {
+        "lots": [
+          {
+            "instrument": "A",
+            "source": "b1",
+            "remaining_quantity": "5",
+            "remaining_cost_trading": "514.5"
+          },
+          {
+            "instrument": "A",
+            "source": "b2",
+            "remaining_quantity": "10",
+            "remaining_cost_trading": "1229"
+          }
+        ],
+        "positions": [
+          {
+            "on": "2026-02-01",
+            "instrument": "A",
+            "quantity": "20",
+            "cost_trading": "2258"
+          },
+          {
+            "on": "2026-02-02",
+            "instrument": "A",
+            "quantity": "15",
+            "cost_trading": "1743.5",
+            "cost_settlement": "1743.5",
+            "average_cost_trading": "1693.5"
+          }
+        ],
+        "realised": [
+          {
+            "source": "s1",
+            "instrument": "A",
+            "quantity": "5",
+            "proceeds_trading": "621",
+            "proceeds_settlement": "621",
+            "cost_trading": "514.5",
+            "cost_settlement": "514.5",
+            "result_trading": "106.5",
+            "result_settlement": "106.5"
+          }
+        ],
+        "cash": [
+          {
+            "on": "2026-02-02",
+            "currency": "DKK",
+            "balance": "-1637"
+          }
+        ],
+        "not_applied": []
+      }
+    }
+  },
+  "us3_split_event": {
+    "description": "US3-AS1: R1 and the average sale, then a 2-for-1 split booked as a corporate event",
+    "method": "average",
+    "rows": [
+      {
+        "key": "b1",
+        "date": "2026-01-05",
+        "type": "buy",
+        "instrument": "A",
+        "quantity": "10",
+        "price": "100 DKK",
+        "fees": "29 DKK",
+        "amount": "-1029 DKK"
+      },
+      {
+        "key": "b2",
+        "date": "2026-01-12",
+        "type": "buy",
+        "instrument": "A",
+        "quantity": "10",
+        "price": "120 DKK",
+        "fees": "29 DKK",
+        "amount": "-1229 DKK"
+      },
+      {
+        "key": "s1",
+        "date": "2026-02-02",
+        "type": "sell",
+        "instrument": "A",
+        "quantity": "-5",
+        "price": "130 DKK",
+        "fees": "29 DKK",
+        "amount": "621 DKK"
+      },
+      {
+        "key": "x1",
+        "date": "2026-03-02",
+        "type": "transfer_out",
+        "instrument": "A",
+        "quantity": "-15"
+      },
+      {
+        "key": "x2",
+        "date": "2026-03-02",
+        "type": "transfer_in",
+        "instrument": "A",
+        "quantity": "30"
+      }
+    ],
+    "expected": {
+      "average": {
+        "lots": [
+          {
+            "instrument": "A",
+            "source": "b1",
+            "trade_date": "2026-01-05",
+            "remaining_quantity": "10",
+            "remaining_cost_trading": "514.5"
+          },
+          {
+            "instrument": "A",
+            "source": "b2",
+            "trade_date": "2026-01-12",
+            "remaining_quantity": "20",
+            "remaining_cost_trading": "1229"
+          }
+        ],
+        "positions": [
+          {
+            "on": "2026-03-01",
+            "instrument": "A",
+            "quantity": "15",
+            "cost_trading": "1693.5"
+          },
+          {
+            "on": "2026-03-02",
+            "instrument": "A",
+            "quantity": "30",
+            "cost_trading": "1693.5",
+            "cost_settlement": "1693.5",
+            "average_trading": "56.45"
+          }
+        ],
+        "realised": [
+          {
+            "source": "s1",
+            "instrument": "A",
+            "quantity": "5",
+            "result_trading": "56.5"
+          }
+        ],
+        "cash": [
+          {
+            "on": "2026-03-02",
+            "currency": "DKK",
+            "balance": "-1637"
+          }
+        ],
+        "not_applied": []
+      }
+    }
+  },
+  "us3_split_row": {
+    "description": "US3-AS2: the same split booked as one split row, 15 shares added",
+    "method": "average",
+    "rows": [
+      {
+        "key": "b1",
+        "date": "2026-01-05",
+        "type": "buy",
+        "instrument": "A",
+        "quantity": "10",
+        "price": "100 DKK",
+        "fees": "29 DKK",
+        "amount": "-1029 DKK"
+      },
+      {
+        "key": "b2",
+        "date": "2026-01-12",
+        "type": "buy",
+        "instrument": "A",
+        "quantity": "10",
+        "price": "120 DKK",
+        "fees": "29 DKK",
+        "amount": "-1229 DKK"
+      },
+      {
+        "key": "s1",
+        "date": "2026-02-02",
+        "type": "sell",
+        "instrument": "A",
+        "quantity": "-5",
+        "price": "130 DKK",
+        "fees": "29 DKK",
+        "amount": "621 DKK"
+      },
+      {
+        "key": "x1",
+        "date": "2026-03-02",
+        "type": "split",
+        "instrument": "A",
+        "quantity": "15"
+      }
+    ],
+    "expected": {
+      "average": {
+        "lots": [
+          {
+            "instrument": "A",
+            "source": "b1",
+            "trade_date": "2026-01-05",
+            "remaining_quantity": "10",
+            "remaining_cost_trading": "514.5"
+          },
+          {
+            "instrument": "A",
+            "source": "b2",
+            "trade_date": "2026-01-12",
+            "remaining_quantity": "20",
+            "remaining_cost_trading": "1229"
+          }
+        ],
+        "positions": [
+          {
+            "on": "2026-03-01",
+            "instrument": "A",
+            "quantity": "15",
+            "cost_trading": "1693.5"
+          },
+          {
+            "on": "2026-03-02",
+            "instrument": "A",
+            "quantity": "30",
+            "cost_trading": "1693.5",
+            "cost_settlement": "1693.5",
+            "average_trading": "56.45"
+          }
+        ],
+        "realised": [
+          {
+            "source": "s1",
+            "instrument": "A",
+            "quantity": "5",
+            "result_trading": "56.5"
+          }
+        ],
+        "cash": [
+          {
+            "on": "2026-03-02",
+            "currency": "DKK",
+            "balance": "-1637"
+          }
+        ],
+        "not_applied": []
+      }
+    }
+  },
+  "us3_fx_buy_sell": {
+    "description": "US3-AS3, US3-AS4: a USD instrument bought and sold with DKK fees and amounts, at the row's own rates",
+    "method": "both",
+    "rows": [
+      {
+        "key": "f1",
+        "date": "2026-01-12",
+        "type": "buy",
+        "instrument": "B",
+        "quantity": "10",
+        "price": "50 USD",
+        "fees": "34 DKK",
+        "amount": "-3434 DKK",
+        "fx": "6.80",
+        "direction": "amount_per_price"
+      },
+      {
+        "key": "f2",
+        "date": "2026-02-02",
+        "type": "sell",
+        "instrument": "B",
+        "quantity": "-4",
+        "price": "60 USD",
+        "fees": "35 DKK",
+        "amount": "1645 DKK",
+        "fx": "7.00",
+        "direction": "amount_per_price"
+      }
+    ],
+    "expected": {
+      "both": {
+        "lots": [
+          {
+            "instrument": "B",
+            "source": "f1",
+            "remaining_quantity": "6",
+            "cost_trading": "505",
+            "cost_settlement": "3434",
+            "remaining_cost_trading": "303",
+            "remaining_cost_settlement": "2060.4"
+          }
+        ],
+        "positions": [
+          {
+            "on": "2026-01-12",
+            "instrument": "B",
+            "quantity": "10",
+            "cost_trading": "505",
+            "cost_settlement": "3434",
+            "average_trading": "50.5",
+            "average_settlement": "343.4"
+          },
+          {
+            "on": "2026-02-02",
+            "instrument": "B",
+            "quantity": "6",
+            "cost_trading": "303",
+            "cost_settlement": "2060.4",
+            "average_trading": "50.5",
+            "average_settlement": "343.4"
+          }
+        ],
+        "realised": [
+          {
+            "source": "f2",
+            "instrument": "B",
+            "quantity": "4",
+            "proceeds_trading": "235",
+            "proceeds_settlement": "1645",
+            "cost_trading": "202",
+            "cost_settlement": "1373.6",
+            "result_trading": "33",
+            "result_settlement": "271.4"
+          }
+        ],
+        "cash": [
+          {
+            "on": "2026-01-12",
+            "currency": "DKK",
+            "balance": "-3434"
+          },
+          {
+            "on": "2026-02-02",
+            "currency": "DKK",
+            "balance": "-1789"
+          }
+        ],
+        "not_applied": []
+      }
+    }
+  },
+  "us3_cancelled_buy": {
+    "description": "US3-AS5: a purchase and its cancellation change no lot or position, and cash nets to 0",
+    "method": "both",
+    "rows": [
+      {
+        "key": "c1",
+        "date": "2026-03-02",
+        "type": "buy",
+        "instrument": "C",
+        "quantity": "10",
+        "price": "100 DKK",
+        "fees": "29 DKK",
+        "amount": "-1029 DKK",
+        "cancelled_on": "2026-03-03",
+        "pair_ref": [
+          "N1"
+        ]
+      },
+      {
+        "key": "c2",
+        "date": "2026-03-03",
+        "type": "buy",
+        "instrument": "C",
+        "quantity": "10",
+        "price": "100 DKK",
+        "fees": "29 DKK",
+        "amount": "1029 DKK",
+        "reversal": true,
+        "cancelled_on": "2026-03-03",
+        "pair_ref": [
+          "N1"
+        ]
+      }
+    ],
+    "expected": {
+      "both": {
+        "lots": [],
+        "no_position": [
+          {
+            "on": "2026-03-02",
+            "instrument": "C"
+          },
+          {
+            "on": "2026-03-05",
+            "instrument": "C"
+          }
+        ],
+        "cash": [
+          {
+            "on": "2026-03-02",
+            "currency": "DKK",
+            "balance": "-1029"
+          },
+          {
+            "on": "2026-03-03",
+            "currency": "DKK",
+            "balance": "0"
+          }
+        ],
+        "realised": [],
+        "not_applied": []
+      }
+    }
+  },
+  "us3_dividend_reversal": {
+    "description": "US3-AS7: a dividend and its reversal; cash takes both and nothing else changes",
+    "method": "both",
+    "rows": [
+      {
+        "key": "v0",
+        "date": "2026-01-05",
+        "type": "buy",
+        "instrument": "A",
+        "quantity": "10",
+        "price": "100 DKK",
+        "fees": "29 DKK",
+        "amount": "-1029 DKK"
+      },
+      {
+        "key": "v1",
+        "date": "2026-02-02",
+        "type": "dividend",
+        "instrument": "A",
+        "amount": "50 DKK",
+        "cancelled_on": "2026-02-05",
+        "pair_ref": [
+          "N2"
+        ]
+      },
+      {
+        "key": "v2",
+        "date": "2026-02-05",
+        "type": "dividend",
+        "instrument": "A",
+        "amount": "-50 DKK",
+        "reversal": true,
+        "cancelled_on": "2026-02-05",
+        "pair_ref": [
+          "N2"
+        ]
+      }
+    ],
+    "expected": {
+      "both": {
+        "positions": [
+          {
+            "on": "2026-02-05",
+            "instrument": "A",
+            "quantity": "10",
+            "cost_trading": "1029"
+          }
+        ],
+        "cash": [
+          {
+            "on": "2026-02-02",
+            "currency": "DKK",
+            "balance": "-979"
+          },
+          {
+            "on": "2026-02-05",
+            "currency": "DKK",
+            "balance": "-1029"
+          }
+        ],
+        "realised": [],
+        "not_applied": []
+      }
+    }
+  },
+  "us4_exchange": {
+    "description": "US4-AS1: all of D is exchanged for D2, which gets D's whole cost, with the original trade dates",
+    "method": "both",
+    "rows": [
+      {
+        "key": "e1",
+        "date": "2026-01-12",
+        "type": "buy",
+        "instrument": "D",
+        "quantity": "10",
+        "price": "100 DKK",
+        "fees": "29 DKK",
+        "amount": "-1029 DKK"
+      },
+      {
+        "key": "e2",
+        "date": "2026-02-10",
+        "type": "buy",
+        "instrument": "D",
+        "quantity": "10",
+        "price": "120 DKK",
+        "fees": "29 DKK",
+        "amount": "-1229 DKK"
+      },
+      {
+        "key": "e3",
+        "date": "2026-03-02",
+        "type": "transfer_out",
+        "instrument": "D",
+        "quantity": "-20"
+      },
+      {
+        "key": "e4",
+        "date": "2026-03-02",
+        "type": "transfer_in",
+        "instrument": "D2",
+        "quantity": "20"
+      }
+    ],
+    "expected": {
+      "both": {
+        "lots": [
+          {
+            "instrument": "D2",
+            "source": "e1",
+            "trade_date": "2026-01-12",
+            "remaining_quantity": "10",
+            "remaining_cost_trading": "1029",
+            "remaining_cost_settlement": "1029"
+          },
+          {
+            "instrument": "D2",
+            "source": "e2",
+            "trade_date": "2026-02-10",
+            "remaining_quantity": "10",
+            "remaining_cost_trading": "1229",
+            "remaining_cost_settlement": "1229"
+          }
+        ],
+        "positions": [
+          {
+            "on": "2026-03-01",
+            "instrument": "D",
+            "quantity": "20",
+            "cost_trading": "2258"
+          },
+          {
+            "on": "2026-03-02",
+            "instrument": "D",
+            "quantity": "0",
+            "cost_trading": "0"
+          },
+          {
+            "on": "2026-03-02",
+            "instrument": "D2",
+            "quantity": "20",
+            "cost_trading": "2258",
+            "cost_settlement": "2258",
+            "average_trading": "112.9"
+          }
+        ],
+        "no_position": [
+          {
+            "on": "2026-03-01",
+            "instrument": "D2"
+          }
+        ],
+        "cash": [
+          {
+            "on": "2026-03-02",
+            "currency": "DKK",
+            "balance": "-2258"
+          }
+        ],
+        "realised": [],
+        "not_applied": []
+      }
+    }
+  },
+  "us4_redemption_with_entry": {
+    "description": "US4-AS3: 100 E at cost 10,000; R comes in; R is redeemed for 1,200; R gets 0.10 of the cost",
+    "method": "both",
+    "allocations": [
+      {
+        "isin": "R",
+        "original_isin": "E",
+        "date": "2026-04-20",
+        "fraction": "0.10"
+      }
+    ],
+    "rows": [
+      {
+        "key": "p1",
+        "date": "2026-04-01",
+        "type": "buy",
+        "instrument": "E",
+        "quantity": "100",
+        "price": "100 DKK",
+        "fees": "0 DKK",
+        "amount": "-10000 DKK"
+      },
+      {
+        "key": "g1",
+        "date": "2026-04-20",
+        "type": "transfer_out",
+        "instrument": "E",
+        "quantity": "-100"
+      },
+      {
+        "key": "g2",
+        "date": "2026-04-20",
+        "type": "transfer_in",
+        "instrument": "E",
+        "quantity": "100"
+      },
+      {
+        "key": "g3",
+        "date": "2026-04-20",
+        "type": "transfer_in",
+        "instrument": "R",
+        "quantity": "100"
+      },
+      {
+        "key": "h1",
+        "date": "2026-04-21",
+        "type": "transfer_out",
+        "instrument": "R",
+        "quantity": "-100",
+        "amount": "1200 DKK"
+      },
+      {
+        "key": "h2",
+        "date": "2026-04-21",
+        "type": "corporate_action",
+        "instrument": "R",
+        "quantity": "100",
+        "amount": "1200 DKK"
+      },
+      {
+        "key": "t1",
+        "date": "2026-04-24",
+        "type": "tax_withheld",
+        "instrument": "R",
+        "quantity": "100",
+        "amount": "-324 DKK"
+      }
+    ],
+    "expected": {
+      "both": {
+        "lots": [
+          {
+            "instrument": "E",
+            "source": "p1",
+            "trade_date": "2026-04-01",
+            "remaining_quantity": "100",
+            "remaining_cost_trading": "9000",
+            "remaining_cost_settlement": "9000"
+          }
+        ],
+        "positions": [
+          {
+            "on": "2026-04-19",
+            "instrument": "E",
+            "quantity": "100",
+            "cost_trading": "10000"
+          },
+          {
+            "on": "2026-04-20",
+            "instrument": "E",
+            "quantity": "100",
+            "cost_trading": "9000",
+            "cost_settlement": "9000"
+          },
+          {
+            "on": "2026-04-20",
+            "instrument": "R",
+            "quantity": "100",
+            "cost_trading": "1000",
+            "cost_settlement": "1000"
+          },
+          {
+            "on": "2026-04-21",
+            "instrument": "E",
+            "quantity": "100",
+            "cost_trading": "9000"
+          },
+          {
+            "on": "2026-04-21",
+            "instrument": "R",
+            "quantity": "0",
+            "cost_trading": "0"
+          },
+          {
+            "on": "2026-04-24",
+            "instrument": "R",
+            "quantity": "0",
+            "cost_trading": "0"
+          }
+        ],
+        "cash": [
+          {
+            "on": "2026-04-20",
+            "currency": "DKK",
+            "balance": "-10000"
+          },
+          {
+            "on": "2026-04-21",
+            "currency": "DKK",
+            "balance": "-8800"
+          },
+          {
+            "on": "2026-04-24",
+            "currency": "DKK",
+            "balance": "-9124"
+          }
+        ],
+        "realised": [
+          {
+            "source": "h2",
+            "instrument": "R",
+            "quantity": "100",
+            "proceeds_trading": "1200",
+            "proceeds_settlement": "1200",
+            "cost_trading": "1000",
+            "cost_settlement": "1000",
+            "result_trading": "200",
+            "result_settlement": "200"
+          }
+        ],
+        "not_applied": [],
+        "allocation_gaps": [],
+        "used_allocations": [
+          1
+        ]
+      }
+    }
+  },
+  "us4_redemption_without_entry": {
+    "description": "US4-AS2, US4-AS4: the same sequence without an entry; shares and cash apply, costs are unavailable",
+    "method": "both",
+    "rows": [
+      {
+        "key": "p1",
+        "date": "2026-04-01",
+        "type": "buy",
+        "instrument": "E",
+        "quantity": "100",
+        "price": "100 DKK",
+        "fees": "0 DKK",
+        "amount": "-10000 DKK"
+      },
+      {
+        "key": "g1",
+        "date": "2026-04-20",
+        "type": "transfer_out",
+        "instrument": "E",
+        "quantity": "-100"
+      },
+      {
+        "key": "g2",
+        "date": "2026-04-20",
+        "type": "transfer_in",
+        "instrument": "E",
+        "quantity": "100"
+      },
+      {
+        "key": "g3",
+        "date": "2026-04-20",
+        "type": "transfer_in",
+        "instrument": "R",
+        "quantity": "100"
+      },
+      {
+        "key": "h1",
+        "date": "2026-04-21",
+        "type": "transfer_out",
+        "instrument": "R",
+        "quantity": "-100",
+        "amount": "1200 DKK"
+      },
+      {
+        "key": "h2",
+        "date": "2026-04-21",
+        "type": "corporate_action",
+        "instrument": "R",
+        "quantity": "100",
+        "amount": "1200 DKK"
+      },
+      {
+        "key": "t1",
+        "date": "2026-04-24",
+        "type": "tax_withheld",
+        "instrument": "R",
+        "quantity": "100",
+        "amount": "-324 DKK"
+      }
+    ],
+    "expected": {
+      "both": {
+        "positions": [
+          {
+            "on": "2026-04-19",
+            "instrument": "E",
+            "quantity": "100",
+            "cost_trading": "10000"
+          },
+          {
+            "on": "2026-04-20",
+            "instrument": "E",
+            "quantity": "100",
+            "cost_trading": "unavailable:allocation_missing",
+            "cost_settlement": "unavailable:allocation_missing"
+          },
+          {
+            "on": "2026-04-20",
+            "instrument": "R",
+            "quantity": "100",
+            "cost_trading": "unavailable:allocation_missing",
+            "cost_settlement": "unavailable:allocation_missing"
+          },
+          {
+            "on": "2026-04-21",
+            "instrument": "R",
+            "quantity": "0"
+          },
+          {
+            "on": "2026-04-24",
+            "instrument": "R",
+            "quantity": "0"
+          }
+        ],
+        "cash": [
+          {
+            "on": "2026-04-20",
+            "currency": "DKK",
+            "balance": "-10000"
+          },
+          {
+            "on": "2026-04-21",
+            "currency": "DKK",
+            "balance": "-8800"
+          },
+          {
+            "on": "2026-04-24",
+            "currency": "DKK",
+            "balance": "-9124"
+          }
+        ],
+        "realised": [
+          {
+            "source": "h2",
+            "instrument": "R",
+            "quantity": "100",
+            "proceeds_trading": "1200",
+            "proceeds_settlement": "1200",
+            "cost_trading": "unavailable:allocation_missing",
+            "cost_settlement": "unavailable:allocation_missing",
+            "result_trading": "unavailable:allocation_missing",
+            "result_settlement": "unavailable:allocation_missing"
+          }
+        ],
+        "not_applied": [
+          {
+            "source": "g3",
+            "reason": "allocation_missing"
+          }
+        ],
+        "allocation_gaps": [
+          {
+            "isin": "R",
+            "original_isin": "E",
+            "on": "2026-04-20"
+          }
+        ],
+        "used_allocations": []
+      }
+    }
+  },
+  "us4_event_one_entry": {
+    "description": "US4-AS8: 10 D (1,000) become 10 D2 and 10 R; R gets 0.1, D2 keeps the rest",
+    "method": "both",
+    "allocations": [
+      {
+        "isin": "R",
+        "original_isin": "D",
+        "date": "2026-03-02",
+        "fraction": "0.1"
+      }
+    ],
+    "rows": [
+      {
+        "key": "b1",
+        "date": "2026-01-05",
+        "type": "buy",
+        "instrument": "D",
+        "quantity": "10",
+        "price": "100 DKK",
+        "fees": "0 DKK",
+        "amount": "-1000 DKK"
+      },
+      {
+        "key": "x1",
+        "date": "2026-03-02",
+        "type": "transfer_out",
+        "instrument": "D",
+        "quantity": "-10"
+      },
+      {
+        "key": "x2",
+        "date": "2026-03-02",
+        "type": "transfer_in",
+        "instrument": "D2",
+        "quantity": "10"
+      },
+      {
+        "key": "x3",
+        "date": "2026-03-02",
+        "type": "transfer_in",
+        "instrument": "R",
+        "quantity": "10"
+      }
+    ],
+    "expected": {
+      "both": {
+        "positions": [
+          {
+            "on": "2026-03-01",
+            "instrument": "D",
+            "quantity": "10",
+            "cost_trading": "1000"
+          },
+          {
+            "on": "2026-03-02",
+            "instrument": "D2",
+            "quantity": "10",
+            "cost_trading": "900",
+            "cost_settlement": "900"
+          },
+          {
+            "on": "2026-03-02",
+            "instrument": "R",
+            "quantity": "10",
+            "cost_trading": "100",
+            "cost_settlement": "100"
+          }
+        ],
+        "realised": [],
+        "not_applied": [],
+        "allocation_gaps": [],
+        "incomplete_allocations": [],
+        "used_allocations": [
+          1
+        ]
+      }
+    }
+  },
+  "us4_event_no_entry": {
+    "description": "US4-AS8: no entry for either incoming line",
+    "method": "both",
+    "rows": [
+      {
+        "key": "b1",
+        "date": "2026-01-05",
+        "type": "buy",
+        "instrument": "D",
+        "quantity": "10",
+        "price": "100 DKK",
+        "fees": "0 DKK",
+        "amount": "-1000 DKK"
+      },
+      {
+        "key": "x1",
+        "date": "2026-03-02",
+        "type": "transfer_out",
+        "instrument": "D",
+        "quantity": "-10"
+      },
+      {
+        "key": "x2",
+        "date": "2026-03-02",
+        "type": "transfer_in",
+        "instrument": "D2",
+        "quantity": "10"
+      },
+      {
+        "key": "x3",
+        "date": "2026-03-02",
+        "type": "transfer_in",
+        "instrument": "R",
+        "quantity": "10"
+      }
+    ],
+    "expected": {
+      "both": {
+        "positions": [
+          {
+            "on": "2026-03-01",
+            "instrument": "D",
+            "quantity": "10",
+            "cost_trading": "1000"
+          },
+          {
+            "on": "2026-03-02",
+            "instrument": "D2",
+            "quantity": "10",
+            "cost_trading": "unavailable:allocation_missing",
+            "cost_settlement": "unavailable:allocation_missing"
+          },
+          {
+            "on": "2026-03-02",
+            "instrument": "R",
+            "quantity": "10",
+            "cost_trading": "unavailable:allocation_missing",
+            "cost_settlement": "unavailable:allocation_missing"
+          }
+        ],
+        "realised": [],
+        "not_applied": [
+          {
+            "source": "x2",
+            "reason": "allocation_missing"
+          },
+          {
+            "source": "x3",
+            "reason": "allocation_missing"
+          }
+        ],
+        "allocation_gaps": [
+          {
+            "isin": "D2",
+            "original_isin": "D",
+            "on": "2026-03-02"
+          },
+          {
+            "isin": "R",
+            "original_isin": "D",
+            "on": "2026-03-02"
+          }
+        ],
+        "incomplete_allocations": [],
+        "used_allocations": []
+      }
+    }
+  },
+  "us4_event_incomplete": {
+    "description": "US4-AS9: entries for both, fractions 0.5 and 0.1 do not sum to 1",
+    "method": "both",
+    "allocations": [
+      {
+        "isin": "D2",
+        "original_isin": "D",
+        "date": "2026-03-02",
+        "fraction": "0.5"
+      },
+      {
+        "isin": "R",
+        "original_isin": "D",
+        "date": "2026-03-02",
+        "fraction": "0.1"
+      }
+    ],
+    "rows": [
+      {
+        "key": "b1",
+        "date": "2026-01-05",
+        "type": "buy",
+        "instrument": "D",
+        "quantity": "10",
+        "price": "100 DKK",
+        "fees": "0 DKK",
+        "amount": "-1000 DKK"
+      },
+      {
+        "key": "x1",
+        "date": "2026-03-02",
+        "type": "transfer_out",
+        "instrument": "D",
+        "quantity": "-10"
+      },
+      {
+        "key": "x2",
+        "date": "2026-03-02",
+        "type": "transfer_in",
+        "instrument": "D2",
+        "quantity": "10"
+      },
+      {
+        "key": "x3",
+        "date": "2026-03-02",
+        "type": "transfer_in",
+        "instrument": "R",
+        "quantity": "10"
+      }
+    ],
+    "expected": {
+      "both": {
+        "positions": [
+          {
+            "on": "2026-03-01",
+            "instrument": "D",
+            "quantity": "10",
+            "cost_trading": "1000"
+          },
+          {
+            "on": "2026-03-02",
+            "instrument": "D2",
+            "quantity": "10",
+            "cost_trading": "unavailable:allocation_incomplete",
+            "cost_settlement": "unavailable:allocation_incomplete"
+          },
+          {
+            "on": "2026-03-02",
+            "instrument": "R",
+            "quantity": "10",
+            "cost_trading": "unavailable:allocation_incomplete",
+            "cost_settlement": "unavailable:allocation_incomplete"
+          }
+        ],
+        "realised": [],
+        "not_applied": [
+          {
+            "source": "x2",
+            "reason": "allocation_incomplete"
+          },
+          {
+            "source": "x3",
+            "reason": "allocation_incomplete"
+          }
+        ],
+        "allocation_gaps": [],
+        "incomplete_allocations": [
+          {
+            "original_isin": "D",
+            "on": "2026-03-02"
+          }
+        ],
+        "used_allocations": [
+          1,
+          2
+        ]
+      }
+    }
+  },
+  "us4_event_complete": {
+    "description": "US4-AS9: entries for both, fractions 0.9 and 0.1 sum to 1",
+    "method": "both",
+    "allocations": [
+      {
+        "isin": "D2",
+        "original_isin": "D",
+        "date": "2026-03-02",
+        "fraction": "0.9"
+      },
+      {
+        "isin": "R",
+        "original_isin": "D",
+        "date": "2026-03-02",
+        "fraction": "0.1"
+      }
+    ],
+    "rows": [
+      {
+        "key": "b1",
+        "date": "2026-01-05",
+        "type": "buy",
+        "instrument": "D",
+        "quantity": "10",
+        "price": "100 DKK",
+        "fees": "0 DKK",
+        "amount": "-1000 DKK"
+      },
+      {
+        "key": "x1",
+        "date": "2026-03-02",
+        "type": "transfer_out",
+        "instrument": "D",
+        "quantity": "-10"
+      },
+      {
+        "key": "x2",
+        "date": "2026-03-02",
+        "type": "transfer_in",
+        "instrument": "D2",
+        "quantity": "10"
+      },
+      {
+        "key": "x3",
+        "date": "2026-03-02",
+        "type": "transfer_in",
+        "instrument": "R",
+        "quantity": "10"
+      }
+    ],
+    "expected": {
+      "both": {
+        "positions": [
+          {
+            "on": "2026-03-01",
+            "instrument": "D",
+            "quantity": "10",
+            "cost_trading": "1000"
+          },
+          {
+            "on": "2026-03-02",
+            "instrument": "D2",
+            "quantity": "10",
+            "cost_trading": "900",
+            "cost_settlement": "900"
+          },
+          {
+            "on": "2026-03-02",
+            "instrument": "R",
+            "quantity": "10",
+            "cost_trading": "100",
+            "cost_settlement": "100"
+          }
+        ],
+        "realised": [],
+        "not_applied": [],
+        "allocation_gaps": [],
+        "incomplete_allocations": [],
+        "used_allocations": [
+          1,
+          2
+        ]
+      }
+    }
+  },
+  "us4_event_rest_not_positive": {
+    "description": "US4-AS9, last sentence: D2 has no entry, R takes 0.6 and R2 takes 0.5 of D, so the rest would be negative",
+    "method": "both",
+    "allocations": [
+      {
+        "isin": "R",
+        "original_isin": "D",
+        "date": "2026-03-02",
+        "fraction": "0.6"
+      },
+      {
+        "isin": "R2",
+        "original_isin": "D",
+        "date": "2026-03-02",
+        "fraction": "0.5"
+      }
+    ],
+    "rows": [
+      {
+        "key": "b1",
+        "date": "2026-01-05",
+        "type": "buy",
+        "instrument": "D",
+        "quantity": "10",
+        "price": "100 DKK",
+        "fees": "0 DKK",
+        "amount": "-1000 DKK"
+      },
+      {
+        "key": "x1",
+        "date": "2026-03-02",
+        "type": "transfer_out",
+        "instrument": "D",
+        "quantity": "-10"
+      },
+      {
+        "key": "x2",
+        "date": "2026-03-02",
+        "type": "transfer_in",
+        "instrument": "D2",
+        "quantity": "10"
+      },
+      {
+        "key": "x3",
+        "date": "2026-03-02",
+        "type": "transfer_in",
+        "instrument": "R",
+        "quantity": "10"
+      },
+      {
+        "key": "x4",
+        "date": "2026-03-02",
+        "type": "transfer_in",
+        "instrument": "R2",
+        "quantity": "10"
+      }
+    ],
+    "expected": {
+      "both": {
+        "positions": [
+          {
+            "on": "2026-03-02",
+            "instrument": "D2",
+            "quantity": "10",
+            "cost_trading": "unavailable:allocation_incomplete",
+            "cost_settlement": "unavailable:allocation_incomplete"
+          },
+          {
+            "on": "2026-03-02",
+            "instrument": "R",
+            "quantity": "10",
+            "cost_trading": "unavailable:allocation_incomplete",
+            "cost_settlement": "unavailable:allocation_incomplete"
+          },
+          {
+            "on": "2026-03-02",
+            "instrument": "R2",
+            "quantity": "10",
+            "cost_trading": "unavailable:allocation_incomplete",
+            "cost_settlement": "unavailable:allocation_incomplete"
+          }
+        ],
+        "realised": [],
+        "not_applied": [
+          {
+            "source": "x2",
+            "reason": "allocation_incomplete"
+          },
+          {
+            "source": "x3",
+            "reason": "allocation_incomplete"
+          },
+          {
+            "source": "x4",
+            "reason": "allocation_incomplete"
+          }
+        ],
+        "allocation_gaps": [],
+        "incomplete_allocations": [
+          {
+            "original_isin": "D",
+            "on": "2026-03-02"
+          }
+        ],
+        "used_allocations": [
+          1,
+          2
+        ]
+      }
+    }
+  },
+  "us4_spinoff_with_entry": {
+    "description": "US4-AS10: 10 M held at 1,000; 5 S arrive as a spin-off (corporate_action, no cash) and are sold for 300; entry gives S 0.2 of M",
+    "method": "both",
+    "allocations": [
+      {
+        "isin": "S",
+        "original_isin": "M",
+        "date": "2026-03-02",
+        "fraction": "0.2"
+      }
+    ],
+    "rows": [
+      {
+        "key": "b1",
+        "date": "2026-01-05",
+        "type": "buy",
+        "instrument": "M",
+        "quantity": "10",
+        "price": "100 DKK",
+        "fees": "0 DKK",
+        "amount": "-1000 DKK"
+      },
+      {
+        "key": "sp1",
+        "date": "2026-03-02",
+        "type": "corporate_action",
+        "instrument": "S",
+        "quantity": "5"
+      },
+      {
+        "key": "s1",
+        "date": "2026-03-03",
+        "type": "sell",
+        "instrument": "S",
+        "quantity": "-5",
+        "price": "60 DKK",
+        "fees": "0 DKK",
+        "amount": "300 DKK"
+      }
+    ],
+    "expected": {
+      "both": {
+        "lots": [
+          {
+            "instrument": "M",
+            "source": "b1",
+            "trade_date": "2026-01-05",
+            "remaining_quantity": "10",
+            "remaining_cost_trading": "800",
+            "remaining_cost_settlement": "800"
+          }
+        ],
+        "positions": [
+          {
+            "on": "2026-03-02",
+            "instrument": "M",
+            "quantity": "10",
+            "cost_trading": "800",
+            "cost_settlement": "800"
+          },
+          {
+            "on": "2026-03-02",
+            "instrument": "S",
+            "quantity": "5",
+            "cost_trading": "200",
+            "cost_settlement": "200"
+          },
+          {
+            "on": "2026-03-03",
+            "instrument": "S",
+            "quantity": "0",
+            "cost_trading": "0"
+          }
+        ],
+        "cash": [
+          {
+            "on": "2026-03-03",
+            "currency": "DKK",
+            "balance": "-700"
+          }
+        ],
+        "realised": [
+          {
+            "source": "s1",
+            "instrument": "S",
+            "quantity": "5",
+            "proceeds_trading": "300",
+            "proceeds_settlement": "300",
+            "cost_trading": "200",
+            "cost_settlement": "200",
+            "result_trading": "100",
+            "result_settlement": "100"
+          }
+        ],
+        "not_applied": [],
+        "used_allocations": [
+          1
+        ]
+      }
+    }
+  },
+  "us4_spinoff_without_entry": {
+    "description": "US4-AS10: the same without an entry; S counts, its cost and the sale's result are unavailable, M is unchanged, only the row is listed",
+    "method": "both",
+    "rows": [
+      {
+        "key": "b1",
+        "date": "2026-01-05",
+        "type": "buy",
+        "instrument": "M",
+        "quantity": "10",
+        "price": "100 DKK",
+        "fees": "0 DKK",
+        "amount": "-1000 DKK"
+      },
+      {
+        "key": "sp1",
+        "date": "2026-03-02",
+        "type": "corporate_action",
+        "instrument": "S",
+        "quantity": "5"
+      },
+      {
+        "key": "s1",
+        "date": "2026-03-03",
+        "type": "sell",
+        "instrument": "S",
+        "quantity": "-5",
+        "price": "60 DKK",
+        "fees": "0 DKK",
+        "amount": "300 DKK"
+      }
+    ],
+    "expected": {
+      "both": {
+        "positions": [
+          {
+            "on": "2026-03-02",
+            "instrument": "M",
+            "quantity": "10",
+            "cost_trading": "1000",
+            "cost_settlement": "1000"
+          },
+          {
+            "on": "2026-03-02",
+            "instrument": "S",
+            "quantity": "5",
+            "cost_trading": "unavailable:allocation_missing",
+            "cost_settlement": "unavailable:allocation_missing"
+          },
+          {
+            "on": "2026-03-03",
+            "instrument": "S",
+            "quantity": "0"
+          }
+        ],
+        "cash": [
+          {
+            "on": "2026-03-03",
+            "currency": "DKK",
+            "balance": "-700"
+          }
+        ],
+        "realised": [
+          {
+            "source": "s1",
+            "instrument": "S",
+            "quantity": "5",
+            "proceeds_trading": "300",
+            "proceeds_settlement": "300",
+            "cost_trading": "unavailable:allocation_missing",
+            "cost_settlement": "unavailable:allocation_missing",
+            "result_trading": "unavailable:allocation_missing",
+            "result_settlement": "unavailable:allocation_missing"
+          }
+        ],
+        "not_applied": [
+          {
+            "source": "sp1",
+            "reason": "allocation_missing"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -203,3 +203,43 @@ def test_corporate_sample_keeps_the_direction_of_each_type() -> None:
         ("dividend", True, "5"),
         ("tax_withheld", True, "5"),
     ]
+
+
+def test_nordnet_split_redemption_sample() -> None:
+    """The whole split with redemption, as Nordnet exports it (spec 015, REQ-009)."""
+    result = parsed("nordnet", "transactions", "transactions-split-redemption.csv")
+    expected = json.loads(
+        (SAMPLES / "nordnet/transactions-split-redemption.expected.json").read_text(
+            encoding="utf-8"
+        )
+    )
+
+    assert result.errors == ()
+    assert result.warnings == ()
+    rows = [plain(row) for row in result.rows]
+    assert len(rows) == len(expected)
+    for number, (row, wanted) in enumerate(zip(rows, expected, strict=True)):
+        assert row.keys() == wanted.keys()
+        for field in wanted:
+            assert row[field] == wanted[field], f"row {number}, {field}"
+    # The sequence, worked out from the export: E bought, split in and out on day 1 with
+    # R coming in, R redeemed on day 2 with the cash twice, tax on day 5. Outgoing
+    # quantities are negative
+    assert [
+        (
+            r.trade_date.isoformat(),
+            r.type.value,
+            r.isin,
+            str(r.quantity),
+            str(r.amount.value),
+        )
+        for r in result.rows
+    ] == [
+        ("2026-04-01", "buy", "DK0000000050", "100", "-10000.00"),
+        ("2026-04-20", "transfer_out", "DK0000000050", "-100", "0.00"),
+        ("2026-04-20", "transfer_in", "DK0000000050", "100", "0.00"),
+        ("2026-04-20", "transfer_in", "DK0000000068", "100", "0.00"),
+        ("2026-04-21", "transfer_out", "DK0000000068", "-100", "1200.00"),
+        ("2026-04-21", "corporate_action", "DK0000000068", "100", "1200.00"),
+        ("2026-04-24", "tax_withheld", "DK0000000068", "100", "-324.00"),
+    ]

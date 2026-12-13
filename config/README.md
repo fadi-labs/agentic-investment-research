@@ -62,6 +62,15 @@ Put your own entries in `config/local/instrument_overrides.yaml`. A profile file
 area under `instrument_overrides:` (for example `instruments:` below it in
 `config/profiles/demo.yaml`). Profile and local lists replace the shipped one.
 
+### `cost_allocations.yaml`
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| `entries` | The fraction of the original line's cost that goes to the shares of one split with redemption. Each entry has `isin` (the redemption shares), `original_isin`, `date` (the trade date the redemption shares came in) and `cost_fraction` (above 0 and below 1). `status` lists each event that needs one, with the entry to copy. | `[]` |
+
+Put your own entries in `config/local/cost_allocations.yaml`. A profile file sets the area
+under `cost_allocations:`. Profile and local lists replace the shipped one.
+
 ## Research and data
 
 ### `providers.yaml`
