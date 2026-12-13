@@ -1,0 +1,67 @@
+{
+  "description": "Reference portfolio P of spec 016: base DKK, one account settled in DKK, valuation date V",
+  "valuation_date": "2026-12-11",
+  "base": "DKK",
+  "top_n": 2,
+  "ledger": [
+    {"key": "b1", "date": "2026-01-05", "type": "buy", "instrument": "A", "quantity": "10", "price": "100 DKK", "fees": "29 DKK", "amount": "-1029 DKK"},
+    {"key": "b2", "date": "2026-01-12", "type": "buy", "instrument": "A", "quantity": "10", "price": "120 DKK", "fees": "29 DKK", "amount": "-1229 DKK"},
+    {"key": "s1", "date": "2026-02-02", "type": "sell", "instrument": "A", "quantity": "-5", "price": "130 DKK", "fees": "29 DKK", "amount": "621 DKK"},
+    {"key": "f1", "date": "2026-01-12", "type": "buy", "instrument": "B", "quantity": "10", "price": "50 USD", "fees": "34 DKK", "amount": "-3434 DKK", "fx": "6.80", "direction": "amount_per_price"},
+    {"key": "f2", "date": "2026-02-02", "type": "sell", "instrument": "B", "quantity": "-4", "price": "60 USD", "fees": "35 DKK", "amount": "1645 DKK", "fx": "7.00", "direction": "amount_per_price"},
+    {"key": "e1", "date": "2026-03-02", "type": "buy", "instrument": "E", "quantity": "10", "price": "100 EUR", "amount": "-7450 DKK", "fx": "7.45", "direction": "amount_per_price"},
+    {"key": "d1", "date": "2026-03-10", "type": "dividend", "instrument": "B", "amount": "195 DKK"},
+    {"key": "t1", "date": "2026-03-10", "type": "tax_withheld", "instrument": "B", "amount": "-29.25 DKK"}
+  ],
+  "instruments": {
+    "A": {"isin": "DK0000000019", "mic": "XCSE", "currency": "DKK", "name": "Synthetic A", "type": "stock", "sector": "Industrials", "country": "DK"},
+    "B": {"isin": "US0000000010", "mic": "XNAS", "currency": "USD", "name": "Synthetic B", "type": "stock", "sector": "Technology", "country": "US"},
+    "E": {"isin": "IE0000000145", "mic": "XETR", "currency": "EUR", "name": "Synthetic E", "type": "etf", "etf_kind": "broad", "sector": null, "country": "IE"}
+  },
+  "prices": [
+    {"instrument": "A", "as_of": "2026-12-11", "close": "140", "currency": "DKK", "source": "eodhd"},
+    {"instrument": "B", "as_of": "2026-12-11", "close": "55", "currency": "USD", "source": "eodhd"},
+    {"instrument": "E", "as_of": "2026-12-11", "close": "110", "currency": "EUR", "source": "eodhd"}
+  ],
+  "rates": [
+    {"base": "USD", "quote": "DKK", "as_of": "2026-12-11", "rate": "6.50", "source": "frankfurter"},
+    {"base": "EUR", "quote": "DKK", "as_of": "2026-12-11", "rate": "7.46", "source": "frankfurter"}
+  ],
+  "expected": {
+    "us1_as1": {
+      "quantity": {"A": "15", "B": "6", "E": "10"},
+      "value_trading": {"A": "2100", "B": "330", "E": "1100"},
+      "value_base": {"A": "2100", "B": "2145", "E": "8206"},
+      "portfolio": "12451"
+    },
+    "us2_as1": {"A": "2100/12451", "B": "2145/12451", "E": "8206/12451"},
+    "us2_as2": {"A": "16.86", "B": "17.23", "E": "65.91"},
+    "us2_as3": {
+      "portfolio": "10306",
+      "left_out": 1,
+      "weights": {"A": "2100/10306", "E": "8206/10306"}
+    },
+    "us3_as1": {
+      "cost_base": {"A": "1693.5", "B": "2060.4", "E": "7450"},
+      "unrealised": {"A": "406.5", "B": "84.6", "E": "756"},
+      "unrealised_pct": {"A": "24.00", "B": "4.11", "E": "10.15"},
+      "total_unrealised": "1247.1",
+      "total_cost": "11203.9",
+      "total_pct": "11.13"
+    },
+    "us3_as2": {"realised": {"A": "56.5", "B": "271.4"}, "total": "327.9"},
+    "us3_as3": {"trading_fees": {"A": "87", "B": "69", "E": "0"}, "total": "156"},
+    "us3_as4": {"gross": "195", "tax_withheld": "29.25", "net": "165.75"},
+    "us4_as1": {"DKK": "2100/12451", "USD": "2145/12451", "EUR": "8206/12451", "display": {"DKK": "16.86", "USD": "17.23", "EUR": "65.91"}},
+    "us4_as2": {
+      "sector": {"Industrials": "16.86", "Technology": "17.23", "unknown": "65.91"},
+      "geography": {"DK": "16.86", "US": "17.23", "IE": "65.91"}
+    },
+    "us4_as3": {"top_2": "83.13", "top_5": "100.00", "top_5_covers": 3},
+    "us4_as4": {"effective": "2.03"},
+    "us5_as1": {"B": {"price_effect": "183.6", "currency_effect": "-99"}},
+    "us5_as2": {"E": {"price_effect": "745", "currency_effect": "11"}},
+    "us5_as3": {"A": {"price_effect": "406.5", "currency_effect": "0"}},
+    "us5_as4": {"price_effect": "1335.1", "currency_effect": "-88", "unrealised": "1247.1"}
+  }
+}

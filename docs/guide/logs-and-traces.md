@@ -13,6 +13,8 @@ To see fewer lines, set `AIR_LOGGING__LEVEL=WARNING` in `.env`. The first line, 
 uv run agentic-investment-research config show 2>$null
 ```
 
+The portfolio valuation in `status` writes one `portfolio_valued` line, with four counts and nothing else: `accounts`, `holdings`, `unavailable` and `stale`. The command's span carries the same counts. A valuation that fails writes `unexpected_error` with the error type only, and `status` still exits as before.
+
 ## Tracing
 
 Tracing is off by default. Turn it on in `.env`:

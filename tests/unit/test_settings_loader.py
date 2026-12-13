@@ -1459,7 +1459,7 @@ LOG_FIELDS = (
     "settings_hash, settings_version, duration_ms, outcome, instruments, "
     "instruments_new, instruments_completed, instruments_unresolved, links_changed, "
     "skipped, isin_gaps, provider, reason, attempt, requests, fetched, unchanged, "
-    "not_fetched, failed, backfilled, extended, pending, split_lists, splits_signalled, computed, unavailable, already_stored, accounts, transactions, not_applied, flagged, matched, error_type"
+    "not_fetched, failed, backfilled, extended, pending, split_lists, splits_signalled, computed, unavailable, already_stored, accounts, transactions, not_applied, flagged, matched, holdings, stale, error_type"
 )
 REQUIRED_LOG_FIELDS = [
     "timestamp",

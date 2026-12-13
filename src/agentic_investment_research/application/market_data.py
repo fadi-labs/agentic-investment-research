@@ -1716,14 +1716,17 @@ def _sessions_since(
     return calendars.closes_between(calendar, _end_of_day(as_of), now)
 
 
-def _freshness_of(
+def value_freshness(
     calendars: MarketCalendars,
     calendar: str | None,
     as_of: date,
-    now: datetime,
+    until: datetime,
     max_age: int,
 ) -> Freshness:
-    closes = _sessions_since(calendars, calendar, as_of, now)
+    """The freshness of a value dated `as_of`, judged at `until`: now, or the end of a
+    trade date for a conversion at that date (spec 016, research R7). Prices and rates
+    share this one rule."""
+    closes = _sessions_since(calendars, calendar, as_of, until)
     if closes is None:
         return Freshness.STALE  # never shown as current when it cannot be judged
     return freshness(closes, max_age)
@@ -1781,7 +1784,7 @@ def market_data_status(
                 freshness=(
                     Freshness.MISSING
                     if value is None
-                    else _freshness_of(
+                    else value_freshness(
                         calendars,
                         config.calendars.get(target.market),
                         value.as_of,
@@ -1820,7 +1823,7 @@ def market_data_status(
                 freshness=(
                     Freshness.MISSING
                     if found is None
-                    else _freshness_of(
+                    else value_freshness(
                         calendars,
                         config.fx_calendar,
                         found.as_of,

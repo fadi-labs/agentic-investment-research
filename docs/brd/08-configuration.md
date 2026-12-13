@@ -307,7 +307,7 @@ These settings can only narrow what is sent; fields outside the allowlist in brd
 | `reports.format` | [markdown, html] |
 | `reports.disclaimer` | "Research and decision support only. This is not financial or tax advice, and results are not guaranteed. You make your own investment decisions." |
 | `logging.level` | INFO |
-| `logging.allowed_fields` | [timestamp, level, logger, event, run_id, correlation_id, command, profile, settings_hash, settings_version, duration_ms, outcome, instruments, instruments_new, instruments_completed, instruments_unresolved, links_changed, skipped, isin_gaps, accounts, transactions, not_applied, flagged, matched, provider, reason, attempt, requests, fetched, unchanged, not_fetched, failed, backfilled, extended, pending, split_lists, splits_signalled, computed, unavailable, already_stored, error_type, error_location] (explicit allow-list; can only narrow the field table below) |
+| `logging.allowed_fields` | [timestamp, level, logger, event, run_id, correlation_id, command, profile, settings_hash, settings_version, duration_ms, outcome, instruments, instruments_new, instruments_completed, instruments_unresolved, links_changed, skipped, isin_gaps, accounts, transactions, not_applied, flagged, matched, holdings, stale, provider, reason, attempt, requests, fetched, unchanged, not_fetched, failed, backfilled, extended, pending, split_lists, splits_signalled, computed, unavailable, already_stored, error_type, error_location] (explicit allow-list; can only narrow the field table below) |
 | `logging.tracing.exporter` | none (or console, otlp) |
 | `logging.tracing.otlp_endpoint` | http://localhost:4318/v1/traces (http or https address without user name, password, query or fragment) |
 | `logging.tracing.otlp_timeout_seconds` | 5 (whole number, 1 or more) |
@@ -334,11 +334,14 @@ These settings can only narrow what is sent; fields outside the allowlist in brd
 | `skipped` | 1 when resolution found nothing changed and wrote nothing, else 0 | |
 | `isin_gaps` | Whole number, 0 to 1,000,000: the rows of a file held back by `import` for a missing, invalid or ambiguous ISIN (on `import_file_held`), and the total of the run (in the `import` span). Never a name, ticker, ISIN or file name | |
 | `accounts`, `transactions`, `not_applied`, `flagged`, `matched` | Whole numbers, 0 to 1,000,000: the counts of one `status` run's positions section (`positions_reconciled`): accounts, ledger rows, rows not fully applied, flagged holdings and matching holdings. Never an instrument, quantity, price, amount, cost, result or account number | |
+| `holdings`, `stale` | Whole numbers, 0 to 1,000,000: with `accounts` and `unavailable`, the counts of one `status` run's portfolio valuation (`portfolio_valued`, spec 016): accounts, holdings valued, figures that are unavailable and values that are stale. Never a reason, instrument, quantity, price, rate, value, weight or return | |
 | `provider` | `twelvedata`, `eodhd`, `frankfurter` or `holdings_export`: the source of a market data event | |
 | `reason` | The reason of a failed or skipped request, from a fixed list in code (`timeout`, `rate_limit`, `no_api_key` and so on) | |
 | `attempt`, `requests`, `fetched`, `unchanged`, `not_fetched`, `failed` | Whole numbers, 0 to 1,000,000: the attempt number of a request (`market_data_request`, DEBUG) and the counts of one source in one update (`market_data_updated`). Never a symbol, ISIN, name, price or address | |
 | `backfilled`, `extended`, `pending`, `split_lists`, `splits_signalled`, `computed`, `unavailable`, `already_stored` | Whole numbers, 0 to 1,000,000: the counts of one provider's histories (`price_history_updated`) and of the indicator values of one update (`indicators_computed`). Never a name, symbol, price, volume, split ratio or indicator value | |
 | `error_type` | Class name of a real exception | |
 | `error_location` | Module and line number of the last step in the app's own code | |
+
+The log fields are settings version 11 (spec 016 added `holdings` and `stale`). An older `logging.allowed_fields` list stays valid and simply leaves the two out.
 
 Besides these fields, a trace has only its name, ids, start and end time, kind and status, a fixed service name, and the name, language and version of the tracing library.

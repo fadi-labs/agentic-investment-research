@@ -39,6 +39,8 @@ Event = Literal[
     "indicators_computed",
     # Spec 015: one per `status` run with an account, with counts only
     "positions_reconciled",
+    # Spec 016: one per `status` run with an account, with counts only
+    "portfolio_valued",
 ]
 Command = Literal[
     "import",
@@ -103,6 +105,8 @@ COUNT_FIELDS: tuple[LogFieldName, ...] = (
     "not_applied",
     "flagged",
     "matched",
+    "holdings",
+    "stale",
     "duration_ms",
 )
 _MAX_COUNT = 1_000_000  # not a setting: the largest number that is taken for a count

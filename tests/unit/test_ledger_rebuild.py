@@ -43,10 +43,12 @@ from tests.ledger_helpers import (
     R,
     S,
     build,
+    case_entries,
     config,
     day,
     entry,
     exact_sum,
+    load_cases,
     reasons,
 )
 
@@ -1756,3 +1758,42 @@ def test_event_entries_that_sum_to_one_lose_nothing_when_the_cost_does_not_divid
         costs.append(state.cost_trading.value)
     assert exact_sum(costs) == 200
     assert result.not_applied == ()
+
+
+# `cash_only`: the rows applied to cash only, for the fees of spec 016 (research R9)
+
+
+def test_cash_only_lists_exactly_the_paired_rows_of_a_cancelled_buy() -> None:
+    case = load_cases()["us3_cancelled_buy"]
+
+    result = build(case_entries(case))
+
+    assert result.cash_only == frozenset({"c1", "c2"})
+
+
+def test_cash_only_lists_exactly_the_paired_rows_of_a_dividend_reversal() -> None:
+    case = load_cases()["us3_dividend_reversal"]
+
+    result = build(case_entries(case))
+
+    # The buy `v0` is an ordinary trade
+    assert result.cash_only == frozenset({"v1", "v2"})
+
+
+def test_cash_only_lists_an_unpaired_reversal_and_an_unpaired_cancellation() -> None:
+    rows = [
+        cancelled_buy("o1", "2026-03-02", False),
+        cancelled_buy("r2", "2026-03-05", True, ref=("N9",)),
+    ]
+
+    assert build(rows).cash_only == frozenset({"o1", "r2"})
+
+
+def test_cash_only_does_not_list_an_ordinary_buy() -> None:
+    result = build([buy("b0", "2026-01-05")])
+
+    assert result.cash_only == frozenset()
+
+
+def test_cash_only_is_empty_without_rows() -> None:
+    assert build([]).cash_only == frozenset()

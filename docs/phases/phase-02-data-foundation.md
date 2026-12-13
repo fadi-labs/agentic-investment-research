@@ -34,7 +34,7 @@ Filings, announcements, news and agents. This also leaves out:
 | 4 | Prices and FX | FR-010 to FR-014 | 3, Phase 1 slice 7 | done | [012](../../specs/012-prices-fx/) |
 | 5 | Price history and technical indicators | FR-024 to FR-026 | 4 | done | [013](../../specs/013-price-history-technicals/) |
 | 6 | Ledger rebuild, lots and cost basis | FR-052, FR-053 | 3 | done | [015](../../specs/015-ledger-rebuild-cost-basis/) |
-| 7 | Valuation, exposure and concentration | FR-020, FR-021, FR-054 | 4, 6 | planned | |
+| 7 | Valuation, exposure and concentration | FR-020, FR-021, FR-054 | 4, 6 | done | [016](../../specs/016-valuation-exposure-concentration/) |
 | 8 | Policy checks and purchase simulation | FR-022, FR-023 (purchases) | 5, 7 | planned | |
 
 Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status` starts in slice 2 and each later slice adds its own section. Everything `status` prints is local terminal output: the logging rules from Phase 1 still keep holdings, quantities, values and account numbers out of logs and traces.

@@ -125,6 +125,7 @@ def test_status_on_the_demo_portfolio_prints_a_result_for_each_account(
     code, output = status(imported, monkeypatch, capsys)
 
     _, _, section = output.partition("Positions and reconciliation")
+    section = section.partition("Portfolio valuation")[0]
     print(section)
     assert code == 0
     assert section.startswith(" (cost basis: average; not a tax calculation)\n")
@@ -147,6 +148,8 @@ def test_status_on_an_empty_database_says_nothing_to_reconcile_and_succeeds(
     assert output.endswith(
         "Positions and reconciliation (cost basis: average; not a tax calculation)\n"
         "  nothing to reconcile\n"
+        "Portfolio valuation (base DKK, valued 2026-10-05; not a tax calculation)\n"
+        "  nothing to value\n"
     )
 
 
@@ -185,6 +188,7 @@ def test_the_split_with_redemption_is_listed_to_fix_until_an_entry_is_given(
 
     _, output = status(resolving, monkeypatch, capsys)
     _, _, before = output.partition("Positions and reconciliation")
+    before = before.partition("Portfolio valuation")[0]
 
     assert "  To fix\n" in before
     assert '"' in before.partition("  To fix\n")[2]
@@ -198,6 +202,7 @@ def test_the_split_with_redemption_is_listed_to_fix_until_an_entry_is_given(
     given = reloaded(root, loaded, ENTRY)
     _, output = status(given, monkeypatch, capsys)
     _, _, after = output.partition("Positions and reconciliation")
+    after = after.partition("Portfolio valuation")[0]
 
     assert "To fix" not in after
     assert "allocation_missing" not in after

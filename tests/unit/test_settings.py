@@ -1,18 +1,22 @@
 import hashlib
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 from typing import Annotated, Any
 
 import pytest
+import yaml
 from pydantic import Field, SecretStr, ValidationError
 
 from agentic_investment_research.application.broker_mapping import BrokerMapping
 from agentic_investment_research.application.settings import (
+    SETTINGS_VERSION,
     LoadedMapping,
     masked,
     settings_hash,
 )
 from agentic_investment_research.application.settings_models import (
+    LOG_FIELDS,
     Settings,
     SettingsModel,
 )
@@ -89,6 +93,21 @@ def changed(values: Values, setting: str, value: object) -> Values:
 
 def test_documented_values_are_accepted(documented: Values) -> None:
     assert Settings.model_validate(documented).model_dump(by_alias=True) == documented
+
+
+def test_the_settings_version_counts_the_valuation_log_fields() -> None:
+    # Spec 016 added the log fields `holdings` and `stale`
+    assert SETTINGS_VERSION == 11
+
+
+def test_the_shipped_logging_file_allows_the_valuation_counts() -> None:
+    shipped = yaml.safe_load(Path("config/logging.yaml").read_text(encoding="utf-8"))
+
+    assert {"holdings", "stale"} <= set(shipped["allowed_fields"])
+    assert shipped["allowed_fields"].index("holdings") == (
+        shipped["allowed_fields"].index("matched") + 1
+    )
+    assert set(shipped["allowed_fields"]) <= set(LOG_FIELDS)
 
 
 @pytest.mark.parametrize(
