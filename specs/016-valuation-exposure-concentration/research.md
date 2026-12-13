@@ -200,9 +200,9 @@ The CLI only formats what these give.
 The to-fix items, one per holding and reason, in that enum order, say what to do:
 
 - **`price_missing`**: the routed price source for the instrument's market (`providers.prices.routing`), and that `import` fetches prices;
-- **`fx_rate_missing`**: the pair, for example `USD/DKK`, and that `import` fetches rates;
+- **`fx_rate_missing`**: the pair, for example `USD/DKK`, and that `import` fetches rates. For income converted at a trade date the item is separate from any holding item and names the oldest trade date without a rate; because `import` fetches only the latest rate, it says the amounts stay left out instead of pointing at `import`. The only other reason for income, `currency_not_configured`, merges with the holding item for the same instrument and reason, because the fix is the same; an instrument with income but no holding gets its own item;
 - **`currency_not_configured`**: add the currency to `portfolio.currencies`;
-- **`cost_unavailable`**: the rebuild's reason, and a pointer to `Positions and reconciliation`;
+- **`cost_unavailable`**: the rebuild's reason, and a pointer to `Positions and reconciliation`. A known cost of 0 has no rebuild reason; its item says which cost is 0 and names only the figures it makes unavailable (contracts/cli.md);
 - **`cost_not_in_base`**: that the cost was settled in another currency;
 - **`mixed_currency`**: that the accounts hold the instrument at costs in different currencies.
 

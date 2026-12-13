@@ -65,7 +65,7 @@ Plain frozen dataclasses on `Decimal`, in `domain/`. Nothing is stored (research
 | Name | Fields | Rules |
 | --- | --- | --- |
 | `IncomeRow` | `account_id`, `kind` (`realised`, `dividend`, `tax_withheld`, `trading_fee`, `fee_row`), `instrument: Identity \| None`, `trade_date`, `amount: Amount \| Missing` | Built from one `Rebuild` and its entries by `income_rows(entries, rebuilt, on)` (R9, R10). The signs are already turned: costs are positive |
-| `IncomeLine` | `instrument: Identity \| None`, `realised`, `dividends`, `tax_withheld`, `trading_fees`: each `Money` with its `Coverage` | Per instrument, closed positions included (US3.7). `instrument = None` is the line `not linked to an instrument` |
+| `IncomeLine` | `instrument: Identity \| None`, `realised`, `dividends`, `tax_withheld`, `trading_fees`: each `Money` with its `Coverage`; `stale_rates: tuple[StaleRate, ...]` (per currency, the oldest stale rate that converted an amount of the line; `StaleRate` is `currency` and `as_of`); `net_dividends` is gross dividends less tax withheld | Per instrument, closed positions included (US3.7). `instrument = None` is the line `not linked to an instrument` |
 | `IncomeSummary` | `lines: tuple[IncomeLine, ...]`, `fee_rows: Money` and its coverage, `totals: IncomeLine` | Totals in the base currency. Each amount is converted at its trade date's rate (`RateBook.to_base`), or left out and counted (US3.6) |
 | `income_rows(entries, rebuilt, on) -> tuple[IncomeRow, ...]` | Uses `rebuilt.cash_only` to leave paired and unpaired cancelled trades out of the trading fees (R9) |
 

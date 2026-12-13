@@ -30,8 +30,8 @@ Portfolio valuation (base DKK, valued 2026-12-13; not a tax calculation)
   Exposure by instrument  "Synthetic E" 65.91%  "Synthetic B" 17.23%  "Synthetic A" 16.86%
   Concentration  top 5 weight 100.00% (covers 3 holdings)  effective holdings 2.03
   Income since the first transaction
-    "Synthetic A"  realised 56.50  dividends 0.00  tax withheld 0.00  trading fees 87.00
-    "Synthetic B"  realised 271.40  dividends 195.00  tax withheld 29.25  trading fees 69.00
+    "Synthetic A"  realised 56.50  dividends 0.00  tax withheld 0.00  net dividends 0.00  trading fees 87.00
+    "Synthetic B"  realised 271.40  dividends 195.00  tax withheld 29.25  net dividends 165.75  trading fees 69.00
     Total  realised 327.90  dividends 195.00  tax withheld 29.25  net dividends 165.75  trading fees 156.00  fee rows 0.00
   1 value is stale
 ```
@@ -66,7 +66,7 @@ A figure that is unavailable prints `unavailable (<reason>)`, never 0 or blank (
 
 ### Income
 
-Per instrument, closed positions included. Then a `not linked to an instrument` line when such rows exist, then the total. Figures are in the base currency, and costs are positive (research R9). A figure that leaves out amounts adds `(<k> left out)`.
+Per instrument, closed positions included, each with realised return, dividends, tax withheld, net dividends and trading fees (US3.4). Then a `not linked to an instrument` line when such rows exist, then the total. Figures are in the base currency, and costs are positive (research R9). A figure that leaves out amounts adds `(<k> left out)`. A line whose amounts were converted with a stale rate at their trade dates ends with `stale (rate <currency> <oldest stale as-of date>)`, and those values count in the stale count (US7.4). A line converted from several currencies repeats the mark once per currency, in currency order: `stale (rate EUR <date>)  stale (rate USD <date>)`.
 
 ### Stale count and To fix
 
@@ -83,7 +83,14 @@ Per instrument, closed positions included. Then a `not linked to an instrument` 
       add SEK to portfolio.currencies, then run `import`
     "Synthetic D"  cost_unavailable
       cost_unknown: see Positions and reconciliation
+    "Synthetic F"  cost_unavailable
+      the cost is 0, so the purchase rate, the price and currency effects and the unrealised percentage cannot be worked out
+    "Synthetic E"  income fx_rate_missing
+      no EUR/DKK rate on or before 2020-01-10, the oldest income date without one; `import` fetches only the latest rate, so these amounts stay left out of the income figures
 ```
+
+- A holding item and an income item for the same instrument and pair are separate items. Income items follow the holding items, one per instrument and currency, and name the oldest trade date without a rate, not the valuation date.
+- A cost of 0 gives one `cost_unavailable` item for the holding, covering every figure it makes unavailable. The text names only those figures, in this order: the purchase rate, the price and currency effects, the unrealised percentage. The example shows a holding where the trading and settlement costs are both 0. A 0 trading cost alone makes the purchase rate and the effects unavailable. A 0 settlement cost alone makes the unrealised percentage unavailable. Each cost that is 0 is named (`the cost is 0`, `the trading cost is 0`, `the settlement cost is 0`). In the base currency only the unrealised percentage rests on the cost, so a cost of 0 there says `the cost is 0, so the unrealised percentage cannot be worked out`.
 
 ### Number formats
 
@@ -95,7 +102,7 @@ Per instrument, closed positions included. Then a `not linked to an instrument` 
 
 ### Empty and failure cases
 
-- **Nothing to value**: no account has a rebuilt position or cash (US1.9, US7.7). The heading is followed by `  nothing to value`, and the command succeeds.
+- **Nothing to value**: no account has a rebuilt position or cash (US1.9, US7.7). The heading is followed by `  nothing to value`, and the command succeeds. When income exists (realised results, dividends or fees, for example after every position was sold), the `Income since the first transaction` block, the stale count and `To fix` still follow; the holdings, exposure and concentration lines are left out.
 - **A failure of the section**: it prints `Valuation could not be computed.` under the heading. It is logged as `unexpected_error` with the error type only, and it does not change the exit code.
 - **No writes and no fetches**: `status` never writes, and never fetches for this section.
 
