@@ -139,3 +139,7 @@ The [roadmap](docs/roadmap.md) has the full scope, including optional extensions
 | [Reference](docs/guide/reference.md) | Status, all commands, limitations, configuration, data sources, paid providers |
 
 To develop it, see [Contributing](CONTRIBUTING.md) and the [design documents](docs/README.md).
+
+## License
+
+[MIT](LICENSE)
