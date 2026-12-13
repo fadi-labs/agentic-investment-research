@@ -60,7 +60,7 @@ Use a chat agent to explore an investment idea. Use this project to evaluate it 
 | 🔀 | **Splits and spin-offs** | Applies splits, and asks you for the cost fraction of a split with redemption or a spin-off instead of guessing it |
 | 🏷️ | **Instrument overrides** | Fill in the ISIN, exchange or type an export leaves out. `status` prints the entry to copy |
 | 💰 | **Valuation** | Value, weights, exposure, concentration, currency effect and income, in your base currency |
-| 📄 | **Status report** | `status --report` saves it all as a Markdown file on your machine |
+| 📄 | **Status report** | `status --report` saves it as Markdown to `data/reports/status.md`, which git ignores |
 
 **Market data**
 
@@ -114,7 +114,7 @@ accounts:
 - **Markets:** prices are fetched only for US exchanges and Copenhagen, for stocks and ETFs, in DKK, USD and EUR by default. Other holdings keep the price from your last broker export.
 - **End-of-day only:** no intraday prices.
 - **Free data plan:** 20 requests a day, about 20 instruments, and one year of price history. The data is for your personal use only.
-- **Manual exports:** there is no broker connection, and only a Nordnet mapping ships. Export again when your holdings change.
+- **Manual exports:** there is no broker connection, and only a Nordnet mapping ships: export holdings and transactions as two CSV files. The first time, export all transactions from the account's start; later exports may overlap, as rows already stored are skipped. Export again when your holdings change.
 - **On demand:** nothing runs in the background, so there are no alerts.
 - **Research only:** it never places trades. This one stays.
 
