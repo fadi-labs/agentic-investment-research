@@ -1,6 +1,6 @@
 # How it works
 
-This page describes what works today: the import of broker exports, instruments, end-of-day prices and FX rates, and price history with technical indicators (Phase 2, slices 1 to 5). Cost basis, valuation, policy checks and the AI research come later; see the [roadmap](../roadmap.md).
+This page describes what works today: the import of broker exports, instruments, end-of-day prices and FX rates, and price history with technical indicators, and the positions, cost basis and valuation built on them (Phase 2, slices 1 to 7). Policy checks and the AI research come later; see the [roadmap](../roadmap.md).
 
 Nothing runs in the background. Data is fetched only when you run `import`, and `status` only reads what is stored.
 

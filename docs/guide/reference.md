@@ -1,0 +1,141 @@
+# Reference
+
+Status, commands, limits, configuration, data sources, paid providers and security in one place. Back to the [README](../../README.md).
+
+## Status
+
+The project is built in phases ([roadmap](../roadmap.md)). The foundation and most of the data layer work today. The AI research does not exist yet.
+
+| Area | Status |
+| --- | --- |
+| Settings, database, logging, Docker stack (Phase 1) | Works |
+| Broker import, instruments, end-of-day prices and FX rates, price history and technical indicators (Phase 2, slices 1 to 5) | Works |
+| Cost basis, reconciliation, valuation, exposure and concentration (Phase 2, slices 6 and 7) | Works |
+| Policy checks and purchase simulation (Phase 2, slice 8) | Planned |
+| AI research, portfolio-aware assessment, `run` workflow, reports, track record (Phases 3 to 5) | Planned |
+
+## Commands
+
+| Command | What it does | Status |
+| --- | --- | --- |
+| `health` | Checks the settings, the database and which API keys are set | Works |
+| `config show` | Prints the settings in use, with secrets masked | Works |
+| `import` | Reads new broker exports, resolves instruments, fetches prices, price history and FX rates, and computes the indicators | Works |
+| `status` | Shows imports, instruments to fix, market data freshness, price history, reconciliation and the portfolio's valuation; `--report` also saves it as Markdown | Works |
+| `run` | What changed since my last run, and does it matter to me? | Planned |
+| `allocate 10000` | I have cash. Where should it go? | Planned |
+| `sell-check <holding>` | Should I sell some or all of this holding? | Planned |
+| `report`, `scorecard` | Reports and the track record of past recommendations | Planned |
+
+Run each one as `uv run agentic-investment-research <command>`. `run`, `allocate` and `sell-check` will first import new broker files and fetch the latest prices and news. Nothing runs in the background: data is fetched only when you run a command. A planned command says that it is not implemented yet and exits with code 1.
+
+## Current limitations
+
+**Markets and instruments**
+
+- Prices are fetched only for the US exchanges (NYSE, Nasdaq, NYSE Arca, NYSE American) and Copenhagen. Holdings on other markets, such as Xetra, keep the price from your last broker export, and have no price history or indicators.
+- Only stocks and ETFs are covered (`markets.instrument_types`). The accepted currencies are DKK, USD and EUR by default (`portfolio.currencies`).
+- Prices are end-of-day closes, never intraday. FX rates are the ECB's daily reference rates.
+
+**Free data plans**
+
+- EODHD's free plan allows 20 requests a day across all US and Copenhagen instruments. That is enough for about 20 instruments a day; beyond that, watchlist names take turns and show as stale in between.
+- Its price history goes back one year (about 249 sessions), below the default window of 260. Such histories show as `limited`, and an indicator that needs more sessions stays `unavailable` until the history grows. A new instrument takes one extra request for its split list, so a large watchlist needs a few days to fill.
+- The data is for your personal use only: no sharing, publishing or business use.
+
+**Broker exports**
+
+- There is no connection to your broker. You download the exports yourself, and export again after a buy, sell or other change in quantity.
+- Only a Nordnet mapping ships. Another broker needs a mapping file, written once, with no code ([Broker mappings](importing.md#broker-mappings)).
+- Exports often leave out details the app needs, such as an ISIN, an exchange or the instrument type. The app never guesses: a row without an ISIN holds back its whole file, and `status` lists what is missing with an entry to copy into `config/local/instrument_overrides.yaml` ([Fixing unresolved instruments](importing.md#fixing-unresolved-instruments)).
+- A Nordnet holdings export has no date, so `import` asks for one.
+
+**Not built yet**
+
+- No policy checks or purchase simulation yet (rest of Phase 2), and no time-weighted returns or risk measures (Phase 4).
+- The indicators are computed and stored, but not shown yet: the research agents use them from Phase 3.
+- No AI research, news, filings or recommendations yet (Phases 3 to 5).
+- Models will run only through Azure AI Foundry at first ([Paid providers and other models](#paid-providers-and-other-models)).
+
+**By design**
+
+- One user on one machine. Nothing runs in the background, so there are no alerts: data is fetched only when you run a command.
+- It never places trades.
+
+[How it works](how-it-works.md) explains each limit and what happens when data is missing.
+
+## Configuration
+
+The defaults are in `config/*.yaml`. You change them without touching those files. Each source below overrides the ones above it:
+
+1. Defaults, `config/<area>.yaml`
+2. Profile (`dev`, `test`, `demo` or `prod`), `config/profiles/<profile>.yaml`
+3. Your own values, `config/local/<area>.yaml` (git-ignored)
+4. `.env` (git-ignored) and environment variables, such as `AIR_POLICY__MAX_SINGLE_STOCK_WEIGHT=0.05`
+
+API keys and passwords go only in `.env`. Any mistake stops every command with a message that says what to fix.
+
+| Group | What it controls | Main defaults | Used today |
+| --- | --- | --- | --- |
+| `portfolio` | Your accounts, base currency, accepted currencies, default sleeve per instrument type | `DKK`; `[DKK, USD, EUR]`; no accounts | Yes |
+| `brokers` | Enabled broker mappings, import folders, file size limit, account hash key | `[nordnet]`; `data/imports`; 20 MB | Yes |
+| `instrument_overrides` | Your fixes for instruments the exports leave incomplete: ISIN, exchange, type, provider symbols | none | Yes |
+| `markets` | Research markets, trading calendars, time zone, benchmark per exchange ([how](watchlist-and-benchmarks.md)) | Copenhagen and the US exchanges; no benchmarks | Yes |
+| `watchlist` | Instruments you follow but do not hold | empty, at most 40 | Yes |
+| `providers` | Price provider per market, FX provider, rate limits, timeouts, cache lifetimes | EODHD for the US and Copenhagen; Frankfurter for FX | Yes |
+| `policy` | Your investment rules: position caps, sleeves, review triggers, data freshness | 7% per stock; 15% per narrow ETF; data at most 1 trading day old | Freshness only |
+| `database` | PostgreSQL address, database name per profile, timeouts | `127.0.0.1:5432` | Yes |
+| `logging` | Log level, allowed log fields, tracing | `INFO`; tracing off | Yes |
+| `retention` | How long imported files, reports and backups are kept | Imported files and reports 365 days; backups 14 | Imported files |
+| `technicals` | Price history length and technical indicators | 260 trading days; SMA, EMA, MACD, RSI, ATR | History and indicators; triggers planned |
+| `analytics` | Cost-basis method, risk window, return periods | average cost; 252 days | Cost basis, reconciliation and concentration; risk and returns planned |
+| `rules` | Events that make a holding worth a look | 5% daily move | Planned |
+| `models` | Azure AI Foundry models per agent, limits, sign-in | `gpt-5-mini` for research | `health` only |
+| `privacy` | Which relative position data models may see (can only be narrowed) | all allowed fields | Planned |
+| `guardrails` | Content filters and prompt-attack protection | medium severity; attacks blocked | Planned |
+| `evaluation` | Quality checks of the AI output | groundedness, relevance, coherence | Planned |
+| `budget` | Monthly cost caps for models and data | 50 DKK each | Planned |
+| `track_record` | How past recommendations are scored | 5, 20 and 60 trading days | Planned |
+| `reports` | Report folder and formats | `data/reports`; Markdown and HTML | Planned |
+
+- [Configuration guide](configuration.md): profiles, precedence and how to write values.
+- [Configuration reference](../../config/README.md): every setting with its description and default.
+
+## Data sources
+
+| Source | Used for | API key | Free-plan limit | Status |
+| --- | --- | --- | --- | --- |
+| Your broker's exports | Holdings, transactions, and prices of instruments outside the routed markets (such as Xetra) | — | As fresh as your last export | Works (Nordnet mapping ships) |
+| [EODHD](https://eodhd.com/) | End-of-day prices and price history for the US exchanges and Copenhagen, split lists, symbol search | Yes | 20 requests a day, 1 year of history | Works |
+| [Frankfurter](https://frankfurter.dev/) | Daily ECB FX rates | No | No published quota | Works |
+| [Twelve Data](https://twelvedata.com/) | End-of-day prices for a market you route to it | Yes | Free plan forbids display, so nothing is routed to it by default | Optional |
+| SEC EDGAR | US filings | No | Polite request rate | Planned |
+| Nasdaq Nordic RSS | Copenhagen company announcements | No | — | Planned |
+| [Finnhub](https://finnhub.io/) | Company news | Yes | To verify | Planned |
+
+Market data is for your personal use only: don't share, publish or show others the prices or anything derived from them. [Market data](market-data.md) has each provider's terms, how many instruments fit the free plans, and how to fix symbols. The research behind the choices is in [data sources](../brd/05-data-sources.md).
+
+## Paid providers and other models
+
+The defaults are chosen to cost little or nothing: free data plans, and models in Microsoft Azure AI Foundry, within a budget of 50 DKK a month (`budget.model_monthly_cap`).
+
+**Data providers.** Every provider sits behind an adapter, and the setting `providers.prices.routing` chooses one per market.
+
+| You want | What it takes |
+| --- | --- |
+| A paid EODHD plan | Your key as today, and a higher `providers.eodhd.rate_limit` in `config/local/providers.yaml` |
+| A paid Twelve Data plan | Its key in `.env`, and the market routed to `twelvedata` in `providers.prices.routing`. Its adapter exists already |
+| Another provider | A new adapter in the code first, then the same routing setting |
+
+**Models.** For now, models run only through Azure AI Foundry deployments in your own Azure subscription ([why](../decisions/ADR-0002-local-runtime-foundry-models.md)). The model for each agent is a setting (`models.agents.<agent>.model`), but the endpoint is not. Support for other model providers, such as Anthropic or OpenRouter with your own API key through [LiteLLM](https://github.com/BerriAI/litellm), is being considered. It needs a decision first, because it changes how models are signed in to, guarded and kept private.
+
+## Security and privacy
+
+- **Local only.** The app, the database and your data stay on your machine. The database accepts connections only from it.
+- **No account numbers.** They are replaced by a keyed hash the moment an export is read, and are never stored, logged or shown.
+- **Logs are safe to share.** They hold no amounts, holdings, account numbers or error messages.
+- **Models see percentages, not money.** Once the AI part exists, a model will see your weights and gains in %, never quantities, values or account details.
+- **Secrets only in `.env`.** Commands never print one, and `config show` masks them.
+- **No real data in git.** `data/`, `config/local/` and `.env` are git-ignored, and a git hook and CI refuse any file that looks like a real broker export.
+
+[Security and privacy](security-and-privacy.md) has the details and what to do if a secret leaks.
