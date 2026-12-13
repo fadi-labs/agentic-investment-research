@@ -55,7 +55,7 @@ def documented() -> dict[str, dict[str, Any]]:
             "on_cap_reached": "rules_only_report",
         },
         "markets": {
-            "research_markets": ["XCSE", "XNYS", "XNAS", "ARCX", "XASE"],
+            "research_markets": ["XCSE", "XNAS", "ARCX"],
             "tracked_only_markets": ["XETR"],
             "instrument_types": ["stock", "etf"],
             "exchange_calendars": {

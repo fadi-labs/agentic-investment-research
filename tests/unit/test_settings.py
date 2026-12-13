@@ -705,7 +705,7 @@ def test_catalogue_rejects(documented: Values, setting: str, value: object) -> N
     ("changes", "at", "message"),
     [
         (
-            {"markets.tracked_only_markets": ["XETR", "XNYS"]},
+            {"markets.tracked_only_markets": ["XETR", "XNAS"]},
             ["tracked_only_markets"],
             "must not contain a market in research_markets",
         ),
