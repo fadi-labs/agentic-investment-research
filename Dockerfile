@@ -11,6 +11,8 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project
 COPY src ./src
+# The package metadata names it, so the build of the app needs it
+COPY LICENSE ./
 RUN uv sync --locked --no-dev --no-editable
 
 FROM python:3.13.18-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7

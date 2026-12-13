@@ -17,6 +17,7 @@ PROJECT_FILES = (
     "docker-compose.yml",
     "pyproject.toml",
     "uv.lock",
+    "LICENSE",
 )
 
 type Compose = Callable[..., subprocess.CompletedProcess[str]]

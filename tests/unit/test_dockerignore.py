@@ -3,7 +3,7 @@
 from pathlib import Path
 
 ROOT = Path(__file__).parents[2]
-ALLOWED = ["pyproject.toml", "uv.lock", "src/", "config/"]
+ALLOWED = ["pyproject.toml", "uv.lock", "LICENSE", "src/", "config/"]
 EXCLUDED_AGAIN = [
     "config/local/",
     "**/.env",
