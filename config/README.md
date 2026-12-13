@@ -38,7 +38,7 @@ precedence, validation, and environment-variable syntax.
 
 | Setting | Description | Default |
 | --- | --- | --- |
-| `research_markets` | Markets included in research. | `[XCSE, XNYS, XNAS, ARCX, XASE]` |
+| `research_markets` | Markets included in research. | `[XCSE, XNAS, ARCX]` |
 | `tracked_only_markets` | Markets tracked without full research coverage. | `[XETR]` |
 | `instrument_types` | Instrument types accepted for research. | `[stock, etf]` |
 | `exchange_calendars` | Trading calendar assigned to each configured market. | `XCSE`, `XNYS`, `XNAS` and `XETR` calendars, and `ARCX` and `XASE` on the `XNYS` calendar |

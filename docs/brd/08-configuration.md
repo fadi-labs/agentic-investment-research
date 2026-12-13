@@ -68,7 +68,7 @@ Accepted values and the rules between settings are in `specs/002-typed-settings/
 
 | Setting | Default |
 | --- | --- |
-| `research_markets` | [XCSE (Nasdaq Copenhagen), XNYS, XNAS, ARCX (NYSE Arca), XASE (NYSE American)] |
+| `research_markets` | [XCSE (Nasdaq Copenhagen), XNAS, ARCX (NYSE Arca)] |
 | `tracked_only_markets` | [XETR] |
 | `instrument_types` | [stock, etf] |
 | `exchange_calendars` | {XCSE: XCSE, XNYS: XNYS, XNAS: XNAS, ARCX: XNYS, XASE: XNYS, XETR: XETR} (market to the name of its calendar in a calendar library; every listed market needs one) |

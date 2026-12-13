@@ -52,7 +52,7 @@ Nothing runs in the background, and nothing is emailed (ADR-0018).
 
 ## In scope (first release, Phases 1 to 5)
 
-- Markets: Denmark (Nasdaq Copenhagen) and the US (NYSE, Nasdaq) by default; markets are configuration. Holdings listed elsewhere (for example UCITS ETFs on Xetra) are tracked but not researched.
+- Markets: Denmark (Nasdaq Copenhagen) and the US (Nasdaq, NYSE Arca) by default; markets are configuration. Holdings listed elsewhere (for example UCITS ETFs on Xetra) are tracked but not researched.
 - Instruments: stocks and ETFs.
 - Broker import: holdings and transactions exports through broker mapping files, Nordnet first; more brokers without code changes.
 - Deterministic portfolio calculations and a configurable investment policy, with portfolio analytics rebuilt from transactions: lots and average cost, returns, risk, correlation, concentration and currency exposure.
