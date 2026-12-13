@@ -3,6 +3,8 @@ name = "agentic-investment-research"
 version = "0.1.0"
 description = "Self-hosted research assistant for self-directed investors"
 requires-python = "==3.13.*"
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = [
     "alembic==1.20.1",
     "exchange-calendars==4.13.4",

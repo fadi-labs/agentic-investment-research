@@ -28,6 +28,7 @@ from agentic_investment_research.infrastructure.database.positions import (
     PostgresPositionsReader,
 )
 from agentic_investment_research.interfaces import composition
+from agentic_investment_research.interfaces.cli.main import main
 from tests.integration.test_demo_portfolio import (  # noqa: F401
     DEMO,
     NOW,
@@ -207,3 +208,31 @@ def test_the_split_with_redemption_is_listed_to_fix_until_an_entry_is_given(
     assert "To fix" not in after
     assert "allocation_missing" not in after
     assert "matches no event" not in after
+
+
+def test_status_report_on_the_demo_portfolio_writes_every_section(
+    imported: LoadedSettings[Settings],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code, _ = status(imported, monkeypatch, capsys)
+    monkeypatch.setattr(
+        "sys.argv", ["agentic-investment-research", "status", "--report"]
+    )
+
+    assert code == 0
+    assert main() == 0
+
+    written = Path("data/reports/status.md").read_text(encoding="utf-8")
+    print(written.encode("ascii", "backslashreplace").decode())
+    headings = [line for line in written.splitlines() if line.startswith("## ")]
+    assert headings == [
+        "## Needs attention",
+        "## Valuation",
+        "## Reconciliation",
+        "## Market data",
+        "## Price history and indicators",
+        "## Instruments",
+        "## Imports",
+    ]
+    assert "quantity_difference" in written

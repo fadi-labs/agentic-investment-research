@@ -59,6 +59,7 @@ from agentic_investment_research.application.valuation import (
     valuation_status,
 )
 from agentic_investment_research.domain.reconciliation import Reconciliation
+from agentic_investment_research.infrastructure import reports
 from agentic_investment_research.infrastructure.brokers.export_reader import (
     MappingExportReader,
 )
@@ -87,9 +88,11 @@ __all__ = [
     "start_command_log",
     "start_command_span",
     "status_files",
+    "write_status_report",
 ]
 _logger = logging.getLogger(__name__)
 _UNEXPECTED_ERROR: Event = "unexpected_error"
+_STATUS_REPORT = "status.md"  # not a setting: replaced on every run
 _POSITIONS_RECONCILED: Event = "positions_reconciled"
 _PORTFOLIO_VALUED: Event = "portfolio_valued"
 
@@ -160,6 +163,14 @@ def status_files(loaded: LoadedSettings[Settings]) -> StatusFiles:
         mappings={m.broker: m.source for m in loaded.broker_mappings},
         cost_allocations=area_file("cost_allocations", loaded.profile, Path.cwd()),
     )
+
+
+def write_status_report(loaded: LoadedSettings[Settings], text: str) -> str:
+    """Write `status.md` in `reports.folder` and return its path as configured.
+    Raises `OSError`."""
+    folder = loaded.settings.reports.folder
+    reports.write_report(Path.cwd() / folder, _STATUS_REPORT, text)
+    return f"{folder.rstrip('/')}/{_STATUS_REPORT}"
 
 
 def run_import(

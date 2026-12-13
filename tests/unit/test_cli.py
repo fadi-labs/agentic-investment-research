@@ -5571,3 +5571,84 @@ def test_status_valuation_an_income_fx_item_names_the_oldest_date_without_a_rate
         "without one; `import` fetches only the latest rate, so these amounts stay "
         "left out of the income figures\n"
     )
+
+
+# status --report
+
+REPORT = Path("data/reports/status.md")
+
+
+def test_status_without_report_writes_no_file(
+    monkeypatch: pytest.MonkeyPatch, root: Path
+) -> None:
+    assert run(monkeypatch, "status") == 0
+
+    assert not (root / REPORT).exists()
+
+
+def test_status_report_writes_the_figures_and_keeps_the_terminal_output(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+    root: Path,
+) -> None:
+    p = make_portfolio_p()
+    status_step.report = StatusReport(
+        (),
+        0,
+        no_accounts=True,
+        instruments=InstrumentStatus(empty=True, files=FILES),
+        valuation=valuation_of(p, valued(p)),
+    )
+    assert run(monkeypatch, "status") == 0
+    plain = capsys.readouterr().out
+
+    assert run(monkeypatch, "status", "--report") == 0
+
+    output = capsys.readouterr().out
+    assert output == plain + "Report written to data/reports/status.md\n"
+    written = (root / REPORT).read_text(encoding="utf-8")
+    assert written.startswith("# Portfolio status\n")
+    assert "| Portfolio value | 12,451.00 DKK, stale |" in written
+    assert "| Synthetic A | 15 | 140.00 DKK | eodhd, 2026-12-11, fresh |" in written
+    assert "| currency | EUR | 65.91% |" in written
+    assert "not financial or tax advice" in written
+    assert "## Instruments\n\nNone yet.\n" in written
+    assert list((root / REPORT).parent.iterdir()) == [root / REPORT]
+
+
+def test_status_report_shows_names_from_a_broker_as_text_only(
+    monkeypatch: pytest.MonkeyPatch, status_step: StatusStep, root: Path
+) -> None:
+    p = make_portfolio_p()
+    name = "A|B <img src=x> [x](http://e.test) *y*\n## z"
+    found = valuation_of(p, valued(p))
+    status_step.report = StatusReport(
+        (),
+        0,
+        no_accounts=True,
+        valuation=replace(found, names={i: name for i in p.identities.values()}),
+    )
+
+    assert run(monkeypatch, "status", "--report") == 0
+
+    written = (root / REPORT).read_text(encoding="utf-8")
+    assert (
+        "A\\|B &lt;img src=x&gt; \\[x\\](http&#58;//e.test) \\*y\\*\\\\n## z" in written
+    )
+    assert "<img" not in written
+    assert "\n## z" not in written
+
+
+def test_status_report_that_cannot_be_written_fails_and_leaves_no_file(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], root: Path
+) -> None:
+    (root / "data").mkdir(exist_ok=True)
+    (root / "data" / "reports").write_text("in the way", encoding="utf-8")
+
+    assert run(monkeypatch, "status", "--report") == 1
+
+    errors = capsys.readouterr().err
+    assert "The status report could not be written.\n" in errors
+    assert str(root) not in errors
+    assert (root / "data" / "reports").read_text(encoding="utf-8") == "in the way"
