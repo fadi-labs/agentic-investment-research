@@ -1,6 +1,6 @@
 # Tasks: Valuation, exposure and concentration
 
-**Status**: Draft <!-- set to Approved only when the maintainer approves the plan and tasks -->
+**Status**: Approved <!-- set to Approved only when the maintainer approves the plan and tasks -->
 
 **Input**: Design documents from `specs/016-valuation-exposure-concentration/`
 
