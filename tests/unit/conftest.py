@@ -376,6 +376,8 @@ def documented() -> dict[str, dict[str, Any]]:
                 "not_applied",
                 "flagged",
                 "matched",
+                "holdings",
+                "stale",
                 "error_type",
                 "error_location",
             ],

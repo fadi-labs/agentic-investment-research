@@ -2,7 +2,7 @@
 
 import logging
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -25,6 +25,7 @@ from agentic_investment_research.application.instruments import (
 )
 from agentic_investment_research.application.log_fields import Command, Event
 from agentic_investment_research.application.market_data import (
+    MarketCalendars,
     MarketDataConfig,
     MarketDataSummary,
     Sleeper,
@@ -32,10 +33,13 @@ from agentic_investment_research.application.market_data import (
     update_market_data,
 )
 from agentic_investment_research.application.positions import (
+    AccountRebuild,
     PositionsConfig,
     PositionsReader,
     ReconciliationStatus,
+    rebuild_accounts,
     reconciliation_status,
+    today_in,
 )
 from agentic_investment_research.application.price_history import (
     price_history_status,
@@ -43,10 +47,18 @@ from agentic_investment_research.application.price_history import (
 from agentic_investment_research.application.settings import (
     LoadedSettings,
     SettingsError,
+    settings_hash,
 )
 from agentic_investment_research.application.settings_models import Settings
 from agentic_investment_research.application.status import StatusReport, import_status
 from agentic_investment_research.application.transport import ProviderTransport
+from agentic_investment_research.application.valuation import (
+    ValuationConfig,
+    ValuationReader,
+    ValuationStatus,
+    valuation_status,
+)
+from agentic_investment_research.domain.reconciliation import Reconciliation
 from agentic_investment_research.infrastructure.brokers.export_reader import (
     MappingExportReader,
 )
@@ -79,6 +91,7 @@ __all__ = [
 _logger = logging.getLogger(__name__)
 _UNEXPECTED_ERROR: Event = "unexpected_error"
 _POSITIONS_RECONCILED: Event = "positions_reconciled"
+_PORTFOLIO_VALUED: Event = "portfolio_valued"
 
 
 def load_settings() -> LoadedSettings[Settings]:
@@ -310,6 +323,9 @@ def read_status(loaded: LoadedSettings[Settings], clock: Clock) -> StatusReport:
     from agentic_investment_research.infrastructure.database.price_history import (
         PostgresPriceHistoryStore,
     )
+    from agentic_investment_research.infrastructure.database.valuation import (
+        PostgresValuationReader,
+    )
     from agentic_investment_research.infrastructure.market_data.calendars import (
         ExchangeCalendars,
     )
@@ -337,12 +353,18 @@ def read_status(loaded: LoadedSettings[Settings], clock: Clock) -> StatusReport:
     found = instrument_status(
         store, markets=markets, files=status_files(loaded), config=config
     )
+    reconciliation, valuation = positions_and_valuation(
+        loaded,
+        PostgresPositionsReader(settings.database),
+        PostgresValuationReader(settings.database),
+        ExchangeCalendars(),
+        clock,
+    )
     return replace(
         report,
         instruments=replace(found, import_running=running),
-        reconciliation=positions_status(
-            loaded, PostgresPositionsReader(settings.database), clock
-        ),
+        reconciliation=reconciliation,
+        valuation=valuation,
         market_data=market_data_status(
             store=PostgresMarketDataStore(settings.database),
             calendars=ExchangeCalendars(),
@@ -359,35 +381,127 @@ def read_status(loaded: LoadedSettings[Settings], clock: Clock) -> StatusReport:
     )
 
 
+def _failed_reconciliation(config: PositionsConfig) -> ReconciliationStatus:
+    return ReconciliationStatus(
+        method=config.method,
+        accounts=(),
+        unused_allocations=(),
+        empty=False,
+        failed=True,
+    )
+
+
 def positions_status(
-    loaded: LoadedSettings[Settings], reader: PositionsReader, clock: Clock
+    loaded: LoadedSettings[Settings],
+    reader: PositionsReader,
+    clock: Clock,
+    rebuilds: Sequence[AccountRebuild] | None = None,
 ) -> ReconciliationStatus:
     """The positions and reconciliation section of `status`. A failure gives a section
     that says so: only its type and place are logged, and the exit code stays as it
-    was (research R14). The log line holds counts only (REQ-023)."""
+    was (research R14). The log line holds counts only (REQ-023).
+
+    `rebuilds` are the accounts rebuilt already, which the valuation shares (spec 016,
+    research R8). Without them the accounts are rebuilt here."""
     settings = loaded.settings
     config = PositionsConfig.from_settings(settings)
     try:
+        if rebuilds is None:
+            rebuilds = rebuild_accounts(
+                reader,
+                settings.portfolio.accounts,
+                loaded.broker_mappings,
+                config,
+                today_in(clock, config),
+            )
         found = reconciliation_status(
-            reader,
-            settings.portfolio.accounts,
-            loaded.broker_mappings,
-            config,
-            clock,
-            status_files(loaded),
+            reader, rebuilds, config, clock, status_files(loaded)
         )
     except Exception as error:
         _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))
-        return ReconciliationStatus(
-            method=config.method,
-            accounts=(),
-            unused_allocations=(),
-            empty=False,
-            failed=True,
-        )
+        return _failed_reconciliation(config)
     if found.accounts:
         _logger.info(_POSITIONS_RECONCILED, extra=found.counts)
     return found
+
+
+def valuation_section(
+    loaded: LoadedSettings[Settings],
+    reader: ValuationReader,
+    calendars: MarketCalendars,
+    rebuilds: Sequence[AccountRebuild],
+    reconciliation: ReconciliationStatus,
+    clock: Clock,
+) -> ValuationStatus:
+    """The portfolio valuation section of `status`. A failure gives a section that says
+    so: only its type and place are logged, and the exit code stays as it was. The log
+    line holds four counts and nothing else (spec 016, research R15, REQ-023)."""
+    settings = loaded.settings
+    try:
+        reconciled = [
+            account
+            for account in reconciliation.accounts
+            if isinstance(account.reconciliation, Reconciliation)
+        ]
+        found = valuation_status(
+            rebuilds,
+            reader,
+            calendars,
+            ValuationConfig.from_settings(settings),
+            clock,
+            reconciliation.counts["flagged"] if reconciled else None,
+            settings_hash(settings, loaded.broker_mappings),
+        )
+    except Exception as error:
+        _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))
+        return ValuationStatus(
+            valuation=None,
+            names={},
+            labels={},
+            to_fix=(),
+            reconciliation_flagged=None,
+            empty=False,
+            failed=True,
+        )
+    if found.labels:
+        _logger.info(_PORTFOLIO_VALUED, extra=found.counts)
+    return found
+
+
+def positions_and_valuation(
+    loaded: LoadedSettings[Settings],
+    positions: PositionsReader,
+    valuation: ValuationReader,
+    calendars: MarketCalendars,
+    clock: Clock,
+) -> tuple[ReconciliationStatus, ValuationStatus]:
+    """The fifth and sixth sections of `status`. The accounts are rebuilt once, and the
+    reconciliation and the valuation share the rebuilds (spec 016, research R8)."""
+    settings = loaded.settings
+    config = PositionsConfig.from_settings(settings)
+    try:
+        rebuilds = rebuild_accounts(
+            positions,
+            settings.portfolio.accounts,
+            loaded.broker_mappings,
+            config,
+            today_in(clock, config),
+        )
+    except Exception as error:
+        _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))
+        return _failed_reconciliation(config), ValuationStatus(
+            valuation=None,
+            names={},
+            labels={},
+            to_fix=(),
+            reconciliation_flagged=None,
+            empty=False,
+            failed=True,
+        )
+    reconciliation = positions_status(loaded, positions, clock, rebuilds)
+    return reconciliation, valuation_section(
+        loaded, valuation, calendars, rebuilds, reconciliation, clock
+    )
 
 
 def start_command_log(

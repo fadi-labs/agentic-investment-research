@@ -13,6 +13,7 @@ import pytest
 from agentic_investment_research.application.market_data import (
     FetchAttempt,
     market_data_status,
+    value_freshness,
 )
 from agentic_investment_research.domain.market_data import (
     FetchState,
@@ -22,6 +23,7 @@ from agentic_investment_research.domain.market_data import (
     PricePoint,
     Reason,
 )
+from tests.market_data_fakes import FakeCalendars
 from tests.market_data_harness import (
     BANK,
     NOW,
@@ -532,3 +534,56 @@ def test_an_attempt_that_is_not_a_failure_gives_no_day(documented: Documented) -
 
 
 SYMBOLS_BANK = overrides(("DK0000000019", {"eodhd": "SYN.CO"}))["instruments"]
+
+
+# `value_freshness`: the one rule of prices and rates, judged at any moment (spec 016, T006)
+
+
+def _calendars() -> FakeCalendars:
+    return FakeCalendars(closes={"XCSE": (15, 0)})
+
+
+def test_value_freshness_is_fresh_at_max_age_and_stale_one_session_after() -> None:
+    # Thursday's value. Friday 2026-12-11 and Monday 2026-12-14 are the next sessions
+    thursday = date(2026, 12, 10)
+
+    after_one = value_freshness(
+        _calendars(), "XCSE", thursday, datetime(2026, 12, 11, 20, 0, tzinfo=UTC), 1
+    )
+    after_two = value_freshness(
+        _calendars(), "XCSE", thursday, datetime(2026, 12, 14, 20, 0, tzinfo=UTC), 1
+    )
+
+    assert after_one is Freshness.FRESH
+    assert after_two is Freshness.STALE
+
+
+def test_value_freshness_judges_at_the_end_of_a_trade_date_not_now() -> None:
+    # A rate of Monday 2026-12-07, for a dividend of Friday 2026-12-11 (4 sessions later):
+    # stale then, and fresh for the dividend of Tuesday 2026-12-08
+    monday = date(2026, 12, 7)
+
+    for_friday = value_freshness(
+        _calendars(), "XCSE", monday, datetime(2026, 12, 11, 23, 59, 59, tzinfo=UTC), 1
+    )
+    for_tuesday = value_freshness(
+        _calendars(), "XCSE", monday, datetime(2026, 12, 8, 23, 59, 59, tzinfo=UTC), 1
+    )
+
+    assert for_friday is Freshness.STALE
+    assert for_tuesday is Freshness.FRESH
+
+
+@pytest.mark.parametrize("calendar", [None, "NOPE"])
+def test_value_freshness_without_a_known_calendar_is_stale(
+    calendar: str | None,
+) -> None:
+    found = value_freshness(
+        _calendars(),
+        calendar,
+        date(2026, 12, 10),
+        datetime(2026, 12, 10, 20, 0, tzinfo=UTC),
+        1,
+    )
+
+    assert found is Freshness.STALE

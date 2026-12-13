@@ -253,7 +253,9 @@ def test_status_on_an_empty_database(
         "Price history and indicators\n"
         "  none yet\n"
         "Positions and reconciliation (cost basis: average; not a tax calculation)\n"
-        "  nothing to reconcile\n",
+        "  nothing to reconcile\n"
+        "Portfolio valuation (base DKK, valued 2026-10-05; not a tax calculation)\n"
+        "  nothing to value\n",
     )
 
 

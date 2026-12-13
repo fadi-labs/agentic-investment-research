@@ -15,6 +15,7 @@ from agentic_investment_research.application.positions import (
     PositionsConfig,
     SnapshotHoldings,
     rebuild_account,
+    rebuild_accounts,
     reconcile_account,
     reconciliation_status,
     today_in,
@@ -329,14 +330,16 @@ def status_of(
     snapshots: Mapping[str, SnapshotHoldings | None],
     **edits: Any,
 ) -> Any:
-    return reconciliation_status(
-        Accounts(ledgers, snapshots),
+    reader = Accounts(ledgers, snapshots)
+    settings = config(documented, **edits)
+    rebuilds = rebuild_accounts(
+        reader,
         ACCOUNTS,
         [loaded_mapping("nordnet")],
-        config(documented, **edits),
-        Clock(),
-        FILES,
+        settings,
+        today_in(Clock(), settings),
     )
+    return reconciliation_status(reader, rebuilds, settings, Clock(), FILES)
 
 
 def test_us7_as1_each_enabled_account_has_its_reconciliation_and_counts(
@@ -520,7 +523,7 @@ def test_us7_as2_no_transaction_and_no_snapshot_is_empty(
     assert found.empty is True
     assert [a.reconciliation for a in found.accounts] == [NoSnapshot()]
     assert reconciliation_status(
-        Accounts({}, {}), [], [], config(documented), Clock(), FILES
+        Accounts({}, {}), [], config(documented), Clock(), FILES
     ).empty
 
 
@@ -805,3 +808,38 @@ def test_an_instrument_held_in_two_accounts_is_rebuilt_per_account(
     assert len(second.realised) == 1
     assert {lot.source for lot in first.lots} == {"n1"}
     assert {lot.source for lot in second.lots} == {"e1"}
+
+
+def test_rebuild_accounts_rebuilds_each_enabled_account_once_in_imports_order(
+    documented: dict[str, dict[str, Any]],
+) -> None:
+    class Counting(Accounts):
+        def __init__(self) -> None:
+            super().__init__({"nordnet": [entry("buy", "2026-01-05", "b1", instrument=A, quantity="10", price="100 DKK", fees="0 DKK", amount="-1000 DKK")], "examplebroker": []}, {})  # fmt: skip
+            self.asked: list[str] = []
+
+        def ledger_entries(self, broker: str) -> tuple[LedgerEntry, ...]:
+            self.asked.append(broker)
+            return super().ledger_entries(broker)
+
+    reader = Counting()
+    settings = config(documented)
+    both = [loaded_mapping("nordnet"), loaded_mapping("examplebroker")]
+
+    found = rebuild_accounts(
+        reader, ACCOUNTS, both, settings, today_in(Clock(), settings)
+    )
+
+    assert [each.account.id for each in found] == ["depot", "other"]
+    assert reader.asked == ["nordnet", "examplebroker"]
+    assert len(found[0].entries) == 1
+    assert [p.quantity for p in found[0].rebuilt.positions_on(date(2026, 12, 11))] == [
+        Decimal(10)
+    ]
+    # An account whose broker is not enabled is left out, and not read
+    reader.asked.clear()
+    only = rebuild_accounts(
+        reader, ACCOUNTS, [loaded_mapping("nordnet")], settings, date(2026, 12, 11)
+    )
+    assert [each.account.id for each in only] == ["depot"]
+    assert reader.asked == ["nordnet"]

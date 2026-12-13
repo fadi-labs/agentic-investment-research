@@ -240,7 +240,7 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> FrozenClock:
 
 # The output of `health` with the defaults, a ready database and nothing else set
 HEALTH = re.compile(
-    r"configuration: ok \(profile dev, settings version 10, settings hash "
+    r"configuration: ok \(profile dev, settings version 11, settings hash "
     r"[0-9a-f]{64}\)\n"
     r"database: ok \(research_dev is at the latest migration\)\n"
     r"twelvedata key: not needed \(no market is routed to twelvedata\)\n"
@@ -300,10 +300,10 @@ def test_health_shows_the_hash_of_config_show(
     first = capsys.readouterr().out.splitlines()[0]
     assert shown == [
         "# profile: prod",
-        "# settings version: 10",
+        "# settings version: 11",
         f"# settings hash: {first.split()[-1].rstrip(')')}",
     ]
-    assert first.startswith("configuration: ok (profile prod, settings version 10, ")
+    assert first.startswith("configuration: ok (profile prod, settings version 11, ")
 
 
 def test_health_with_keys_and_foundry_set(
@@ -504,7 +504,7 @@ def test_config_show_prints_the_defaults(
 
     output = capsys.readouterr().out
     header = (
-        "# profile: dev\n# settings version: 10\n# settings hash: [0-9a-f]{64}\n"
+        "# profile: dev\n# settings version: 11\n# settings hash: [0-9a-f]{64}\n"
         "# broker mapping: nordnet, version 2, config/brokers/nordnet[.]yaml\n"
     )
     assert re.match(header + re.escape(DEFAULTS), output)
@@ -530,7 +530,7 @@ def test_config_show_lists_the_instrument_overrides(
     assert run(monkeypatch, "config", "show") == 0
 
     output = capsys.readouterr().out
-    assert "\n# settings version: 10\n" in output
+    assert "\n# settings version: 11\n" in output
     assert "\ninstrument_overrides:\n  instruments: []\n" in output
 
 
@@ -3322,7 +3322,7 @@ def test_config_show_lists_the_fx_calendar_and_the_symbols_of_overrides(
     assert run(monkeypatch, "config", "show") == 0
 
     output = capsys.readouterr().out
-    assert "\n# settings version: 10\n" in output
+    assert "\n# settings version: 11\n" in output
     assert "\n  fx_calendar: ECB\n" in output
     assert "\n      eodhd: SYN.CO\n" in output
 
@@ -4828,3 +4828,746 @@ def test_status_positions_an_incomplete_event_is_listed_after_the_missing_ones(
     assert "do not sum to 1" not in shown
     assert "cost_fraction: }\n        - {isin: DK0000000019" not in shown
     assert "    not applied: 2 allocation_incomplete\n" in shown
+
+
+# Portfolio valuation (spec 016, contracts/cli.md)
+
+from agentic_investment_research.application.valuation import (  # noqa: E402  # noqa: E402
+    COST_IS_ZERO,
+    COST_IS_ZERO_IN_BASE,
+    COST_SETTLEMENT_IS_ZERO,
+    COST_TRADING_IS_ZERO,
+    ValuationStatus,
+)
+from agentic_investment_research.application.valuation import (  # noqa: E402
+    FixItem as ValuationFixItem,
+)
+from agentic_investment_research.domain.figures import (  # noqa: E402
+    Missing,
+    ValuationReason,
+)
+from agentic_investment_research.domain.income import (  # noqa: E402
+    income_rows,
+    with_rates,
+)
+from agentic_investment_research.domain.valuation import (  # noqa: E402
+    Valuation,
+    value_portfolio,
+)
+from tests.valuation_helpers import (  # noqa: E402
+    PortfolioP,
+    cash_input,
+    edited,
+    make_portfolio_p,
+    portfolio_p_input,
+    price_used,
+    rate_used,
+)
+
+VALUATION_HEADING = (
+    "Portfolio valuation (base DKK, valued 2026-12-11; not a tax calculation)\n"
+)
+
+
+def valued(p: PortfolioP, *, top_n: int = 5, full: bool = True) -> Valuation:
+    """Portfolio P as the contract example shows it: E is stale, there are two cash
+    balances and the income rows."""
+    found = portfolio_p_input(p, top_n=top_n)
+    if not full:
+        return value_portfolio(found)
+    income = with_rates(
+        income_rows(p.entries, p.rebuilt, found.on, "depot"),
+        p.book,
+        lambda quote, on: Freshness.FRESH,
+    )
+    found = edited(
+        found,
+        "E",
+        p,
+        price=price_used(
+            "110", "EUR", "holdings_export", "2026-12-10", Freshness.STALE
+        ),
+    )
+    found = replace(
+        found,
+        income=income,
+        cash=(
+            cash_input("depot", "DKK", "1234.56", Amount(Decimal("1234.56"), "DKK")),
+            cash_input(
+                "depot",
+                "USD",
+                "-10",
+                Amount(Decimal("-65"), "DKK"),
+                rate_used(p.book.rate("USD", found.on)),  # type: ignore[arg-type]
+            ),
+        ),
+    )
+    return value_portfolio(found)
+
+
+def valuation_of(
+    p: PortfolioP,
+    found: Valuation | None,
+    *,
+    to_fix: tuple[ValuationFixItem, ...] = (),
+    flagged: int | None = 0,
+    empty: bool = False,
+    failed: bool = False,
+) -> ValuationStatus:
+    return ValuationStatus(
+        valuation=found,
+        names={p.identities[k]: f"Synthetic {k}" for k in p.identities},
+        labels={"depot": "Demo depot"},
+        to_fix=to_fix,
+        reconciliation_flagged=flagged,
+        empty=empty,
+        failed=failed,
+    )
+
+
+def show_valuation(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+    found: ValuationStatus,
+) -> str:
+    status_step.report = StatusReport(
+        (),
+        0,
+        no_accounts=True,
+        instruments=InstrumentStatus(empty=True, files=FILES),
+        valuation=found,
+    )
+    assert run(monkeypatch, "status") == 0
+    output, errors = import_output(capsys)
+    assert errors == []
+    return output.split("Instruments\n  none yet\n", 1)[1]
+
+
+def test_status_valuation_without_a_report_prints_no_section(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    status_step.report = StatusReport((), 0, no_accounts=True)
+
+    assert run(monkeypatch, "status") == 0
+
+    assert "Portfolio valuation" not in import_output(capsys)[0]
+
+
+def test_status_valuation_shows_the_contract_example(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    p = make_portfolio_p()
+
+    shown = show_valuation(monkeypatch, capsys, status_step, valuation_of(p, valued(p)))
+
+    assert shown == (
+        VALUATION_HEADING + "  Portfolio value  12,451.00 DKK  (3 holdings)  stale\n"
+        "  Values rest on the rebuilt positions; the reconciliation flags 0 holdings\n"
+        "  Cash (outside the portfolio value and the weights)\n"
+        "    Demo depot  DKK  1,234.56  =  1,234.56 DKK\n"
+        "    Demo depot  USD  -10.00  =  -65.00 DKK  (rate 6.50, 2026-12-11)\n"
+        "  Holdings\n"
+        '    "Synthetic A"  15  price 140.00 DKK (eodhd, 2026-12-11, fresh)\n'
+        "      value 2,100.00 DKK  weight 16.86%\n"
+        "      cost 1,693.50 DKK  unrealised 406.50 DKK (24.00%)  "
+        "price effect 406.50  currency effect 0.00\n"
+        '    "Synthetic B"  6  price 55.00 USD (eodhd, 2026-12-11, fresh)  '
+        "rate 6.50 (frankfurter, 2026-12-11, fresh)\n"
+        "      value 330.00 USD = 2,145.00 DKK  weight 17.23%\n"
+        "      cost 303.00 USD = 2,060.40 DKK  unrealised 84.60 DKK (4.11%)  "
+        "price effect 183.60  currency effect -99.00\n"
+        '    "Synthetic E"  10  price 110.00 EUR (holdings_export, 2026-12-10, '
+        "stale)  rate 7.46 (frankfurter, 2026-12-11, fresh)\n"
+        "      value 1,100.00 EUR = 8,206.00 DKK  weight 65.91%  stale\n"
+        "      cost 1,000.00 EUR = 7,450.00 DKK  unrealised 756.00 DKK (10.15%)  "
+        "price effect 745.00  currency effect 11.00\n"
+        "  Unrealised  1,247.10 DKK on cost 11,203.90 DKK (11.13%)  "
+        "price effect 1,335.10  currency effect -88.00\n"
+        "  Exposure by currency    EUR 65.91%  USD 17.23%  DKK 16.86%\n"
+        "  Exposure by sector      Technology 17.23%  Industrials 16.86%  "
+        "unknown 65.91%\n"
+        "  Exposure by geography   IE 65.91%  US 17.23%  DK 16.86%\n"
+        '  Exposure by instrument  "Synthetic E" 65.91%  "Synthetic B" 17.23%  '
+        '"Synthetic A" 16.86%\n'
+        "  Concentration  top 5 weight 100.00% (covers 3 holdings)  "
+        "effective holdings 2.03\n"
+        "  Income since the first transaction\n"
+        '    "Synthetic A"  realised 56.50  dividends 0.00  tax withheld 0.00  '
+        "net dividends 0.00  trading fees 87.00\n"
+        '    "Synthetic B"  realised 271.40  dividends 195.00  tax withheld 29.25  '
+        "net dividends 165.75  trading fees 69.00\n"
+        "    Total  realised 327.90  dividends 195.00  tax withheld 29.25  "
+        "net dividends 165.75  trading fees 156.00  fee rows 0.00\n"
+        "  1 value is stale\n"
+    )
+
+
+def test_status_valuation_the_heading_says_it_is_not_a_tax_calculation(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    p = make_portfolio_p()
+
+    shown = show_valuation(
+        monkeypatch, capsys, status_step, valuation_of(p, valued(p, full=False))
+    )
+
+    assert shown.splitlines()[0].endswith("not a tax calculation)")
+    assert "Cash" not in shown and "Income" not in shown
+    assert "stale" not in shown
+
+
+def test_status_valuation_no_reconciled_account_has_no_note(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    p = make_portfolio_p()
+
+    shown = show_valuation(
+        monkeypatch, capsys, status_step, valuation_of(p, valued(p), flagged=None)
+    )
+
+    assert "the reconciliation flags" not in shown
+
+
+def test_status_valuation_the_note_counts_the_flagged_holdings(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    p = make_portfolio_p()
+
+    shown = show_valuation(
+        monkeypatch, capsys, status_step, valuation_of(p, valued(p), flagged=1)
+    )
+
+    assert (
+        "  Values rest on the rebuilt positions; the reconciliation flags 1 holding\n"
+        in shown
+    )
+
+
+def test_status_valuation_a_missing_price_is_unavailable_and_the_value_incomplete(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    p = make_portfolio_p()
+    gone = Missing(ValuationReason.PRICE_MISSING)
+    found = value_portfolio(
+        edited(portfolio_p_input(p, top_n=5), "B", p, price=gone, rate=None)
+    )
+    fix = ValuationFixItem(
+        ValuationReason.PRICE_MISSING, p.identities["B"], "Synthetic B", "eodhd"
+    )
+
+    shown = show_valuation(
+        monkeypatch, capsys, status_step, valuation_of(p, found, to_fix=(fix,))
+    )
+
+    assert (
+        "  Portfolio value  10,306.00 DKK  (2 holdings)  "
+        "incomplete: 1 holding left out\n"
+    ) in shown
+    assert '"Synthetic B"  6  price unavailable (price_missing)\n' in shown
+    assert "      value unavailable (price_missing)  weight unavailable" in shown
+    assert (
+        "  To fix\n"
+        '    "Synthetic B"  price_missing\n'
+        "      no price on or before 2026-12-11: its market's price source is "
+        "eodhd; `import` fetches prices\n"
+    ) in shown
+    assert (
+        "  Exposure by currency    EUR 79.62%  DKK 20.38%  incomplete: 1 left out\n"
+    ) in shown
+    assert "currency effect unavailable (price_missing)\n" in shown
+
+
+def test_status_valuation_to_fix_texts_follow_the_contract(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    p = make_portfolio_p()
+    b, c, d = p.identities["B"], p.identities["A"], p.identities["E"]
+    items = (
+        ValuationFixItem(ValuationReason.FX_RATE_MISSING, b, "Synthetic B", "USD/DKK"),
+        ValuationFixItem(
+            ValuationReason.CURRENCY_NOT_CONFIGURED, c, "Synthetic A", "SEK"
+        ),
+        ValuationFixItem(
+            ValuationReason.COST_UNAVAILABLE, d, "Synthetic E", "cost_unknown"
+        ),
+    )
+
+    shown = show_valuation(
+        monkeypatch, capsys, status_step, valuation_of(p, valued(p), to_fix=items)
+    )
+
+    assert shown.endswith(
+        "  To fix\n"
+        '    "Synthetic B"  fx_rate_missing\n'
+        "      no USD/DKK rate on or before 2026-12-11; `import` fetches rates\n"
+        '    "Synthetic A"  currency_not_configured\n'
+        "      add SEK to portfolio.currencies, then run `import`\n"
+        '    "Synthetic E"  cost_unavailable\n'
+        "      cost_unknown: see Positions and reconciliation\n"
+    )
+
+
+def test_status_valuation_nothing_to_value(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    p = make_portfolio_p()
+
+    shown = show_valuation(
+        monkeypatch, capsys, status_step, valuation_of(p, None, empty=True)
+    )
+
+    assert shown.endswith("not a tax calculation)\n  nothing to value\n")
+
+
+def test_status_valuation_a_failure_is_one_line_and_keeps_the_exit_code(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    p = make_portfolio_p()
+
+    shown = show_valuation(
+        monkeypatch, capsys, status_step, valuation_of(p, None, failed=True)
+    )  # `show_valuation` asserts that the exit code is 0
+
+    assert shown == (
+        "Portfolio valuation (not a tax calculation)\n"
+        "  Valuation could not be computed.\n"
+    )
+
+
+def test_status_valuation_with_no_portfolio_value_exposure_says_why(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    p = make_portfolio_p()
+    gone = Missing(ValuationReason.PRICE_MISSING)
+    found = portfolio_p_input(p, top_n=5)
+    for name in ("A", "B", "E"):
+        found = edited(found, name, p, price=gone)
+
+    shown = show_valuation(
+        monkeypatch, capsys, status_step, valuation_of(p, value_portfolio(found))
+    )
+
+    assert "  Exposure by currency    unavailable (no_portfolio_value)\n" in shown
+    assert "  Concentration  unavailable (no_portfolio_value)\n" in shown
+
+
+def test_status_valuation_concentration_names_how_many_holdings_it_covers(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    p = make_portfolio_p()
+
+    shown = show_valuation(
+        monkeypatch,
+        capsys,
+        status_step,
+        valuation_of(p, valued(p, top_n=2, full=False)),
+    )
+
+    assert "  Concentration  top 2 weight 83.13%  effective holdings 2.03\n" in shown
+    shown = show_valuation(
+        monkeypatch, capsys, status_step, valuation_of(p, valued(p, full=False))
+    )
+    assert "(covers 3 holdings)" in shown
+
+
+def test_status_valuation_a_cash_balance_without_a_rate_is_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    p = make_portfolio_p()
+    gone = Missing(ValuationReason.FX_RATE_MISSING)
+    found = replace(
+        portfolio_p_input(p),
+        cash=(cash_input("depot", "SEK", "50", gone, gone),),
+    )
+
+    shown = show_valuation(
+        monkeypatch, capsys, status_step, valuation_of(p, value_portfolio(found))
+    )
+
+    assert "    Demo depot  SEK  50.00  =  unavailable (fx_rate_missing)\n" in shown
+
+
+def test_status_valuation_prints_a_label_with_its_control_characters_escaped(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    p = make_portfolio_p()
+    found = valuation_of(p, valued(p))
+    found = replace(found, labels={"depot": "Evil\x1b[2Jdepot"})
+
+    shown = show_valuation(monkeypatch, capsys, status_step, found)
+
+    assert "\x1b" not in shown
+    assert "Evil" in shown
+
+
+def stale_dividend(p: PortfolioP, amount: str, on: date, currency: str = "USD") -> Any:
+    """A dividend on B, converted with the rate of its currency and judged stale."""
+    from agentic_investment_research.domain.income import (
+        IncomeItem,
+        IncomeKind,
+        IncomeRow,
+    )
+
+    rate = p.book.rate(currency, on)
+    assert not isinstance(rate, Missing)
+    return IncomeItem(
+        IncomeRow(
+            "depot",
+            IncomeKind.DIVIDEND,
+            p.identities["B"],
+            on,
+            Amount(Decimal(amount), currency),
+        ),
+        rate_used(rate, Freshness.STALE),
+    )
+
+
+def test_status_valuation_concentration_marks_what_it_leaves_out(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    p = make_portfolio_p()
+    gone = Missing(ValuationReason.PRICE_MISSING)
+    found = value_portfolio(
+        edited(portfolio_p_input(p, top_n=5), "B", p, price=gone, rate=None)
+    )
+
+    shown = show_valuation(monkeypatch, capsys, status_step, valuation_of(p, found))
+
+    # A 2,100 and E 8,206 of 10,306: 100% of the valued ones, and 10306^2 / 71748436
+    assert (
+        "  Concentration  top 5 weight 100.00% (covers 2 holdings)  "
+        "effective holdings 1.48  incomplete: 1 left out\n"
+    ) in shown
+
+
+def test_status_valuation_a_cash_line_marks_a_stale_rate(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    p = make_portfolio_p()
+    quote = p.book.rate("USD", date(2026, 12, 11))
+    assert not isinstance(quote, Missing)
+    found = replace(
+        portfolio_p_input(p),
+        cash=(
+            cash_input(
+                "depot",
+                "USD",
+                "-10",
+                Amount(Decimal("-65"), "DKK"),
+                rate_used(quote, Freshness.STALE),
+            ),
+            cash_input(
+                "depot",
+                "DKK",
+                "5",
+                Amount(Decimal("5"), "DKK"),
+            ),
+        ),
+    )
+
+    shown = show_valuation(
+        monkeypatch, capsys, status_step, valuation_of(p, value_portfolio(found))
+    )
+
+    assert (
+        "    Demo depot  USD  -10.00  =  -65.00 DKK  (rate 6.50, 2026-12-11)  stale\n"
+    ) in shown
+    # The base currency has no rate, so nothing to mark
+    assert "    Demo depot  DKK  5.00  =  5.00 DKK\n" in shown
+    assert "  1 value is stale\n" in shown
+
+
+def test_status_valuation_an_income_line_converted_with_a_stale_rate_is_marked(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    p = make_portfolio_p()
+    found = replace(
+        portfolio_p_input(p),
+        income=(stale_dividend(p, "10", date(2026, 12, 11)),),
+    )
+
+    shown = show_valuation(
+        monkeypatch, capsys, status_step, valuation_of(p, value_portfolio(found))
+    )
+
+    stale = "  stale (rate USD 2026-12-11)\n"
+    assert (
+        '    "Synthetic B"  realised 0.00  dividends 65.00  tax withheld 0.00  '
+        "net dividends 65.00  trading fees 0.00" + stale
+    ) in shown
+    assert (
+        "    Total  realised 0.00  dividends 65.00  tax withheld 0.00  "
+        "net dividends 65.00  trading fees 0.00  fee rows 0.00" + stale
+    ) in shown
+    assert "  1 value is stale\n" in shown  # counts in the stale count (US7.4)
+
+
+def test_status_valuation_an_income_line_from_two_currencies_repeats_the_mark(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    p = make_portfolio_p()
+    found = replace(
+        portfolio_p_input(p),
+        income=(
+            stale_dividend(p, "10", date(2026, 12, 11)),
+            stale_dividend(p, "10", date(2026, 12, 11), "EUR"),
+        ),
+    )
+
+    shown = show_valuation(
+        monkeypatch, capsys, status_step, valuation_of(p, value_portfolio(found))
+    )
+
+    # Once per currency, in currency order
+    marks = "  stale (rate EUR 2026-12-11)  stale (rate USD 2026-12-11)\n"
+    (line,) = [
+        x for x in shown.splitlines(keepends=True) if '"Synthetic B"  realised' in x
+    ]
+    assert line.endswith("trading fees 0.00" + marks)
+    assert "fee rows 0.00" + marks in shown
+
+
+def test_status_valuation_an_income_line_with_fresh_rates_has_no_mark(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    p = make_portfolio_p()
+
+    shown = show_valuation(monkeypatch, capsys, status_step, valuation_of(p, valued(p)))
+
+    assert "stale (rate" not in shown
+
+
+def test_status_valuation_nothing_to_value_still_shows_the_income(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    p = make_portfolio_p()
+    found = replace(
+        portfolio_p_input(p),
+        holdings=(),
+        income=(stale_dividend(p, "10", date(2026, 12, 11)),),
+    )
+    fix = ValuationFixItem(
+        ValuationReason.FX_RATE_MISSING, p.identities["B"], "Synthetic B", "SEK/DKK"
+    )
+
+    shown = show_valuation(
+        monkeypatch,
+        capsys,
+        status_step,
+        valuation_of(p, value_portfolio(found), to_fix=(fix,), empty=True),
+    )
+
+    assert shown == (
+        VALUATION_HEADING + "  nothing to value\n"
+        "  Income since the first transaction\n"
+        '    "Synthetic B"  realised 0.00  dividends 65.00  tax withheld 0.00  '
+        "net dividends 65.00  trading fees 0.00  stale (rate USD 2026-12-11)\n"
+        "    Total  realised 0.00  dividends 65.00  tax withheld 0.00  "
+        "net dividends 65.00  trading fees 0.00  fee rows 0.00  "
+        "stale (rate USD 2026-12-11)\n"
+        "  1 value is stale\n"
+        "  To fix\n"
+        '    "Synthetic B"  fx_rate_missing\n'
+        "      no SEK/DKK rate on or before 2026-12-11; `import` fetches rates\n"
+    )
+    # No holdings, exposure or concentration of nothing
+    assert "Holdings" not in shown and "Exposure" not in shown
+    assert "Concentration" not in shown and "Portfolio value" not in shown
+
+
+def test_status_valuation_nothing_to_value_and_no_income_is_one_line(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    p = make_portfolio_p()
+    found = replace(portfolio_p_input(p), holdings=())
+
+    shown = show_valuation(
+        monkeypatch,
+        capsys,
+        status_step,
+        valuation_of(p, value_portfolio(found), empty=True),
+    )
+
+    assert shown == VALUATION_HEADING + "  nothing to value\n"
+
+
+def test_status_valuation_a_foreign_cost_of_zero_says_what_cannot_be_worked_out(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    p = make_portfolio_p()
+    fix = ValuationFixItem(
+        ValuationReason.COST_UNAVAILABLE,
+        p.identities["B"],
+        "Synthetic B",
+        COST_IS_ZERO,
+    )
+
+    shown = show_valuation(
+        monkeypatch,
+        capsys,
+        status_step,
+        valuation_of(p, valued(p, full=False), to_fix=(fix,)),
+    )
+
+    assert shown.endswith(
+        "  To fix\n"
+        '    "Synthetic B"  cost_unavailable\n'
+        "      the cost is 0, so the purchase rate, the price and currency effects and "
+        "the unrealised percentage cannot be worked out\n"
+    )
+
+
+def test_status_valuation_a_trading_cost_of_zero_names_the_purchase_rate_and_effects(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    p = make_portfolio_p()
+    fix = ValuationFixItem(
+        ValuationReason.COST_UNAVAILABLE,
+        p.identities["B"],
+        "Synthetic B",
+        COST_TRADING_IS_ZERO,
+    )
+
+    shown = show_valuation(
+        monkeypatch,
+        capsys,
+        status_step,
+        valuation_of(p, valued(p, full=False), to_fix=(fix,)),
+    )
+
+    assert shown.endswith(
+        "  To fix\n"
+        '    "Synthetic B"  cost_unavailable\n'
+        "      the trading cost is 0, so the purchase rate and the price and "
+        "currency effects cannot be worked out\n"
+    )
+
+
+def test_status_valuation_a_settlement_cost_of_zero_names_the_percentage(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    p = make_portfolio_p()
+    fix = ValuationFixItem(
+        ValuationReason.COST_UNAVAILABLE,
+        p.identities["B"],
+        "Synthetic B",
+        COST_SETTLEMENT_IS_ZERO,
+    )
+
+    shown = show_valuation(
+        monkeypatch,
+        capsys,
+        status_step,
+        valuation_of(p, valued(p, full=False), to_fix=(fix,)),
+    )
+
+    assert shown.endswith(
+        "  To fix\n"
+        '    "Synthetic B"  cost_unavailable\n'
+        "      the settlement cost is 0, so the unrealised percentage cannot be "
+        "worked out\n"
+    )
+
+
+def test_status_valuation_a_base_currency_cost_of_zero_names_only_the_percentage(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    p = make_portfolio_p()
+    fix = ValuationFixItem(
+        ValuationReason.COST_UNAVAILABLE,
+        p.identities["A"],
+        "Synthetic A",
+        COST_IS_ZERO_IN_BASE,
+    )
+
+    shown = show_valuation(
+        monkeypatch, capsys, status_step, valuation_of(p, valued(p), to_fix=(fix,))
+    )
+
+    assert shown.endswith(
+        "  To fix\n"
+        '    "Synthetic A"  cost_unavailable\n'
+        "      the cost is 0, so the unrealised percentage cannot be worked out\n"
+    )
+
+
+def test_status_valuation_an_income_fx_item_names_the_oldest_date_without_a_rate(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    p = make_portfolio_p()
+    e = p.identities["E"]
+    items = (
+        ValuationFixItem(ValuationReason.FX_RATE_MISSING, e, "Synthetic E", "EUR/DKK"),
+        ValuationFixItem(
+            ValuationReason.FX_RATE_MISSING,
+            e,
+            "Synthetic E",
+            "EUR/DKK",
+            date(2020, 1, 10),
+        ),
+    )
+
+    shown = show_valuation(
+        monkeypatch, capsys, status_step, valuation_of(p, valued(p), to_fix=items)
+    )
+
+    assert shown.endswith(
+        "  To fix\n"
+        '    "Synthetic E"  fx_rate_missing\n'
+        "      no EUR/DKK rate on or before 2026-12-11; `import` fetches rates\n"
+        '    "Synthetic E"  income fx_rate_missing\n'
+        "      no EUR/DKK rate on or before 2020-01-10, the oldest income date "
+        "without one; `import` fetches only the latest rate, so these amounts stay "
+        "left out of the income figures\n"
+    )

@@ -248,6 +248,9 @@ class Rebuild:
         default_factory=dict
     )
     cash_timeline: Mapping[str, tuple[CashBalance, ...]] = field(default_factory=dict)
+    # The `dedup_key`s of the rows the pairing pre-pass applied to cash only: the paired
+    # and the unpaired cancellations (spec 016, research R9)
+    cash_only: frozenset[str] = frozenset()
 
     def position_on(self, instrument: Identity, day: date) -> PositionState | None:
         """The last change on or before `day`; None before the first (US1.6)."""
@@ -281,7 +284,7 @@ class Rebuild:
 
 # Sums and differences are exact, so that quantities and costs add up to the digit. Only
 # a product or a quotient rounds, and it is always the part that moves (research R3)
-_EXACT = Context(
+EXACT = Context(
     prec=1000,  # not a setting: wide enough that no sum or difference rounds
     rounding=ROUND_HALF_EVEN,
     traps=[InvalidOperation, DivisionByZero, Overflow],
@@ -302,11 +305,11 @@ _SHARE_TYPES = frozenset(
 
 
 def _plus(a: Decimal, b: Decimal) -> Decimal:
-    return _EXACT.add(a, b)
+    return EXACT.add(a, b)
 
 
 def _minus(a: Decimal, b: Decimal) -> Decimal:
-    return _EXACT.subtract(a, b)
+    return EXACT.subtract(a, b)
 
 
 def _times(a: Decimal, b: Decimal) -> Decimal:
@@ -344,7 +347,7 @@ def _sub(a: Figure, b: Figure) -> Figure:
         if b.value == 0:
             return a
         if a.value == 0:
-            return Amount(_EXACT.minus(b.value), b.currency)
+            return Amount(EXACT.minus(b.value), b.currency)
         return Unavailable(NotAppliedReason.MIXED_CURRENCY)
     return Amount(_minus(a.value, b.value), a.currency)
 
@@ -615,6 +618,7 @@ class _Rebuilder:
                 )
             },
             cash_timeline=cash,
+            cash_only=frozenset(cash_only),
         )
 
     # Pre-passes over the whole ledger
@@ -899,7 +903,7 @@ class _Rebuilder:
         row = entry.row
         assert row.quantity is not None
         trading, settlement = self._currencies(entry)
-        paid = Amount(_EXACT.minus(row.amount.value), settlement)
+        paid = Amount(EXACT.minus(row.amount.value), settlement)
         if row.price is None:
             return self._to_trading(paid.value, row, trading, settlement), paid
         gross = Amount(_times(abs(row.quantity), row.price.value), trading)

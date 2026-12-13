@@ -1069,6 +1069,8 @@ LogFieldName = Literal[
     "not_applied",
     "flagged",
     "matched",
+    "holdings",
+    "stale",
     "error_type",
     "error_location",
 ]

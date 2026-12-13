@@ -47,6 +47,8 @@ TABLE = [
     "not_applied",
     "flagged",
     "matched",
+    "holdings",
+    "stale",
     "error_type",
     "error_location",
 ]
@@ -81,6 +83,9 @@ COUNTS = [
     "not_applied",
     "flagged",
     "matched",
+    # spec 016, research R15: the counts of one portfolio valuation
+    "holdings",
+    "stale",
     "duration_ms",
 ]
 FITTING = {
@@ -106,6 +111,8 @@ FITTING = {
         "market_data_request",
         # spec 015: one per status run with an account, with counts only
         "positions_reconciled",
+        # spec 016: one per status run with an account, with counts only
+        "portfolio_valued",
     ],
     "provider": ["twelvedata", "eodhd", "frankfurter", "holdings_export"],
     "reason": [
@@ -249,3 +256,19 @@ def test_a_count_that_is_not_allowed_is_left_out(field: str) -> None:
     allowed = [name for name in TABLE if name != field]
 
     assert safe_fields({field: 3}, allowed) == {}
+
+
+@pytest.mark.parametrize("field", ["holdings", "stale"])
+def test_the_valuation_counts_are_dropped_by_a_list_that_leaves_them_out(
+    field: str,
+) -> None:
+    # A local `logging.yaml` from before settings version 11 still works (spec 016)
+    old_list = [name for name in TABLE if name not in {"holdings", "stale"}]
+
+    assert safe_fields({"event": "portfolio_valued", field: 4}, old_list) == {
+        "event": "portfolio_valued"
+    }
+    assert safe_fields({"event": "portfolio_valued", field: 4}, TABLE) == {
+        "event": "portfolio_valued",
+        field: 4,
+    }

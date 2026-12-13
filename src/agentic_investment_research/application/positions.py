@@ -295,26 +295,54 @@ def _fix_items(
     )
 
 
-def reconciliation_status(
+@dataclass(frozen=True)
+class AccountRebuild:
+    """One configured account whose broker is enabled, with its ledger and the rebuild
+    of it, which the reconciliation and the valuation share (spec 016, research R8)."""
+
+    account: AccountSettings
+    entries: tuple[LedgerEntry, ...]
+    rebuilt: Rebuild
+
+
+def rebuild_accounts(
     reader: PositionsReader,
     accounts: Sequence[AccountSettings],
     mappings: Sequence[LoadedMapping],
     config: PositionsConfig,
-    clock: Clock,
-    files: StatusFiles,
-) -> ReconciliationStatus:
-    """Rebuild and reconcile each configured account whose broker is enabled, in the
-    order of `Imports`. Reads only."""
+    today: date,
+) -> tuple[AccountRebuild, ...]:
+    """Rebuild each configured account whose broker is enabled, once, in the order of
+    `Imports`, up to and including `today`. Reads only."""
     enabled = {loaded.broker for loaded in mappings}
-    today = today_in(clock, config)
-    names = reader.instrument_names()
-    shown: list[AccountReconciliation] = []
-    used: set[int] = set()
+    rebuilds = []
     for account in accounts:
         if account.broker not in enabled:
             continue
         entries = reader.ledger_entries(account.broker)
-        rebuilt = rebuild(entries, config.rebuild, today)
+        rebuilds.append(
+            AccountRebuild(
+                account=account,
+                entries=entries,
+                rebuilt=rebuild(entries, config.rebuild, today),
+            )
+        )
+    return tuple(rebuilds)
+
+
+def reconciliation_status(
+    reader: PositionsReader,
+    rebuilds: Sequence[AccountRebuild],
+    config: PositionsConfig,
+    clock: Clock,
+    files: StatusFiles,
+) -> ReconciliationStatus:
+    """Reconcile each rebuilt account with its current snapshot. Reads only."""
+    names = reader.instrument_names()
+    shown: list[AccountReconciliation] = []
+    used: set[int] = set()
+    for each in rebuilds:
+        account, entries, rebuilt = each.account, each.entries, each.rebuilt
         reconciled = reconcile_account(reader, account.broker, config, rebuilt, clock)
         used |= rebuilt.used_allocations
         counts = Counter(row.reason for row in rebuilt.not_applied)

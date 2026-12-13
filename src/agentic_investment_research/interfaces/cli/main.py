@@ -75,7 +75,25 @@ from agentic_investment_research.application.settings_models import (
     Settings,
 )
 from agentic_investment_research.application.status import KindStatus, StatusReport
+from agentic_investment_research.application.valuation import (
+    COST_IS_ZERO,
+    COST_IS_ZERO_IN_BASE,
+    COST_SETTLEMENT_IS_ZERO,
+    COST_TRADING_IS_ZERO,
+    ValuationStatus,
+)
+from agentic_investment_research.application.valuation import (
+    FixItem as ValuationFixItem,
+)
 from agentic_investment_research.domain.broker_export import Amount
+from agentic_investment_research.domain.figures import (
+    Coverage,
+    Missing,
+    PriceUsed,
+    RateUsed,
+    ValuationReason,
+)
+from agentic_investment_research.domain.income import IncomeFigure, IncomeLine
 from agentic_investment_research.domain.instruments import (
     GapGroup,
     Identity,
@@ -88,6 +106,7 @@ from agentic_investment_research.domain.ledger import (
     Figure,
     NotAppliedReason,
     Unavailable,
+    identity_key,
 )
 from agentic_investment_research.domain.market_data import (
     FetchState,
@@ -102,6 +121,13 @@ from agentic_investment_research.domain.reconciliation import (
     Reconciliation,
 )
 from agentic_investment_research.domain.technicals import HistoryState
+from agentic_investment_research.domain.valuation import (
+    HoldingValue,
+    Valuation,
+    display_weights,
+    round_money,
+    round_percent,
+)
 from agentic_investment_research.interfaces.composition import (
     CommandSpan,
     load_settings,
@@ -1140,6 +1166,398 @@ def _print_reconciliation(found: ReconciliationStatus) -> None:
         _say(f"    cost_allocations entry {position} matches no event")
 
 
+# Portfolio valuation (spec 016, contracts/cli.md)
+
+_UNAVAILABLE = "unavailable"  # not a setting: how a figure that is not known reads
+
+
+def _n(value: Decimal) -> str:
+    """Money without its currency: half-even to two decimals, with separators."""
+    return f"{round_money(value):,f}"
+
+
+def _pct(value: Decimal) -> str:
+    return f"{round_percent(value):f}"
+
+
+def _gone(missing: Missing) -> str:
+    """`unavailable (reason)`, with the rebuild's reason for a cost."""
+    detail = "" if missing.detail is None else f": {missing.detail.value}"
+    return f"{_UNAVAILABLE} ({missing.reason.value}{detail})"
+
+
+def _shown_money(figure: Amount | Missing, *, code: bool = True) -> str:
+    if isinstance(figure, Missing):
+        return _gone(figure)
+    text = _n(figure.value)
+    return f"{text} {figure.currency}" if code else text
+
+
+def _shown_number(figure: Decimal | Missing, shown: str | None = None) -> str:
+    if isinstance(figure, Missing):
+        return _gone(figure)
+    return shown if shown is not None else _pct(figure)
+
+
+def _price_text(price: PriceUsed | Missing) -> str:
+    if isinstance(price, Missing):
+        return f"price {_gone(price)}"
+    return (
+        f"price {_n(price.close)} {price.currency} "
+        f"({_text(price.source)}, {price.as_of.isoformat()}, {price.freshness.value})"
+    )
+
+
+def _rate_text(rate: RateUsed | Missing | None, base: str) -> str:
+    if rate is None:
+        return ""
+    if isinstance(rate, Missing):
+        return f"  rate {_gone(rate)}"
+    how = "" if rate.direct else f", stored as {base}/{rate.currency}"
+    return (
+        f"  rate {rate.stored:f} ({_text(rate.source)}, {rate.as_of.isoformat()}, "
+        f"{rate.freshness.value}{how})"
+    )
+
+
+def _holding_name(holding: Identity, names: Mapping[Identity, str]) -> str:
+    return "".join(_quoted(names.get(holding))) or _text(holding.isin)
+
+
+def _exposure_incomplete(coverage: Coverage) -> str:
+    return f"  incomplete: {coverage.left_out} left out" if coverage.left_out else ""
+
+
+def _left_out(coverage: Coverage) -> str:
+    return f"  ({coverage.left_out} left out)" if coverage.left_out else ""
+
+
+def _incomplete(coverage: Coverage) -> str:
+    if not coverage.left_out:
+        return ""
+    return f"  incomplete: {_plural(coverage.left_out, 'holding')} left out"
+
+
+def _print_cash(found: Valuation, labels: Mapping[str, str]) -> None:
+    if not found.cash:
+        return
+    _say("  Cash (outside the portfolio value and the weights)")
+    for line in found.cash:
+        rate = ""
+        if isinstance(line.rate, RateUsed):
+            stale = "  stale" if line.rate.freshness is Freshness.STALE else ""
+            rate = (
+                f"  (rate {line.rate.stored:f}, {line.rate.as_of.isoformat()})" + stale
+            )
+        label = _text(labels.get(line.account_id, line.account_id))
+        _say(
+            f"    {label}  {line.balance.currency}  {_n(line.balance.value)}  =  "
+            f"{_shown_money(line.value_base)}{rate}"
+        )
+
+
+def _print_holding(
+    holding: HoldingValue,
+    shown_weight: Decimal | None,
+    found: Valuation,
+    status: ValuationStatus,
+) -> None:
+    base = found.base
+    name = _holding_name(holding.instrument, status.names)
+    _say(
+        f"    {name}  {_figure(holding.quantity)}  {_price_text(holding.price)}"
+        f"{_rate_text(holding.rate, base)}"
+    )
+    for share in holding.accounts if len(holding.accounts) > 1 else ():
+        label = _text(status.labels.get(share.account_id, share.account_id))
+        _say(
+            f"      {label}  {_figure(share.quantity)}  {_shown_money(share.value_base)}"
+        )
+    in_base = holding.instrument.currency == base
+    value = _shown_money(holding.value_trading)
+    if not in_base and isinstance(holding.value_trading, Amount):
+        value += f" = {_shown_money(holding.value_base)}"
+    weight = (
+        _shown_number(holding.weight) if shown_weight is None else f"{shown_weight:f}%"
+    )
+    stale = "  stale" if holding.stale else ""
+    _say(f"      value {value}  weight {weight}{stale}")
+    cost = _shown_money(holding.cost_trading)
+    if isinstance(holding.cost_trading, Amount) and not in_base:
+        cost += f" = {_shown_money(holding.cost_base)}"
+    pct = (
+        _shown_number(holding.unrealised_pct, f"{_pct(holding.unrealised_pct)}%")
+        if isinstance(holding.unrealised_pct, Decimal)
+        else _gone(holding.unrealised_pct)
+    )
+    unrealised = (
+        _gone(holding.unrealised)
+        if isinstance(holding.unrealised, Missing)
+        else f"{_shown_money(holding.unrealised)} ({pct})"
+    )
+    _say(
+        f"      cost {cost}  unrealised {unrealised}  "
+        f"price effect {_shown_money(holding.price_effect, code=False)}  "
+        f"currency effect {_shown_money(holding.currency_effect, code=False)}"
+    )
+
+
+def _print_totals(found: Valuation) -> None:
+    totals = found.returns
+    if isinstance(totals.unrealised, Missing):
+        _say(
+            f"  Unrealised  {_gone(totals.unrealised)}{_left_out(totals.unrealised_coverage)}"
+        )
+        return
+    pct = (
+        _gone(totals.unrealised_pct)
+        if isinstance(totals.unrealised_pct, Missing)
+        else f"{_pct(totals.unrealised_pct)}%"
+    )
+    _say(
+        f"  Unrealised  {_shown_money(totals.unrealised)} on cost "
+        f"{_shown_money(totals.cost_base)} ({pct}){_left_out(totals.unrealised_coverage)}  "
+        f"price effect {_shown_money(totals.price_effect, code=False)}  "
+        f"currency effect {_shown_money(totals.currency_effect, code=False)}"
+        f"{_left_out(totals.effects_coverage)}"
+    )
+
+
+_EXPOSURE_ORDER = ("currency", "sector", "geography", "instrument")
+_EXPOSURE_WIDTH = 24  # not a setting: the column where the groups begin
+
+
+def _print_exposure(found: Valuation, status: ValuationStatus) -> None:
+    for dimension in _EXPOSURE_ORDER:
+        label = f"Exposure by {dimension}".ljust(_EXPOSURE_WIDTH)
+        if isinstance(found.exposure, Missing):
+            _say(f"  {label}{_gone(found.exposure)}")
+            continue
+        (each,) = [e for e in found.exposure if e.dimension == dimension]
+        shown = display_weights(
+            [((g.key, g.instrument), g.weight) for g in each.groups],
+            key=lambda pair: (pair[0], identity_key(pair[1]) if pair[1] else ()),
+        )
+        groups = []
+        for group in each.groups:
+            name = (
+                _holding_name(group.instrument, status.names)
+                if group.instrument is not None
+                else _text(group.key)
+            )
+            groups.append(f"{name} {shown[(group.key, group.instrument)]:f}%")
+        _say(f"  {label}{'  '.join(groups)}{_exposure_incomplete(each.coverage)}")
+
+
+def _print_concentration(found: Valuation) -> None:
+    top = found.concentration
+    if isinstance(top, Missing):
+        _say(f"  Concentration  {_gone(top)}")
+        return
+    covers = (
+        f" (covers {_plural(top.covered, 'holding')})" if top.covered < top.n else ""
+    )
+    weight = (
+        _gone(top.top_n_weight)
+        if isinstance(top.top_n_weight, Missing)
+        else f"{_pct(top.top_n_weight * 100)}%"
+    )
+    effective = (
+        _gone(top.effective_holdings)
+        if isinstance(top.effective_holdings, Missing)
+        else _pct(top.effective_holdings)
+    )
+    _say(
+        f"  Concentration  top {top.n} weight {weight}{covers}  "
+        f"effective holdings {effective}{_exposure_incomplete(top.coverage)}"
+    )
+
+
+def _income_figure(figure: IncomeFigure) -> str:
+    amount = _shown_money(figure.amount, code=False)
+    return f"{amount}{_left_out(figure.coverage)}"
+
+
+def _income_text(line: IncomeLine) -> str:
+    return (
+        f"realised {_income_figure(line.realised)}  "
+        f"dividends {_income_figure(line.dividends)}  "
+        f"tax withheld {_income_figure(line.tax_withheld)}  "
+        f"net dividends {_shown_money(line.net_dividends, code=False)}  "
+        f"trading fees {_income_figure(line.trading_fees)}"
+    )
+
+
+def _income_stale(line: IncomeLine) -> str:
+    """The rates that converted amounts of the line while stale (US7.4)."""
+    return "".join(
+        f"  stale (rate {_text(each.currency)} {each.as_of.isoformat()})"
+        for each in line.stale_rates
+    )
+
+
+def _print_income(found: Valuation, status: ValuationStatus) -> None:
+    income = found.income
+    fees = income.fee_rows
+    has_fees = isinstance(fees.amount, Missing) or fees.amount.value != 0
+    if not income.lines and not has_fees:
+        return
+    _say("  Income since the first transaction")
+    for line in income.lines:
+        name = (
+            "not linked to an instrument"
+            if line.instrument is None
+            else _holding_name(line.instrument, status.names)
+        )
+        _say(f"    {name}  {_income_text(line)}{_income_stale(line)}")
+    _say(
+        f"    Total  {_income_text(income.totals)}  "
+        f"fee rows {_income_figure(fees)}{_income_stale(income.totals)}"
+    )
+
+
+_FIX_TEXT: dict[ValuationReason, str] = {
+    ValuationReason.COST_NOT_IN_BASE: (
+        "the cost was settled in a currency other than the base currency {base}, so "
+        "its return cannot be worked out"
+    ),
+    ValuationReason.MIXED_CURRENCY: (
+        "the accounts hold it at costs in different currencies"
+    ),
+}
+
+
+def _print_valuation_fix(
+    items: Sequence[ValuationFixItem], found: Valuation, status: ValuationStatus
+) -> None:
+    on, base = found.on.isoformat(), found.base
+    _say("  To fix")
+    for item in items:
+        name = (
+            "not linked to an instrument"
+            if item.instrument is None
+            else _holding_name(item.instrument, status.names)
+        )
+        income = item.income_since is not None
+        _say(f"    {name}  {'income ' if income else ''}{item.reason.value}")
+        detail = _text(item.detail or "")
+        match item.reason:
+            case ValuationReason.PRICE_MISSING:
+                _say(
+                    f"      no price on or before {on}: its market's price source is "
+                    f"{detail}; `import` fetches prices"
+                )
+            case ValuationReason.FX_RATE_MISSING if item.income_since is not None:
+                # `import` fetches only the latest rate, so it cannot fix a trade date
+                _say(
+                    f"      no {detail or 'currency'} rate on or before "
+                    f"{item.income_since.isoformat()}, the oldest income date without "
+                    "one; `import` fetches only the latest rate, so these amounts "
+                    "stay left out of the income figures"
+                )
+            case ValuationReason.FX_RATE_MISSING:
+                _say(
+                    f"      no {detail or 'currency'} rate on or before {on}; `import` "
+                    "fetches rates"
+                )
+            case ValuationReason.CURRENCY_NOT_CONFIGURED:
+                _say(f"      add {detail} to portfolio.currencies, then run `import`")
+            case ValuationReason.COST_UNAVAILABLE if detail == COST_IS_ZERO:
+                # The cost is known and is 0: no rebuild reason, no purchase rate
+                _say(
+                    "      the cost is 0, so the purchase rate, the price and "
+                    "currency effects and the unrealised percentage cannot be "
+                    "worked out"
+                )
+            case ValuationReason.COST_UNAVAILABLE if detail == COST_IS_ZERO_IN_BASE:
+                _say(
+                    "      the cost is 0, so the unrealised percentage cannot be "
+                    "worked out"
+                )
+            case ValuationReason.COST_UNAVAILABLE if detail == COST_TRADING_IS_ZERO:
+                _say(
+                    "      the trading cost is 0, so the purchase rate and the "
+                    "price and currency effects cannot be worked out"
+                )
+            case ValuationReason.COST_UNAVAILABLE if detail == COST_SETTLEMENT_IS_ZERO:
+                _say(
+                    "      the settlement cost is 0, so the unrealised percentage "
+                    "cannot be worked out"
+                )
+            case ValuationReason.COST_UNAVAILABLE:
+                _say(f"      {detail}: see Positions and reconciliation")
+            case _:
+                _say(f"      {_FIX_TEXT[item.reason].format(base=base)}")
+
+
+def _print_holdings_part(found: Valuation, status: ValuationStatus) -> None:
+    valued = len(found.holdings) - found.portfolio.coverage.left_out
+    marks = _incomplete(found.portfolio.coverage)
+    if found.portfolio.coverage.stale:
+        marks += "  stale"
+    _say(
+        f"  Portfolio value  {_shown_money(found.portfolio.value)}  "
+        f"({_plural(valued, 'holding')}){marks}"
+    )
+    if status.reconciliation_flagged is not None:
+        _say(
+            "  Values rest on the rebuilt positions; the reconciliation flags "
+            f"{_plural(status.reconciliation_flagged, 'holding')}"
+        )
+    _print_cash(found, status.labels)
+    if found.holdings:
+        shown = display_weights(
+            [
+                (h.instrument, h.weight)
+                for h in found.holdings
+                if isinstance(h.weight, Decimal)
+            ],
+            key=identity_key,
+        )
+        _say("  Holdings")
+        for holding in sorted(
+            found.holdings,
+            key=lambda h: (
+                status.names.get(h.instrument, "").casefold(),
+                identity_key(h.instrument),
+            ),
+        ):
+            _print_holding(holding, shown.get(holding.instrument), found, status)
+        _print_totals(found)
+    _print_exposure(found, status)
+    _print_concentration(found)
+
+
+def _print_valuation(status: ValuationStatus) -> None:
+    found = status.valuation
+    if found is None:
+        _say(f"Portfolio valuation ({NOT_TAX})")
+    else:
+        _say(
+            f"Portfolio valuation (base {found.base}, valued {found.on.isoformat()}; "
+            f"{NOT_TAX})"
+        )
+    if status.failed:
+        _say("  Valuation could not be computed.")
+        return
+    if found is None:
+        _say("  nothing to value")
+        return
+    if status.empty:
+        # Income outlives the positions: realised return, dividends and fees stay shown
+        _say("  nothing to value")
+    else:
+        _print_holdings_part(found, status)
+    _print_income(found, status)
+    if found.stale_values:
+        count = found.stale_values
+        verb = "is" if count == 1 else "are"
+        noun = "value" if count == 1 else "values"
+        _say(f"  {count} {noun} {verb} stale")
+    if status.to_fix:
+        _print_valuation_fix(status.to_fix, found, status)
+
+
 def _print_status(report: StatusReport) -> None:
     _print_imports(report)
     if report.instruments is not None:
@@ -1151,6 +1569,8 @@ def _print_status(report: StatusReport) -> None:
         _print_price_history(report.price_history)
     if report.reconciliation is not None:
         _print_reconciliation(report.reconciliation)
+    if report.valuation is not None:
+        _print_valuation(report.valuation)
 
 
 def _status(
@@ -1165,6 +1585,8 @@ def _status(
     if span is not None and report.reconciliation is not None:
         # Counts only (REQ-023)
         span.set_counts(report.reconciliation.counts)
+    if span is not None and report.valuation is not None:
+        span.set_counts(report.valuation.counts)
     _print_status(report)
     return "ok"
 

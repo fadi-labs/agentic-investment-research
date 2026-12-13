@@ -17,6 +17,7 @@ from agentic_investment_research.application.positions import ReconciliationStat
 from agentic_investment_research.application.price_history import PriceHistoryStatus
 from agentic_investment_research.application.settings import LoadedMapping
 from agentic_investment_research.application.settings_models import AccountSettings
+from agentic_investment_research.application.valuation import ValuationStatus
 from agentic_investment_research.domain.broker_export import ExportKind
 from agentic_investment_research.domain.portfolio import ImportFile
 
@@ -79,6 +80,8 @@ class StatusReport:
     price_history: PriceHistoryStatus | None = None
     # The fifth part (spec 015): positions and reconciliation
     reconciliation: ReconciliationStatus | None = None
+    # The sixth part (spec 016): the valuation of the rebuilt positions
+    valuation: ValuationStatus | None = None
 
 
 def import_status(

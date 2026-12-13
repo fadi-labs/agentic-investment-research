@@ -35,7 +35,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 [P] Add `fixtures/valuation/portfolio-p.json` and a `README.md` beside it (research R16). The fixture holds:
+- [X] T001 [P] Add `fixtures/valuation/portfolio-p.json` and a `README.md` beside it (research R16). The fixture holds:
   - **`ledger`**: one account, DKK settlement. Rows `b1`, `b2`, `s1` (spec 015 `r1_sale`), `f1`, `f2` (`us3_fx_buy_sell`), `e1` (buy 10 E at 100 EUR, `fx` 7.45 `amount_per_price`, amount −7,450 DKK, no fees), a `dividend` on B of 195 DKK, and a `tax_withheld` on B of −29.25 DKK.
   - **`instruments`**:
     - A: DKK, XCSE, stock, Industrials, DK;
@@ -54,7 +54,7 @@
 
 **Purpose**: settings, domain values, the rate book, the reader and the shared rebuild, which every story needs.
 
-- [ ] T002 [P] Add the log fields and event ([contracts/settings.md](contracts/settings.md), research R15):
+- [X] T002 [P] Add the log fields and event ([contracts/settings.md](contracts/settings.md), research R15):
   - `holdings` and `stale` in `LogFieldName` (`application/settings_models.py`), in `COUNT_FIELDS` (`application/log_fields.py`), and in `config/logging.yaml` after `matched`;
   - the event `portfolio_valued` in `Event`;
   - `SETTINGS_VERSION = 11` in `application/settings.py`.
@@ -62,7 +62,7 @@
   Tests:
   - `tests/unit/test_log_fields.py`: the event and fields are accepted as counts, a non-integer is dropped, and a user list without them drops them;
   - `tests/unit/test_settings.py`: version 11, and the shipped `logging.yaml` loads.
-- [ ] T003 [P] TEST-FIRST: add data-model.md `Rebuild.cash_only` to `domain/ledger.py`. It is filled from `_pair_cancellations` with every paired and unpaired cancelled row's `dedup_key`, defaults to empty, and changes no other output. Add `EXACT` (see Conventions).
+- [X] T003 [P] TEST-FIRST: add data-model.md `Rebuild.cash_only` to `domain/ledger.py`. It is filled from `_pair_cancellations` with every paired and unpaired cancelled row's `dedup_key`, defaults to empty, and changes no other output. Add `EXACT` (see Conventions).
 
   Tests in `tests/unit/test_ledger_rebuild.py::test_cash_only_*`:
   - `us3_cancelled_buy` and `us3_dividend_reversal` list exactly their paired rows;
@@ -70,7 +70,7 @@
   - an ordinary buy is not.
 
   The existing ledger tests still pass.
-- [ ] T004 [P] Add the domain values of `domain/valuation.py`, with only their own checks (data-model.md "Shared", "Inputs" and "Results"):
+- [X] T004 [P] Add the domain values of `domain/valuation.py`, with only their own checks (data-model.md "Shared", "Inputs" and "Results"):
   - data-model.md `ValuationReason` and `Missing` (`Missing.detail` is set only with `cost_unavailable`), and the `Num` and `Money` aliases;
   - `PriceUsed`, `RateUsed`, `AccountPosition`, `HoldingInput`, `CashInput` and `ValuationInput`;
   - `HoldingValue`, `AccountShare`, `Coverage`, `PortfolioValue`, `CashLine`, `ExposureGroup`, `Exposure`, `Concentration`, `ReturnTotals`, `Valuation` and `UnavailableItem`.
@@ -80,7 +80,7 @@
   Tests in `tests/unit/test_valuation_values.py`:
   - `Missing` refuses a detail with any other reason, with a message that carries no value;
   - `round_money` and `round_percent` on half-even ties (0.125 → 0.12, 0.135 → 0.14, −0.125 → −0.12).
-- [ ] T005 TEST-FIRST: implement data-model.md `RateQuote` and `RateBook` in `domain/conversion.py` (research R6):
+- [X] T005 TEST-FIRST: implement data-model.md `RateQuote` and `RateBook` in `domain/conversion.py` (research R6):
   - `RateBook.rate`: data-model.md `RateBook.configured` gives `currency_not_configured`, nothing on or before the date gives `fx_rate_missing`, and otherwise the R6 key decides, with the newest date on or before the given day;
   - `RateBook.to_base`: direct pairs multiply exactly, inverted pairs divide once, and the base currency needs no rate;
   - `RateBook.convert`: through the base currency, with one quotient.
@@ -92,13 +92,13 @@
   - a rate dated after the date is never used;
   - the newest earlier rate is used for a date without one;
   - `currency_not_configured` and `fx_rate_missing`.
-- [ ] T006 Make `market_data._freshness_of` the public `value_freshness(calendars, calendar, as_of, until, max_age)` in `application/market_data.py`, where `until` is now or the end of a trade date (research R7). `market_data_status` calls it with now and gives the same output as before.
+- [X] T006 Make `market_data._freshness_of` the public `value_freshness(calendars, calendar, as_of, until, max_age)` in `application/market_data.py`, where `until` is now or the end of a trade date (research R7). `market_data_status` calls it with now and gives the same output as before.
 
   Tests in `tests/unit/test_market_data_status.py`:
   - a value 1 session past `max_age` before `until` is stale, and fresh at `max_age`;
   - a calendar that is None or unknown gives stale;
   - the existing spec 012 status tests still pass.
-- [ ] T007 Add the `ValuationReader` port, `InstrumentInfo` and `SnapshotPrice` to `application/valuation.py` (data-model.md "Application values"). Add `PostgresValuationReader` in `db/valuation.py` (research R17), with one read-only transaction per call:
+- [X] T007 Add the `ValuationReader` port, `InstrumentInfo` and `SnapshotPrice` to `application/valuation.py` (data-model.md "Application values"). Add `PostgresValuationReader` in `db/valuation.py` (research R17), with one read-only transaction per call:
   - `instruments()`: identity, id, name, mic and `ReferenceFields` (data-model.md `InstrumentInfo.reference`);
   - `stored_prices(ids, on)`: per instrument, the `adjusted = false` points on the newest `as_of` on or before `on`, all of them on that date;
   - `snapshot_prices(broker)`: the linked holding rows' `last_price` and currency in the account's current snapshot, with `as_of` and `imported_at`;
@@ -112,7 +112,7 @@
   - only the current snapshot is read;
   - both rate directions come back;
   - nothing is written.
-- [ ] T008 Share the rebuild (research R8) in `application/positions.py`:
+- [X] T008 Share the rebuild (research R8) in `application/positions.py`:
   - add `AccountRebuild` (account settings, entries, `Rebuild`) and `rebuild_accounts(reader, accounts, mappings, config, today)`;
   - change `reconciliation_status` to take the rebuilds instead of rebuilding;
   - update `positions_status` in `interfaces/composition.py`.
@@ -129,7 +129,7 @@
 
 **Independent Test**: portfolio P valued in memory, against the fixture.
 
-- [ ] T009 [US1] TEST-FIRST: implement data-model.md `PriceCandidate` and `choose_price` in `domain/conversion.py` (research R5). It leaves out candidates after the date or in another currency, then applies the R5 key.
+- [X] T009 [US1] TEST-FIRST: implement data-model.md `PriceCandidate` and `choose_price` in `domain/conversion.py` (research R5). It leaves out candidates after the date or in another currency, then applies the R5 key.
 
   Tests in `tests/unit/test_conversion.py::test_price_*`:
   - US1-AS7: a snapshot price at V−1 beats a provider price at V−3, and the provider wins on the same date;
@@ -138,7 +138,7 @@
   - the routed source beats another provider on the same date;
   - a future date is ignored;
   - no candidates gives None.
-- [ ] T010 [US1] TEST-FIRST: implement the value part of `value_portfolio(inputs)` in `domain/valuation.py` (REQ-001, REQ-003, REQ-005, REQ-006, REQ-008, REQ-021; research R2, R11):
+- [X] T010 [US1] TEST-FIRST: implement the value part of `value_portfolio(inputs)` in `domain/valuation.py` (REQ-001, REQ-003, REQ-005, REQ-006, REQ-008, REQ-021; research R2, R11):
   - quantities are summed over the accounts (data-model.md `HoldingValue.quantity`, `HoldingValue.accounts`);
   - data-model.md `HoldingValue.value_trading` is `quantity × close`, exact;
   - `HoldingValue.value_base` goes through the `RateUsed`: a direct rate multiplies, an inverted one divides;
@@ -159,7 +159,7 @@
   - fractional quantities;
   - one instrument in two accounts gives one holding with the account split (US4-AS6 values part);
   - negative cash shown as it is.
-- [ ] T011 [US1] Implement `ValuationConfig.from_settings` and the input building of `valuation_status` in `application/valuation.py` (research R5 to R7):
+- [X] T011 [US1] Implement `ValuationConfig.from_settings` and the input building of `valuation_status` in `application/valuation.py` (research R5 to R7):
   - collect the held identities from the shared rebuilds at the end of today in `markets.timezone`;
   - read the prices and snapshot prices, and choose with `choose_price`, using the route from `providers.prices.routing`;
   - build the `RateBook` from `base_rates`;
@@ -185,7 +185,7 @@
 
 **Independent Test**: portfolio P's weights and display, and B left out.
 
-- [ ] T012 [US2] TEST-FIRST: add the weights to `value_portfolio`, and `display_weights`, in `domain/valuation.py` (REQ-008 to REQ-010; research R12, R13):
+- [X] T012 [US2] TEST-FIRST: add the weights to `value_portfolio`, and `display_weights`, in `domain/valuation.py` (REQ-008 to REQ-010; research R12, R13):
   - data-model.md `HoldingValue.weight` is `value_base ÷ portfolio value`, one quotient;
   - a holding without `value_base` has `Missing` as its weight, and the coverage counts it;
   - a portfolio value of 0 or less gives `Missing(no_portfolio_value)`;
@@ -206,7 +206,7 @@
 
 **Independent Test**: portfolio P with its ledger, against the fixture.
 
-- [ ] T013 [US3] TEST-FIRST: add the costs and the unrealised return to `value_portfolio` in `domain/valuation.py` (REQ-011, REQ-012; research R11):
+- [X] T013 [US3] TEST-FIRST: add the costs and the unrealised return to `value_portfolio` in `domain/valuation.py` (REQ-011, REQ-012; research R11):
   - data-model.md `HoldingValue.cost_trading` is summed over the accounts when every account has it in one currency, else `Missing(mixed_currency)` or `Missing(cost_unavailable, detail)`;
   - data-model.md `HoldingValue.cost_base` is the settlement cost when it is in the base currency, else `Missing(cost_not_in_base)`;
   - data-model.md `HoldingValue.unrealised` is `value_base − cost_base`, exact, and `HoldingValue.unrealised_pct` is a quotient;
@@ -217,7 +217,7 @@
   - US3-AS5: a `cost_unknown` position keeps its value and weight, its unrealised return is unavailable with the reason, and the total says 1 left out;
   - `cost_not_in_base`;
   - `mixed_currency` across two accounts.
-- [ ] T014 [US3] TEST-FIRST: implement `domain/income.py` (REQ-013; research R9, R10):
+- [X] T014 [US3] TEST-FIRST: implement `domain/income.py` (REQ-013; research R9, R10):
   - `income_rows(entries, rebuilt, on)`: realised results from data-model.md `RealisedResult.result_settlement`, signed dividend amounts, negated `tax_withheld` and `fee` amounts, and trading fees (`fees or brokerage`) of `buy` and `sell` rows not in data-model.md `Rebuild.cash_only`, all dated on or before `on`;
   - the `IncomeSummary` per instrument and in total, each amount converted with `RateBook.to_base` at its trade date (data-model.md `IncomeRow.amount`, `IncomeLine`, `IncomeSummary`);
   - `value_portfolio` puts it in data-model.md `Valuation.income`.
@@ -242,7 +242,7 @@
 
 **Independent Test**: portfolio P, against the fixture.
 
-- [ ] T015 [US4] TEST-FIRST: add exposure and concentration to `value_portfolio` in `domain/valuation.py` (REQ-016 to REQ-019; research R12):
+- [X] T015 [US4] TEST-FIRST: add exposure and concentration to `value_portfolio` in `domain/valuation.py` (REQ-016 to REQ-019; research R12):
   - data-model.md `ExposureGroup.weight` is the exact sum of the group's weights, and a reference field that is unset goes to `unknown`;
   - data-model.md `Exposure.groups` are ordered as data-model.md says, with `unknown` last;
   - data-model.md `Concentration.top_n_weight` is (the sum of the N largest values) ÷ the portfolio value, with ties by `identity_key`, and `Concentration.covered`;
@@ -267,7 +267,7 @@
 
 **Independent Test**: portfolio P, against the fixture.
 
-- [ ] T016 [US5] TEST-FIRST: add the effects to `value_portfolio` in `domain/valuation.py` (REQ-015; research R4):
+- [X] T016 [US5] TEST-FIRST: add the effects to `value_portfolio` in `domain/valuation.py` (REQ-015; research R4):
   - the purchase rate is `cost_base ÷ cost_trading`;
   - data-model.md `HoldingValue.price_effect` is `(value_trading − cost_trading) × purchase rate`;
   - data-model.md `HoldingValue.currency_effect` is the unrealised return minus the price effect;
@@ -292,7 +292,7 @@
 
 **Independent Test**: property tests on generated portfolios.
 
-- [ ] T017 [US6] TEST-FIRST: add Hypothesis strategies to `tests/valuation_helpers.py` (research R16):
+- [X] T017 [US6] TEST-FIRST: add Hypothesis strategies to `tests/valuation_helpers.py` (research R16):
   - 1 to 30 holdings, 1 to 3 accounts and 1 to 4 currencies;
   - quantities, prices and rates with up to 6 decimals;
   - optional missing prices and rates;
@@ -306,7 +306,7 @@
   - **US6-AS7**: shuffled inputs and two runs give equal `Valuation`s.
 
   Fix any rule in `domain/` that the properties expose, with a unit test for each fix in `tests/unit/test_valuation_reference.py` or `tests/unit/test_conversion.py`.
-- [ ] T018 [P] [US6] Add `tests/unit/test_valuation_speed.py`, marked `slow` (SC-010): 100 holdings over 3 accounts, built from 5,000 generated rows, run through `rebuild_accounts` and `valuation_status` with in-memory readers, in under 3 seconds. Verify: `uv run pytest -m slow tests/unit/test_valuation_speed.py`.
+- [X] T018 [P] [US6] Add `tests/unit/test_valuation_speed.py`, marked `slow` (SC-010): 100 holdings over 3 accounts, built from 5,000 generated rows, run through `rebuild_accounts` and `valuation_status` with in-memory readers, in under 3 seconds. Verify: `uv run pytest -m slow tests/unit/test_valuation_speed.py`.
 
 ---
 
@@ -316,7 +316,7 @@
 
 **Independent Test**: `status` on the demo portfolio and on an empty database.
 
-- [ ] T019 [US7] Complete `valuation_status` in `application/valuation.py` (REQ-020; research R14, R15):
+- [X] T019 [US7] Complete `valuation_status` in `application/valuation.py` (REQ-020; research R14, R15):
   - data-model.md `FixItem` (valuation), one per holding and reason in `ValuationReason` order, with its detail: the routed price source, the pair, the currency, or the rebuild's reason;
   - data-model.md `ValuationStatus` with `reconciliation_flagged` (from the reconciliation's `counts["flagged"]`), `empty`, `names` and `counts` (`accounts`, `holdings`, `unavailable`, `stale`);
   - `StatusReport.valuation` in `application/status.py`.
@@ -331,7 +331,7 @@
   - the counts.
 
   A test in `tests/unit/test_valuation_privacy.py` (beside the composition run it already drives) checks that a raising reader gives `failed` and leaves the exit code unchanged.
-- [ ] T020 [US7] Add `_print_valuation` to `interfaces/cli/main.py`, following [contracts/cli.md](contracts/cli.md) exactly. It is called from `_print_status` after `_print_reconciliation`. Number formats come from `round_money`, `round_percent` and `display_weights`.
+- [X] T020 [US7] Add `_print_valuation` to `interfaces/cli/main.py`, following [contracts/cli.md](contracts/cli.md) exactly. It is called from `_print_status` after `_print_reconciliation`. Number formats come from `round_money`, `round_percent` and `display_weights`.
 
   Tests in `tests/unit/test_cli.py::test_status_valuation_*`:
   - US7-AS1: the heading with the base, the date and `not a tax calculation` (REQ-014, SC-003), and every line of the contract example;
@@ -344,8 +344,8 @@
   - `no_portfolio_value`;
   - `covers 3 holdings`;
   - the failure line.
-- [ ] T021 [P] [US7] TEST-FIRST: add `tests/unit/test_valuation_privacy.py` (REQ-023, US7-AS8, SC-009). Run `status` through the composition with in-memory readers seeded with a distinctive ISIN, quantity, price, rate and account label, and capture every log record and span attribute. None of the seeded values, nor any value, weight or return of the valuation, appears. Only the four counts and the event do.
-- [ ] T022 [US7] Add `tests/integration/test_valuation.py` (SC-008):
+- [X] T021 [P] [US7] TEST-FIRST: add `tests/unit/test_valuation_privacy.py` (REQ-023, US7-AS8, SC-009). Run `status` through the composition with in-memory readers seeded with a distinctive ISIN, quantity, price, rate and account label, and capture every log record and span attribute. None of the seeded values, nor any value, weight or return of the valuation, appears. Only the four counts and the event do.
+- [X] T022 [US7] Add `tests/integration/test_valuation.py` (SC-008):
   - import the demo portfolio, resolve instruments, and fetch prices and rates through the recorded responses in `fixtures/recordings/providers/demo/` with a `FrozenClock`;
   - `status` then values each held demo instrument that has a price, labels the `holdings_export` prices, shows every as-of date, marks stale values once the clock is moved past `max_data_age_trading_days`, and shows the reconciliation note flagging 1 holding;
   - the weights display sums to 100.00%;
@@ -357,7 +357,7 @@
 
 ## Phase 10: Polish
 
-- [ ] T023 [P] Update the documentation ([plan.md](plan.md) "Documentation"):
+- [X] T023 [P] Update the documentation ([plan.md](plan.md) "Documentation"):
   - `docs/architecture/domain-model.md`: `Holding` and `DailyPosition` as built, and the new rows;
   - `docs/brd/08-configuration.md`: the log fields, the event and version 11;
   - `docs/guide/logs-and-traces.md`: the event;
@@ -365,8 +365,30 @@
   - the phase file's status column, per the workflow.
 
   Verify: every row of the plan's documentation table is done, and the links resolve.
-- [ ] T024 Run every check in `CLAUDE.md`, with `--ignore` for `tests/integration/test_stack.py`, `test_image.py` and `test_compose.py`, then `uv run pytest -m slow tests/unit/test_valuation_speed.py`. Fix what fails. Verify: all pass.
-- [ ] T025 Walk through [quickstart.md](quickstart.md) "Automated checks". Every listed test exists, has the listed name pattern and passes. The "By hand" sections are for the maintainer (`.claude/rules/data-access.md`).
+- [X] T024 Run every check in `CLAUDE.md`, with `--ignore` for `tests/integration/test_stack.py`, `test_image.py` and `test_compose.py`, then `uv run pytest -m slow tests/unit/test_valuation_speed.py`. Fix what fails. Verify: all pass.
+- [X] T025 Walk through [quickstart.md](quickstart.md) "Automated checks". Every listed test exists, has the listed name pattern and passes. The "By hand" sections are for the maintainer (`.claude/rules/data-access.md`).
+
+---
+
+## Phase 11: Review fixes
+
+Findings of the spec review, after the maintainer's decisions A to D on `spec.md` and `contracts/cli.md`.
+
+- [X] R01 TEST-FIRST: one conversion function. `figures.apply_rate` is the only place a stored rate is applied; `to_base` and `RateBook.to_base` both use it. Reference tests with B stored DKK to USD (a holding, an account share, an income amount) in `test_valuation_reference.py::test_req004_*` and `test_income.py::test_req004_*`.
+- [X] R02 TEST-FIRST: with holdings and none valued, `PortfolioValue.value` is `Missing` with the first reason, never `Amount(0)` (REQ-006). `test_valuation_reference.py::test_req006_*`.
+- [X] R03 TEST-FIRST: decision C. `IncomeLine.stale_rates` and the `stale (rate <currency> <date>)` mark on an income line and on the total. `test_income.py::test_us7_as4_*`, `test_valuation_use_case.py`, `test_cli.py::test_status_valuation_an_income_line_*`.
+- [X] R04 TEST-FIRST: decision D. With nothing to value, the income block, the stale count and `To fix` still print. `test_cli.py::test_status_valuation_nothing_to_value_*`, `test_valuation_use_case.py::test_us7_as7_every_position_sold_*`.
+- [X] R05 Decision B: net dividends on every income line. `test_cli.py::test_status_valuation_shows_the_contract_example`. Tests for the `incomplete: <k> left out` mark on the concentration line and the `stale` mark on a cash line.
+- [X] R06 `tests/integration/test_valuation.py` fetches the demo prices and rates from the recorded responses (T022), so USD holdings are valued from provider prices and converted; the direct writes use each instrument's trading currency.
+- [X] R07 `quickstart.md` names the real tests.
+- [X] R08 `docs/architecture/domain-model.md`: `DailyPosition`, `Exposure` and `Concentration` rows.
+- [X] R09 TEST-FIRST: a foreign holding with a known cost of 0 has no purchase rate, so its effects are `cost_unavailable` with no rebuild reason; `To fix` says the cost is 0. `test_valuation_use_case.py::test_a_foreign_holding_with_a_known_cost_of_zero_*`, `test_cli.py::test_status_valuation_a_foreign_cost_of_zero_*`.
+- [X] R10 TEST-FIRST: an income amount without a rate at its trade date is its own `fx_rate_missing` item (`FixItem.income_since`), after the holding items, one per instrument and currency, naming the oldest trade date without a rate, with the contract's wording; the holding has no false fx item. `test_valuation_use_case.py::test_an_income_amount_without_a_trade_date_rate_*`, `test_an_income_item_follows_the_holding_items_*`, `test_cli.py::test_status_valuation_an_income_fx_item_*`.
+- [X] R11 TEST-FIRST: a cost of 0 gives one `cost_unavailable` item per holding, in the base currency too (`UnavailableFigure.PERCENT`), with the explicit marker `COST_IS_ZERO` as its detail; the CLI chooses its text from the marker. `test_valuation_use_case.py::test_a_cost_of_zero_in_the_base_currency_*`, `test_a_foreign_holding_with_a_known_cost_of_zero_*`, `test_cli.py::test_status_valuation_a_base_currency_cost_of_zero_*`, `test_status_valuation_a_foreign_cost_of_zero_*`.
+- [X] R12 An income line converted from two currencies repeats the stale mark once per currency, in currency order. `test_cli.py::test_status_valuation_an_income_line_from_two_currencies_repeats_the_mark`.
+- [X] R13 An income to-fix item follows the holding items even when its instrument sorts first. `test_valuation_use_case.py::test_a_holding_item_comes_before_an_income_item_of_an_earlier_name` (fails with the sort key removed).
+- [X] R14 TEST-FIRST: the cost-of-0 text names which cost is 0 and only the figures unavailable: markers `COST_IS_ZERO` (both, and the base currency), `COST_TRADING_IS_ZERO` (purchase rate and effects), `COST_SETTLEMENT_IS_ZERO` (percentage), derived from the holding's unavailable figures. `test_valuation_use_case.py::test_a_trading_cost_of_zero_alone_*`, `test_a_settlement_cost_of_zero_alone_*`, `test_both_costs_of_zero_*`; `test_cli.py::test_status_valuation_a_trading_cost_of_zero_*`, `test_status_valuation_a_settlement_cost_of_zero_*`.
+- [X] R15 TEST-FIRST: a base-currency holding with a cost of 0 names only the unrealised percentage: marker `COST_IS_ZERO_IN_BASE`, text `the cost is 0, so the unrealised percentage cannot be worked out` (the foreign both-costs-0 case keeps the full text). `test_valuation_use_case.py::test_a_cost_of_zero_in_the_base_currency_is_listed_with_the_marker`; `test_cli.py::test_status_valuation_a_base_currency_cost_of_zero_names_only_the_percentage`.
 
 ---
 
