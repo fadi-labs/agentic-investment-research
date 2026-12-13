@@ -15,15 +15,16 @@ from datetime import datetime
 from agentic_investment_research.application.market_data import MarketDataStatus
 from agentic_investment_research.application.positions import (
     NOT_TAX,
+    AccountReconciliation,
     ReconciliationStatus,
 )
 from agentic_investment_research.application.price_history import PriceHistoryStatus
 from agentic_investment_research.application.status import StatusReport
 from agentic_investment_research.application.valuation import ValuationStatus
-from agentic_investment_research.domain.figures import Missing, RateUsed
+from agentic_investment_research.domain.figures import Missing
 from agentic_investment_research.domain.income import IncomeLine
 from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.ledger import identity_key
+from agentic_investment_research.domain.ledger import NotAppliedReason, identity_key
 from agentic_investment_research.domain.market_data import Freshness
 from agentic_investment_research.domain.reconciliation import (
     ReconcileFlag,
@@ -36,6 +37,59 @@ from agentic_investment_research.interfaces.cli import formatting as fmt
 # `_` inside a word, as in `holdings_export`, is not emphasis and stays as it is
 _SPECIAL = re.compile(r"[\\`*\[\]<>|~&]|(?<![^\W_])_|_(?![^\W_])")
 _ENTITIES = {"<": "&lt;", ">": "&gt;", "&": "&amp;"}
+
+# What a row that was not fully applied does to the figures, per reason
+_EFFECTS = {
+    NotAppliedReason.CORPORATE_ACTION: (
+        "The cash counts. Shares and cost are not changed."
+    ),
+    NotAppliedReason.UNCLASSIFIED: (
+        "The broker type is not mapped. The cash counts; shares and cost are not "
+        "changed."
+    ),
+    NotAppliedReason.INSTRUMENT_UNRESOLVED: (
+        "The instrument is not known. The cash counts; the shares do not."
+    ),
+    NotAppliedReason.UNPAIRED_REVERSAL: (
+        "A cancellation whose original row was not found. The cash counts; no shares, "
+        "cost or realised result change."
+    ),
+    NotAppliedReason.UNPAIRED_CANCELLATION: (
+        "A cancelled row whose cancellation was not found. The cash counts; no shares, "
+        "cost or realised result change."
+    ),
+    NotAppliedReason.ALLOCATION_MISSING: (
+        "The shares count, but their cost is unavailable until a cost allocation is "
+        "entered."
+    ),
+    NotAppliedReason.ALLOCATION_INCOMPLETE: (
+        "The cost allocation fractions do not add up, so the cost is unavailable."
+    ),
+    NotAppliedReason.COST_UNKNOWN: (
+        "Shares moved in without a cost. They count, but their cost is unavailable."
+    ),
+    NotAppliedReason.TRANSFERRED_OUT: (
+        "The shares and their cost leave, with no realised result."
+    ),
+    NotAppliedReason.HISTORY_INCOMPLETE: (
+        "Earlier rows are missing, so shares, cost or the realised result may be "
+        "wrong or unavailable."
+    ),
+    NotAppliedReason.FX_RATE_MISSING: (
+        "The row has no usable exchange rate. Its cost or proceeds in the "
+        "instrument's currency are unavailable; the amount paid or received counts."
+    ),
+    NotAppliedReason.CURRENCY_CHANGED: (
+        "The new line has another currency, so its cost in that currency is "
+        "unavailable."
+    ),
+    NotAppliedReason.MIXED_CURRENCY: (
+        "Bought in more than one settlement currency, so the total cost is unavailable."
+    ),
+    NotAppliedReason.QUANTITY_MISSING: (
+        "The row has no quantity. The cash counts; the shares do not."
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -74,6 +128,23 @@ def _name(name: str | None, isin: str) -> str:
 
 def _holding(holding: Identity, status: ValuationStatus) -> str:
     return _name(status.names.get(holding), holding.isin)
+
+
+def _benchmarks_missing(market: MarketDataStatus) -> str:
+    """The attention item, with each market's instruments below it. A market with no
+    instruments is left out; empty when that leaves none."""
+    lines = []
+    for chosen in market.benchmarks_not_chosen:
+        names = [_name(r.name, r.isin) for r in market.prices if r.market == chosen]
+        if names:
+            lines.append(f"  - {escaped(chosen)}: {escaped(', '.join(names))}")
+    if not lines:
+        return ""
+    head = (
+        "Benchmarks not chosen: no relative strength for these instruments until "
+        "`markets.benchmark_per_market` is set (Market data)"
+    )
+    return "\n".join([head, *lines])
 
 
 def _attention(report: StatusReport) -> list[str]:
@@ -122,8 +193,8 @@ def _attention(report: StatusReport) -> list[str]:
         ]
         if market.currencies_without_rate:
             items.append("Currencies without a configured rate (Market data)")
-        if market.benchmarks_not_chosen:
-            items.append("Benchmarks not chosen (Market data)")
+        if missing := _benchmarks_missing(market):
+            items.append(missing)
 
     history = report.price_history
     if history is not None:
@@ -400,29 +471,6 @@ def _summary(found: Valuation, status: ValuationStatus) -> list[str]:
     return lines
 
 
-def _cash(found: Valuation, status: ValuationStatus) -> list[str]:
-    if not found.cash:
-        return []
-    rows = []
-    for line in found.cash:
-        rate = ""
-        if isinstance(line.rate, RateUsed):
-            rate = f"{line.rate.stored:f} ({line.rate.as_of.isoformat()})"
-            if line.rate.freshness is Freshness.STALE:
-                rate += " stale"
-        rows.append(
-            [
-                status.labels.get(line.account_id, line.account_id),
-                f"{fmt.n(line.balance.value)} {line.balance.currency}",
-                fmt.shown_money(line.value_base),
-                rate,
-            ]
-        )
-    headers = ("Account", "Balance", f"Value {found.base}", "Rate")
-    lines = ["### Cash", "", "Outside the portfolio value and the weights.", ""]
-    return lines + _table(headers, rows, right=headers[1:])
-
-
 def _valuation(status: ValuationStatus, fixes: str) -> list[str]:
     lines = ["## Valuation", ""]
     found = status.valuation
@@ -437,12 +485,54 @@ def _valuation(status: ValuationStatus, fixes: str) -> list[str]:
     else:
         lines += _summary(found, status)
         lines += _holdings(found, status)
-        lines += _cash(found, status)
         lines += _exposure(found, status)
     lines += _income(found, status)
     if fixes:
         lines += ["### To fix", "", *_block(fixes)]
     return lines
+
+
+def _not_applied(account: AccountReconciliation) -> list[str]:
+    """The rows behind the counts, then what each reason means for the figures."""
+    if not account.not_applied:
+        return []
+    result = account.reconciliation
+    flags = (
+        {line.instrument: line.flag.value for line in result.lines}
+        if isinstance(result, Reconciliation)
+        else None
+    )
+    rows = []
+    for row in account.not_applied:
+        check = ""
+        if flags is not None and row.instrument is not None:
+            check = flags.get(row.instrument, "not in the check")
+        rows.append(
+            [
+                row.trade_date.isoformat(),
+                row.name or fmt.NO_DATE,
+                f"{row.type.value} (cancellation)" if row.reversal else row.type.value,
+                "" if row.quantity is None else fmt.figure(row.quantity),
+                f"{fmt.n(row.amount.value)} {row.amount.currency}",
+                row.reason.value,
+                check,
+            ]
+        )
+    headers = (
+        "Date",
+        "Instrument",
+        "Type",
+        "Quantity",
+        "Amount",
+        "Reason",
+        "Holdings check",
+    )
+    lines = _table(headers, rows, right=headers[3:5])
+    lines += [
+        f"- {escaped(reason.value)}: {_EFFECTS[reason]}"
+        for reason in account.not_applied_counts
+    ]
+    return [*lines, ""]
 
 
 def _reconciliation(found: ReconciliationStatus, fixes: str) -> list[str]:
@@ -492,9 +582,36 @@ def _reconciliation(found: ReconciliationStatus, fixes: str) -> list[str]:
             for reason, count in account.not_applied_counts.items()
         )
         lines += [f"Not applied: {escaped(counts or '0')}", ""]
+        lines += _not_applied(account)
     if fixes:
         lines += ["### To fix", "", *_block(fixes)]
     return lines
+
+
+def _benchmarks(found: MarketDataStatus) -> list[str]:
+    """Each market's benchmark and the instruments compared with it. A market with no
+    instruments to compare is left out."""
+    rows = []
+    for market in sorted({r.market for r in found.prices}):
+        chosen = [r for r in found.prices if market in r.benchmark_markets]
+        compared = [
+            _name(r.name, r.isin)
+            for r in found.prices
+            if r.market == market and r not in chosen
+        ]
+        if not compared:
+            continue
+        if chosen:
+            benchmark = ", ".join(_name(r.name, r.isin) for r in chosen)
+        elif market in found.benchmarks_not_chosen:
+            benchmark = "not chosen"
+        else:
+            benchmark = "none"
+        rows.append([market, benchmark, ", ".join(compared)])
+    if not rows:
+        return []
+    headers = ("Market", "Benchmark", "Instruments")
+    return ["### Benchmarks", "", *_table(headers, rows)]
 
 
 def _market_data(found: MarketDataStatus, hints: str) -> list[str]:
@@ -519,9 +636,7 @@ def _market_data(found: MarketDataStatus, hints: str) -> list[str]:
         lines += [f"### Prices ({len(rows)})", "", *_table(columns, rows)]
     if hints:
         lines += ["### What to do about prices", "", *_block(hints)]
-    if found.benchmarks_not_chosen:
-        chosen = ", ".join(found.benchmarks_not_chosen)
-        lines += [f"Benchmarks not chosen: {escaped(chosen)}", ""]
+    lines += _benchmarks(found)
     if found.fx:
         rows = [
             [

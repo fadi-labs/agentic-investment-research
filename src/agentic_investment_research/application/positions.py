@@ -21,6 +21,7 @@ from agentic_investment_research.application.settings_models import (
     AccountSettings,
     Settings,
 )
+from agentic_investment_research.domain.broker_export import Amount, TransactionType
 from agentic_investment_research.domain.instruments import Identity
 from agentic_investment_research.domain.ledger import (
     CostAllocation,
@@ -168,6 +169,21 @@ class FixItem:
 
 
 @dataclass(frozen=True)
+class NotAppliedDetail:
+    """A row the rebuild did not fully apply, as the report lists it. Holds real
+    portfolio data: never logged."""
+
+    trade_date: date
+    type: TransactionType
+    reversal: bool
+    reason: NotAppliedReason
+    instrument: Identity | None
+    name: str | None  # of the instrument, or what the broker's row calls it
+    quantity: Decimal | None
+    amount: Amount
+
+
+@dataclass(frozen=True)
 class AccountReconciliation:
     id: str
     label: str
@@ -176,6 +192,7 @@ class AccountReconciliation:
     not_applied_counts: Mapping[NotAppliedReason, int]
     to_fix: tuple[FixItem, ...]
     transactions: int = 0  # how many rows the ledger holds, for the counts in the log
+    not_applied: tuple[NotAppliedDetail, ...] = ()  # in trade date order
 
 
 @dataclass(frozen=True)
@@ -295,6 +312,36 @@ def _fix_items(
     )
 
 
+def _not_applied(
+    entries: Sequence[LedgerEntry],
+    rebuilt: Rebuild,
+    names: Mapping[Identity, str],
+) -> tuple[NotAppliedDetail, ...]:
+    by_key = {e.row.dedup_key: e for e in entries}
+    found = []
+    for listed in rebuilt.not_applied:
+        entry = by_key[listed.source]
+        row, instrument = entry.row, entry.instrument
+        stored = names.get(instrument) if instrument else None
+        found.append(
+            NotAppliedDetail(
+                trade_date=listed.trade_date,
+                type=listed.type,
+                reversal=row.reversal,
+                reason=listed.reason,
+                instrument=instrument,
+                name=stored
+                or row.name
+                or row.ticker
+                or row.isin
+                or (instrument.isin if instrument else None),
+                quantity=row.quantity,
+                amount=row.amount,
+            )
+        )
+    return tuple(found)
+
+
 @dataclass(frozen=True)
 class AccountRebuild:
     """One configured account whose broker is enabled, with its ledger and the rebuild
@@ -359,6 +406,7 @@ def reconciliation_status(
                 },
                 to_fix=_fix_items(entries, rebuilt, reconciled, names),
                 transactions=len(entries),
+                not_applied=_not_applied(entries, rebuilt, names),
             )
         )
     unused = tuple(a.position for a in config.allocations if a.position not in used)

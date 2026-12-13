@@ -12,7 +12,9 @@ How to get your broker's exports into the app, check them with `status` and fix 
     ```
 
 2. Set the [account hash key](#account-hash-key) in `.env`.
-3. Export the holdings and transactions files from your broker and save them in `data/imports/`. The folder is created on the first import.
+3. Export the holdings and transactions files from your broker and save them in `data/imports/`. The folder is created on the first import. In Nordnet they are two separate CSV exports, one for holdings and one for transactions.
+
+    The first time, export the transactions from the account's start, its first trade, not just the last year: positions, cost and results are rebuilt from them, and a gap shows up as `held_without_history` or `history_incomplete` under [reconciliation](#positions-and-reconciliation). Later exports only need the period since the last one, and may overlap it: rows already stored are skipped, by the broker's transaction ID.
 4. Run the import:
 
     ```shell
@@ -31,7 +33,7 @@ uv run agentic-investment-research status
 
 `status` shows, for each account, when each kind of export was last imported, how many rows were new, the date of the current holdings and any failures since. Its `Market data` section is described in [market data](market-data.md), and its `Positions and reconciliation` section [below](#positions-and-reconciliation). It never shows an account number. Apart from the `Positions and reconciliation` section, which prints your quantities and amounts to the terminal only (never to logs or traces), it shows no amount or quantity.
 
-`status --report` prints the same and also writes it as Markdown to `status.md` in `reports.folder` (default `data/reports/`), replacing the previous one. The file starts with what needs your attention and the valuation. It holds your real holdings and amounts, so do not share it; `data/` is git-ignored. Run it on your machine with `uv run`: the Compose container cannot write files.
+`status --report` prints the same and also writes it as Markdown to `status.md` in `reports.folder` (default `data/reports/`), replacing the previous one. The file starts with what needs your attention and the valuation. It also lists each transaction that was not applied, with its effect, and each market's benchmark with the instruments compared with it. It holds your real holdings and amounts, so do not share it; `data/` is git-ignored. Run it on your machine with `uv run`: the Compose container cannot write files.
 
 After the files, `import` prints `Instruments: 14 in use, 2 new, 1 completed, 3 unresolved. Run status for details.` The imported rows are linked to instruments (ISIN, exchange and currency); `status` also runs this when something changed.
 

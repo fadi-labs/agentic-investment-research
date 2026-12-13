@@ -236,3 +236,5 @@ def test_status_report_on_the_demo_portfolio_writes_every_section(
         "## Imports",
     ]
     assert "quantity_difference" in written
+    assert "| Synthetic Motors Inc |" in written
+    assert "- unclassified: The broker type is not mapped." in written

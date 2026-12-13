@@ -112,7 +112,7 @@ benchmark_per_market:
   XASE: null
 ```
 
-The research markets themselves are `research_markets` (default `[XCSE, XNYS, XNAS, ARCX, XASE]`) and `tracked_only_markets` (default `[XETR]`). [Watchlist and benchmarks](watchlist-and-benchmarks.md) explains how a benchmark is matched.
+The research markets themselves are `research_markets` (default `[XCSE, XNAS, ARCX]`) and `tracked_only_markets` (default `[XETR]`). NYSE (`XNYS`) and NYSE American (`XASE`) are not researched by default: add them to `research_markets` if you hold or watch instruments there. [Watchlist and benchmarks](watchlist-and-benchmarks.md) explains how a benchmark is matched.
 
 ## Watchlist
 

@@ -54,6 +54,7 @@ from agentic_investment_research.application.positions import (
     AccountReconciliation,
     FixItem,
     FixKind,
+    NotAppliedDetail,
     ReconciliationStatus,
 )
 from agentic_investment_research.application.settings import LoadedSettings, masked
@@ -5638,6 +5639,86 @@ def test_status_report_shows_names_from_a_broker_as_text_only(
     )
     assert "<img" not in written
     assert "\n## z" not in written
+
+
+def test_status_report_lists_the_rows_not_applied_and_their_effect(
+    monkeypatch: pytest.MonkeyPatch, status_step: StatusStep, root: Path
+) -> None:
+    detail = NotAppliedDetail(
+        trade_date=date(2026, 3, 2),
+        type=TransactionType.BUY,
+        reversal=True,
+        reason=NotAppliedReason.UNPAIRED_REVERSAL,
+        instrument=None,
+        name="Synthetic | A",
+        quantity=Decimal("3"),
+        amount=Amount(Decimal("1234.5"), "DKK"),
+    )
+    account = AccountReconciliation(
+        id="demo",
+        label="Demo depot",
+        broker="nordnet",
+        reconciliation=NoSnapshot(),
+        not_applied_counts={NotAppliedReason.UNPAIRED_REVERSAL: 1},
+        to_fix=(),
+        transactions=1,
+        not_applied=(detail,),
+    )
+    status_step.report = StatusReport(
+        (),
+        0,
+        no_accounts=True,
+        reconciliation=ReconciliationStatus(
+            method=CostBasisMethod.AVERAGE,
+            accounts=(account,),
+            unused_allocations=(),
+            empty=False,
+        ),
+    )
+
+    assert run(monkeypatch, "status", "--report") == 0
+
+    written = (root / REPORT).read_text(encoding="utf-8")
+    assert (
+        "| 2026-03-02 | Synthetic \\| A | buy (cancellation) | 3 | 1,234.50 DKK "
+        "| unpaired_reversal |  |"
+    ) in written
+    assert "- unpaired_reversal: A cancellation whose original row" in written
+
+
+def test_status_report_names_the_instruments_without_a_benchmark(
+    monkeypatch: pytest.MonkeyPatch, status_step: StatusStep, root: Path
+) -> None:
+    status_step.report = StatusReport(
+        (),
+        0,
+        no_accounts=True,
+        market_data=market_status(
+            prices=(price_row(),), benchmarks_not_chosen=("XCSE", "XNYS")
+        ),
+    )
+
+    assert run(monkeypatch, "status", "--report") == 0
+
+    written = (root / REPORT).read_text(encoding="utf-8")
+    assert "(Market data)\n  - XCSE: Synthetic Bank A/S\n" in written
+    assert "XNYS" not in written
+
+
+def test_status_report_shows_what_each_benchmark_is_compared_with(
+    monkeypatch: pytest.MonkeyPatch, status_step: StatusStep, root: Path
+) -> None:
+    index = price_row(
+        instrument_id=2, name="Synthetic Index ETF", benchmark_markets=("XCSE",)
+    )
+    status_step.report = StatusReport(
+        (), 0, no_accounts=True, market_data=market_status(prices=(price_row(), index))
+    )
+
+    assert run(monkeypatch, "status", "--report") == 0
+
+    written = (root / REPORT).read_text(encoding="utf-8")
+    assert "| XCSE | Synthetic Index ETF | Synthetic Bank A/S |" in written
 
 
 def test_status_report_that_cannot_be_written_fails_and_leaves_no_file(
