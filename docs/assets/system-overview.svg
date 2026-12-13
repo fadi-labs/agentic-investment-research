@@ -1,0 +1,178 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 840" role="img" aria-labelledby="title desc">
+  <title id="title">System overview after Phase 5</title>
+  <desc id="desc">You run a command. Deterministic code imports your files, fetches public data, and applies your rules. Through a privacy allowlist, four AI agents triage, research, criticise and assess, using the models you configure (Azure AI Foundry today). The result is a recommendation in a local report. You decide; no trades are placed.</desc>
+
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path class="head" d="M0 0 10 5 0 10z"/>
+    </marker>
+    <marker id="arrow-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path class="head-accent" d="M0 0 10 5 0 10z"/>
+    </marker>
+  </defs>
+
+  <style>
+    text { font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Inter, Roboto, Helvetica, Arial, sans-serif; fill: #1f2328; }
+    .bg { fill: #ffffff; stroke: #d0d7de; }
+    .frame { fill: #f6f8fa; stroke: #afb8c1; stroke-dasharray: 4 4; }
+    .box { fill: #ffffff; stroke: #afb8c1; stroke-width: 1.2; }
+    .ai { fill: #ffffff; stroke: #0969da; stroke-width: 1.4; }
+    .ai-zone { fill: #ddf4ff; fill-opacity: .45; stroke: #54aeff; stroke-opacity: .6; }
+    .out { fill: #ffffff; stroke: #57606a; stroke-width: 1.2; }
+    .chip { fill: #f6f8fa; stroke: #afb8c1; }
+    .pill { fill: #f6f8fa; }
+    .h { font-size: 17px; font-weight: 600; }
+    .t { font-size: 15.5px; font-weight: 600; }
+    .s { font-size: 13.5px; fill: #57606a; }
+    .cap { font-size: 12.5px; font-weight: 600; letter-spacing: .08em; fill: #57606a; }
+    .cmd { font-family: ui-monospace, "Cascadia Code", Consolas, Menlo, monospace; font-size: 15px; font-weight: 600; }
+    .mid { text-anchor: middle; }
+    .line { fill: none; stroke: #57606a; stroke-width: 1.4; }
+    .line-accent { fill: none; stroke: #0969da; stroke-width: 1.4; }
+    .allow { stroke: #0969da; stroke-width: 1.6; stroke-dasharray: 2 5; stroke-linecap: round; }
+    .head { fill: #57606a; }
+    .head-accent { fill: #0969da; }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #e6edf3; }
+      .bg { fill: #0d1117; stroke: #30363d; }
+      .frame { fill: #161b22; stroke: #484f58; }
+      .box, .out { fill: #0d1117; stroke: #6e7681; }
+      .ai { fill: #0d1117; stroke: #4493f8; }
+      .ai-zone { fill: #388bfd; fill-opacity: .08; stroke: #4493f8; stroke-opacity: .5; }
+      .chip, .pill { fill: #161b22; stroke: #484f58; }
+      .s, .cap { fill: #9198a1; }
+      .line { stroke: #9198a1; }
+      .head { fill: #9198a1; }
+      .line-accent, .allow { stroke: #4493f8; }
+      .head-accent { fill: #4493f8; }
+    }
+  </style>
+
+  <rect class="bg" x=".5" y=".5" width="1279" height="839" rx="12"/>
+
+  <!-- You run a command -->
+  <text class="h" x="24" y="54">You run a command</text>
+  <text class="s" x="24" y="76">Nothing runs by itself</text>
+  <rect class="chip" x="300" y="28" width="300" height="58" rx="8"/>
+  <text class="cmd" x="318" y="52">run</text>
+  <text class="s" x="318" y="74">What changed? Does it matter?</text>
+  <rect class="chip" x="620" y="28" width="300" height="58" rx="8"/>
+  <text class="cmd" x="638" y="52">allocate 10000</text>
+  <text class="s" x="638" y="74">Where should new cash go?</text>
+  <rect class="chip" x="940" y="28" width="300" height="58" rx="8"/>
+  <text class="cmd" x="958" y="52">sell-check &lt;holding&gt;</text>
+  <text class="s" x="958" y="74">Should I sell some or all of it?</text>
+  <path class="line" d="M450 86v14M770 86v14M1090 86v14M450 100H1090"/>
+
+  <!-- Public data (outside your computer) -->
+  <text class="cap" x="20" y="150">PUBLIC DATA</text>
+  <text class="s" x="20" y="170">Each provider is a setting</text>
+  <rect class="box" x="20" y="190" width="186" height="56" rx="8"/>
+  <text class="t" x="34" y="213">Prices</text><text class="s" x="34" y="234">e.g. EODHD, Twelve Data</text>
+  <rect class="box" x="20" y="266" width="186" height="56" rx="8"/>
+  <text class="t" x="34" y="289">FX rates</text><text class="s" x="34" y="310">e.g. Frankfurter (ECB)</text>
+  <rect class="box" x="20" y="342" width="186" height="56" rx="8"/>
+  <text class="t" x="34" y="365">Company filings</text><text class="s" x="34" y="386">e.g. SEC, Nasdaq Nordic</text>
+  <rect class="box" x="20" y="418" width="186" height="56" rx="8"/>
+  <text class="t" x="34" y="441">News</text><text class="s" x="34" y="462">e.g. Finnhub</text>
+
+  <!-- Your computer -->
+  <rect class="frame" x="230" y="118" width="830" height="662" rx="12"/>
+  <text class="cap" x="250" y="150">YOUR COMPUTER</text>
+  <path class="line" d="M680 100V188" marker-end="url(#arrow)"/>
+
+  <path class="line" d="M206 218h6M206 294h6M206 370h6M206 446h6M212 218V446"/>
+  <path class="line" d="M212 218H438" marker-end="url(#arrow)"/>
+
+  <!-- Your files -->
+  <text class="t" x="250" y="404">Your files</text>
+  <rect class="box" x="250" y="418" width="160" height="56" rx="8"/>
+  <text class="t" x="264" y="441">Broker exports</text><text class="s" x="264" y="462">e.g. Nordnet</text>
+  <rect class="box" x="250" y="494" width="160" height="56" rx="8"/>
+  <text class="t" x="264" y="517">Settings</text><text class="s" x="264" y="538">limits, watchlist</text>
+  <path class="line" d="M410 446h28" marker-end="url(#arrow)"/>
+  <path class="line" d="M410 522h28" marker-end="url(#arrow)"/>
+
+  <!-- Deterministic code -->
+  <text class="h" x="440" y="150">Deterministic code</text>
+  <text class="s" x="440" y="170">All the maths and rules</text>
+  <rect class="box" x="440" y="190" width="280" height="56" rx="8"/>
+  <text class="t" x="454" y="213">Update step</text><text class="s" x="454" y="234">imports and fetches what is new</text>
+  <rect class="box" x="440" y="266" width="280" height="56" rx="8"/>
+  <text class="t" x="454" y="289">Event rules</text><text class="s" x="454" y="310">price moves · filings · limits</text>
+  <rect class="box" x="440" y="342" width="280" height="56" rx="8"/>
+  <text class="t" x="454" y="365">Market data and indicators</text><text class="s" x="454" y="386">prices · filings · news · RSI</text>
+  <rect class="box" x="440" y="418" width="280" height="56" rx="8"/>
+  <text class="t" x="454" y="441">Portfolio ledger</text><text class="s" x="454" y="462">positions · cash · cost basis</text>
+  <rect class="box" x="440" y="494" width="280" height="56" rx="8"/>
+  <text class="t" x="454" y="517">Policy and risk engine</text><text class="s" x="454" y="538">limits · risk · trade simulations</text>
+  <path class="line" d="M580 550v24" marker-end="url(#arrow)"/>
+  <path class="box" d="M440 584v54a140 10 0 0 0 280 0v-54"/>
+  <ellipse class="box" cx="580" cy="584" rx="140" ry="10"/>
+  <text class="t mid" x="580" y="612">PostgreSQL</text>
+  <text class="s mid" x="580" y="631">data, runs, recommendations</text>
+
+  <!-- Privacy allowlist -->
+  <text class="t mid" x="755" y="150">Privacy</text>
+  <text class="t mid" x="755" y="168">allowlist</text>
+  <path class="allow" d="M755 182V650"/>
+  <path class="line-accent" d="M720 294H788" marker-end="url(#arrow-accent)"/>
+  <path class="line-accent" d="M722 370H788" marker-start="url(#arrow-accent)" marker-end="url(#arrow-accent)"/>
+  <path class="line-accent" d="M722 522H788" marker-start="url(#arrow-accent)" marker-end="url(#arrow-accent)"/>
+  <rect class="pill" x="725" y="276" width="60" height="16" rx="4"/><text class="s mid" x="755" y="288">triggers</text>
+  <rect class="pill" x="733" y="352" width="44" height="16" rx="4"/><text class="s mid" x="755" y="364">tools</text>
+  <rect class="pill" x="733" y="504" width="44" height="16" rx="4"/><text class="s mid" x="755" y="516">tools</text>
+
+  <!-- AI agents -->
+  <rect class="ai-zone" x="786" y="124" width="266" height="526" rx="10"/>
+  <text class="h" x="800" y="150">AI agents</text>
+  <text class="s" x="800" y="170">Explain; never calculate or trade</text>
+  <rect class="ai" x="790" y="266" width="250" height="56" rx="8"/>
+  <text class="t" x="804" y="289">Triage</text><text class="s" x="804" y="310">picks what is worth research</text>
+  <rect class="ai" x="790" y="342" width="250" height="56" rx="8"/>
+  <text class="t" x="804" y="365">Research</text><text class="s" x="804" y="386">what happened, why it matters</text>
+  <rect class="ai" x="790" y="418" width="250" height="56" rx="8"/>
+  <text class="t" x="804" y="441">Critic</text><text class="s" x="804" y="462">challenges claims and sources</text>
+  <rect class="ai" x="790" y="494" width="250" height="56" rx="8"/>
+  <text class="t" x="804" y="517">Assessor</text><text class="s" x="804" y="538">does it fit your portfolio?</text>
+  <path class="line-accent" d="M860 322v18" marker-end="url(#arrow-accent)"/>
+  <path class="line-accent" d="M860 398v18" marker-end="url(#arrow-accent)"/>
+  <path class="line-accent" d="M860 474v18" marker-end="url(#arrow-accent)"/>
+  <path class="line-accent" d="M960 418v-18" marker-end="url(#arrow-accent)"/>
+  <text class="s" x="968" y="412">revise once</text>
+  <path class="line-accent" d="M860 550v28" marker-end="url(#arrow-accent)"/>
+  <rect class="out" x="790" y="580" width="250" height="56" rx="8"/>
+  <text class="t" x="804" y="603">Recommendation</text><text class="s" x="804" y="624">buy, reduce, watch or no action</text>
+
+  <!-- Cloud -->
+  <text class="cap" x="1085" y="150">CLOUD</text>
+  <rect class="box" x="1085" y="190" width="175" height="290" rx="10"/>
+  <text class="t mid" x="1172" y="222">Language models</text>
+  <text class="s mid" x="1172" y="242">Azure AI Foundry today,</text>
+  <text class="s mid" x="1172" y="260">in your own subscription</text>
+  <path class="line" d="M1101 280H1244" stroke-opacity=".4"/>
+  <text class="t mid" x="1172" y="320">Model per agent</text>
+  <text class="s mid" x="1172" y="340">chosen in settings</text>
+  <path class="line" d="M1101 376H1244" stroke-opacity=".4"/>
+  <text class="t mid" x="1172" y="412">Guardrail</text>
+  <text class="s mid" x="1172" y="432">blocks prompt</text>
+  <text class="s mid" x="1172" y="450">injection attacks</text>
+  <path class="line-accent" d="M1042 370H1083" marker-start="url(#arrow-accent)" marker-end="url(#arrow-accent)"/>
+
+  <!-- Results -->
+  <path class="line" d="M580 652V676M915 636V676M510 676H969"/>
+  <path class="line" d="M510 676v16M663 676v16M816 676v16M969 676v16" marker-end="url(#arrow)"/>
+  <rect class="out" x="440" y="694" width="141" height="56" rx="8"/>
+  <text class="t" x="454" y="717">Scorecard</text><text class="s" x="454" y="738">advice vs. market</text>
+  <rect class="out" x="593" y="694" width="141" height="56" rx="8"/>
+  <text class="t" x="607" y="717">Paper log</text><text class="s" x="607" y="738">no real money</text>
+  <rect class="out" x="746" y="694" width="141" height="56" rx="8"/>
+  <text class="t" x="760" y="717">Summary</text><text class="s" x="760" y="738">in your terminal</text>
+  <rect class="out" x="899" y="694" width="141" height="56" rx="8"/>
+  <text class="t" x="913" y="717">Full report</text><text class="s" x="913" y="738">sources, data age</text>
+  <path class="line" d="M438 722H412" marker-end="url(#arrow)"/>
+  <text class="h" x="250" y="718">You decide</text>
+  <text class="s" x="250" y="739">It never trades</text>
+
+  <text class="s mid" x="640" y="815">Models see positions only as percentages and purchase price per share. Triage is used by <tspan class="cmd" font-size="13.5">run</tspan> only.</text>
+</svg>

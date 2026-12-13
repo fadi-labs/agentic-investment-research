@@ -28,7 +28,13 @@ uv run agentic-investment-research import   # 2. read them and fetch prices and 
 uv run agentic-investment-research status   # 3. see your portfolio and what needs fixing
 ```
 
-<!-- TODO: high-level diagram (broker exports, market data, local database, calculations, output) -->
+## How it fits together
+
+<p align="center"><img src="docs/assets/system-overview.svg" alt="System overview: you run a command; deterministic code imports your files, fetches public data and applies your rules; through a privacy allowlist, AI agents triage, research, critique and assess; the result is a local report, and you decide." width="100%"></p>
+
+The target design, after Phase 5. Today the import, market data, ledger and valuation work. The event rules, policy engine, AI agents and reports are planned ([roadmap](#limitations-and-roadmap)).
+
+Code does all the maths and applies your rules. The agents read, reason and explain: they get numbers only from tools backed by that code, and see positions only as percentages.
 
 ## Why not just use a chat agent?
 
