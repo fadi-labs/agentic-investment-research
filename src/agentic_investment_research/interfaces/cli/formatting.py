@@ -1,0 +1,315 @@
+"""How the values `status` shows read as text.
+
+The terminal output (`main`) and the Markdown report (`status_markdown`) both use these,
+so that they never show a figure differently.
+"""
+
+from collections.abc import Mapping, Sequence
+from decimal import ROUND_HALF_EVEN, Decimal
+
+from agentic_investment_research.application.instruments import (
+    InstrumentLine,
+    StatusFiles,
+)
+from agentic_investment_research.application.market_data import (
+    HOLDINGS_EXPORT,
+    PriceRow,
+)
+from agentic_investment_research.application.price_history import PriceHistoryRow
+from agentic_investment_research.domain.broker_export import Amount
+from agentic_investment_research.domain.figures import Coverage, Missing
+from agentic_investment_research.domain.income import IncomeFigure
+from agentic_investment_research.domain.instruments import Identity
+from agentic_investment_research.domain.ledger import (
+    Figure,
+    NotAppliedReason,
+    Unavailable,
+)
+from agentic_investment_research.domain.market_data import (
+    FetchState,
+    Freshness,
+    Group,
+    Reason,
+)
+from agentic_investment_research.domain.reconciliation import (
+    ReconcileFlag,
+    ReconcileLine,
+)
+from agentic_investment_research.domain.technicals import HistoryState
+from agentic_investment_research.domain.valuation import round_money, round_percent
+
+
+def shown(name: str) -> str:
+    """A file name, with characters that could control the terminal escaped."""
+    return "".join(c if c.isprintable() else ascii(c)[1:-1] for c in name)
+
+
+def plural(count: int, word: str) -> str:
+    return f"{count} {word}{'' if count == 1 else 's'}"
+
+
+def reason_text(reason: Reason | None) -> str:
+    """`rate limit`; a pending history with no reason waits for its split list."""
+    return "split list" if reason is None else reason.value.replace("_", " ")
+
+
+def age(days: int) -> str:
+    return "today" if days == 0 else f"{plural(days, 'day')} ago"
+
+
+def text(value: str) -> str:
+    """Broker text for the terminal, with control characters escaped."""
+    return shown(value)
+
+
+def quoted(value: str | None) -> list[str]:
+    return [] if not value else [f'"{text(value)}"']
+
+
+def joined(names: Sequence[str]) -> str:
+    """`a`, `a and b` or `a, b and c`."""
+    if len(names) < 2:
+        return "".join(names)
+    return f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def instrument_text(line: InstrumentLine) -> str:
+    listed = f"{line.isin} {line.mic}" if line.mic else f"{line.isin} {line.currency}"
+    return "  ".join([*quoted(line.name), listed])
+
+
+NO_DATE = "—"  # not a setting: the dash that stands for a missing value
+
+
+HOLDINGS_LABEL = "holdings export"  # not a setting: how the source is named
+
+
+def source_text(source: str | None) -> str:
+    if source is None:
+        return NO_DATE
+    return HOLDINGS_LABEL if source == HOLDINGS_EXPORT else source
+
+
+def attempt_text(
+    state: FetchState | None, reason: Reason | None, freshness: Freshness
+) -> str:
+    """Why the value is missing, or that the last attempt did not answer."""
+    if state is None or reason is None:
+        return ""
+    label = "not fetched" if state is FetchState.NOT_FETCHED else state.value
+    if freshness is Freshness.MISSING:
+        return f"{label}: {reason.value}"
+    return f"last attempt {label}: {reason.value}"
+
+
+def price_note(row: PriceRow) -> str:
+    note = attempt_text(row.attempt_state, row.attempt_reason, row.freshness)
+    if row.attempt_reason is Reason.NO_SOURCE:
+        market = text(row.market)
+        if row.routed_source != HOLDINGS_EXPORT:
+            why = (
+                f"{text(row.routed_source)} does not serve {market}, route {market} "
+                "to another provider in providers.prices.routing"
+            )
+        elif row.group is Group.HOLDING:
+            why = "the holdings export has no price"
+        else:
+            why = f"not held, and {market} has no provider"
+        note = f"no_source: {why}"
+    if row.group is Group.BENCHMARK:
+        markets = ", ".join(text(m) for m in row.benchmark_markets)
+        note += f"{'  ' if note else ''}(benchmark {markets})"
+    elif row.group is Group.WATCHLIST:
+        note += f"{'  ' if note else ''}(watchlist)"
+    return note
+
+
+NEEDS_SYMBOL = (Reason.SYMBOL_NOT_FOUND, Reason.NOT_FOUND)
+
+
+def price_hints(row: PriceRow, files: StatusFiles | None) -> list[str]:
+    """What the investor can do about a price, one line each, indented under it."""
+    lines = []
+    hinted = False
+    if (
+        row.attempt_state is FetchState.FAILED
+        and row.attempt_reason in NEEDS_SYMBOL
+        and row.routed_source != HOLDINGS_EXPORT
+    ):
+        where = files.overrides if files is not None else "the overrides file"
+        lines.append(f"add to {where}:")
+        lines.append(
+            f"  - {{match: {{isin: {text(row.isin)}}}, "
+            f"symbols: {{{row.routed_source}: <symbol>}}}}"
+        )
+        hinted = True
+    if row.retry_after is not None:
+        lead = "or run" if hinted else "run"
+        lines.append(
+            f"{lead} import --retry-failed to try again now "
+            f"(otherwise on {row.retry_after.isoformat()})"
+        )
+    return lines
+
+
+HISTORY_HINTS = {
+    HistoryState.LIMITED: "the provider has no older sessions; the window fills as "
+    "days pass",
+}
+
+
+def history_hint(row: PriceHistoryRow) -> str | None:
+    """The line under a row that needs an explanation or an action."""
+    match row.state:
+        case HistoryState.LIMITED:
+            return HISTORY_HINTS[HistoryState.LIMITED]
+        case HistoryState.NO_SOURCE:
+            market = text(row.market)
+            return (
+                f"{market} has no price provider: route it in "
+                "providers.prices.routing for history"
+            )
+        case HistoryState.PENDING if row.reason is Reason.NO_API_KEY:
+            return "waits for an API key, see Missing API keys above"
+        case HistoryState.PENDING:
+            # `splits_wait`: the window is filled, so only the split list is missing
+            what = "split list" if row.splits_wait else "history"
+            if row.reason is None:
+                # Never asked for, e.g. a target added since the last import
+                return f"the {what} is due: the next import asks for it"
+            if row.reason is Reason.RATE_LIMIT:
+                provider = source_text(row.source)
+                return (
+                    f"the {what} waits for the {provider} rate limit: "
+                    "continues on the next import"
+                )
+            return (
+                f"the {what} waits ({reason_text(row.reason)}): "
+                "continues on the next import"
+            )
+        case _:
+            return None
+
+
+def history_state_text(state: HistoryState) -> str:
+    return state.value.replace("_", " ")
+
+
+def indicator_counts(row: PriceHistoryRow) -> str:
+    """`1 session with no bar  12 ok, 1 unavailable (no_benchmark)`."""
+    parts = []
+    if row.ok:
+        parts.append(f"{row.ok} ok")
+    if row.unavailable:
+        why = f" ({row.unavailable_reason})" if row.unavailable_reason else ""
+        parts.append(f"{row.unavailable} unavailable{why}")
+    counts = ", ".join(parts) or "no values yet"
+    if row.missing_sessions:
+        return f"{plural(row.missing_sessions, 'session')} with no bar  {counts}"
+    return counts
+
+
+CENTS = Decimal("0.01")  # not a setting: amounts are shown to two decimals
+
+
+def figure(value: Decimal) -> str:
+    """A quantity as stored, never in scientific form."""
+    return f"{value:f}"
+
+
+def shown_amount(figure: Figure | None) -> str:
+    if not isinstance(figure, Amount):
+        return NO_DATE
+    return f"{figure.value.quantize(CENTS, ROUND_HALF_EVEN):f} {figure.currency}"
+
+
+def signed(value: Decimal) -> str:
+    return f"{value:+f}"
+
+
+def flag_figures(line: ReconcileLine) -> str:
+    flag = line.flag
+    if flag is ReconcileFlag.QUANTITY_DIFFERENCE:
+        assert line.rebuilt_quantity is not None
+        assert line.snapshot_quantity is not None
+        assert line.quantity_difference is not None
+        return (
+            f"rebuilt {figure(line.rebuilt_quantity)}  "
+            f"holdings {figure(line.snapshot_quantity)}  "
+            f"difference {signed(line.quantity_difference)}"
+        )
+    if flag is ReconcileFlag.VALUE_DIFFERENCE:
+        pct = line.value_difference_pct
+        shown = (
+            NO_DATE if pct is None else f"{pct.quantize(CENTS, ROUND_HALF_EVEN):+f}%"
+        )
+        return (
+            f"cost {shown_amount(line.rebuilt_cost)}  "
+            f"holdings {shown_amount(line.snapshot_cost)}  difference {shown}"
+        )
+    if flag is ReconcileFlag.HELD_WITHOUT_HISTORY:
+        assert line.snapshot_quantity is not None
+        return f"holdings {figure(line.snapshot_quantity)}"
+    if flag is ReconcileFlag.NOT_IN_HOLDINGS:
+        assert line.rebuilt_quantity is not None
+        return f"rebuilt {figure(line.rebuilt_quantity)}"
+    if flag is ReconcileFlag.COST_UNAVAILABLE:
+        reasons = [
+            figure.reason.value
+            for figure in (line.rebuilt_cost, line.snapshot_cost)
+            if isinstance(figure, Unavailable)
+        ]
+        # Both are amounts, so they are in two currencies
+        reason = reasons[0] if reasons else NotAppliedReason.MIXED_CURRENCY.value
+        return f"quantities agree; cost unavailable ({reason})"
+    return "see Instruments"  # instrument_unresolved
+
+
+def line_name(line: ReconcileLine, names: Mapping[Identity, str]) -> str:
+    if line.instrument is None:
+        return "".join(quoted(line.name)) or NO_DATE
+    return "".join(quoted(names.get(line.instrument))) or text(line.instrument.isin)
+
+
+UNAVAILABLE = "unavailable"  # not a setting: how a figure that is not known reads
+
+
+def n(value: Decimal) -> str:
+    """Money without its currency: half-even to two decimals, with separators."""
+    return f"{round_money(value):,f}"
+
+
+def pct(value: Decimal) -> str:
+    return f"{round_percent(value):f}"
+
+
+def gone(missing: Missing) -> str:
+    """`unavailable (reason)`, with the rebuild's reason for a cost."""
+    detail = "" if missing.detail is None else f": {missing.detail.value}"
+    return f"{UNAVAILABLE} ({missing.reason.value}{detail})"
+
+
+def shown_money(figure: Amount | Missing, *, code: bool = True) -> str:
+    if isinstance(figure, Missing):
+        return gone(figure)
+    amount = n(figure.value)
+    return f"{amount} {figure.currency}" if code else amount
+
+
+def shown_number(figure: Decimal | Missing, shown: str | None = None) -> str:
+    if isinstance(figure, Missing):
+        return gone(figure)
+    return shown if shown is not None else pct(figure)
+
+
+def holding_name(holding: Identity, names: Mapping[Identity, str]) -> str:
+    return "".join(quoted(names.get(holding))) or text(holding.isin)
+
+
+def income_figure(figure: IncomeFigure) -> str:
+    amount = shown_money(figure.amount, code=False)
+    return f"{amount}{left_out(figure.coverage)}"
+
+
+def left_out(coverage: Coverage) -> str:
+    return f"  ({coverage.left_out} left out)" if coverage.left_out else ""
