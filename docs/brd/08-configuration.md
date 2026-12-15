@@ -45,7 +45,7 @@ Accepted values and the rules between settings are in `specs/002-typed-settings/
 | --- | --- |
 | `base_currency` | DKK |
 | `currencies` | [DKK, USD, EUR] |
-| `accounts` | list of {id, broker, type, label}; type examples: regular, tax-advantaged, pension. At most one account per broker for now: an import matches an export to its account by the broker, and two accounts of one broker fail with `must not repeat a broker` (spec 009). The `id` can be renamed later without losing the imported history |
+| `accounts` | list of {id, broker, type, label}; type examples: regular, tax-advantaged, pension. Exactly one account, with the broker that is enabled in `brokers.enabled`; a second account fails with a message that names the limit (`must have exactly one account`, enforced from spec NNN). The `id` can be renamed later without losing the imported history |
 | `sleeve_rules` | map of instrument or tag to sleeve (core, core_stock, opportunity); default `{broad_etf: core, stock: core_stock}`. Keys are tried in this order for a held instrument: its ISIN (checked like any ISIN), its tags, then its type key (`stock`, `broad_etf` or `narrow_etf`). The first match decides; tags that map to different sleeves, or no match, give no sleeve and are listed by `status` |
 
 ### `policy.yaml`
@@ -104,7 +104,7 @@ The fraction of the original line's cost that goes to the shares of one split wi
 
 | Setting | Default |
 | --- | --- |
-| `enabled` | [nordnet] |
+| `enabled` | [nordnet]. Exactly one broker (enforced from spec NNN) |
 | `mappings_folder` | config/brokers (one mapping file per broker, below) |
 | `import_folder` | data/imports |
 | `processed_folder` | data/imports/processed |
@@ -116,7 +116,7 @@ The fraction of the original line's cost that goes to the shares of one split wi
 
 #### Broker mapping files (`config/brokers/<broker>.yaml`)
 
-One file per broker; it describes how that broker's exports map to the canonical model in brd/07-broker-import.md. Shipped default: `nordnet.yaml`, in the folder `mappings_folder`. Under `dev` and `prod`, a file with the same name in `config/local/brokers/` replaces the shipped one whole, without merging; `demo` and `test` never read that folder. Only brokers in `enabled` are read, and an enabled broker without a file is an error. Every enabled mapping is validated at start-up with the other settings, and is part of the settings hash; `config show` lists each with its version and file. A file ending in `.yml` is an error; other files and subfolders are ignored.
+One file per broker; it describes how that broker's exports map to the canonical model in brd/07-broker-import.md. Shipped default: `nordnet.yaml`, in the folder `mappings_folder`. Under `dev` and `prod`, a file with the same name in `config/local/brokers/` replaces the shipped one whole, without merging; `demo` and `test` never read that folder. Only the broker in `enabled` is read, and an enabled broker without a file is an error. Every enabled mapping is validated at start-up with the other settings, and is part of the settings hash; `config show` lists each with its version and file. A file ending in `.yml` is an error; other files and subfolders are ignored.
 
 Every key not marked optional is required, and unknown keys are errors. Positions and row numbers count from 1.
 

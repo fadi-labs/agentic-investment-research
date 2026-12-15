@@ -22,7 +22,7 @@ A self-hosted research assistant for self-directed investors: run on demand, it 
 
 - **Self-hosted, single-user product.** Each installation serves one self-directed investor and runs on infrastructure they control (their own computer or server). Model inference uses the investor's own cloud model deployment.
 - **Not a hosted service.** The product is never operated as a service that gives personalised recommendations to third parties; doing so would be regulated investment advice.
-- **Persona:** a self-directed retail investor holding stocks and ETFs in the supported markets (initially Denmark and the US), with a broker that can export holdings and transactions (Nordnet first). One or more accounts; further brokers are added with a mapping file (brd/07).
+- **Persona:** a self-directed retail investor holding stocks and ETFs in the supported markets (initially Denmark and the US), with a broker that can export holdings and transactions (Nordnet first). One broker and one account; another broker is added by a mapping file and runs in its own copy of the app (brd/07).
 - **Demo mode** with a synthetic portfolio lets anyone try, test or present the product without real data.
 
 ## User journeys
@@ -54,7 +54,7 @@ Nothing runs in the background, and nothing is emailed (ADR-0018).
 
 - Markets: Denmark (Nasdaq Copenhagen) and the US (Nasdaq, NYSE Arca) by default; markets are configuration. Holdings listed elsewhere (for example UCITS ETFs on Xetra) are tracked but not researched.
 - Instruments: stocks and ETFs.
-- Broker import: holdings and transactions exports through broker mapping files, Nordnet first; more brokers without code changes.
+- Broker import: holdings and transactions exports through broker mapping files, Nordnet first; another broker through a mapping file.
 - Deterministic portfolio calculations and a configurable investment policy, with portfolio analytics rebuilt from transactions: lots and average cost, returns, risk, correlation, concentration and currency exposure.
 - 4-agent sequential pipeline (triage, research, critic, portfolio assessor).
 - On-demand commands `run`, `allocate` and `sell-check`, with a summary in the terminal and a full report.
@@ -71,6 +71,7 @@ Nothing runs in the background, and nothing is emailed (ADR-0018).
 - Historical backtesting (extension E8; point-in-time data is captured from the start so it can be added later).
 - Optional extensions (see roadmap): parallel specialist agents, knowledge base, chat interface, interoperability (MCP, A2A), safety and quality hardening, backtesting.
 - A hosted multi-user service, or advice to third parties.
+- Several brokers or accounts in one installation.
 
 ## Success criteria (measured over an 8 to 12 week validation period of daily use)
 

@@ -39,7 +39,7 @@ accounts:                       # default: none
   - {id: depot, broker: nordnet, type: regular, label: Nordnet depot}
 ```
 
-`id` is a short name you choose, never the broker's account number. For now, one account per broker.
+`id` is a short name you choose, never the broker's account number. One account only, for the one broker you use.
 
 ## Sleeves
 

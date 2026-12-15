@@ -1,6 +1,8 @@
 # Synthetic demo portfolio
 
-Made-up exports for two accounts, for tests and demos (spec 009, User Story 7). Every
+Made-up exports for tests and demos (spec 009, User Story 7). The demo portfolio is the
+Nordnet account. The `examplebroker` exports are a separate format test, imported into
+their own empty database, never together with Nordnet in one installation. Every
 account number, instrument, ISIN, price and amount is invented. The ISINs follow the
 pattern of the spec 008 samples (`DK0000000118`) and name no real security.
 
@@ -11,11 +13,17 @@ pattern of the spec 008 samples (`DK0000000118`) and name no real security.
 | Nordnet depot | `nordnet` | 23456789 | `nordnet/holdings.csv`, `nordnet/transactions-2026-h1.csv`, `nordnet/transactions-2026-q2-q3.csv` |
 | Example account | `examplebroker` | 87654321 | `examplebroker/holdings.csv`, `examplebroker/transactions.csv` |
 
-The `portfolio.accounts` entries a test uses:
+The `portfolio.accounts` entry the demo test uses:
 
 ```yaml
 accounts:
   - {id: depot, broker: nordnet, type: regular, label: Demo depot}
+```
+
+The separate `examplebroker` test uses its own account in its own settings and database:
+
+```yaml
+accounts:
   - {id: pension, broker: examplebroker, type: pension, label: Demo pension}
 ```
 

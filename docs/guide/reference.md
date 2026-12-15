@@ -46,7 +46,7 @@ Run each one as `uv run agentic-investment-research <command>`. `run`, `allocate
 **Broker exports**
 
 - There is no connection to your broker. You download the exports yourself, and export again after a buy, sell or other change in quantity.
-- Only a Nordnet mapping ships. Another broker needs a mapping file, written once, with no code ([Broker mappings](importing.md#broker-mappings)).
+- One broker and one account per installation. Only a Nordnet mapping ships. Another broker needs a mapping file, written once, with no code, and runs in its own copy of the app ([Broker mappings](importing.md#broker-mappings)).
 - Exports often leave out details the app needs, such as an ISIN, an exchange or the instrument type. The app never guesses: a row without an ISIN holds back its whole file, and `status` lists what is missing with an entry to copy into `config/local/instrument_overrides.yaml` ([Fixing unresolved instruments](importing.md#fixing-unresolved-instruments)).
 - A Nordnet holdings export has no date, so `import` asks for one.
 
@@ -77,8 +77,8 @@ API keys and passwords go only in `.env`. Any mistake stops every command with a
 
 | Group | What it controls | Main defaults | Used today |
 | --- | --- | --- | --- |
-| `portfolio` | Your accounts, base currency, accepted currencies, default sleeve per instrument type | `DKK`; `[DKK, USD, EUR]`; no accounts | Yes |
-| `brokers` | Enabled broker mappings, import folders, file size limit, account hash key | `[nordnet]`; `data/imports`; 20 MB | Yes |
+| `portfolio` | Your account, base currency, accepted currencies, default sleeve per instrument type | `DKK`; `[DKK, USD, EUR]`; no account by default | Yes |
+| `brokers` | The enabled broker mapping, import folders, file size limit, account hash key | `[nordnet]`; `data/imports`; 20 MB | Yes |
 | `instrument_overrides` | Your fixes for instruments the exports leave incomplete: ISIN, exchange, type, provider symbols | none | Yes |
 | `markets` | Research markets, trading calendars, time zone, benchmark per exchange ([how](watchlist-and-benchmarks.md)) | Copenhagen and the US exchanges; no benchmarks | Yes |
 | `watchlist` | Instruments you follow but do not hold | empty, at most 40 | Yes |

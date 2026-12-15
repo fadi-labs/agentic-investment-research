@@ -42,7 +42,7 @@ There is no way for a test to switch the guard off. Live provider smoke checks a
 **Setup**
 
 - PostgreSQL in a container (GitHub Actions service container; Testcontainers locally), fresh database per test session, migrations applied.
-- `demo` profile: synthetic broker exports (Nordnet mapping first) in `tests/fixtures/synthetic/brokers/`, copied into a temporary import folder.
+- `demo` profile: synthetic Nordnet exports in `tests/fixtures/synthetic/brokers/`, copied into a temporary import folder. The made-up second broker's sample is used only by the parse and contract tests.
 - Recorded data-provider responses (prices, FX, filings, announcements, news) served by replay adapters.
 - Recorded model responses for all four agents served by a replay model client (same mechanism as evaluation layer 1).
 - Frozen clock (fixed "today" in Europe/Copenhagen) so trading-day logic is deterministic.

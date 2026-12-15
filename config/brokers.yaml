@@ -1,4 +1,5 @@
 # Defaults. Put your own values in config/local/brokers.yaml.
+# Exactly one broker.
 enabled: [nordnet]
 mappings_folder: config/brokers
 import_folder: data/imports

@@ -17,6 +17,7 @@ Filings, announcements, news and agents. This also leaves out:
 - technical triggers and paper-trade stops (Phase 5), the stale-portfolio warning in reports (FR-066, Phase 5), backups (NFR-023, Phase 5), demo mode (FR-082, Phase 5)
 - reference data fetched from a provider (`ReferenceDataProvider`). In Phase 2, sector, country and ETF type come from settings only (open question 2)
 - code adapters for brokers whose formats a mapping cannot describe
+- several brokers or accounts in one installation (decision-log row 32)
 
 ## Roadmap notes
 
@@ -42,7 +43,7 @@ Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status`
 
 ## Slice 1: Broker mapping files
 
-**Delivers:** Nordnet exports, and those of a made-up second broker, parse into canonical holding and transaction rows through mapping files. A broken mapping stops start-up.
+**Delivers:** Nordnet exports, and those of a made-up second broker, parse into canonical holding and transaction rows through mapping files. The second broker's sample is a format-generality test only; it is never imported together with another broker. A broken mapping stops start-up.
 
 **Refs:** FR-003, FR-007, FR-008, NFR-083, ADR-0011, threats T5 and T13, brd/07
 
@@ -54,7 +55,7 @@ Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status`
 4. A broker type the mapping does not list becomes `unclassified` with a warning. No row is dropped.
 5. The account number is hashed on read. It never appears in canonical rows, logs, traces or error messages.
 6. Each mapping ships with a synthetic sample in `tests/fixtures/synthetic/brokers/<broker>/` and its expected canonical rows, and a contract test compares them. The Nordnet holdings sample is UTF-16 with a byte-order mark and tab-separated; the transactions sample is UTF-8 and tab-separated, both with Danish decimal commas.
-7. A made-up second broker mapping parses its synthetic sample with no code change. It has a different encoding, separator, number style and date style, and no transaction id, so it de-duplicates on a row fingerprint.
+7. A made-up second broker mapping parses its synthetic sample with no code change. It has a different encoding, separator, number style and date style, and no transaction id, so it de-duplicates on a row fingerprint. It is never imported together with another broker.
 8. A row error, such as a bad number, a bad date or a missing required field, names the export kind, the row number and the column, never the cell value.
 9. A check in CI fails when a file outside `tests/fixtures/synthetic/` contains the header signature of any mapping (T5). It also runs as a pre-commit hook.
 
@@ -80,10 +81,10 @@ Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status`
 4. Transactions are appended only, and de-duplicated by broker and transaction id, or by the mapping's row fingerprint plus the row's occurrence number. A cancelled row is stored as a reversal.
 5. Importing the same file twice changes nothing, and the second `ImportFile` is recorded as `duplicate`. Overlapping exports add only new rows. A property test shows that any import order gives the same ledger.
 6. A file with any row error is rejected whole: nothing is stored, the current snapshot stays, and the file moves to `failed/` with an error report that gives row numbers and columns but no values.
-7. Only the file hash is stored, never the file name or contents. Each file goes to its broker's account in `portfolio.accounts` (open question 1), and the account number is kept only as its hash. A second account for the same broker stops the import with a clear message.
+7. Only the file hash is stored, never the file name or contents. Each file goes to the one account in `portfolio.accounts` (decision-log row 32), and the account number is kept only as its hash. A second account number, or an export for a broker other than the enabled one, stops the import with a clear message.
 8. `import` deletes files in `processed/` and `failed/` that are older than `retention.imports_days`.
 9. `status` shows, per account and export kind, the last import, its age and its new and duplicate row counts. It works with an empty database.
-10. A synthetic demo portfolio exists for later end-to-end tests: holdings and transactions exports for two accounts, one at Nordnet and one at the made-up second broker (one account per broker, open question 1), with stocks and ETFs in DKK, USD and EUR. An integration test imports it, and the second broker's sample, into the database.
+10. A synthetic demo portfolio exists for later end-to-end tests: holdings and transactions exports for one account at Nordnet, with stocks and ETFs in DKK, USD and EUR. An integration test imports it into the database. The made-up second broker's sample is imported by a separate test into its own empty database, to show the importer needs no code change.
 
 **Non-goals:** instrument resolution (instrument hints are stored as the broker gave them), positions, prices.
 
@@ -234,13 +235,13 @@ Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status`
 
 ## Slice 9: Concentration and caps across listings
 
-**Delivers:** the same ISIN held on several listings, such as a USD and a EUR listing at two brokers, counts as one holding in exposure by instrument, concentration and the position caps. Today each listing counts on its own, which understates concentration.
+**Delivers:** the same ISIN held on several listings, such as a USD and a EUR listing of one ETF or share, counts as one holding in exposure by instrument, concentration and the position caps. Today each listing counts on its own, which understates concentration.
 
 **Refs:** FR-021, FR-054, FR-022, FR-023 (purchases), NFR-030, NFR-031, ADR-0005, brd/02
 
 **Acceptance criteria**
 
-1. Exposure by instrument has one line per ISIN, with the summed value and weight, and shows the listings and their account split under it.
+1. Exposure by instrument has one line per ISIN, with the summed value and weight, and shows the listings under it.
 2. The top-N weight and the effective number of holdings count each ISIN once. A synthetic case with one ISIN on two listings in two trading currencies matches hand-calculated values.
 3. The single-stock and ETF caps act on the combined weight of the ISIN. A synthetic case where each listing is under the cap and both together are over it is flagged.
 4. A simulated purchase on a second listing of a held ISIN is a top-up, not a new position, so `limit_scope` applies to it as a top-up.
@@ -321,7 +322,7 @@ Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status`
 
 ## Open questions
 
-1. **Accounts and the holdings export.** Resolved: the maintainer has one Nordnet account. Every file from a broker goes to that broker's one account in `portfolio.accounts`, so the holdings export needs no account column. Files go straight into the import folder, and the broker is recognised from the file's column headers. Several accounts per broker (decision-log row 8) are left for later: slice 2 stops with a clear message if it finds a second account number.
+1. **Accounts and the holdings export.** Resolved: the maintainer has one Nordnet account. Every file from a broker goes to that broker's one account in `portfolio.accounts`, so the holdings export needs no account column. Files go straight into the import folder, and the broker is recognised from the file's column headers. Several accounts per broker (decision-log row 8) are left for later: slice 2 stops with a clear message if it finds a second account number. Resolved again by decision-log row 32: one broker and one account for the MVP; several accounts per broker is no longer "left for later" but out of scope until a later phase.
 2. **Where ETF type, sector and country come from.** Resolved: `instrument_overrides.yaml` and watchlist entries can set `etf_kind` (broad or narrow), `sector` and `country`. An ETF without `etf_kind` is treated as narrow (the stricter cap) and listed in `status`.
 3. **How market data is fetched before the Phase 4 update step.** Resolved: `import` fetches prices, FX, benchmarks and the history backfill after importing files, through one application use case that Phase 4 turns into the shared update step.
 4. **Provider keys for the coverage check (blocks finishing slice 4).** The terms and coverage check needs free Twelve Data and EODHD keys in `.env`, and the real watchlist in `config/local/`. The maintainer runs the live smoke tests. Only the results go into brd/05, never the watchlist.

@@ -1,6 +1,6 @@
 # 07 Broker import
 
-Portfolio data comes from the files a broker lets the user export. Every broker is described by a **mapping file** that turns its export into one **canonical model**. The importer is generic; adding a broker means adding a mapping file, a synthetic sample and its test. Code is written only for formats a mapping cannot describe. See ADR-0011.
+Portfolio data comes from the files a broker lets the user export. Every broker is described by a **mapping file** that turns its export into one **canonical model**. The importer is generic; adding a broker means adding a mapping file, a synthetic sample and its test. Code is written only for formats a mapping cannot describe. See ADR-0011. The importer serves one broker and one account per installation (decision-log row 32).
 
 Formats below were inspected from real samples on 2026-12-04. No real values are recorded here. Test fixtures must be synthetic.
 
@@ -12,7 +12,7 @@ Every import produces rows of two kinds. Amounts always carry their currency; no
 
 | Field | Required | Notes |
 | --- | --- | --- |
-| `account_ref` | no | Keyed hash of the account number; never stored or logged in clear. Empty when the export has no account column, as Nordnet's holdings export: the file then belongs to the broker's one account |
+| `account_ref` | no | Keyed hash of the account number; never stored or logged in clear. Empty when the export has no account column, as Nordnet's holdings export: the file belongs to the one account |
 | `name` | yes | As the broker shows it |
 | `isin` | no | Blank allowed; filled or flagged by instrument resolution (below, FR-006) |
 | `ticker`, `exchange` | no | Hints for instrument resolution; `exchange` is the broker's text |
@@ -83,7 +83,7 @@ The Nordnet mapping, `config/brokers/nordnet.yaml`, is the worked example.
 1. Get a real export and inspect its format locally; never commit it.
 2. Write `config/brokers/<broker>.yaml`.
 3. Create synthetic samples of each kind with the same headers and format in `tests/fixtures/synthetic/brokers/<broker>/`, with the expected canonical rows. The check `scripts/check_broker_signatures.py` refuses the header signature anywhere else (threat T5).
-4. The mapping contract test (`tests/contract/test_broker_mappings.py`) parses each sample and compares the rows field by field; start-up validation passes. The made-up `examplebroker` in the fixtures shows a second format.
+4. The mapping contract test (`tests/contract/test_broker_mappings.py`) parses each sample and compares the rows field by field; start-up validation passes. The made-up `examplebroker` in the fixtures shows a second format; it is a format test only and is never imported together with another broker.
 5. Only if the format cannot be described by a mapping (for example PDF, spreadsheets with merged cells, or an API), write a code adapter in `infrastructure/brokers/adapters/` that produces the same canonical rows.
 
 ## Getting exports in
@@ -94,7 +94,7 @@ Each file directly in the folder is handled on its own, in name order, and store
 
 1. **Size.** A file larger than `brokers.max_file_mb` is not read; it fails as too large.
 2. **Recognition.** The broker and kind come only from the header row, read from the first 64 KiB, never from the file name or the rest of the file. A file must match exactly one kind of one enabled mapping; otherwise it fails as unrecognised.
-3. **Account.** The file belongs to the one account of its broker in `portfolio.accounts`. With no such account the file is **held back**: it stays in the import folder, nothing is stored, and a later import tries it again. The first export that holds an account number stores its keyed hash on the account; an export holding another number, or two numbers, is held back (several accounts per broker are not supported yet). A changed `AIR_BROKERS__ACCOUNT_HASH_KEY` has the same effect. Renaming the account's `id` in the settings keeps its history.
+3. **Account.** The file belongs to the one account of its broker in `portfolio.accounts`. With no such account the file is **held back**: it stays in the import folder, nothing is stored, and a later import tries it again. The first export that holds an account number stores its keyed hash on the account; an export holding another number, or two numbers, is held back (one account per installation, decision-log row 32). A changed `AIR_BROKERS__ACCOUNT_HASH_KEY` has the same effect. Renaming the account's `id` in the settings keeps its history.
 4. **Duplicates.** A byte-identical copy of an imported file is recorded as a duplicate and moved to `processed/`. Overlapping exports are fine: only rows whose `dedup_key` is new for the account are stored (FR-005). A stored row is never changed: if a later export gives the same key with other values, the stored row is kept and a warning names the fields that differ (`changed row: cancelled_on`).
 5. **Validation.** A file with any row error stores nothing. A transactions export that repeats a broker id fails, and holdings rows with different dates fail.
 6. **ISIN.** A row must carry a valid ISIN (the check digit is verified) when it is a holding, or a transaction of type buy, sell, dividend, split or corporate_action. The decision follows the canonical type, never the broker's wording; deposits, withdrawals, interest, fees, taxes, transfers and unclassified rows never block. A row is accepted when an `instrument_overrides` entry that matches its name or ticker sets `isin` (entries that give different ISINs are a gap, `conflicting_overrides`), and a holding row also when the same account's transactions, stored or in the same run, fill it (the ISIN fill below, exactly one ISIN fits). A file with any row that fails this is **held back**: nothing is stored, no import record is written and it stays in the import folder, and the message lists each instrument with the override to copy (reasons `missing_isin`, `invalid_isin`, `ambiguous_isin`, `conflicting_overrides`) and `brokers.lookup_links`. The other files of the run import, and the command exits 1. The fix is the override, never an edit of the export; the next `import` accepts the same file. Rows stored earlier are not checked again. The rule has no switch.
