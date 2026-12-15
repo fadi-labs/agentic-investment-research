@@ -37,7 +37,7 @@ flowchart LR
 - **Model:** setting `agents.research.model` (default gpt-5-mini).
 - **Input:** selected trigger + instrument profile.
 - **Tools:** `get_price_history`, `get_technicals`, `get_fundamentals_summary`, `get_recent_filings`, `get_announcements`, `get_news`.
-- **Technicals:** may describe trend, momentum and volatility context using values from `get_technicals` only; no price predictions; never the sole basis for a bull or bear point.
+- **Technicals:** may describe trend, momentum, volatility, relative strength, market structure (including higher highs and lows and range or bias labels) and support/resistance context using typed values from `get_technicals` only. It never derives its own labels or price zones from raw prices; no price predictions; never the sole basis for a bull or bear point.
 - **Output `ResearchResult`:** `summary`, `what_happened`, `why_it_matters`, `bull_points[]`, `bear_points[]`, `key_metrics[]` (from tools only), `unknowns[]`, `claims[] {text, source_ref, as_of, basis}`, `confidence: low|medium|high`, `horizon_relevance: core|opportunity|both`.
 
 ## 3. Critic

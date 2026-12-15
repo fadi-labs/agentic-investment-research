@@ -61,6 +61,9 @@ Withdrawn by ADR-0018, numbers not reused: FR-034, FR-060, FR-061, FR-062, FR-06
 | FR-026 | Backfill the price history the indicators need (default 260 trading days) within provider rate limits (Phase 2). |
 | FR-027 | Expose indicators through a read-only `get_technicals(instrument)` agent tool (Phase 3). |
 | FR-028 | Agent tools return percentages, public data and policy results only; `get_exposure`, `check_policy` and `simulate_purchase` return weights, never values or quantities (Phases 3 and 4). |
+| FR-036 | Compute swing highs and lows, market structure (uptrend, downtrend or range, including higher highs and higher lows), trading ranges and support/resistance zones in code from stored, split-adjusted end-of-day prices. Every rule, threshold and tolerance comes from settings, and the calculation adds no provider request (Phase 2). |
+| FR-037 | Store each market-structure result and support/resistance zone as typed data with its as-of date, parameters, source price series and confirmation or touch metadata. With too little history the result is "unavailable", never estimated (Phase 2). |
+| FR-038 | Return the stored market-structure results and support/resistance zones through `get_technicals`. Agents may quote these typed values but must not derive their own structure labels or price zones from raw prices (Phase 3). |
 
 ## Event detection (Phase 5)
 

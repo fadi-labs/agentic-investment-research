@@ -215,6 +215,8 @@ Every key not marked optional is required, and unknown keys are errors. Position
 | `paper_trade.stop_atr_multiple` | 2.0 |
 | `paper_trade.target_atr_multiple` | 3.0 |
 
+Phase 2 slice 10 adds `structure` settings for swing confirmation, market-state and range detection, and support/resistance zones, including touch and strength rules. The slice spec fixes their exact keys and defaults. Every definition, threshold and tolerance is a setting, never hard-coded.
+
 ### `analytics.yaml`
 
 | Setting | Default |
