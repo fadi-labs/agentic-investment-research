@@ -64,7 +64,7 @@ Each recommendation is scored at every horizon in `track_record.horizons` (defau
 
 The scorecard is information for the investor. It never changes policy limits, settings or recommendations automatically.
 
-Technical analysis (trend, momentum, volatility, relative strength) is one of these perspectives, shown on its own. **No recommendation rests on technical indicators alone; they add context and timing to sourced fundamental or event evidence.**
+Technical analysis (trend, momentum, volatility, relative strength, market structure, ranges and support/resistance) is one of these perspectives, shown on its own. **No recommendation rests on technical indicators, structure labels or price zones alone; they add context and timing to sourced fundamental or event evidence.**
 
 ## When the system must decline
 

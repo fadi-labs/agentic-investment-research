@@ -13,7 +13,7 @@ Filings, announcements, news and agents. This also leaves out:
 - the shared update step for `run`, `allocate` and `sell-check`, and the period and gap tracking that goes with it (FR-009 update-step part, FR-085, Phase 4)
 - simulating a sale (FR-023 sales part, Phase 4), recommendation categories and the downgrade to "Watch" (Phase 4)
 - returns and risk: time-weighted and money-weighted returns, volatility, drawdown, beta, correlation (FR-055, FR-056, Phase 4)
-- agent tools, including `get_technicals` and the %-only serializers (FR-027, FR-028, FR-057, Phases 3 and 4)
+- agent tools, including `get_technicals`, its market-structure and support/resistance output, and the %-only serializers (FR-027, FR-028, FR-038, FR-057, Phases 3 and 4)
 - technical triggers and paper-trade stops (Phase 5), the stale-portfolio warning in reports (FR-066, Phase 5), backups (NFR-023, Phase 5), demo mode (FR-082, Phase 5)
 - reference data fetched from a provider (`ReferenceDataProvider`). In Phase 2, sector, country and ETF type come from settings only (open question 2)
 - code adapters for brokers whose formats a mapping cannot describe
@@ -21,7 +21,7 @@ Filings, announcements, news and agents. This also leaves out:
 
 ## Roadmap notes
 
-- The roadmap table and the brief list the same FRs: FR-001 to FR-026 and FR-052 to FR-054. Inside that range, FR-015 to FR-019 do not exist. The FR-009 update-step part and the FR-023 sales part are Phase 4 (Phase 4 brief), and FR-027 and FR-028 are Phase 3.
+- The roadmap table and the brief list the same FRs: FR-001 to FR-026, FR-036, FR-037 and FR-052 to FR-054. Inside the first range, FR-015 to FR-019 do not exist. The FR-009 update-step part and the FR-023 sales part are Phase 4 (Phase 4 brief), and FR-027, FR-028 and FR-038 are Phase 3.
 - Some of the brief's scope has no FR in the list. The `status` command is FR-081, and Phase 1 built it as a stub. The provider terms and coverage check is Phase 0 open item 1. The commit check for broker header signatures is threat T5, deferred from Phase 1. Deleting old raw exports is NFR-013. Each one is placed in a slice below.
 
 ## Slices
@@ -38,6 +38,7 @@ Filings, announcements, news and agents. This also leaves out:
 | 7 | Valuation, exposure and concentration | FR-020, FR-021, FR-054 | 4, 6 | done | [016](../../specs/016-valuation-exposure-concentration/) |
 | 8 | Policy checks and purchase simulation | FR-022, FR-023 (purchases) | 5, 7 | planned | |
 | 9 | Concentration and caps across listings | FR-021, FR-054, FR-022, FR-023 (same ISIN on several listings) | 7, 8 | planned | |
+| 10 | Market structure and technical levels | FR-036, FR-037 | 5 | planned | |
 
 Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status` starts in slice 2 and each later slice adds its own section. Everything `status` prints is local terminal output: the logging rules from Phase 1 still keep holdings, quantities, values and account numbers out of logs and traces.
 
@@ -256,6 +257,28 @@ Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status`
 /speckit-specify Phase 2, slice 9 "Concentration and caps across listings" from docs/phases/phase-02-data-foundation.md. Count the same ISIN on several listings as one holding in exposure by instrument, top-N weight, effective number of holdings, the single-stock and ETF caps and purchase simulation, with the listings shown under it. Instrument identity, values, costs, returns and exposure by trading currency stay per listing. Settle open question 6 in the phase file. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-021, FR-054, FR-022, FR-023, NFR-030, NFR-031, ADR-0005.
 ```
 
+## Slice 10: Market structure and technical levels
+
+**Delivers:** deterministic swing structure, market-state and range labels, and support/resistance zones are computed in code from the stored price history and stored as typed, as-of results. Later agent tools can return these values without asking a model to read a chart.
+
+**Refs:** FR-036, FR-037, NFR-033, ADR-0005, brd/08 (`technicals.yaml`), decision-log row 33
+
+**Acceptance criteria**
+
+1. The spec fixes exact, deterministic definitions and settings for swing detection, market state, trading ranges and support/resistance zones: price basis, confirmation, tie handling, zone tolerance and any strength rule. They live under `technicals.structure`, with no business value hard-coded, and brd/08 documents the keys and defaults.
+2. Swing highs and lows and their sequences, including higher highs and higher lows, produce market-state labels such as uptrend, downtrend and range. A result as of a day uses no later price; a label confirmed later carries its confirmation date so the delay is explicit.
+3. Each support/resistance result is a typed price zone with its band, touch count, as-of date and confirmation metadata. A strength label such as "strong" appears only when its exact configured rule is met; there is no unexplained qualitative score.
+4. Every result is stored with its as-of date, parameters, source price series and status. Too little history, or history without the fields the chosen definition needs, gives "unavailable", never an estimate.
+5. Independent reference fixtures cover an uptrend, a downtrend, a trading range, support and resistance zones, a strength rule, ties, confirmation delay and insufficient history. Every label, band and count matches values worked out independently of the implementation.
+6. Computing again from the same prices gives the same typed results, stored once, and leaves the existing indicator results unchanged.
+7. The calculations use only the bars and split events already stored by the market-data update. They add no provider request: no EODHD call beyond today's price/history and split-list behaviour, and no request when results are recomputed after a settings change.
+
+**Non-goals:** the `get_technicals` output and agent instructions (Phase 3), technical triggers and paper-trade stops (Phase 5), price predictions or recommendations, candlestick and chart patterns, Fibonacci analysis, multi-timeframe analysis and intraday data.
+
+```text
+/speckit-specify Phase 2, slice 10 "Market structure and technical levels" from docs/phases/phase-02-data-foundation.md. Compute deterministic swing highs and lows, market-state and range labels, and support/resistance zones from stored split-adjusted end-of-day prices, with every definition, threshold and tolerance in technicals.structure. Store typed results with as-of dates, parameters, source series and confirmation or touch metadata, return unavailable when the history is insufficient, and test against independent reference fixtures without look-ahead. Use only the already stored bars and split events, adding no provider request, including when settings change. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-036, FR-037, NFR-033, ADR-0005.
+```
+
 ## Coverage
 
 | FR | Slice |
@@ -281,6 +304,8 @@ Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status`
 | FR-024 | 5 |
 | FR-025 | 5 |
 | FR-026 | 5 |
+| FR-036 | 10 |
+| FR-037 | 10 |
 | FR-052 | 6 |
 | FR-053 | 6 |
 | FR-054 | 7, 9 (one ISIN on several listings) |
@@ -301,7 +326,8 @@ Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status`
 | Integration tests cover import to database and repositories against PostgreSQL | 2, and every slice that adds a repository |
 | Synthetic demo portfolio fixtures exist for later end-to-end tests | 2 (exports), 6 (planted difference), 8 (policy cases, documented) |
 | Every indicator matches reference values on fixtures | 5 |
-| Too-short history yields "unavailable" | 5 |
+| Every market-structure label and support/resistance zone matches reference fixtures | 10 |
+| Too-short history yields "unavailable" | 5, 10 |
 
 | Other scope in the brief | Slice |
 | --- | --- |
@@ -312,6 +338,7 @@ Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status`
 | Ports and adapters for Twelve Data, EODHD and Frankfurter, provider router with coverage and rate limits, caching | 4 |
 | Point-in-time timestamps on stored data and benchmark prices (ADR-0013) | 4 |
 | Price-history backfill and technical indicator service | 5 |
+| Market structure, ranges and support/resistance service | 10 |
 | Ledger rebuild with reconciliation, lots and average cost | 6 |
 | Portfolio calculations, concentration and currency exposure with currency effect | 7 |
 | Policy evaluation and purchase simulation | 8 |

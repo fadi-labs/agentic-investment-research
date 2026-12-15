@@ -7,7 +7,7 @@ The language model needs to know **which instrument**, its **public market data*
 | Category | Fields |
 | --- | --- |
 | Instrument identity | name, ticker, ISIN, exchange, instrument type, sector, country, trading currency |
-| Public market data | prices and price history, technical indicators, filings, company announcements, news (as untrusted evidence) |
+| Public market data | prices and price history, technical indicators, deterministic market-structure labels and support/resistance zones derived from public prices, filings, company announcements, news (as untrusted evidence) |
 | Position, per instrument | held or not, sleeve (core, core stock, opportunity), weight as % of portfolio, unrealised gain/loss %, average purchase price per share, days held |
 | Portfolio context | exposure by currency, sector and region in %, policy limits and policy results in %, simulated before/after weights |
 | Portfolio analytics | returns in % (time-weighted, money-weighted), volatility, maximum drawdown, beta, correlations, top-5 weight and effective number of holdings, before/after values of these for a simulated purchase or sale |
