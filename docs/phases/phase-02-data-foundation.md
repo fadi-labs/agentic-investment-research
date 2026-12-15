@@ -36,11 +36,12 @@ Filings, announcements, news and agents. This also leaves out:
 | 5 | Price history and technical indicators | FR-024 to FR-026 | 4 | done | [013](../../specs/013-price-history-technicals/) |
 | 6 | Ledger rebuild, lots and cost basis | FR-052, FR-053 | 3 | done | [015](../../specs/015-ledger-rebuild-cost-basis/) |
 | 7 | Valuation, exposure and concentration | FR-020, FR-021, FR-054 | 4, 6 | done | [016](../../specs/016-valuation-exposure-concentration/) |
-| 8 | Policy checks and purchase simulation | FR-022, FR-023 (purchases) | 5, 7 | planned | |
-| 9 | Concentration and caps across listings | FR-021, FR-054, FR-022, FR-023 (same ISIN on several listings) | 7, 8 | planned | |
-| 10 | Market structure and technical levels | FR-036, FR-037 | 5 | planned | |
+| 8 | Single-broker, single-account enforcement | FR-007, NFR-081 | Phase 1 | in progress | [018](../../specs/018-single-broker-account/) |
+| 9 | Policy checks and purchase simulation | FR-022, FR-023 (purchases) | 5, 7 | planned | |
+| 10 | Concentration and caps across listings | FR-021, FR-054, FR-022, FR-023 (same ISIN on several listings) | 7, 9 | planned | |
+| 11 | Market structure and technical levels | FR-036, FR-037 | 5 | planned | |
 
-Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status` starts in slice 2 and each later slice adds its own section. Everything `status` prints is local terminal output: the logging rules from Phase 1 still keep holdings, quantities, values and account numbers out of logs and traces.
+Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status` starts in slice 2, and later data and analytics slices add their own sections. Everything `status` prints is local terminal output: the logging rules from Phase 1 still keep holdings, quantities, values and account numbers out of logs and traces.
 
 ## Slice 1: Broker mapping files
 
@@ -211,7 +212,27 @@ Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status`
 /speckit-specify Phase 2, slice 7 "Valuation, exposure and concentration" from docs/phases/phase-02-data-foundation.md. Value the rebuilt positions in the base currency from stored prices and FX, compute weights, unrealised and realised return, dividends and fees, exposure by instrument, currency, sector and geography, top-N weight, effective number of holdings and the split of each holding's return into price and currency effect. Missing values are shown, never invented. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-020, FR-021, FR-054, NFR-030, NFR-031, ADR-0005.
 ```
 
-## Slice 8: Policy checks and purchase simulation
+## Slice 8: Single-broker, single-account enforcement
+
+**Delivers:** Every command that loads settings refuses an effective configuration unless it has exactly one enabled broker and exactly one account for that broker. Errors identify the setting and rule without exposing configured values. Mapping files and the general account model remain unchanged.
+
+**Refs:** FR-007, NFR-081, decision-log row 32, ADR-0011
+
+**Acceptance criteria**
+
+1. A configuration with exactly one enabled broker and one account for it passes settings validation.
+2. No enabled broker, multiple enabled brokers, no account, or multiple accounts fails settings validation before command-specific work or database access.
+3. An account configured for a different broker than the enabled broker fails settings validation.
+4. Errors name the setting and rule, expose no broker or account values, and use the existing settings error behavior. Help-only invocations remain available.
+5. The general account and broker data model, database schema, and synthetic second-broker mapping remain unchanged. Broker format tests run without enabling multiple brokers together.
+
+**Non-goals:** multi-broker or multi-account support in one installation; database schema changes; a broker-switch or migration tool.
+
+See [spec 018](../../specs/018-single-broker-account/) for the approved requirements.
+
+---
+
+## Slice 9: Policy checks and purchase simulation
 
 **Delivers:** the investment policy is checked against the portfolio, and a candidate purchase can be simulated, with `limit_scope` applied as in brd/02.
 
@@ -231,10 +252,10 @@ Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status`
 **Non-goals:** simulating a sale (Phase 4), recommendation categories and the downgrade to "Watch" (Phase 4), the `allocate` command (Phase 4).
 
 ```text
-/speckit-specify Phase 2, slice 8 "Policy checks and purchase simulation" from docs/phases/phase-02-data-foundation.md. Evaluate the investment policy from policy.yaml (single-stock, ETF and opportunity-sleeve caps, review drop by sleeve basis) with limit_scope as in docs/brd/02-investment-policy.md, simulate a candidate purchase as a new position or a top-up with before and after results, mark results that rest on stale data, and show policy results in status. Complete the synthetic demo portfolio so every case is covered. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-022, FR-023, ADR-0005.
+/speckit-specify Phase 2, slice 9 "Policy checks and purchase simulation" from docs/phases/phase-02-data-foundation.md. Evaluate the investment policy from policy.yaml (single-stock, ETF and opportunity-sleeve caps, review drop by sleeve basis) with limit_scope as in docs/brd/02-investment-policy.md, simulate a candidate purchase as a new position or a top-up with before and after results, mark results that rest on stale data, and show policy results in status. Complete the synthetic demo portfolio so every case is covered. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-022, FR-023, ADR-0005.
 ```
 
-## Slice 9: Concentration and caps across listings
+## Slice 10: Concentration and caps across listings
 
 **Delivers:** the same ISIN held on several listings, such as a USD and a EUR listing of one ETF or share, counts as one holding in exposure by instrument, concentration and the position caps. Today each listing counts on its own, which understates concentration.
 
@@ -254,10 +275,10 @@ Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status`
 **Non-goals:** grouping different ISINs of one company (depositary receipts, share classes), resolving rows that are `missing_currency` or `ambiguous_exchange`, pooling cost basis across accounts or listings.
 
 ```text
-/speckit-specify Phase 2, slice 9 "Concentration and caps across listings" from docs/phases/phase-02-data-foundation.md. Count the same ISIN on several listings as one holding in exposure by instrument, top-N weight, effective number of holdings, the single-stock and ETF caps and purchase simulation, with the listings shown under it. Instrument identity, values, costs, returns and exposure by trading currency stay per listing. Settle open question 6 in the phase file. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-021, FR-054, FR-022, FR-023, NFR-030, NFR-031, ADR-0005.
+/speckit-specify Phase 2, slice 10 "Concentration and caps across listings" from docs/phases/phase-02-data-foundation.md. Count the same ISIN on several listings as one holding in exposure by instrument, top-N weight, effective number of holdings, the single-stock and ETF caps and purchase simulation, with the listings shown under it. Instrument identity, values, costs, returns and exposure by trading currency stay per listing. Settle open question 6 in the phase file. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-021, FR-054, FR-022, FR-023, NFR-030, NFR-031, ADR-0005.
 ```
 
-## Slice 10: Market structure and technical levels
+## Slice 11: Market structure and technical levels
 
 **Delivers:** deterministic swing structure, market-state and range labels, and support/resistance zones are computed in code from the stored price history and stored as typed, as-of results. Later agent tools can return these values without asking a model to read a chart.
 
@@ -276,7 +297,7 @@ Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status`
 **Non-goals:** the `get_technicals` output and agent instructions (Phase 3), technical triggers and paper-trade stops (Phase 5), price predictions or recommendations, candlestick and chart patterns, Fibonacci analysis, multi-timeframe analysis and intraday data.
 
 ```text
-/speckit-specify Phase 2, slice 10 "Market structure and technical levels" from docs/phases/phase-02-data-foundation.md. Compute deterministic swing highs and lows, market-state and range labels, and support/resistance zones from stored split-adjusted end-of-day prices, with every definition, threshold and tolerance in technicals.structure. Store typed results with as-of dates, parameters, source series and confirmation or touch metadata, return unavailable when the history is insufficient, and test against independent reference fixtures without look-ahead. Use only the already stored bars and split events, adding no provider request, including when settings change. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-036, FR-037, NFR-033, ADR-0005.
+/speckit-specify Phase 2, slice 11 "Market structure and technical levels" from docs/phases/phase-02-data-foundation.md. Compute deterministic swing highs and lows, market-state and range labels, and support/resistance zones from stored split-adjusted end-of-day prices, with every definition, threshold and tolerance in technicals.structure. Store typed results with as-of dates, parameters, source series and confirmation or touch metadata, return unavailable when the history is insufficient, and test against independent reference fixtures without look-ahead. Use only the already stored bars and split events, adding no provider request, including when settings change. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-036, FR-037, NFR-033, ADR-0005.
 ```
 
 ## Coverage
@@ -289,7 +310,7 @@ Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status`
 | FR-004 | 1 (row errors), 2 (whole file rejected, snapshot kept) |
 | FR-005 | 2 |
 | FR-006 | 3 |
-| FR-007 | 1 |
+| FR-007 | 1 (mapping), 8 (MVP limit) |
 | FR-008 | 1 |
 | FR-009 | 2 (`import` command; the update-step part is Phase 4) |
 | FR-010 | 4 |
@@ -298,17 +319,17 @@ Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status`
 | FR-013 | 4 |
 | FR-014 | 4 |
 | FR-020 | 7 |
-| FR-021 | 3 (reference data), 7 (exposure), 9 (one ISIN on several listings) |
-| FR-022 | 8, 9 (one ISIN on several listings) |
-| FR-023 | 8 (purchases; sales are Phase 4), 9 (one ISIN on several listings) |
+| FR-021 | 3 (reference data), 7 (exposure), 10 (one ISIN on several listings) |
+| FR-022 | 9, 10 (one ISIN on several listings) |
+| FR-023 | 9 (purchases; sales are Phase 4), 10 (one ISIN on several listings) |
 | FR-024 | 5 |
 | FR-025 | 5 |
 | FR-026 | 5 |
-| FR-036 | 10 |
-| FR-037 | 10 |
+| FR-036 | 11 |
+| FR-037 | 11 |
 | FR-052 | 6 |
 | FR-053 | 6 |
-| FR-054 | 7, 9 (one ISIN on several listings) |
+| FR-054 | 7, 10 (one ISIN on several listings) |
 
 | Acceptance criterion in the brief | Slice |
 | --- | --- |
@@ -320,29 +341,29 @@ Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status`
 | Malformed files give actionable errors and leave the current snapshot untouched | 1, 2 |
 | Every price and rate carries source and timestamps | 4 |
 | Calculations covered by unit and property tests (rounding, missing prices, FX, duplicates) | 6, 7 |
-| The 7% cap, 15% sleeve cap and 10% review rules flag the right synthetic cases | 8 |
-| With `limit_scope: new_positions`: existing holding above 7% is info only, a simulated new position above 7% is flagged, a simulated top-up is allowed with an info note | 8 |
-| Stale data is visible | 4 (prices, FX), 7 (values), 8 (policy results) |
+| The 7% cap, 15% sleeve cap and 10% review rules flag the right synthetic cases | 9 |
+| With `limit_scope: new_positions`: existing holding above 7% is info only, a simulated new position above 7% is flagged, a simulated top-up is allowed with an info note | 9 |
+| Stale data is visible | 4 (prices, FX), 7 (values), 9 (policy results) |
 | Integration tests cover import to database and repositories against PostgreSQL | 2, and every slice that adds a repository |
-| Synthetic demo portfolio fixtures exist for later end-to-end tests | 2 (exports), 6 (planted difference), 8 (policy cases, documented) |
+| Synthetic demo portfolio fixtures exist for later end-to-end tests | 2 (exports), 6 (planted difference), 9 (policy cases, documented) |
 | Every indicator matches reference values on fixtures | 5 |
-| Every market-structure label and support/resistance zone matches reference fixtures | 10 |
-| Too-short history yields "unavailable" | 5, 10 |
+| Every market-structure label and support/resistance zone matches reference fixtures | 11 |
+| Too-short history yields "unavailable" | 5, 11 |
 
 | Other scope in the brief | Slice |
 | --- | --- |
-| Domain model (architecture/domain-model.md) | 2 to 8, each adding the entities it needs |
+| Domain model (architecture/domain-model.md) | 2 to 7, and 9 to 10, each adding the entities it needs |
 | Canonical import model and generic mapping importer, Nordnet mapping, mapping validation at start-up | 1 |
 | Import folder with `processed/` and `failed/`, de-duplication across overlapping exports | 2 |
 | Instrument resolution and overrides | 3 |
 | Ports and adapters for Twelve Data, EODHD and Frankfurter, provider router with coverage and rate limits, caching | 4 |
 | Point-in-time timestamps on stored data and benchmark prices (ADR-0013) | 4 |
 | Price-history backfill and technical indicator service | 5 |
-| Market structure, ranges and support/resistance service | 10 |
+| Market structure, ranges and support/resistance service | 11 |
 | Ledger rebuild with reconciliation, lots and average cost | 6 |
 | Portfolio calculations, concentration and currency exposure with currency effect | 7 |
-| Policy evaluation and purchase simulation | 8 |
-| `import` and `status` commands working | 2 (`import`, first part of `status`), 3 to 8 (a `status` section each) |
+| Policy evaluation and purchase simulation | 9 |
+| `import` and `status` commands working | 2 (`import`, first part of `status`), 3 to 7 and 9 to 11 (a `status` section each) |
 | Provider terms and Copenhagen coverage check recorded in brd/05 | 4 |
 | Commit check for broker header signatures (T5, deferred from Phase 1) | 1 |
 | Raw exports deleted after `retention.imports_days` (NFR-013) | 2 |
@@ -379,7 +400,7 @@ Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status`
     - The cancellation is a separate row with its own `Id` and type `ANNULLERET KØB`. It has the same trade date, value date, instrument and quantity (positive) as the purchase, a booking date a few days later, and `Makuleringsdato` set.
     - The purchase and its cancellation share `Notanummer` and `Verifikationsnummer`. Slice 6 pairs them on those numbers, and the pair cancels out once: the trade counts neither as bought nor as cancelled twice. A cancelled row without its partner is flagged, never guessed. The slice 1 spec fixes how the mapping describes this pairing.
     - An order cancelled before it was filled leaves nothing in the export.
-6. **Listings of one ISIN with different sleeves or types (blocks slice 9).** Overrides by name or ticker can give two listings of one ISIN different reference fields, so a different sleeve or cap. Proposed: apply the strictest cap to the combined weight and say in `status` that the listings disagree.
+6. **Listings of one ISIN with different sleeves or types (blocks slice 10).** Overrides by name or ticker can give two listings of one ISIN different reference fields, so a different sleeve or cap. Proposed: apply the strictest cap to the combined weight and say in `status` that the listings disagree.
 
 Phase 0 open items 2 (narrow-ETF cap), 4 (EU Data Zone pricing) and 5 (demo watchlist) do not block Phase 2.
 
