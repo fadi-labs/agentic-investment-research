@@ -8,7 +8,7 @@ How settings are layered and how to write them. Every setting and its default is
 uv run agentic-investment-research config show
 ```
 
-This prints the settings in use, with the profile, settings version and settings hash. Secrets are masked, but the output can contain your accounts, limits and watchlist, so do not share it.
+This prints the settings in use, with the profile, settings version and settings hash. Secrets are masked, but the output can contain your account, limits and watchlist, so do not share it.
 
 ## Where settings come from
 

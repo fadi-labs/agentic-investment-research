@@ -23,15 +23,15 @@ Withdrawn by ADR-0018, numbers not reused: FR-034, FR-060, FR-061, FR-062, FR-06
 
 | ID | Requirement |
 | --- | --- |
-| FR-001 | Import a holdings export from any configured broker, through its mapping file (see 07-broker-import), into a timestamped portfolio snapshot in the canonical model. |
-| FR-002 | Import a transactions export from any configured broker, through its mapping file, into an append-only transaction ledger, deduplicated by the broker's transaction id or, where the broker has none, by a row fingerprint set in the mapping. |
+| FR-001 | Import a holdings export from the configured broker, through its mapping file (see 07-broker-import), into a timestamped portfolio snapshot in the canonical model. |
+| FR-002 | Import a transactions export from the configured broker, through its mapping file, into an append-only transaction ledger, deduplicated by the broker's transaction id or, where the broker has none, by a row fingerprint set in the mapping. |
 | FR-003 | Parse each file with its mapping's format settings: encoding (detected or fixed), separator, decimal and thousands style, date format, header row, and columns by name or by position where names repeat. |
 | FR-004 | Validate rows and report errors and warnings; never silently overwrite a previous snapshot. |
 | FR-005 | Importing the same file twice changes nothing; importing exports with overlapping periods adds only rows not already stored. |
 | FR-006 | Resolve each holding to a canonical instrument (ISIN + exchange + currency); fill missing ISINs from transactions or reference data, else flag. |
-| FR-007 | Each broker is described by a declarative mapping file to the canonical model (`config/brokers/<broker>.yaml`); a code adapter is written only for formats a mapping cannot describe. Nordnet is the first mapping. Enabled brokers and accounts are settings. |
+| FR-007 | Each broker is described by a declarative mapping file to the canonical model (`config/brokers/<broker>.yaml`); a code adapter is written only for formats a mapping cannot describe. Nordnet is the first mapping. The enabled broker and its account are settings; exactly one of each. |
 | FR-008 | Mapping files are validated at start-up (schema, required canonical fields mapped, transaction types mapped to canonical types); each mapping ships with a synthetic sample export and a test that it imports to the expected canonical rows. |
-| FR-009 | The import folder is checked in every update step (FR-085) and by the `import` command; the broker and export kind are detected from the mapping's header signature; imported files move to `processed/`, and files that match no mapping or fail validation move to `failed/` with an error report. |
+| FR-009 | The import folder is checked in every update step (FR-085) and by the `import` command; the broker and export kind are detected from the configured broker's mapping header signature; imported files move to `processed/`, and files that match no mapping or fail validation move to `failed/` with an error report. |
 
 ## Market data (Phase 2)
 

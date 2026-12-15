@@ -75,9 +75,9 @@ A market data failure never changes the exit code of `import`.
 
 - **Export from your broker** after your holdings change: a buy, a sell, or anything else that changes a quantity, such as a split or a transfer. Save the files in `data/imports/`. Between exports, prices are fetched by the app, so there is nothing to export ([When to export again](importing.md#when-to-export-again)).
 - **Give a date** for a Nordnet holdings export, which has none: answer the question, or pass `--as-of 2026-12-08` or `--yes`.
-- **Once:** add your accounts to `config/local/portfolio.yaml`, create the account hash key, and get an EODHD API key.
+- **Once:** add your account to `config/local/portfolio.yaml`, create the account hash key, and get an EODHD API key.
 - **Fix what `status` reports:** copy its suggested entries into `config/local/instrument_overrides.yaml` and fill in the ISIN, exchange or symbol.
 - **Choose** your benchmarks (`markets.benchmark_per_market`), one for each exchange you hold or watch something on, and your watchlist (`watchlist.instruments`): [Watchlist and benchmarks](watchlist-and-benchmarks.md).
-- **For another broker,** write a mapping file once ([Broker mappings](importing.md#broker-mappings)).
+- **For another broker,** write a mapping file once ([Broker mappings](importing.md#broker-mappings)) and use it instead of Nordnet.
 
 Next: [getting started](getting-started.md) and [importing your portfolio](importing.md).

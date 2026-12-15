@@ -15,7 +15,7 @@ precedence, validation, and environment-variable syntax.
 | --- | --- | --- |
 | `base_currency` | Currency used to present portfolio values. | `DKK` |
 | `currencies` | Currencies accepted for portfolio instruments. | `[DKK, USD, EUR]` |
-| `accounts` | User-defined accounts; IDs are short names, not broker account numbers. | `[]` |
+| `accounts` | One user-defined account, for the enabled broker; its ID is a short name, not the broker account number. | `[]` |
 | `sleeve_rules` | Default sleeve by instrument type. | `{broad_etf: core, stock: core_stock}` |
 
 ### `policy.yaml`
@@ -93,7 +93,7 @@ under `cost_allocations:`. Profile and local lists replace the shipped one.
 
 | Setting | Description | Default |
 | --- | --- | --- |
-| `enabled` | Broker import adapters enabled. | `[nordnet]` |
+| `enabled` | The enabled broker mapping. Exactly one broker. | `[nordnet]` |
 | `mappings_folder` | Folder containing broker mapping files. | `config/brokers` |
 | `import_folder` | Folder watched or scanned for incoming exports. | `data/imports` |
 | `processed_folder` | Destination for successfully imported files. | `data/imports/processed` |
@@ -110,8 +110,8 @@ One mapping file per broker, `<broker>.yaml`, describes its export formats
 [configuration](../docs/brd/08-configuration.md#broker-mapping-files-configbrokersbrokeryaml)).
 `brokers/nordnet.yaml` ships with the app. A mapping of your own goes in
 `local/brokers/`, and a file there with the same name replaces the shipped one whole,
-except in the `demo` and `test` profiles, which never read that folder. Only the brokers
-in `enabled` are read, and each is validated at start-up; `config show` lists them.
+except in the `demo` and `test` profiles, which never read that folder. Only the broker
+in `enabled` is read, and its mapping is validated at start-up; `config show` lists it.
 
 ### `technicals.yaml`
 

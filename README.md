@@ -55,7 +55,7 @@ Use a chat agent to explore an investment idea. Use this project to evaluate it 
 
 | | Feature | What it does |
 | --- | --- | --- |
-| 📥 | **Broker import** | Reads your exports and skips rows already stored. Nordnet ships; another broker needs one [mapping file](docs/guide/importing.md#broker-mappings), no code |
+| 📥 | **Broker import** | Reads your exports and skips rows already stored. Nordnet ships; another broker needs one [mapping file](docs/guide/importing.md#broker-mappings), no code, and runs in its own copy of the app |
 | ✅ | **Reconciliation** | Rebuilds positions from your transactions and flags where they differ from your holdings |
 | 🔀 | **Splits and spin-offs** | Applies splits, and asks you for the cost fraction of a split with redemption or a spin-off instead of guessing it |
 | 🏷️ | **Instrument overrides** | Fill in the ISIN, exchange or type an export leaves out. `status` prints the entry to copy |
@@ -97,7 +97,7 @@ Then add your account and [import your portfolio](docs/guide/importing.md). [Get
 
 ## Make it yours
 
-Your accounts, instrument overrides, benchmarks, watchlist and investment rules are plain YAML files in `config/local/`, which git ignores. For example:
+Your account, instrument overrides, benchmarks, watchlist and investment rules are plain YAML files in `config/local/`, which git ignores. One broker and one account per installation. For example:
 
 ```yaml
 # config/local/portfolio.yaml

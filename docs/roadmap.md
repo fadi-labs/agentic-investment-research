@@ -28,7 +28,7 @@ Extensions are independent of each other unless stated. Suggested order: E7 and 
 | E7 | Safety and quality hardening: AI Red Teaming Agent, tool-call and tool-response guardrails (input and output guardrails are already in the core release), Foundry safety evaluators, custom domain guardrails, synthetic test data | Catches unsafe or misleading output before release | Tokens per red-team and review run |
 | E8 | Backtesting: replay rules (first) and agents (second) on stored point-in-time history, scored like the live track record, with look-ahead and survivorship controls and a bias report | Tests rules and thresholds before trusting them | Rules: none. Agent replay: model tokens per replayed event, capped per backtest |
 
-Upgrades that can happen independently: paid data provider (ADR-0006), more brokers (one mapping file each, FR-007, ADR-0011), real allocation for the opportunity sleeve once paper results justify it.
+Upgrades that can happen independently: paid data provider (ADR-0006); another broker in its own copy of the app (one mapping file, FR-007, ADR-0011), with several brokers in one installation left as a separate later decision; real allocation for the opportunity sleeve once paper results justify it.
 
 ## Phase briefs (input for each phase file)
 

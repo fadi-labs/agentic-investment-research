@@ -4,7 +4,7 @@ How to get your broker's exports into the app, check them with `status` and fix 
 
 ## `import` and `status`
 
-1. Add your account to `config/local/portfolio.yaml`, one per broker, with an `id` you choose, never the account number:
+1. Add your account to `config/local/portfolio.yaml`, one account and one broker, with an `id` you choose, never the account number:
 
     ```yaml
     accounts:
@@ -103,13 +103,15 @@ With no imported transaction or holdings, the section says `nothing to reconcile
 
 ## Broker mappings
 
+> **One broker and one account per installation.** For a second one, run another copy of the app with its own database, `config/local/` and `.env`.
+
 Your broker's exports are read through a mapping file, which describes the format of each export: encoding, separator, number and date style, which column holds which value, the transaction types, and the columns to hash or drop. `config/brokers/nordnet.yaml` ships with the app. `config show` lists each mapping in use with its version and file.
 
 To add a broker without changing code:
 
 1. Export the holdings and transactions files from your broker, and look at their format on your own machine. Never commit them, nor copy them into the repository: the hook and CI refuse any file with the header of a known export outside `tests/fixtures/synthetic/`.
 2. Write `config/local/brokers/<broker>.yaml`, with `broker: <broker>`. The keys are in [brd/08](../brd/08-configuration.md#broker-mapping-files-configbrokersbrokeryaml), and `config/brokers/nordnet.yaml` and `tests/fixtures/synthetic/brokers/examplebroker/examplebroker.yaml` are examples. A file there named like a shipped one replaces it whole.
-3. Enable it in `config/local/brokers.yaml`, for example `enabled: [nordnet, <broker>]`.
+3. Set `enabled: [<broker>]` in `config/local/brokers.yaml`, replacing nordnet. One broker only. Switching broker in the same database is unsupported: start a fresh database.
 4. Run `uv run agentic-investment-research config show`. A mistake in the mapping stops every command with a message that names the file and the key.
 
 To ship a mapping with the app instead, put it in `config/brokers/`, with synthetic samples and their expected rows in `tests/fixtures/synthetic/brokers/<broker>/` and a case in `tests/contract/test_broker_mappings.py`. The `demo` and `test` profiles read only shipped mappings.
