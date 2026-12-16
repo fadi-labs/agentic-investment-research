@@ -37,7 +37,7 @@ Filings, announcements, news and agents. This also leaves out:
 | 6 | Ledger rebuild, lots and cost basis | FR-052, FR-053 | 3 | done | [015](../../specs/015-ledger-rebuild-cost-basis/) |
 | 7 | Valuation, exposure and concentration | FR-020, FR-021, FR-054 | 4, 6 | done | [016](../../specs/016-valuation-exposure-concentration/) |
 | 8 | Single-broker, single-account enforcement | FR-007, NFR-081 | Phase 1 | done | [018](../../specs/018-single-broker-account/) |
-| 9 | Policy checks and purchase simulation | FR-022, FR-023 (purchases) | 5, 7 | planned | |
+| 9 | Policy checks and purchase simulation | FR-022, FR-023 (purchases) | 5, 7 | in progress | [019](../../specs/019-policy-purchase-simulation/) |
 | 10 | Concentration and caps across listings | FR-021, FR-054, FR-022, FR-023 (same ISIN on several listings) | 7, 9 | planned | |
 | 11 | Market structure and technical levels | FR-036, FR-037 | 5 | planned | |
 
@@ -246,13 +246,15 @@ See [spec 018](../../specs/018-single-broker-account/) for the approved requirem
 4. With the synthetic fixtures and default settings: the 7% cap, the 15% sleeve cap and the 10% review drop flag the right cases. A holding above 7% shows as `over_limit_existing`, as info only. A simulated new position above 7% is flagged. A simulated top-up of that holding is allowed, with an info note.
 5. With `all_positions`, a simulated top-up that would end above a cap is flagged.
 6. A result that depends on a price or FX rate older than `policy.max_data_age_trading_days` is marked stale.
-7. The same inputs give the same results. `status` shows the policy results, with existing holdings above a cap as info ("above cap").
+7. The same inputs give the same results. Terminal `status` and `status --report` show the policy results, with existing holdings above a cap as info ("above cap").
 8. The synthetic demo portfolio covers every case above and is documented for the Phase 3 and 5 end-to-end tests.
+9. `status --report` includes the complete policy projection and provenance in its local Markdown file; generated research reports remain unchanged.
+10. Shipped market defaults research XCSE and XNAS, track XETR only, and include null benchmark defaults only for XCSE and XNAS; local overrides continue to work.
 
 **Non-goals:** simulating a sale (Phase 4), recommendation categories and the downgrade to "Watch" (Phase 4), the `allocate` command (Phase 4).
 
 ```text
-/speckit-specify Phase 2, slice 9 "Policy checks and purchase simulation" from docs/phases/phase-02-data-foundation.md. Evaluate the investment policy from policy.yaml (single-stock, ETF and opportunity-sleeve caps, review drop by sleeve basis) with limit_scope as in docs/brd/02-investment-policy.md, simulate a candidate purchase as a new position or a top-up with before and after results, mark results that rest on stale data, and show policy results in status. Complete the synthetic demo portfolio so every case is covered. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-022, FR-023, ADR-0005.
+/speckit-specify Phase 2, slice 9 "Policy checks and purchase simulation" from docs/phases/phase-02-data-foundation.md. Evaluate the investment policy from policy.yaml (single-stock, ETF and opportunity-sleeve caps, review drop by sleeve basis) with limit_scope as in docs/brd/02-investment-policy.md, simulate a candidate purchase as a new position or a top-up with before and after results, mark results that rest on stale data, and show policy results in terminal status and status --report. Complete the synthetic demo portfolio so every case is covered. Also ship research markets XCSE/XNAS, tracked-only XETR, and null benchmarks for XCSE/XNAS while preserving local overrides. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-022, FR-023, ADR-0005.
 ```
 
 ## Slice 10: Concentration and caps across listings

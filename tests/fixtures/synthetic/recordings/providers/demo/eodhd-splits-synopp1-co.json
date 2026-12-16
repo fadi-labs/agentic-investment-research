@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "Synthetic Opportunity One has an empty split list",
+  "request": {
+    "provider": "eodhd",
+    "method": "GET",
+    "path": "/splits/SYNOPP1.CO",
+    "parameters": {"fmt": "json", "from": "1990-01-01"}
+  },
+  "responses": [{"status": 200, "headers": {"content-type": "application/json"}, "body": "[]"}]
+}

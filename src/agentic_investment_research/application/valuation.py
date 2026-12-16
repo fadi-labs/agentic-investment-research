@@ -37,6 +37,7 @@ from agentic_investment_research.domain.figures import (
 )
 from agentic_investment_research.domain.income import IncomeRow, income_rows, with_rates
 from agentic_investment_research.domain.instruments import Identity, ReferenceFields
+from agentic_investment_research.domain.investment_policy import PolicyEvaluation
 from agentic_investment_research.domain.ledger import identity_key
 from agentic_investment_research.domain.market_data import FxRate, PricePoint
 from agentic_investment_research.domain.valuation import (
@@ -59,6 +60,7 @@ class InstrumentInfo:
     name: str | None
     mic: str | None
     reference: ReferenceFields
+    sleeve: str | None = None
 
 
 @dataclass(frozen=True)
@@ -162,6 +164,7 @@ class ValuationStatus:
     reconciliation_flagged: int | None
     empty: bool  # nothing to value: no position and no cash
     failed: bool = False
+    policy: "PolicyStatus | None" = None
 
     @property
     def counts(self) -> dict[str, int]:
@@ -173,6 +176,15 @@ class ValuationStatus:
             "unavailable": 0 if found is None else len(found.unavailable),
             "stale": 0 if found is None else found.stale_values,
         }
+
+
+@dataclass(frozen=True)
+class PolicyStatus:
+    """Current policy evaluation attached to `status`, never stored."""
+
+    evaluation: PolicyEvaluation
+    names: Mapping[Identity, str]
+    empty: bool
 
 
 def _zero_cost(found: Valuation, instrument: Identity | None, base: str) -> str:

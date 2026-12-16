@@ -5,7 +5,7 @@ so that they never show a figure differently.
 """
 
 from collections.abc import Mapping, Sequence
-from decimal import ROUND_HALF_EVEN, Decimal
+from decimal import ROUND_HALF_EVEN, Decimal, localcontext
 
 from agentic_investment_research.application.instruments import (
     InstrumentLine,
@@ -21,6 +21,7 @@ from agentic_investment_research.domain.figures import Coverage, Missing
 from agentic_investment_research.domain.income import IncomeFigure
 from agentic_investment_research.domain.instruments import Identity
 from agentic_investment_research.domain.ledger import (
+    EXACT,
     Figure,
     NotAppliedReason,
     Unavailable,
@@ -281,6 +282,12 @@ def n(value: Decimal) -> str:
 
 def pct(value: Decimal) -> str:
     return f"{round_percent(value):f}"
+
+
+def policy_pct(fraction: Decimal) -> str:
+    """A policy fraction as a display-only percent, half-even to two places."""
+    with localcontext(EXACT):
+        return f"{round_percent(EXACT.multiply(fraction, Decimal(100))):f}%"
 
 
 def gone(missing: Missing) -> str:

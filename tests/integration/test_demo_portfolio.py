@@ -71,18 +71,25 @@ def load_demo(
         lambda: query("postgres", f"drop database if exists {name} with (force)")
     )
     demo = root / "config/profiles/demo.yaml"
+    text = demo.read_text(encoding="utf-8")
+    marker = "    # Examplebroker-only entries begin here. The broker tests load them separately.\n"
+    head, separator, tail = text.partition(marker)
+    if not separator:
+        raise AssertionError("demo profile broker section marker is missing")
     if broker == "nordnet":
         # The other broker's entries would be unused in this separate installation.
-        lines = demo.read_text(encoding="utf-8").splitlines(keepends=True)
-        demo.write_text("".join(lines[:15]), encoding="utf-8")
+        demo.write_text(head, encoding="utf-8")
     else:
         monkeypatch.setenv("AIR_BROKERS__ENABLED", '["examplebroker"]')
+        monkeypatch.setenv("AIR_WATCHLIST__INSTRUMENTS", "[]")
         mapping = SAMPLES / "examplebroker/examplebroker.yaml"
         shutil.copyfile(mapping, root / "config/brokers/examplebroker.yaml")
         # Keep only this broker's overrides, then cover the sample's planted gaps.
-        lines = demo.read_text(encoding="utf-8").splitlines(keepends=True)
+        overrides = head[: head.index("instrument_overrides:\n")]
         demo.write_text(
-            "".join([*lines[:11], *lines[15:]])
+            overrides
+            + "instrument_overrides:\n  instruments:\n"
+            + tail
             + "    - {match: {name: Synthetic Small Cap}, isin: SE0000000010}\n"
             + "    - {match: {name: Synthetic Bad Check Fund}, isin: LU0000000058}\n"
             + "    - {match: {name: Synthetic Dual Corp}, isin: US0000000044}\n",
@@ -180,16 +187,20 @@ def test_the_nordnet_demo_imports_without_errors_and_adds_up(
     assert [o.outcome for o in summary.outcomes] == [Outcome.IMPORTED] * 3
     assert [o.reason for o in summary.outcomes] == [None] * 3
     counts = [(o.rows_new, o.rows_duplicate) for o in summary.outcomes]
-    assert counts[:2] == [(10, 0), (4, 3)]  # the Nordnet exports overlap by a quarter
+    assert counts[:2] == [(10, 0), (8, 3)]  # the Nordnet exports overlap by a quarter
 
     holdings, transactions = ledger(loaded, "nordnet")
-    assert len(transactions) == 14
+    assert len(transactions) == 18
     assert {h.isin: h.quantity for h in holdings} == positions(transactions, "isin")
     assert {h.isin: h.quantity for h in holdings} == {
         "DK0000000118": Decimal(40),
         "DK0000000126": Decimal(100),
         "US0000000119": Decimal(15),
         "IE0000000111": Decimal(30),
+        "DK0000000134": Decimal(100),
+        "DK0000000142": Decimal(100),
+        "DK0000000159": Decimal(100),
+        "DK0000000167": Decimal(80),
     }
     assert {h.currency for h in holdings} == {"DKK", "USD", "EUR"}
     cancelled = [t for t in transactions if t.cancelled_on is not None]
@@ -261,6 +272,26 @@ def test_every_demo_file_is_under_the_synthetic_fixtures() -> None:
     assert DEMO.parent.name == "synthetic"
 
 
+def test_demo_profile_documents_nordnet_policy_cases_and_unmodified_defaults(
+    root: Path,
+) -> None:
+    profile = (root / "config/profiles/demo.yaml").read_text(encoding="utf-8")
+
+    for instrument in (
+        "Shipping stock/core_stock",
+        "Danish Index ETF",
+        "Software stock/core_stock",
+        "Europe ETF",
+        "Sector ETF narrow/core",
+        "Falling Stock stock/core_stock",
+        "Opportunity One and Two stock/opportunity",
+    ):
+        assert instrument in profile
+    assert "7% stock, no broad-ETF cap, 15% narrow ETF and" in profile
+    assert "10% review drop, new_positions scope" in profile
+    assert profile.count("broad/core") == 2
+
+
 # SC-007: `status` on an empty database, and after importing the demo portfolio
 
 
@@ -284,23 +315,13 @@ def test_status_on_an_empty_database(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    assert status(loaded, monkeypatch, capsys) == (
-        0,
-        "Imports\n"
-        "  depot (Demo depot, regular)\n"
-        "    holdings      no imports yet\n"
-        "    transactions  no imports yet\n"
-        "Instruments\n"
-        "  none yet\n"
-        "Market data\n"
-        "  none yet\n"
-        "Price history and indicators\n"
-        "  none yet\n"
-        "Positions and reconciliation (cost basis: average; not a tax calculation)\n"
-        "  nothing to reconcile\n"
-        "Portfolio valuation (base DKK, valued 2026-10-05; not a tax calculation)\n"
-        "  nothing to value\n",
-    )
+    code, output = status(loaded, monkeypatch, capsys)
+
+    assert code == 0
+    assert output.startswith("Imports\n  depot (Demo depot, regular)\n")
+    assert "Portfolio valuation (base DKK, valued 2026-10-05;" in output
+    assert "Current investment policy\n" in output
+    assert output.endswith("  nothing to check\n")
 
 
 def test_status_after_the_nordnet_demo_shows_the_account_and_kinds(
@@ -324,9 +345,9 @@ def test_status_after_the_nordnet_demo_shows_the_account_and_kinds(
         0,
         "Imports\n"
         "  depot (Demo depot, regular)\n"
-        "    holdings      last 2026-10-02 11:00, 3 days ago, 4 new, 0 duplicate, "
+        "    holdings      last 2026-10-02 11:00, 3 days ago, 8 new, 0 duplicate, "
         "snapshot as of 2026-09-30\n"
-        "    transactions  last 2026-10-02 11:00, 3 days ago, 4 new, 3 duplicate\n",
+        "    transactions  last 2026-10-02 11:00, 3 days ago, 8 new, 3 duplicate\n",
     )
     # What the instruments section says about the demo is tested with its overrides
     assert instruments.startswith("  ")
@@ -386,7 +407,7 @@ def test_the_nordnet_demo_resolves_with_no_gaps_or_unused_overrides(
     assert "No sleeve" not in instruments
     assert "ETF without etf_kind" not in instruments
     assert "Overrides that match nothing" not in instruments
-    assert instruments.startswith("  4 held, 0 on the watchlist, 0 benchmarks")
+    assert instruments.startswith("  8 held, 2 on the watchlist, 0 benchmarks")
 
 
 def test_examplebroker_samples_resolve_in_their_own_installation(

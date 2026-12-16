@@ -799,7 +799,7 @@ def test_catalogue_rejects(documented: Values, setting: str, value: object) -> N
             "must have a calendar for every market in tracked_only_markets",
         ),
         (
-            {"markets.benchmark_per_market": {"XCSE": None, "XNYS": None}},
+            {"markets.benchmark_per_market": {"XCSE": None}},
             ["benchmark_per_market"],
             "must have an entry for every market in research_markets",
         ),
@@ -1513,7 +1513,7 @@ BENCHMARK = {
     "exchange": "XCSE",
     "currency": "DKK",
 }
-BENCHMARKS = {"XCSE": None, "XNYS": None, "XNAS": None, "ARCX": None, "XASE": None}
+BENCHMARKS = {"XCSE": None, "XNAS": None}
 
 
 def with_watchlist(documented: Values, *entries: dict[str, Any]) -> Values:
@@ -1605,7 +1605,7 @@ def test_a_benchmark_is_null_or_an_entry(documented: Values) -> None:
     )
 
     benchmarks = settings.markets.benchmark_per_market
-    assert benchmarks["XNYS"] is None
+    assert benchmarks["XNAS"] is None
     bench = benchmarks["XCSE"]
     assert bench is not None
     assert (bench.name, bench.isin, bench.exchange, bench.currency) == (
@@ -1630,9 +1630,9 @@ def test_a_benchmark_takes_reference_fields(documented: Values) -> None:
 def test_a_benchmark_may_be_listed_on_another_exchange(documented: Values) -> None:
     other = {**BENCHMARK, "isin": "IE0000000012", "exchange": "XETR", "currency": "EUR"}
 
-    settings = Settings.model_validate(with_benchmarks(documented, XNYS=other))
+    settings = Settings.model_validate(with_benchmarks(documented, XNAS=other))
 
-    bench = settings.markets.benchmark_per_market["XNYS"]
+    bench = settings.markets.benchmark_per_market["XNAS"]
     assert bench is not None
     assert bench.exchange == "XETR"
 
@@ -1683,9 +1683,7 @@ def test_the_default_benchmarks_are_still_null(documented: Values) -> None:
 def test_every_research_market_still_needs_a_benchmark_entry(
     documented: Values,
 ) -> None:
-    values = changed(
-        documented, "markets.benchmark_per_market", {"XCSE": BENCHMARK, "XNYS": None}
-    )
+    values = changed(documented, "markets.benchmark_per_market", {"XCSE": BENCHMARK})
 
     with pytest.raises(ValidationError) as error:
         Settings.model_validate(values)
@@ -1794,7 +1792,7 @@ def test_every_type_outside_the_list_is_reported_together(documented: Values) ->
     values = with_overrides(
         with_benchmarks(
             with_watchlist(only_etf(documented), {**INSTRUMENT, "type": "stock"}),
-            XNYS={**BENCHMARK, "type": "stock"},
+            XNAS={**BENCHMARK, "type": "stock"},
         ),
         [entry(type="stock")],
     )
@@ -1803,7 +1801,7 @@ def test_every_type_outside_the_list_is_reported_together(documented: Values) ->
 
     assert found["at"] == [
         ["watchlist", "instruments", 0, "type"],
-        ["markets", "benchmark_per_market", "XNYS", "type"],
+        ["markets", "benchmark_per_market", "XNAS", "type"],
         ["instrument_overrides", "instruments", 0, "type"],
     ]
     assert "Plantedname" not in found["text"]

@@ -1,6 +1,6 @@
 # How it works
 
-This page describes what works today: the import of broker exports, instruments, end-of-day prices and FX rates, and price history with technical indicators, and the positions, cost basis and valuation built on them (Phase 2, slices 1 to 7). Policy checks and the AI research come later; see the [roadmap](../roadmap.md).
+This page describes what works today: broker imports, instrument resolution, market data and history, positions, cost basis, valuation, and deterministic policy checks with purchase simulation (Phase 2, slices 1 to 9). AI research comes later; see the [roadmap](../roadmap.md).
 
 Nothing runs in the background. Data is fetched only when you run `import`, and `status` only reads what is stored.
 
@@ -33,7 +33,11 @@ Everything below is deterministic code. No model is involved, and the same input
 
 - **Portfolio valuation.** `status` values the rebuilt positions in the base currency, and stores nothing. For each holding the price is the newest as-of date, a provider before the holdings export, then the source routed for its market; the rate is the newest base-currency pair, inverted if only that is stored. A price or rate counts as stale by the same freshness rule as above, and `status` marks it and counts it. Cash is shown but kept out of the portfolio value and the weights. Weights, exposure by currency, sector, geography and instrument, and concentration (top-N weight and effective number of holdings) come from the holdings that have a value; weights are shown with the largest-remainder rule so they add up to 100.00%. A figure that cannot be known reads `unavailable (<reason>)`, never 0, and `To fix` lists one item per holding and reason with what to do. Returns split into a price effect and a currency effect, and are not a tax calculation. Income (realised return, dividends, tax withheld, net dividends and trading fees) is shown per instrument, each amount converted at the rate of its trade date; a line converted with a stale rate says which rate, and counts in the stale count. When every position is sold, the section says `nothing to value` and still shows the income.
 
-Coming next: policy checks. They will be computed the same way, from stored data and settings only.
+Policy checks are computed the same way, from stored data and settings only. `status`
+shows cap results under the configured `limit_scope`, review drops from the configured
+sleeve basis, freshness, incomplete coverage and unavailable inputs. The read-only
+purchase simulation uses the same deterministic rules for before/after results; it does
+not place an order.
 
 ## Limits of the data
 

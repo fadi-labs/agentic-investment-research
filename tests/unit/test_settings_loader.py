@@ -2553,11 +2553,10 @@ def test_the_shipped_defaults_keep_null_benchmarks_and_explain_the_form(
     assert isinstance(values, dict)
     assert values["benchmark_per_market"] == {
         "XCSE": None,
-        "XNYS": None,
         "XNAS": None,
-        "ARCX": None,
-        "XASE": None,
     }
+    assert values["research_markets"] == ["XCSE", "XNAS"]
+    assert values["tracked_only_markets"] == ["XETR"]
     assert "name, isin, exchange and currency" in markets
     for text in (markets, watchlist):
         assert "type, etf_kind, sector" in text
@@ -2574,6 +2573,12 @@ def test_the_demo_profile_file_holds_the_synthetic_overrides(root: Path) -> None
         "DK0000000126",
         "US0000000119",
         "IE0000000111",
+        "DK0000000134",
+        "DK0000000142",
+        "DK0000000159",
+        "DK0000000167",
+        "DK0000000175",
+        "DK0000000183",
         "US0000000036",
         "LU0000000041",
         "Synthetic Motors Inc",

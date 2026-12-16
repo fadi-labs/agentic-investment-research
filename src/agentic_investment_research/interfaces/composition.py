@@ -2,7 +2,7 @@
 
 import logging
 import os
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -32,6 +32,15 @@ from agentic_investment_research.application.market_data import (
     market_data_status,
     update_market_data,
 )
+from agentic_investment_research.application.policy import (
+    PolicyHistoryReader,
+    ValuationCandidateEvidenceReader,
+    investment_policy,
+    recent_high_inputs,
+)
+from agentic_investment_research.application.policy import (
+    simulate_purchase as _simulate_policy_purchase,
+)
 from agentic_investment_research.application.positions import (
     AccountRebuild,
     PositionsConfig,
@@ -53,10 +62,22 @@ from agentic_investment_research.application.settings_models import Settings
 from agentic_investment_research.application.status import StatusReport, import_status
 from agentic_investment_research.application.transport import ProviderTransport
 from agentic_investment_research.application.valuation import (
+    PolicyStatus,
     ValuationConfig,
     ValuationReader,
     ValuationStatus,
     valuation_status,
+)
+from agentic_investment_research.domain.broker_export import Amount
+from agentic_investment_research.domain.instruments import (
+    Identity,
+    assign_sleeve_fields,
+)
+from agentic_investment_research.domain.investment_policy import (
+    PolicyEvaluationInput,
+    PurchaseSimulation,
+    RecentHighInput,
+    evaluate_policy,
 )
 from agentic_investment_research.domain.reconciliation import Reconciliation
 from agentic_investment_research.infrastructure import reports
@@ -87,6 +108,7 @@ __all__ = [
     "run_import",
     "start_command_log",
     "start_command_span",
+    "simulate_policy_purchase",
     "status_files",
     "write_status_report",
 ]
@@ -106,6 +128,32 @@ def load_settings() -> LoadedSettings[Settings]:
     mappings = load_mappings(root, loaded.settings.brokers, loaded.profile)
     _check_calendars(loaded.settings)
     return replace(loaded, broker_mappings=mappings)
+
+
+def simulate_policy_purchase(
+    loaded: LoadedSettings[Settings],
+    inputs: PolicyEvaluationInput,
+    candidate: Identity,
+    amount: Amount,
+    *,
+    valuation_reader: ValuationReader,
+    calendars: MarketCalendars,
+    clock: Clock,
+) -> PurchaseSimulation:
+    """Compose a simulation with the same stored-only evidence sources as valuation."""
+    candidate_reader = ValuationCandidateEvidenceReader(
+        valuation_reader,
+        loaded.settings,
+        calendars,
+        clock,
+    )
+    return _simulate_policy_purchase(
+        loaded.settings,
+        inputs,
+        candidate,
+        amount,
+        candidate_reader=candidate_reader,
+    )
 
 
 def _check_calendars(settings: Settings) -> None:
@@ -328,6 +376,9 @@ def read_status(loaded: LoadedSettings[Settings], clock: Clock) -> StatusReport:
     from agentic_investment_research.infrastructure.database.market_data import (
         PostgresMarketDataStore,
     )
+    from agentic_investment_research.infrastructure.database.policy import (
+        PostgresPolicyReader,
+    )
     from agentic_investment_research.infrastructure.database.positions import (
         PostgresPositionsReader,
     )
@@ -370,6 +421,7 @@ def read_status(loaded: LoadedSettings[Settings], clock: Clock) -> StatusReport:
         PostgresValuationReader(settings.database),
         ExchangeCalendars(),
         clock,
+        PostgresPolicyReader(settings.database),
     )
     return replace(
         report,
@@ -443,6 +495,7 @@ def valuation_section(
     rebuilds: Sequence[AccountRebuild],
     reconciliation: ReconciliationStatus,
     clock: Clock,
+    policy_history_reader: PolicyHistoryReader | None = None,
 ) -> ValuationStatus:
     """The portfolio valuation section of `status`. A failure gives a section that says
     so: only its type and place are logged, and the exit code stays as it was. The log
@@ -463,6 +516,73 @@ def valuation_section(
             reconciliation.counts["flagged"] if reconciled else None,
             settings_hash(settings, loaded.broker_mappings),
         )
+        if found.valuation is not None:
+            known = reader.instruments()
+            policy = investment_policy(
+                settings,
+                effective_hash=settings_hash(settings, loaded.broker_mappings),
+            )
+            references = {
+                holding.instrument: holding.reference
+                for holding in found.valuation.holdings
+            }
+            sleeves = {
+                identity: assign_sleeve_fields(
+                    identity, info.reference, settings.portfolio.sleeve_rules
+                ).sleeve
+                for identity, info in known.items()
+                if identity in references
+            }
+            open_lots = {
+                identity: tuple(
+                    lot
+                    for account in rebuilds
+                    for lot in account.rebuilt.lots
+                    if lot.instrument == identity and lot.remaining_quantity > 0
+                )
+                for identity in references
+            }
+            recent: Mapping[Identity, RecentHighInput] = {}
+            if policy_history_reader is not None:
+                try:
+                    recent = recent_high_inputs(
+                        found.valuation,
+                        open_lots,
+                        sleeves,
+                        {identity: info.id for identity, info in known.items()},
+                        policy,
+                        policy_history_reader,
+                        calendars,
+                        ValuationConfig.from_settings(settings),
+                    )
+                except Exception as error:
+                    _logger.error(
+                        _UNEXPECTED_ERROR, exc_info=error.with_traceback(None)
+                    )
+            policy_inputs = PolicyEvaluationInput(
+                on=found.valuation.on,
+                base_currency=found.valuation.base,
+                policy=policy,
+                valuation=found.valuation,
+                positions=tuple(
+                    state
+                    for account in rebuilds
+                    for state in account.rebuilt.positions_on(found.valuation.on)
+                ),
+                reference_fields=references,
+                sleeves=sleeves,
+                recent_high_inputs=recent,
+                open_lots=open_lots,
+            )
+            evaluation = evaluate_policy(policy_inputs)
+            found = replace(
+                found,
+                policy=PolicyStatus(
+                    evaluation=evaluation,
+                    names=found.names,
+                    empty=not found.valuation.holdings,
+                ),
+            )
     except Exception as error:
         _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))
         return ValuationStatus(
@@ -485,6 +605,7 @@ def positions_and_valuation(
     valuation: ValuationReader,
     calendars: MarketCalendars,
     clock: Clock,
+    policy_history_reader: PolicyHistoryReader | None = None,
 ) -> tuple[ReconciliationStatus, ValuationStatus]:
     """The fifth and sixth sections of `status`. The accounts are rebuilt once, and the
     reconciliation and the valuation share the rebuilds (spec 016, research R8)."""
@@ -511,7 +632,13 @@ def positions_and_valuation(
         )
     reconciliation = positions_status(loaded, positions, clock, rebuilds)
     return reconciliation, valuation_section(
-        loaded, valuation, calendars, rebuilds, reconciliation, clock
+        loaded,
+        valuation,
+        calendars,
+        rebuilds,
+        reconciliation,
+        clock,
+        policy_history_reader,
     )
 
 

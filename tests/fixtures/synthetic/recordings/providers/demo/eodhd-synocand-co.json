@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "Synthetic opportunity watchlist candidate close for purchase simulation",
+  "request": {
+    "provider": "eodhd",
+    "method": "GET",
+    "path": "/eod/SYNOCAND.CO",
+    "parameters": {"fmt": "json", "order": "d", "from": "2025-09-17"}
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {"content-type": "application/json"},
+      "body": "[{\"date\":\"2026-10-01\",\"close\":50,\"volume\":100000}]"
+    }
+  ]
+}

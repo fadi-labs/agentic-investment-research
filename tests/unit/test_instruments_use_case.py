@@ -267,7 +267,7 @@ def test_the_shipped_defaults_give_an_empty_config(documented: dict[str, Any]) -
     assert config.overrides == ()
     assert config.watchlist == ()
     assert config.benchmarks == ()
-    assert config.research_markets == {"XCSE", "XNAS", "ARCX"}
+    assert config.research_markets == {"XCSE", "XNAS"}
     assert config.tracked_only_markets == {"XETR"}
     assert config.sleeve_rules == {"broad_etf": "core", "stock": "core_stock"}
 
@@ -839,10 +839,10 @@ def test_markets_not_in_the_settings_and_without_a_benchmark_are_listed() -> Non
     assert found.markets_without_benchmark == ("XCSE", "XNAS")
 
 
-def test_the_documented_markets_list_nyse_arca_but_not_american(
+def test_neither_nyse_arca_nor_american_is_researched_by_default(
     documented: dict[str, Any],
 ) -> None:
-    # Of the two, only ARCX is researched by default, so status names XASE
+    # Neither ARCX nor XASE is in the shipped research_markets, so status names both
     markets = {
         "nordnet": {"synthetic arca": "ARCX", "synthetic american": "XASE"},
     }
@@ -865,7 +865,7 @@ def test_the_documented_markets_list_nyse_arca_but_not_american(
     found = instrument_status(store, markets=markets, files=FILES, config=config)
 
     assert found.held == 2
-    assert found.unlisted_markets == (("XASE", 1),)
+    assert found.unlisted_markets == (("ARCX", 1), ("XASE", 1))
 
 
 def test_a_benchmark_takes_its_market_off_the_list() -> None:
