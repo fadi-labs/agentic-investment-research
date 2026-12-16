@@ -95,6 +95,82 @@ def test_documented_values_are_accepted(documented: Values) -> None:
     assert Settings.model_validate(documented).model_dump(by_alias=True) == documented
 
 
+def test_one_matching_broker_and_account_are_accepted(documented: Values) -> None:
+    settings = Settings.model_validate(documented)
+
+    (broker,) = settings.brokers.enabled
+    (account,) = settings.portfolio.accounts
+    assert account.broker == broker == "nordnet"
+
+
+@pytest.mark.parametrize(
+    "enabled",
+    [[], ["nordnet", "examplebroker"], ["nordnet", "nordnet"]],
+    ids=["empty", "multiple", "duplicate"],
+)
+def test_enabled_brokers_must_have_exactly_one_entry(
+    documented: Values, enabled: list[str]
+) -> None:
+    values = changed(documented, "brokers.enabled", enabled)
+
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(values)
+
+    (details,) = error.value.errors()
+    assert details["loc"] == ("brokers", "enabled")
+    assert details["msg"] == "must have exactly one broker"
+
+
+@pytest.mark.parametrize(
+    "accounts",
+    [
+        [],
+        [ACCOUNT, {**ACCOUNT, "id": "second", "broker": "examplebroker"}],
+        [ACCOUNT, ACCOUNT],
+    ],
+    ids=["empty", "multiple", "duplicate"],
+)
+def test_accounts_must_have_exactly_one_entry(
+    documented: Values, accounts: list[dict[str, str]]
+) -> None:
+    values = changed(documented, "portfolio.accounts", accounts)
+
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(values)
+
+    (details,) = error.value.errors()
+    assert details["loc"] == ("portfolio", "accounts")
+    assert details["msg"] == "must have exactly one account"
+
+
+def test_shipped_empty_account_values_are_rejected(
+    unconfigured: Values,
+) -> None:
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(unconfigured)
+
+    (details,) = error.value.errors()
+    assert details["loc"] == ("portfolio", "accounts")
+    assert details["msg"] == "must have exactly one account"
+
+
+def test_account_must_use_the_enabled_broker(documented: Values) -> None:
+    values = changed(
+        documented,
+        "portfolio.accounts",
+        [{**ACCOUNT, "broker": "examplebroker"}],
+    )
+
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(values)
+
+    (details,) = error.value.errors()
+    assert details["type"] == "cross_conflict"
+    assert details["msg"] == "must use the enabled broker"
+    assert details["ctx"]["at"] == [["portfolio", "accounts"]]
+    assert details["ctx"]["other"] == "brokers.enabled"
+
+
 def test_the_settings_version_counts_the_valuation_log_fields() -> None:
     # Spec 016 added the log fields `holdings` and `stale`
     assert SETTINGS_VERSION == 11
@@ -138,7 +214,7 @@ def test_whole_number_becomes_decimal(
         ("portfolio.currencies", ["DKK"]),
         (
             "portfolio.accounts",
-            [ACCOUNT, {**ACCOUNT, "id": "pension", "broker": "other"}],
+            [{**ACCOUNT, "id": "pension", "label": "Synthetic pension"}],
         ),
         ("portfolio.sleeve_rules", {}),
         ("portfolio.sleeve_rules", {"synthetic": "opportunity"}),
@@ -358,7 +434,7 @@ OTLP_ENDPOINT = "logging.tracing.otlp_endpoint"
 # Lists of text, with an accepted value other than the default
 LISTS = {
     "markets.instrument_types": ["etf"],
-    "brokers.enabled": ["synthetic", "nordnet"],
+    "brokers.enabled": ["nordnet"],
     "models.auth.credential_chain": ["azure_cli", "environment"],
     "evaluation.evaluators": ["rubric", "coherence"],
     "analytics.return_periods": ["since_start", "1m"],
@@ -956,12 +1032,16 @@ def test_every_setting_is_required(documented: Values) -> None:
         ("budget.data_monthly_cap", -1, "must be a number, 0 or more"),
         ("portfolio.currencies", ["DKK", "x"], "must be three capital letters"),
         ("portfolio.currencies", ["DKK", "DKK"], "must not repeat a currency"),
-        ("portfolio.accounts", [ACCOUNT, ACCOUNT], "must not repeat an id"),
-        # One account per broker for now (spec 009, US4-AS5)
+        (
+            "portfolio.accounts",
+            [ACCOUNT, ACCOUNT],
+            "must have exactly one account",
+        ),
+        # One account per installation (spec 018, REQ-002)
         (
             "portfolio.accounts",
             [ACCOUNT, {**ACCOUNT, "id": "second", "label": "Synthetic two"}],
-            "must not repeat a broker",
+            "must have exactly one account",
         ),
         ("portfolio.base_currency", "SEK", "must be one of currencies"),
         ("budget.model_monthly_cap", 30, "must not be above model_monthly_cap"),
@@ -1037,7 +1117,7 @@ def test_hash_ignores_how_a_number_is_written(
 OTHER_VALUES = {
     "portfolio.currencies": ["DKK", "EUR", "USD"],
     "portfolio.base_currency": "EUR",
-    "portfolio.accounts": [ACCOUNT],
+    "portfolio.accounts": [{**ACCOUNT, "id": "other", "label": "Other synthetic"}],
     "portfolio.sleeve_rules": {"broad_etf": "core", "stock": "opportunity"},
     "policy.max_single_stock_weight": Decimal("0.06"),
     "policy.max_broad_etf_weight": 0,

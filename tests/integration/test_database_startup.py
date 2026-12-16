@@ -560,6 +560,10 @@ def run_command(
         "AIR_PROFILE": "test",
         "AIR_LOGGING__LEVEL": level,
         "AIR_LOGGING__TRACING": "{exporter: console}",
+        "AIR_PORTFOLIO__ACCOUNTS": (
+            '[{"id": "main", "broker": "nordnet", "type": "regular", '
+            '"label": "Synthetic"}]'
+        ),
         "AIR_DATABASE__PORT": str(settings.port),
         "AIR_DATABASE__NAME": settings.name,
         "AIR_DATABASE__USER": user,
@@ -696,6 +700,10 @@ def test_demo_and_dev_never_see_the_prod_database(
             "AIR_DATABASE__PORT": str(postgres_port),
             "AIR_DATABASE__USER": "test",
             "AIR_DATABASE__PASSWORD": "test",
+            "AIR_PORTFOLIO__ACCOUNTS": (
+                '[{"id": "main", "broker": "nordnet", "type": "regular", '
+                '"label": "Synthetic"}]'
+            ),
         }
         loaded = load(Settings, tmp_path, environ)
         assert loaded.settings.database.name == names[profile]

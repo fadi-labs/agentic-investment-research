@@ -234,9 +234,9 @@ def example_batch(
     monkeypatch: pytest.MonkeyPatch,
     fixes: str = INVALID_FIX + AMBIGUOUS_FIX,
 ) -> LoadedSettings[Settings]:
-    with_examplebroker(root, settings, monkeypatch, [NORDNET, EXAMPLE])
+    with_examplebroker(root, settings, monkeypatch)
     (root / OVERRIDES).write_text(EXAMPLE_OVERRIDES + fixes)
-    return configured([NORDNET, EXAMPLE])
+    return configured([EXAMPLE])
 
 
 def test_a_transactions_file_of_the_same_batch_fills_a_holdings_isin(

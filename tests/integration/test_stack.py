@@ -30,6 +30,10 @@ from tests.integration.stack import (
 
 USER = "research"
 PASSWORD = "throwaway-password"  # a test credential, never a real one
+ACCOUNT = (
+    "AIR_PORTFOLIO__ACCOUNTS="
+    "'[{id: main, broker: nordnet, type: regular, label: Synthetic}]'"
+)
 # Compose writes some lines with terminal codes
 TERMINAL_CODE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 DATABASE_OK = "database: ok ({name} is at the latest migration)"
@@ -46,6 +50,7 @@ def write_env(project: Path, *lines: str) -> int:
         f"AIR_DATABASE__USER='{USER}'",
         f"AIR_DATABASE__PASSWORD='{PASSWORD}'",
         f"AIR_DATABASE__PORT={port}",
+        ACCOUNT,
         *lines,
     ]
     (project / ".env").write_text("\n".join(text) + "\n", encoding="utf-8")
@@ -222,6 +227,9 @@ def health_on_host(project: Path, tracing: str) -> subprocess.CompletedProcess[s
         for name, value in os.environ.items()
         if not name.upper().startswith(("AIR_", "PG"))
     }
+    environ["AIR_PORTFOLIO__ACCOUNTS"] = (
+        '[{"id": "main", "broker": "nordnet", "type": "regular", "label": "Synthetic"}]'
+    )
     environ["AIR_LOGGING__TRACING"] = tracing
     code = f"import sys\nfrom {main.__module__} import main\nsys.exit(main())"
     return subprocess.run(

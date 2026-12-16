@@ -8,6 +8,11 @@ import pytest
 
 from tests.integration.stack import ROOT, copy_project, docker
 
+ACCOUNT = (
+    "AIR_PORTFOLIO__ACCOUNTS="
+    "[{id: main, broker: nordnet, type: regular, label: Synthetic}]"
+)
+
 # Personal files and secrets that must never reach the image
 PLANTED = [
     ".env",
@@ -79,7 +84,9 @@ def test_holds_none_of_the_planted_files(image: str) -> None:
 def test_health_fails_without_a_database_on_a_read_only_file_system(
     image: str,
 ) -> None:
-    result = docker("run", "--rm", "--network", "none", "--read-only", image)
+    result = docker(
+        "run", "--rm", "--network", "none", "--read-only", "-e", ACCOUNT, image
+    )
 
     assert result.returncode == 1
     lines = result.stdout.splitlines()

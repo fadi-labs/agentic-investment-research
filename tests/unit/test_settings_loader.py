@@ -27,8 +27,15 @@ from agentic_investment_research.infrastructure.settings.yaml_values import (
     YamlError,
     parse_yaml,
 )
+from tests.unit.conftest import VALID_ACCOUNT, VALID_ACCOUNT_INLINE
 
 LONG_DECIMAL = "0.123456789012345678901234567891"
+
+
+@pytest.fixture(autouse=True)
+def configured_root(valid_settings_files: Path) -> Path:
+    """Start loader tests from a valid synthetic one-account installation."""
+    return valid_settings_files
 
 
 @pytest.mark.parametrize("written", ["0.07", "0.10", "-1.5", LONG_DECIMAL])
@@ -126,10 +133,139 @@ def test_defaults_are_the_documented_ones(
     assert repr(loaded.settings.model_dump(by_alias=True)) == repr(documented)
 
 
+def test_one_account_override_loads_a_matching_valid_installation(root: Path) -> None:
+    settings = load(Settings, root, {}).settings
+
+    (broker,) = settings.brokers.enabled
+    (account,) = settings.portfolio.accounts
+    assert account.broker == broker == "nordnet"
+    assert account.id == "main"
+
+
+@pytest.mark.parametrize(
+    "enabled",
+    ["[]", "[nordnet, examplebroker]", "[nordnet, nordnet]"],
+    ids=["empty", "multiple", "duplicate"],
+)
+def test_enabled_broker_count_names_its_source_and_key(
+    root: Path, enabled: str
+) -> None:
+    write(root, "config/local/brokers.yaml", f"enabled: {enabled}")
+
+    assert problems(root) == [
+        "config/local/brokers.yaml: enabled: must have exactly one broker"
+    ]
+
+
+def test_enabled_broker_count_names_an_environment_source(root: Path) -> None:
+    assert problems(root, {"AIR_BROKERS__ENABLED": "[]"}) == [
+        "AIR_BROKERS__ENABLED: must have exactly one broker"
+    ]
+
+
+@pytest.mark.parametrize(
+    "accounts",
+    [
+        "[]",
+        "[{id: main, broker: nordnet, type: regular, label: One},"
+        " {id: second, broker: examplebroker, type: regular, label: Two}]",
+    ],
+    ids=["empty", "multiple"],
+)
+def test_account_count_names_its_source_and_key(root: Path, accounts: str) -> None:
+    write(root, "config/local/portfolio.yaml", f"accounts: {accounts}")
+
+    assert problems(root) == [
+        "config/local/portfolio.yaml: accounts: must have exactly one account"
+    ]
+
+
+def test_shipped_empty_account_default_is_rejected(root: Path) -> None:
+    unconfigure_accounts(root)
+
+    assert problems(root) == [
+        "config/portfolio.yaml: accounts: must have exactly one account"
+    ]
+
+
+def test_both_count_rules_are_reported_without_values(root: Path) -> None:
+    unconfigure_accounts(root)
+    write(root, "config/local/brokers.yaml", "enabled: [private, other]")
+
+    assert problems(root) == [
+        "config/portfolio.yaml: accounts: must have exactly one account",
+        "config/local/brokers.yaml: enabled: must have exactly one broker",
+    ]
+
+
+def test_broker_mismatch_names_the_account_and_enabled_broker_sources(
+    root: Path,
+) -> None:
+    write(root, "config/local/brokers.yaml", "enabled: [nordnet]")
+    write(
+        root,
+        "config/local/portfolio.yaml",
+        "accounts: [{id: main, broker: examplebroker, type: regular, label: Synthetic}]",
+    )
+
+    assert problems(root) == [
+        "config/local/portfolio.yaml: accounts: must use the enabled broker "
+        "(config/local/brokers.yaml)"
+    ]
+
+
+@pytest.mark.parametrize("case", ["broker_count", "account_count", "mismatch"])
+def test_cardinality_and_mismatch_diagnostics_hide_all_account_values(
+    root: Path, account_secrets: dict[str, str], case: str
+) -> None:
+    enabled = account_secrets["enabled_broker"]
+    other_broker = account_secrets["account_broker"]
+    account = (
+        f"{{id: {account_secrets['account_id']}, broker: {other_broker}, "
+        f"type: regular, label: {account_secrets['account_label']}}}"
+    )
+    second = "{id: SecondConfidentialId, broker: nordnet, type: regular, label: SecondConfidentialLabel}"
+    brokers = {
+        "broker_count": f"enabled: [{enabled}, {other_broker}]",
+        "account_count": f"enabled: [{enabled}]",
+        "mismatch": f"enabled: [{enabled}]",
+    }[case]
+    accounts = {
+        "broker_count": f"accounts: [{account}]",
+        "account_count": f"accounts: [{account}, {second}]",
+        "mismatch": f"accounts: [{account}]",
+    }[case]
+    write(root, "config/local/brokers.yaml", brokers)
+    write(root, "config/local/portfolio.yaml", accounts)
+
+    diagnostics = "\n".join(problems(root))
+
+    expected = {
+        "broker_count": "enabled: must have exactly one broker",
+        "account_count": "accounts: must have exactly one account",
+        "mismatch": "accounts: must use the enabled broker",
+    }[case]
+    assert expected in diagnostics
+    for value in account_secrets.values():
+        assert value not in diagnostics
+
+
 def write(root: Path, path: str, text: str, encoding: str = "utf-8") -> None:
     file = root / path
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_text(text, encoding=encoding)
+
+
+def unconfigure_accounts(root: Path) -> None:
+    """Restore the raw shipped empty account list in a copied configuration."""
+    (root / "config/local/portfolio.yaml").unlink(missing_ok=True)
+    path = root / "config/portfolio.yaml"
+    text = path.read_text(encoding="utf-8")
+    write(
+        root,
+        "config/portfolio.yaml",
+        text.replace(f"accounts: {VALID_ACCOUNT_INLINE}", "accounts: []"),
+    )
 
 
 def test_profile_and_local_files_override_in_order(
@@ -535,6 +671,8 @@ FREE_MAPS = [
 def test_every_removed_default_is_reported(
     root: Path, documented: dict[str, dict[str, Any]]
 ) -> None:
+    # Exercise the default files themselves, without the valid local list override.
+    (root / "config/local/portfolio.yaml").unlink()
     removed = 0
     # Its database name would replace the removed default
     write(root, "config/profiles/dev.yaml", "")
@@ -705,6 +843,8 @@ def test_unknown_names_do_not_hide_invalid_values(root: Path) -> None:
 
 def test_hash_does_not_depend_on_the_source_or_profile(root: Path) -> None:
     def hash_of(profile: str, **environ: str) -> str:
+        # Demo and test ignore config/local, so give every profile the same account.
+        environ.setdefault("AIR_PORTFOLIO__ACCOUNTS", json.dumps([VALID_ACCOUNT]))
         environ["AIR_PROFILE"] = profile
         return settings_hash(load(Settings, root, environ).settings)
 
@@ -967,7 +1107,7 @@ def test_empty_value_inside_a_setting(
     good = {
         "review_drop_basis": "{core: recent_high}",
         "currencies": "[DKK]",
-        "accounts": "[]",
+        "accounts": VALID_ACCOUNT_INLINE,
         "sleeve_rules": "{x: core}",
     }[key]
     assert problems(root, {name: good}) == files
@@ -1936,6 +2076,9 @@ def test_real_working_links_are_followed(full: Path) -> None:
 def test_map_where_a_list_belongs_does_not_show_its_keys(
     root: Path, area: str, key: str, value: str, place: str, keyed: str
 ) -> None:
+    if area == "portfolio":
+        # Let the malformed raw default list be validated instead of replaced.
+        unconfigure_accounts(root)
     value = value.replace("KEYED", keyed)
 
     def expect(start: str, environ: dict[str, str] | None = None) -> None:
@@ -2054,7 +2197,7 @@ def test_name_alone_is_checked_without_a_profile(
 
 
 def test_two_accounts_of_one_broker_fail_naming_the_setting(root: Path) -> None:
-    """Spec 009, US4-AS5: one account per broker for now."""
+    """Spec 018, REQ-002: one account per installation."""
     accounts = (
         "accounts: [{id: depot-9182736455, broker: nordnet, type: regular, label: a},"
         " {id: pension, broker: nordnet, type: pension, label: b}]"
@@ -2062,7 +2205,7 @@ def test_two_accounts_of_one_broker_fail_naming_the_setting(root: Path) -> None:
     write(root, "config/local/portfolio.yaml", accounts)
 
     assert problems(root) == [
-        "config/local/portfolio.yaml: accounts: must not repeat a broker"
+        "config/local/portfolio.yaml: accounts: must have exactly one account"
     ]
 
 

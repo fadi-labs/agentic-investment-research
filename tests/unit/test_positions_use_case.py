@@ -235,6 +235,10 @@ def test_the_rebuild_stops_at_today(documented: dict[str, dict[str, Any]]) -> No
 
 ACCOUNTS = [
     AccountSettings(id="depot", broker="nordnet", type="regular", label="Demo depot"),
+]
+# The lower-level rebuild API remains general even though application settings do not.
+GENERAL_ACCOUNTS = [
+    *ACCOUNTS,
     AccountSettings(id="other", broker="examplebroker", type="pension", label="Other"),
 ]
 FILES = StatusFiles(
@@ -827,7 +831,7 @@ def test_rebuild_accounts_rebuilds_each_enabled_account_once_in_imports_order(
     both = [loaded_mapping("nordnet"), loaded_mapping("examplebroker")]
 
     found = rebuild_accounts(
-        reader, ACCOUNTS, both, settings, today_in(Clock(), settings)
+        reader, GENERAL_ACCOUNTS, both, settings, today_in(Clock(), settings)
     )
 
     assert [each.account.id for each in found] == ["depot", "other"]
@@ -839,7 +843,11 @@ def test_rebuild_accounts_rebuilds_each_enabled_account_once_in_imports_order(
     # An account whose broker is not enabled is left out, and not read
     reader.asked.clear()
     only = rebuild_accounts(
-        reader, ACCOUNTS, [loaded_mapping("nordnet")], settings, date(2026, 12, 11)
+        reader,
+        GENERAL_ACCOUNTS,
+        [loaded_mapping("nordnet")],
+        settings,
+        date(2026, 12, 11),
     )
     assert [each.account.id for each in only] == ["depot"]
     assert reader.asked == ["nordnet"]

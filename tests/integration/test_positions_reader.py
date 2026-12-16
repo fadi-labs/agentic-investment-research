@@ -40,8 +40,6 @@ def imported(
         DEMO / "nordnet/transactions-2026-h1.csv",
         DEMO / "nordnet/transactions-2026-q2-q3.csv",
         DEMO / "nordnet/holdings.csv",
-        DEMO / "examplebroker/transactions.csv",
-        DEMO / "examplebroker/holdings.csv",
     )
     assert run(loaded).succeeded
     return loaded

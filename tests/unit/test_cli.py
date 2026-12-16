@@ -99,6 +99,7 @@ from agentic_investment_research.infrastructure.telemetry import logs
 from agentic_investment_research.interfaces import composition
 from agentic_investment_research.interfaces.cli.main import main
 from tests.secrets import ENDPOINT, assert_no_secret
+from tests.unit.conftest import VALID_ACCOUNT_INLINE
 
 DEFAULTS = """\
 portfolio:
@@ -107,7 +108,11 @@ portfolio:
   - USD
   - EUR
   base_currency: DKK
-  accounts: []
+  accounts:
+  - id: main
+    broker: nordnet
+    type: regular
+    label: Synthetic
   sleeve_rules:
     broad_etf: core
     stock: core_stock
@@ -134,6 +139,12 @@ budget:
   live_eval_monthly_runs: 3
   on_cap_reached: rules_only_report
 """
+
+
+@pytest.fixture(autouse=True)
+def configured_root(valid_settings_files: Path) -> Path:
+    """Run CLI tests with a valid synthetic one-account installation."""
+    return valid_settings_files
 
 
 @pytest.fixture(autouse=True)
@@ -395,7 +406,7 @@ def test_invalid_settings_stop_health_before_the_database(
     problem: str,
 ) -> None:
     if source == "yaml":
-        (root / "config/local").mkdir()
+        (root / "config/local").mkdir(exist_ok=True)
         (root / "config/local/policy.yaml").write_text(line, encoding="utf-8")
         problem = f"config/local/policy.yaml: {problem}"
     elif source == ".env":
@@ -496,7 +507,7 @@ socket.socket.connect = socket.socket.connect_ex = refuse
     assert events == ["command_started", "command_finished"]
 
 
-def test_config_show_prints_the_defaults(
+def test_config_show_prints_valid_one_account_settings(
     documented: dict[str, dict[str, Any]],
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -572,11 +583,13 @@ def test_config_show_masks_secrets(
 def test_config_show_escapes_characters_the_output_cannot_show(
     root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    (root / "config/local/portfolio.yaml").unlink()
     file = root / "config" / "portfolio.yaml"
-    account = "[{id: main, broker: synthetic, type: regular, label: Løn Ł}]"
+    account = "[{id: main, broker: nordnet, type: regular, label: Løn Ł}]"
     text = file.read_text(encoding="utf-8")
     file.write_text(
-        text.replace("accounts: []", f"accounts: {account}"), encoding="utf-8"
+        text.replace(f"accounts: {VALID_ACCOUNT_INLINE}", f"accounts: {account}"),
+        encoding="utf-8",
     )
     output = io.BytesIO()
     stdout = io.TextIOWrapper(output, encoding="cp1252")
@@ -622,7 +635,7 @@ def test_invalid_settings_stop_every_command(
     capsys: pytest.CaptureFixture[str],
     command: tuple[str, ...],
 ) -> None:
-    (root / "config/local").mkdir()
+    (root / "config/local").mkdir(exist_ok=True)
     policy = root / "config/local/policy.yaml"
     policy.write_text("max_single_stock_weight: 7", encoding="utf-8")
     budget = root / "config/local/budget.yaml"
@@ -638,6 +651,108 @@ def test_invalid_settings_stop_every_command(
         "must be a number from 0 to 1\n"
         "- config/local/budget.yaml: curency: unknown setting\n"
     )
+
+
+CARDINALITY_ERRORS = [
+    ("brokers", "enabled: []", "enabled: must have exactly one broker"),
+    (
+        "brokers",
+        "enabled: [nordnet, examplebroker]",
+        "enabled: must have exactly one broker",
+    ),
+    ("portfolio", "accounts: []", "accounts: must have exactly one account"),
+    (
+        "portfolio",
+        "accounts: [{id: main, broker: nordnet, type: regular, label: One},"
+        " {id: second, broker: nordnet, type: regular, label: Two}]",
+        "accounts: must have exactly one account",
+    ),
+]
+
+
+@pytest.mark.parametrize("command", COMMANDS, ids=" ".join)
+@pytest.mark.parametrize(("area", "text", "problem"), CARDINALITY_ERRORS)
+def test_invalid_cardinality_stops_every_command_before_work(
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    database: DatabaseStep,
+    importer: ImportStep,
+    status_step: StatusStep,
+    command: tuple[str, ...],
+    area: str,
+    text: str,
+    problem: str,
+) -> None:
+    (root / f"config/local/{area}.yaml").write_text(text, encoding="utf-8")
+
+    assert run(monkeypatch, *command) == 1
+
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err == (f"Invalid settings:\n- config/local/{area}.yaml: {problem}\n")
+    assert (database.calls, importer.calls, status_step.calls) == (0, 0, 0)
+
+
+@pytest.mark.parametrize("command", [(), ("config",), *COMMANDS], ids=" ".join)
+def test_help_works_with_invalid_cardinality(
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: tuple[str, ...],
+) -> None:
+    (root / "config/local/brokers.yaml").write_text("enabled: []", encoding="utf-8")
+
+    with pytest.raises(SystemExit) as stopped:
+        run(monkeypatch, *command, "--help")
+
+    assert stopped.value.code == 0
+    assert capsys.readouterr().out.startswith("usage: ")
+
+
+@pytest.mark.parametrize("case", ["broker_count", "account_count", "mismatch"])
+def test_cli_cardinality_and_mismatch_diagnostics_hide_all_account_values(
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    database: DatabaseStep,
+    account_secrets: dict[str, str],
+    case: str,
+) -> None:
+    enabled = account_secrets["enabled_broker"]
+    other_broker = account_secrets["account_broker"]
+    account = (
+        f"{{id: {account_secrets['account_id']}, broker: {other_broker}, "
+        f"type: regular, label: {account_secrets['account_label']}}}"
+    )
+    second = "{id: SecondConfidentialId, broker: nordnet, type: regular, label: SecondConfidentialLabel}"
+    brokers = (
+        f"enabled: [{enabled}, {other_broker}]"
+        if case == "broker_count"
+        else f"enabled: [{enabled}]"
+    )
+    accounts = (
+        f"accounts: [{account}, {second}]"
+        if case == "account_count"
+        else f"accounts: [{account}]"
+    )
+    (root / "config/local/brokers.yaml").write_text(brokers, encoding="utf-8")
+    (root / "config/local/portfolio.yaml").write_text(accounts, encoding="utf-8")
+
+    assert run(monkeypatch, "health") == 1
+
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err.startswith("Invalid settings:\n")
+    expected = {
+        "broker_count": "enabled: must have exactly one broker",
+        "account_count": "accounts: must have exactly one account",
+        "mismatch": "accounts: must use the enabled broker",
+    }[case]
+    assert expected in output.err
+    for value in account_secrets.values():
+        assert value not in output.err
+    assert database.calls == 0
 
 
 @pytest.mark.parametrize("command", [(), ("config",), *COMMANDS], ids=" ".join)
@@ -658,7 +773,7 @@ def test_help_works_with_invalid_settings(
 def test_secret_in_a_file_stops_the_command_without_showing_it(
     root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    (root / "config/local").mkdir()
+    (root / "config/local").mkdir(exist_ok=True)
     file = root / "config/local/providers.yaml"
     file.write_text("eodhd_api_key: fake-key-123", encoding="utf-8")
 
@@ -710,6 +825,8 @@ def test_secret_joined_to_a_name_is_not_shown(
 def test_unreadable_path_stops_the_command_without_a_stack_trace(
     root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    (root / "config/local/portfolio.yaml").unlink()
+    (root / "config/local").rmdir()
     (root / "config/local").write_text("", encoding="utf-8")
 
     assert run(monkeypatch, "health") == 1
@@ -1063,24 +1180,24 @@ def closed_pipe() -> Iterator[int]:
 
 # The last one does not fit in Python's buffer, so `print` itself fails
 @pytest.mark.parametrize(
-    ("command", "accounts"),
-    [(("health",), 0), (("config", "show"), 0), (("config", "show"), 100)],
+    ("command", "label_size"),
+    [(("health",), 0), (("config", "show"), 0), (("config", "show"), 20_000)],
     ids=["health", "config show", "large config show"],
 )
 def test_output_to_a_closed_pipe_is_an_unexpected_error(
     closed_pipe: int,
     monkeypatch: pytest.MonkeyPatch,
     command: tuple[str, ...],
-    accounts: int,
+    label_size: int,
 ) -> None:
     monkeypatch.setenv("AIR_LOGGING__TRACING", "{exporter: console}")
-    account = {"type": "regular", "label": "synthetic"}
-    # One account per broker (spec 009)
-    values = [
-        {"id": f"account{number}", "broker": f"synthetic{number}", **account}
-        for number in range(accounts)
-    ]
-    monkeypatch.setenv("AIR_PORTFOLIO__ACCOUNTS", json.dumps(values))
+    account = {
+        "id": "main",
+        "broker": "nordnet",
+        "type": "regular",
+        "label": "x" * label_size or "synthetic",
+    }
+    monkeypatch.setenv("AIR_PORTFOLIO__ACCOUNTS", json.dumps([account]))
 
     result = run_process(*command, stdout=closed_pipe)
 
@@ -1545,7 +1662,11 @@ def enable_example(root: Path) -> None:
         (example / "examplebroker.yaml").read_text(encoding="utf-8"), encoding="utf-8"
     )
     (root / "config/local/brokers.yaml").write_text(
-        "enabled: [nordnet, examplebroker]\n", encoding="utf-8"
+        "enabled: [examplebroker]\n", encoding="utf-8"
+    )
+    (root / "config/local/portfolio.yaml").write_text(
+        "accounts: [{id: main, broker: examplebroker, type: regular, label: Synthetic}]\n",
+        encoding="utf-8",
     )
 
 
@@ -1569,7 +1690,6 @@ def test_config_show_lists_a_local_mapping(
 
     output = capsys.readouterr().out
     assert shown_mappings(output) == [
-        "# broker mapping: nordnet, version 2, config/brokers/nordnet.yaml",
         "# broker mapping: examplebroker, version 1, "
         "config/local/brokers/examplebroker.yaml",
     ]
@@ -3314,7 +3434,7 @@ def test_no_closing_lines_without_a_gap(
 def test_config_show_lists_the_fx_calendar_and_the_symbols_of_overrides(
     root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    (root / "config/local").mkdir()
+    (root / "config/local").mkdir(exist_ok=True)
     (root / "config/local/instrument_overrides.yaml").write_text(
         "instruments: [{match: {isin: DK0000000001}, symbols: {eodhd: SYN.CO}}]",
         encoding="utf-8",

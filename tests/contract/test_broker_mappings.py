@@ -34,7 +34,7 @@ ROOT = Path(__file__).parents[2]
 SAMPLES = ROOT / "tests/fixtures/synthetic/brokers"
 MAPPINGS = {
     "nordnet": ROOT / "config/brokers/nordnet.yaml",
-    # Made up, so that it can never be enabled: only in the fixtures
+    # Made up and enabled only on its own in synthetic tests, never with Nordnet
     "examplebroker": SAMPLES / "examplebroker/examplebroker.yaml",
 }
 CASES = [(broker, kind) for broker in MAPPINGS for kind in ("holdings", "transactions")]

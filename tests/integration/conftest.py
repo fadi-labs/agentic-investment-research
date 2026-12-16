@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -17,6 +18,18 @@ from agentic_investment_research.infrastructure.database import (
 from tests.integration.stack import Compose, copy_project, docker
 
 type Query = Callable[..., list[tuple[object, ...]]]
+
+
+@pytest.fixture(autouse=True)
+def one_account(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give each effective test installation one synthetic Nordnet account."""
+    account = {
+        "id": "main",
+        "broker": "nordnet",
+        "type": "regular",
+        "label": "Synthetic",
+    }
+    monkeypatch.setenv("AIR_PORTFOLIO__ACCOUNTS", json.dumps([account]))
 
 
 @pytest.fixture(scope="session", autouse=True)
