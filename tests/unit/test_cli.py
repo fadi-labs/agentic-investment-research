@@ -252,7 +252,7 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> FrozenClock:
 
 # The output of `health` with the defaults, a ready database and nothing else set
 HEALTH = re.compile(
-    r"configuration: ok \(profile dev, settings version 11, settings hash "
+    r"configuration: ok \(profile dev, settings version 12, settings hash "
     r"[0-9a-f]{64}\)\n"
     r"database: ok \(research_dev is at the latest migration\)\n"
     r"twelvedata key: not needed \(no market is routed to twelvedata\)\n"
@@ -312,10 +312,10 @@ def test_health_shows_the_hash_of_config_show(
     first = capsys.readouterr().out.splitlines()[0]
     assert shown == [
         "# profile: prod",
-        "# settings version: 11",
+        "# settings version: 12",
         f"# settings hash: {first.split()[-1].rstrip(')')}",
     ]
-    assert first.startswith("configuration: ok (profile prod, settings version 11, ")
+    assert first.startswith("configuration: ok (profile prod, settings version 12, ")
 
 
 def test_health_with_keys_and_foundry_set(
@@ -516,8 +516,8 @@ def test_config_show_prints_valid_one_account_settings(
 
     output = capsys.readouterr().out
     header = (
-        "# profile: dev\n# settings version: 11\n# settings hash: [0-9a-f]{64}\n"
-        "# broker mapping: nordnet, version 2, config/brokers/nordnet[.]yaml\n"
+        "# profile: dev\n# settings version: 12\n# settings hash: [0-9a-f]{64}\n"
+        "# broker mapping: nordnet, version 3, config/brokers/nordnet[.]yaml\n"
     )
     assert re.match(header + re.escape(DEFAULTS), output)
     assert parse_yaml(output) == documented
@@ -542,7 +542,7 @@ def test_config_show_lists_the_instrument_overrides(
     assert run(monkeypatch, "config", "show") == 0
 
     output = capsys.readouterr().out
-    assert "\n# settings version: 11\n" in output
+    assert "\n# settings version: 12\n" in output
     assert "\ninstrument_overrides:\n  instruments: []\n" in output
 
 
@@ -1591,7 +1591,7 @@ def test_config_show_lists_the_mapping_after_the_hash(
 
     lines = capsys.readouterr().out.splitlines()
     assert lines[2].startswith("# settings hash: ")
-    assert lines[3] == "# broker mapping: nordnet, version 2, " + MAPPING
+    assert lines[3] == "# broker mapping: nordnet, version 3, " + MAPPING
     assert not lines[4].startswith("#")
     assert "  account_hash_key: null" in lines
 
@@ -1643,7 +1643,7 @@ def test_hash_of_health_includes_the_mapping(
     before = capsys.readouterr().out.splitlines()[0]
     path = root / MAPPING
     text = path.read_text(encoding="utf-8")
-    path.write_text(text.replace("version: 2", "version: 3"), encoding="utf-8")
+    path.write_text(text.replace("version: 3", "version: 4"), encoding="utf-8")
 
     run(monkeypatch, "health")
 
@@ -1710,7 +1710,7 @@ def test_demo_and_test_load_only_shipped_mappings(
     assert run(monkeypatch, "config", "show") == 0
 
     assert shown_mappings(capsys.readouterr().out) == [
-        "# broker mapping: nordnet, version 2, config/brokers/nordnet.yaml"
+        "# broker mapping: nordnet, version 3, config/brokers/nordnet.yaml"
     ]
 
 
@@ -3443,7 +3443,7 @@ def test_config_show_lists_the_fx_calendar_and_the_symbols_of_overrides(
     assert run(monkeypatch, "config", "show") == 0
 
     output = capsys.readouterr().out
-    assert "\n# settings version: 11\n" in output
+    assert "\n# settings version: 12\n" in output
     assert "\n  fx_calendar: ECB\n" in output
     assert "\n      eodhd: SYN.CO\n" in output
 

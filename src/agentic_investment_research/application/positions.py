@@ -7,7 +7,7 @@ nothing: the caller logs counts only (research R18).
 
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
@@ -118,6 +118,7 @@ def reconcile_account(
     config: PositionsConfig,
     rebuilt: Rebuild,
     clock: Clock,
+    fee_exclusive_rebuilt: Rebuild | None = None,
 ) -> Reconciliation | NoSnapshot:
     """The rebuild against the account's current snapshot, on the snapshot's date.
 
@@ -126,7 +127,13 @@ def reconcile_account(
     snapshot = reader.current_holdings(broker)
     if snapshot is None:
         return NoSnapshot()
-    lines = reconcile(snapshot.holdings, rebuilt, snapshot.as_of, config.tolerance)
+    lines = reconcile(
+        snapshot.holdings,
+        rebuilt,
+        snapshot.as_of,
+        config.tolerance,
+        fee_exclusive_rebuilt,
+    )
     return Reconciliation(
         snapshot_id=snapshot.snapshot_id,
         as_of=snapshot.as_of,
@@ -350,6 +357,7 @@ class AccountRebuild:
     account: AccountSettings
     entries: tuple[LedgerEntry, ...]
     rebuilt: Rebuild
+    fee_exclusive_rebuilt: Rebuild | None = None
 
 
 def rebuild_accounts(
@@ -361,17 +369,38 @@ def rebuild_accounts(
 ) -> tuple[AccountRebuild, ...]:
     """Rebuild each configured account whose broker is enabled, once, in the order of
     `Imports`, up to and including `today`. Reads only."""
-    enabled = {loaded.broker for loaded in mappings}
+    enabled = {loaded.broker: loaded.mapping for loaded in mappings}
     rebuilds = []
     for account in accounts:
-        if account.broker not in enabled:
+        mapping = enabled.get(account.broker)
+        if mapping is None:
             continue
         entries = reader.ledger_entries(account.broker)
+        fee_exclusive_rebuilt = None
+        if (
+            mapping.reconciliation is not None
+            and mapping.reconciliation.accept_fee_excluded_cost
+            and any(
+                entry.row.type is TransactionType.BUY
+                and (fee := (entry.row.fees or entry.row.brokerage)) is not None
+                and fee.value != 0
+                for entry in entries
+            )
+        ):
+            without_fees = tuple(
+                replace(
+                    entry,
+                    row=replace(entry.row, fees=None, brokerage=None),
+                )
+                for entry in entries
+            )
+            fee_exclusive_rebuilt = rebuild(without_fees, config.rebuild, today)
         rebuilds.append(
             AccountRebuild(
                 account=account,
                 entries=entries,
                 rebuilt=rebuild(entries, config.rebuild, today),
+                fee_exclusive_rebuilt=fee_exclusive_rebuilt,
             )
         )
     return tuple(rebuilds)
@@ -390,7 +419,14 @@ def reconciliation_status(
     used: set[int] = set()
     for each in rebuilds:
         account, entries, rebuilt = each.account, each.entries, each.rebuilt
-        reconciled = reconcile_account(reader, account.broker, config, rebuilt, clock)
+        reconciled = reconcile_account(
+            reader,
+            account.broker,
+            config,
+            rebuilt,
+            clock,
+            each.fee_exclusive_rebuilt,
+        )
         used |= rebuilt.used_allocations
         counts = Counter(row.reason for row in rebuilt.not_applied)
         shown.append(

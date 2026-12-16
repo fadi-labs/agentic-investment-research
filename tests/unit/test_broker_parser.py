@@ -154,7 +154,7 @@ def test_holdings_become_canonical_rows() -> None:
     assert (result.broker, result.kind, result.mapping_version) == (
         "nordnet",
         HOLDINGS,
-        2,
+        3,
     )
     assert result.warnings == ()
     assert only_rows(result) == (

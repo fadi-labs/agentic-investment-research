@@ -31,6 +31,12 @@ class ReconcileFlag(StrEnum):
     COST_UNAVAILABLE = "cost_unavailable"
 
 
+class ReconcileFeeBasis(StrEnum):
+    FEES_INCLUDED = "fees_included"
+    FEES_EXCLUDED = "fees_excluded"
+    EITHER = "either"
+
+
 @dataclass(frozen=True, kw_only=True)
 class Tolerance:
     """`analytics.reconcile_tolerance`: shares, and a percent of the snapshot's value."""
@@ -72,6 +78,8 @@ class ReconcileLine:
     snapshot_cost: Figure | None
     value_difference_pct: Decimal | None
     name: str | None = None  # of an unresolved holding row, for the terminal
+    fee_exclusive_cost: Figure | None = None
+    fee_basis: ReconcileFeeBasis | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -110,6 +118,7 @@ def _compare(
     rebuilt: Rebuild,
     as_of: date,
     tolerance: Tolerance,
+    fee_exclusive_rebuilt: Rebuild | None = None,
 ) -> ReconcileLine:
     state = rebuilt.position_on(instrument, as_of)
     held = state.quantity if state is not None and state.quantity > 0 else None
@@ -142,8 +151,22 @@ def _compare(
         )
     difference = held - quantity
     cost = state.average_cost_trading
+    fee_exclusive_state = (
+        None
+        if fee_exclusive_rebuilt is None
+        else fee_exclusive_rebuilt.position_on(instrument, as_of)
+    )
+    fee_exclusive_cost = (
+        None
+        if fee_exclusive_state is None
+        else fee_exclusive_state.average_cost_trading
+    )
 
-    def line(flag: ReconcileFlag, pct: Decimal | None = None) -> ReconcileLine:
+    def line(
+        flag: ReconcileFlag,
+        pct: Decimal | None = None,
+        fee_basis: ReconcileFeeBasis | None = None,
+    ) -> ReconcileLine:
         return ReconcileLine(
             instrument=instrument,
             row_numbers=numbers,
@@ -154,22 +177,57 @@ def _compare(
             rebuilt_cost=cost,
             snapshot_cost=value,
             value_difference_pct=pct,
+            fee_exclusive_cost=fee_exclusive_cost,
+            fee_basis=fee_basis,
         )
 
     if abs(difference) > tolerance.quantity:
         return line(ReconcileFlag.QUANTITY_DIFFERENCE)
-    if (
-        isinstance(cost, Unavailable)
-        or isinstance(value, Unavailable)
-        or cost.currency != value.currency
-    ):
+    if isinstance(value, Unavailable):
         return line(ReconcileFlag.COST_UNAVAILABLE)
-    if value.value == 0:
-        if cost.value == 0:
-            return line(ReconcileFlag.MATCH, Decimal(0))
-        return line(ReconcileFlag.VALUE_DIFFERENCE)
-    pct = (cost.value - value.value) * _PERCENT / value.value
-    if abs(pct) > tolerance.value_pct:
+    primary_valid = isinstance(cost, Amount) and cost.currency == value.currency
+    alternate_valid = (
+        isinstance(fee_exclusive_cost, Amount)
+        and fee_exclusive_cost.currency == value.currency
+    )
+    if not primary_valid and not alternate_valid:
+        return line(ReconcileFlag.COST_UNAVAILABLE)
+    if primary_valid and value.value == 0:
+        assert isinstance(cost, Amount)
+        pct = Decimal(0) if cost.value == 0 else None
+    elif primary_valid:
+        assert isinstance(cost, Amount)
+        pct = (cost.value - value.value) * _PERCENT / value.value
+    else:
+        pct = None
+    primary_matches = pct is not None and abs(pct) <= tolerance.value_pct
+    alternate_pct: Decimal | None = None
+    alternate_matches = False
+    if alternate_valid:
+        assert isinstance(fee_exclusive_cost, Amount)
+        if value.value == 0:
+            alternate_pct = Decimal(0) if fee_exclusive_cost.value == 0 else None
+        else:
+            alternate_pct = (
+                (fee_exclusive_cost.value - value.value) * _PERCENT / value.value
+            )
+        alternate_matches = (
+            alternate_pct is not None and abs(alternate_pct) <= tolerance.value_pct
+        )
+
+    fee_basis = None
+    if primary_matches and alternate_matches:
+        fee_basis = ReconcileFeeBasis.EITHER
+    elif primary_matches:
+        fee_basis = ReconcileFeeBasis.FEES_INCLUDED
+    elif alternate_matches:
+        fee_basis = ReconcileFeeBasis.FEES_EXCLUDED
+
+    if fee_basis is not None:
+        return line(ReconcileFlag.MATCH, pct, fee_basis)
+    if not primary_valid:
+        return line(ReconcileFlag.COST_UNAVAILABLE, pct)
+    if pct is None or abs(pct) > tolerance.value_pct:
         return line(ReconcileFlag.VALUE_DIFFERENCE, pct)
     return line(ReconcileFlag.MATCH, pct)
 
@@ -179,6 +237,7 @@ def reconcile(
     rebuilt: Rebuild,
     as_of: date,
     tolerance: Tolerance,
+    fee_exclusive_rebuilt: Rebuild | None = None,
 ) -> tuple[ReconcileLine, ...]:
     """Compare the rebuild at the end of `as_of` with a snapshot's holding rows, always
     by the average book (research R12). Cash is never compared."""
@@ -207,11 +266,27 @@ def reconcile(
             else:
                 rows.setdefault(holding.instrument, []).append(holding)
         for instrument, found in rows.items():
-            lines.append(_compare(instrument, found, rebuilt, as_of, tolerance))
+            lines.append(
+                _compare(
+                    instrument,
+                    found,
+                    rebuilt,
+                    as_of,
+                    tolerance,
+                    fee_exclusive_rebuilt,
+                )
+            )
         for state in rebuilt.positions_on(as_of):
             if state.instrument not in rows:
                 lines.append(
-                    _compare(state.instrument, None, rebuilt, as_of, tolerance)
+                    _compare(
+                        state.instrument,
+                        None,
+                        rebuilt,
+                        as_of,
+                        tolerance,
+                        fee_exclusive_rebuilt,
+                    )
                 )
 
     def order(

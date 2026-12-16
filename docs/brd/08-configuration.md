@@ -37,7 +37,7 @@
 
 ## Settings catalogue (defaults)
 
-Accepted values and the rules between settings are in `specs/002-typed-settings/spec.md` and `specs/003-settings-catalogue/spec.md`, except where this page differs: ADR-0018 removed the `schedule` and `notifications` areas and changed a few settings (settings version 4). Slice 5 added `database.yaml` (settings version 5; `specs/005-database-migrations/spec.md`). Spec 008 added `brokers.account_hash_key` and the broker mapping files (settings version 6; `specs/008-broker-mapping-files/spec.md`). Spec 010 added `instrument_overrides.yaml`, the new watchlist and benchmark fields and the `markets` key of the broker mappings (settings version 7; `specs/010-instrument-resolution/contracts/settings.md`). Spec 011 added `brokers.lookup_links` and the log field `isin_gaps` (settings version 8; `specs/011-strict-isin-import/contracts/settings.md`). Spec 012 added `providers.fx_calendar`, the `symbols` key of override entries and the market data log fields (settings version 9; `specs/012-prices-fx/contracts/settings.md`). Spec 015 added `cost_allocations.yaml` and the reconciliation log fields (settings version 10; `specs/015-ledger-rebuild-cost-basis/contracts/settings.md`).
+Accepted values and the rules between settings are in `specs/002-typed-settings/spec.md` and `specs/003-settings-catalogue/spec.md`, except where this page differs: ADR-0018 removed the `schedule` and `notifications` areas and changed a few settings (settings version 4). Slice 5 added `database.yaml` (settings version 5; `specs/005-database-migrations/spec.md`). Spec 008 added `brokers.account_hash_key` and the broker mapping files (settings version 6; `specs/008-broker-mapping-files/spec.md`). Spec 010 added `instrument_overrides.yaml`, the new watchlist and benchmark fields and the `markets` key of the broker mappings (settings version 7; `specs/010-instrument-resolution/contracts/settings.md`). Spec 011 added `brokers.lookup_links` and the log field `isin_gaps` (settings version 8; `specs/011-strict-isin-import/contracts/settings.md`). Spec 012 added `providers.fx_calendar`, the `symbols` key of override entries and the market data log fields (settings version 9; `specs/012-prices-fx/contracts/settings.md`). Spec 015 added `cost_allocations.yaml` and the reconciliation log fields (settings version 10; `specs/015-ledger-rebuild-cost-basis/contracts/settings.md`). Spec 016 added the valuation log fields (settings version 11; `specs/016-valuation-exposure-concentration/contracts/settings.md`). Fee-basis reconciliation in broker mappings is settings version 12.
 
 ### `portfolio.yaml`
 
@@ -142,6 +142,7 @@ Every key not marked optional is required, and unknown keys are errors. Position
 | `<kind>.dedup` | `transactions` only. `broker_txn_id` (bound), or `{fingerprint: [<bound canonical fields>]}` with at least `trade_date`, `type` and `amount` |
 | `<kind>.cancellation` | Optional, `transactions` only. `{pair_on: [<columns>]}`: the columns a row and its cancellation share |
 | `markets` | Required, at least one entry (spec 010). The text of the holdings `Market` column to its exchange code (MIC), matched regardless of case and spaces. No two keys equal as matching text. A text that means several exchanges is left out |
+| `reconciliation.accept_fee_excluded_cost` | Optional, `true` or `false` (default `false`). Accepts a holdings cost matching either the normal fee-inclusive rebuilt cost or a second rebuild with purchase fees excluded. The main ledger and valuation remain fee-inclusive; `status` reports which basis matched |
 | `<kind>.sensitive` | Optional. `{hash: [<columns>], drop: [<columns>]}`. A `hash` column is bound and replaced by its keyed hash on read; `account_ref` must be one. A `drop` column is never read |
 
 ### `providers.yaml`
@@ -344,6 +345,6 @@ These settings can only narrow what is sent; fields outside the allowlist in brd
 | `error_type` | Class name of a real exception | |
 | `error_location` | Module and line number of the last step in the app's own code | |
 
-The log fields are settings version 11 (spec 016 added `holdings` and `stale`). An older `logging.allowed_fields` list stays valid and simply leaves the two out.
+Settings are at version 12: spec 016 added the `holdings` and `stale` log fields at version 11, and fee-basis reconciliation added an optional broker-mapping rule at version 12. An older `logging.allowed_fields` list stays valid and simply leaves the two out.
 
 Besides these fields, a trace has only its name, ids, start and end time, kind and status, a fixed service name, and the name, language and version of the tracing library.

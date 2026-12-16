@@ -33,6 +33,7 @@ from agentic_investment_research.domain.market_data import (
     Reason,
 )
 from agentic_investment_research.domain.reconciliation import (
+    ReconcileFeeBasis,
     ReconcileFlag,
     ReconcileLine,
 )
@@ -230,6 +231,16 @@ def signed(value: Decimal) -> str:
 
 def flag_figures(line: ReconcileLine) -> str:
     flag = line.flag
+    if (
+        flag is ReconcileFlag.MATCH
+        and line.fee_basis is ReconcileFeeBasis.FEES_EXCLUDED
+    ):
+        return (
+            f"cost {shown_amount(line.rebuilt_cost)}  "
+            f"holdings {shown_amount(line.snapshot_cost)}  "
+            f"matches with fees excluded "
+            f"({shown_amount(line.fee_exclusive_cost)})"
+        )
     if flag is ReconcileFlag.QUANTITY_DIFFERENCE:
         assert line.rebuilt_quantity is not None
         assert line.snapshot_quantity is not None
@@ -247,6 +258,11 @@ def flag_figures(line: ReconcileLine) -> str:
         return (
             f"cost {shown_amount(line.rebuilt_cost)}  "
             f"holdings {shown_amount(line.snapshot_cost)}  difference {shown}"
+            + (
+                f"  fees-excluded cost {shown_amount(line.fee_exclusive_cost)}"
+                if line.fee_exclusive_cost is not None
+                else ""
+            )
         )
     if flag is ReconcileFlag.HELD_WITHOUT_HISTORY:
         assert line.snapshot_quantity is not None
@@ -264,6 +280,19 @@ def flag_figures(line: ReconcileLine) -> str:
         reason = reasons[0] if reasons else NotAppliedReason.MIXED_CURRENCY.value
         return f"quantities agree; cost unavailable ({reason})"
     return "see Instruments"  # instrument_unresolved
+
+
+def reconcile_fee_summary(lines: Sequence[ReconcileLine]) -> str | None:
+    """Summarize holdings whose cost matched with fees included, excluded or either."""
+    included = sum(line.fee_basis is ReconcileFeeBasis.FEES_INCLUDED for line in lines)
+    excluded = sum(line.fee_basis is ReconcileFeeBasis.FEES_EXCLUDED for line in lines)
+    either = sum(line.fee_basis is ReconcileFeeBasis.EITHER for line in lines)
+    if not (included or excluded or either):
+        return None
+    return (
+        f"cost basis matches: {included} with fees included, "
+        f"{excluded} with fees excluded, {either} either"
+    )
 
 
 def line_name(line: ReconcileLine, names: Mapping[Identity, str]) -> str:

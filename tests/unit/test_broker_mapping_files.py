@@ -81,7 +81,7 @@ def test_shipped_mapping_loads(root: Path) -> None:
 
     assert isinstance(loaded, LoadedMapping)
     assert (loaded.broker, loaded.source) == ("nordnet", SHIPPED)
-    assert loaded.mapping.version == 2
+    assert loaded.mapping.version == 3
     assert loaded.mapping.transactions is not None
 
 

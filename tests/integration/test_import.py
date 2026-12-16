@@ -221,7 +221,7 @@ def test_nordnet_samples_are_stored_field_by_field_and_moved(
         assert (record.broker, record.kind, record.mapping_version) == (
             "nordnet",
             kind,
-            2,
+            3,
         )
         assert record.file_hash == hashlib.sha256(data).hexdigest()
         assert record.received_at == NOW
@@ -588,7 +588,7 @@ def test_a_fault_sample_changes_nothing_and_its_report_lists_every_error(
         ExportKind.HOLDINGS
         if sample.startswith("holdings")
         else ExportKind.TRANSACTIONS,
-        2,
+        3,
     )
 
 

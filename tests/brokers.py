@@ -26,16 +26,17 @@ type Values = dict[str, Any]
 
 
 def nordnet() -> Values:
-    """The mapping in specs/008-broker-mapping-files/contracts/mapping-files.md."""
+    """The shipped Nordnet mapping, with synthetic-only test values."""
     return {
         "broker": "nordnet",
-        "version": 2,
+        "version": 3,
         "markets": {
             "Nasdaq": "XNAS",
             "Nasdaq Copenhagen A/S": "XCSE",
             "Xetra": "XETR",
             "American Stock Exchange": "XASE",
         },
+        "reconciliation": {"accept_fee_excluded_cost": True},
         "holdings": {
             "detect": {
                 "headers": [

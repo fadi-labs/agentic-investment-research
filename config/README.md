@@ -114,6 +114,9 @@ One mapping file per broker, `<broker>.yaml`, describes its export formats
 `local/brokers/`, and a file there with the same name replaces the shipped one whole,
 except in the `demo` and `test` profiles, which never read that folder. Only the broker
 in `enabled` is read, and its mapping is validated at start-up; `config show` lists it.
+The optional `reconciliation.accept_fee_excluded_cost: true` accepts a holdings cost
+that matches the rebuilt cost with purchase fees removed. The ledger cost and valuation
+remain fee-inclusive; `status` reports which basis matched.
 
 ### `technicals.yaml`
 
