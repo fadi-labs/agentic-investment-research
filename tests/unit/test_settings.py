@@ -173,7 +173,7 @@ def test_account_must_use_the_enabled_broker(documented: Values) -> None:
 
 def test_the_settings_version_counts_the_valuation_log_fields() -> None:
     # Spec 016 added the log fields `holdings` and `stale`
-    assert SETTINGS_VERSION == 11
+    assert SETTINGS_VERSION == 12
 
 
 def test_the_shipped_logging_file_allows_the_valuation_counts() -> None:

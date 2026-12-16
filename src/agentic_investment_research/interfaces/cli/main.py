@@ -118,6 +118,7 @@ from agentic_investment_research.domain.market_data import (
 )
 from agentic_investment_research.domain.portfolio import AsOfSource, FailureReason
 from agentic_investment_research.domain.reconciliation import (
+    ReconcileFeeBasis,
     ReconcileFlag,
     Reconciliation,
 )
@@ -880,8 +881,14 @@ def _reconcile_lines(
     ]
     matched = sum(line.flag is ReconcileFlag.MATCH for line in compared)
     _say(f"    {matched} of {len(compared)} holdings match")
+    fee_summary = fmt.reconcile_fee_summary(compared)
+    if fee_summary is not None:
+        _say(f"    {fee_summary}")
     for line in found.lines:
-        if line.flag is ReconcileFlag.MATCH:
+        if (
+            line.flag is ReconcileFlag.MATCH
+            and line.fee_basis is not ReconcileFeeBasis.FEES_EXCLUDED
+        ):
             continue
         mic = (
             fmt.NO_DATE

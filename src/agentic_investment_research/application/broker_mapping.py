@@ -177,6 +177,12 @@ class Cancellation(SettingsModel):
     pair_on: Annotated[list[Column], Field(min_length=1)]
 
 
+class ReconciliationMapping(SettingsModel):
+    """Broker-specific reconciliation allowances."""
+
+    accept_fee_excluded_cost: bool = False
+
+
 class _KindMapping(SettingsModel):
     """The keys of either export kind."""
 
@@ -385,6 +391,7 @@ class BrokerMapping(SettingsModel):
     version: _WholeNumber
     # The broker's text for an exchange, to its MIC (spec 010, research R12)
     markets: Annotated[dict[_Text, Market], Field(min_length=1)]
+    reconciliation: ReconciliationMapping | None = None
     holdings: HoldingsMapping | None = None
     transactions: TransactionsMapping | None = None
 
@@ -424,6 +431,7 @@ _KNOWN_KEYS = (
             Sensitive,
             Fingerprint,
             Cancellation,
+            ReconciliationMapping,
         )
         for name in model.model_fields
     }

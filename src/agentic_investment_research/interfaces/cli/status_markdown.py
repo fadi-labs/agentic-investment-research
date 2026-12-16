@@ -32,6 +32,7 @@ from agentic_investment_research.domain.instruments import Identity
 from agentic_investment_research.domain.ledger import NotAppliedReason, identity_key
 from agentic_investment_research.domain.market_data import Freshness
 from agentic_investment_research.domain.reconciliation import (
+    ReconcileFeeBasis,
     ReconcileFlag,
     Reconciliation,
 )
@@ -645,6 +646,9 @@ def _reconciliation(found: ReconciliationStatus, fixes: str) -> list[str]:
                 f"{result.as_of.isoformat()}.",
                 "",
             ]
+            fee_summary = fmt.reconcile_fee_summary(compared)
+            if fee_summary is not None:
+                lines += [f"{fee_summary}.", ""]
             rows = [
                 [
                     fmt.line_name(line, found.names).strip('"'),
@@ -656,6 +660,7 @@ def _reconciliation(found: ReconciliationStatus, fixes: str) -> list[str]:
                 ]
                 for line in result.lines
                 if line.flag is not ReconcileFlag.MATCH
+                or line.fee_basis is ReconcileFeeBasis.FEES_EXCLUDED
             ]
             if rows:
                 lines += _table(("Instrument", "Market", "Flag", "Details"), rows)

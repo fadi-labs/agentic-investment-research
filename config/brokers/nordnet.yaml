@@ -1,5 +1,5 @@
 broker: nordnet
-version: 2
+version: 3
 
 # The text of the Market column to the exchange code (MIC), matched regardless of
 # case and spaces. Add a line when an import warns about a new market.
@@ -8,6 +8,11 @@ markets:
   Nasdaq Copenhagen A/S: XCSE
   Xetra: XETR
   American Stock Exchange: XASE   # NYSE American
+
+reconciliation:
+  # Nordnet GAK can include acquisition fees for some holdings and exclude them
+  # for others. Accept either cost basis while keeping the rebuilt cost fee-inclusive.
+  accept_fee_excluded_cost: true
 
 holdings:
   detect:

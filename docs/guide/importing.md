@@ -118,6 +118,11 @@ To add a broker without changing code:
 
 To ship a mapping with the app instead, put it in `config/brokers/`, with synthetic samples and their expected rows in `tests/fixtures/synthetic/brokers/<broker>/` and a case in `tests/contract/test_broker_mappings.py`. The `demo` and `test` profiles read only shipped mappings.
 
+A broker mapping may set `reconciliation.accept_fee_excluded_cost: true` when that
+broker's holdings sometimes report acquisition cost without purchase fees. `status`
+then accepts either fee-inclusive or fee-exclusive holdings cost, reports which basis
+matched, and continues to use fee-inclusive costs for valuation and realised results.
+
 ## Account hash key
 
 Account numbers are replaced by a keyed hash as soon as an export is read, so the number itself is never stored, logged or shown. The key is `AIR_BROKERS__ACCOUNT_HASH_KEY`, at least 32 characters. It is a random value you create once, never a broker password:

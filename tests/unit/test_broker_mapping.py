@@ -66,7 +66,7 @@ def test_shipped_mapping_is_valid() -> None:
     mapping = BrokerMapping.model_validate(nordnet())
 
     assert mapping.broker == "nordnet"
-    assert mapping.version == 2
+    assert mapping.version == 3
     transactions = mapping.transactions
     assert transactions is not None
     assert transactions.columns["amount_currency"] == ColumnByPosition(
