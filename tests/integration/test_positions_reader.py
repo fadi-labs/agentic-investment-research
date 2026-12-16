@@ -111,6 +111,22 @@ def test_the_current_holdings_are_the_current_snapshots_rows_with_their_links(
             Decimal(30),
             Amount(Decimal("50.00"), "EUR"),
         ),
+        Identity(isin="DK0000000134", mic="XCSE", currency="DKK"): (
+            Decimal(100),
+            Amount(Decimal("200.00"), "DKK"),
+        ),
+        Identity(isin="DK0000000142", mic="XCSE", currency="DKK"): (
+            Decimal(100),
+            Amount(Decimal("100.00"), "DKK"),
+        ),
+        Identity(isin="DK0000000159", mic="XCSE", currency="DKK"): (
+            Decimal(100),
+            Amount(Decimal("100.00"), "DKK"),
+        ),
+        Identity(isin="DK0000000167", mic="XCSE", currency="DKK"): (
+            Decimal(80),
+            Amount(Decimal("100.00"), "DKK"),
+        ),
     }
     assert all(h.unresolved is None for h in found.holdings)
     assert [h.row_number for h in found.holdings] == sorted(
@@ -150,7 +166,7 @@ def test_only_the_current_snapshots_rows_are_returned(
 
     assert found is not None
     assert str(found.as_of) == "2026-09-30"
-    assert len(found.holdings) == 4
+    assert len(found.holdings) == 8
 
 
 def test_an_account_with_no_snapshot_gives_none_and_one_with_no_account_nothing(

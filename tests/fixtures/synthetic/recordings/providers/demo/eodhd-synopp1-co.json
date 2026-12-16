@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "Synthetic Opportunity One daily closes, including the complete review window",
+  "request": {
+    "provider": "eodhd",
+    "method": "GET",
+    "path": "/eod/SYNOPP1.CO",
+    "parameters": {"fmt": "json", "order": "d", "from": "2025-09-17"}
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {"content-type": "application/json"},
+      "body": "[{\"date\":\"2026-09-28\",\"close\":100,\"volume\":100000},{\"date\":\"2026-09-29\",\"close\":98,\"volume\":100000},{\"date\":\"2026-09-30\",\"close\":90,\"volume\":100000},{\"date\":\"2026-10-01\",\"close\":80,\"volume\":100000}]"
+    }
+  ]
+}

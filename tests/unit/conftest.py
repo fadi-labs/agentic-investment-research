@@ -99,7 +99,7 @@ def documented() -> dict[str, dict[str, Any]]:
             "on_cap_reached": "rules_only_report",
         },
         "markets": {
-            "research_markets": ["XCSE", "XNAS", "ARCX"],
+            "research_markets": ["XCSE", "XNAS"],
             "tracked_only_markets": ["XETR"],
             "instrument_types": ["stock", "etf"],
             "exchange_calendars": {
@@ -113,10 +113,7 @@ def documented() -> dict[str, dict[str, Any]]:
             "timezone": "Europe/Copenhagen",
             "benchmark_per_market": {
                 "XCSE": None,
-                "XNYS": None,
                 "XNAS": None,
-                "ARCX": None,
-                "XASE": None,
             },
         },
         "watchlist": {"max_size": 40, "instruments": []},

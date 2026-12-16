@@ -418,7 +418,6 @@ def test_status_reads_the_gaps_of_the_imported_holdings(
     # None of the three held instruments has a type, so none has a sleeve
     assert sorted(gap.problem.value for gap in found.no_sleeve) == ["missing_type"] * 3
     assert found.markets_without_benchmark == (
-        "ARCX",
         "XCSE",
         "XNAS",
     )

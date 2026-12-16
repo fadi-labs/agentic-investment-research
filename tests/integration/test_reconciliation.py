@@ -175,12 +175,17 @@ def test_status_on_an_empty_database_says_nothing_to_reconcile_and_succeeds(
     code, output = status(loaded, monkeypatch, capsys)
 
     assert code == 0
-    assert output.endswith(
+    assert (
         "Positions and reconciliation (cost basis: average; not a tax calculation)\n"
         "  nothing to reconcile\n"
         "Portfolio valuation (base DKK, valued 2026-10-05; not a tax calculation)\n"
         "  nothing to value\n"
+    ) in output
+    assert (
+        "Current investment policy\n  Valued 2026-10-05; settings version 11; hash "
+        in output
     )
+    assert output.endswith("  nothing to check\n")
 
 
 def reloaded(
@@ -258,12 +263,17 @@ def test_status_report_on_the_examplebroker_demo_writes_every_section(
     assert headings == [
         "## Needs attention",
         "## Valuation",
+        "## Current investment policy",
         "## Reconciliation",
         "## Market data",
         "## Price history and indicators",
         "## Instruments",
         "## Imports",
     ]
+    assert (
+        "| Rule | Instrument | Value | Limit | Status | Severity | Details |" in written
+    )
+    assert "settings version" in written and "hash" in written
     assert "quantity_difference" in written
     assert "| Synthetic Motors Inc |" in written
     assert "- unclassified: The broker type is not mapped." in written

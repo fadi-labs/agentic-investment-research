@@ -50,11 +50,12 @@ Currency DKK. The holdings export has no date: the import asks for one, and a te
 | File | Period | Encoding |
 |---|---|---|
 | `transactions-2026-h1.csv` | January to June 2026, ids 200000001 to 200000010 | UTF-8, tab-separated |
-| `transactions-2026-q2-q3.csv` | April to September 2026, ids 200000008 to 200000014 | UTF-8, tab-separated |
+| `transactions-2026-q2-q3.csv` | April to September 2026, ids 200000008 to 200000018 | UTF-8, tab-separated |
 | `holdings.csv` | as of 30 September 2026 | UTF-16 LE with a byte-order mark |
 
 The two transactions exports overlap by one quarter (ids 200000008 to 200000010), so
-importing both stores 14 transactions.
+importing both stores 18 transactions. The original cancellation pair and overlap are
+unchanged.
 
 | Instrument | ISIN | Currency | Kind |
 |---|---|---|---|
@@ -62,6 +63,10 @@ importing both stores 14 transactions.
 | Synthetic Danish Index ETF | DK0000000126 | DKK | ETF |
 | Synthetic Software Inc | US0000000119 | USD | stock |
 | Synthetic Europe ETF | IE0000000111 | EUR | ETF |
+| Synthetic Sector ETF | DK0000000134 | DKK | narrow ETF |
+| Synthetic Falling Stock | DK0000000142 | DKK | stock |
+| Synthetic Opportunity One | DK0000000159 | DKK | stock |
+| Synthetic Opportunity Two | DK0000000167 | DKK | stock |
 
 The `Market` column of the holdings uses market names that the shipped `config/brokers/nordnet.yaml` lists (`Nasdaq Copenhagen A/S`, `Nasdaq`, `Xetra`), so importing the demo gives no unknown market warning. The holdings sample under `brokers/nordnet/` keeps made-up market names on purpose, to test that warning.
 
@@ -77,8 +82,36 @@ The transactions hold:
 - custody interest.
 
 The holdings equal what the transactions add up to, with the cancelled purchase and its
-partner left out: Shipping 40, index ETF 100, Software 15, Europe ETF 30. Each average
-cost is the purchase price.
+partner left out: Shipping 40, index ETF 100, Software 15, Europe ETF 30, Sector ETF
+100, Falling Stock 100, Opportunity One 100 and Opportunity Two 80. Each average cost
+is the purchase price. The 2026-10-01 recorded closes used by policy are 560 DKK,
+101.30 DKK, 145 USD, 52.40 EUR, 200 DKK, 80 DKK, 80 DKK and 100 DKK respectively;
+USD and EUR convert at the existing recorded rates.
+
+### Policy and simulation acceptance cases (Phase 2, slice 9)
+
+The demo profile adds only synthetic reference fields and sleeve assignments. The shipped
+policy defaults stay unchanged: 7% single-stock cap, no broad-ETF cap, 15% narrow-ETF
+and opportunity-sleeve caps, 10% review-drop threshold, and `limit_scope: new_positions`.
+Opportunity One and Two are assigned by ISIN; a narrow ETF defaults to the `core`
+sleeve in the profile. Both watchlist candidates are stock instruments with recorded
+50-DKK closes and empty split lists.
+
+| Slice case | Fixture selection | Expected outcome on 2026-10-02 |
+|---|---|---|
+| Current eight-holding evaluation | Holdings export, transactions through id 200000018, recorded closes/rates | Portfolio value 103,088.4921 DKK. Shipping 21.728904…%, Software 14.372848…%, Falling Stock 7.760323…%, and each opportunity stock 7.760323…% are `over_limit_existing`; the narrow ETF is 19.400807…% and the opportunity sleeve 15.520646…%, also `over_limit_existing`. Danish ETF is 9.826509…%; Europe ETF is 11.389961…% with no broad cap; all existing over-cap results are informational under the default scope. |
+| Falling and opportunity review bases | Falling Stock history and purchase price; Opportunity One/Two histories from 2026-09-28 through 2026-10-01 | Falling Stock is `warn` at 20% from purchase price; Opportunity One is `warn` at 20% from recent high; Opportunity Two is `ok` at 0%. All four XCSE sessions are present and each split list is recorded, empty and source-specific. |
+| New core-stock candidate | Synthetic Candidate Stock, ISIN DK0000000175, buy amount 8,000 DKK | New position; its 7.201466…% stock weight is `warn` against 7%. |
+| New opportunity candidate | Synthetic Candidate Opportunity, ISIN DK0000000183, buy amount 1,000 DKK | New position; own stock cap is `ok` at 0.960720…%; aggregate opportunity exposure is `warn` at 16.332256…%. |
+| Shipping top-up | Existing Shipping identity, amount 1,000 DKK | `top_up`; 22.480871…% cap remains `over_limit_existing` with informational allowed note. With `all_positions`, it becomes `breach`. |
+| Broad-cap override | Set only `max_broad_etf_weight: 0.10` | Europe ETF is `over_limit_existing` at 11.389961…% by default and `breach` with `all_positions`; null default remains uncapped. |
+| Stale and empty cases | Freeze `status`/simulation at 2026-10-08, or use an empty throwaway database | Stale policy results retain their values and statuses; an empty portfolio says `nothing to check`. No calculation fetches a provider or writes a policy run. |
+
+`tests/integration/test_policy.py` selects these same rows and recorded answers for the
+fresh, stale, overridden, simulation and separate-installation checks. Phase 3 and 5
+integration tests can reuse `tests/fixtures/synthetic/demo/` plus
+`tests/fixtures/synthetic/recordings/providers/demo/`; the `test_demo_*` helper fixtures
+provide an isolated throwaway database and never combine Nordnet with examplebroker.
 
 ## Example account
 
@@ -107,3 +140,7 @@ it: it rebuilds Synthetic Motors Inc at 20 against 25 in the holdings, and `stat
 flags that line `quantity_difference`. Every other holding of both accounts matches,
 and the cancelled index ETF purchase is paired with its `ANNULLERET KØB` partner. The
 fixtures do not change.
+
+The separate examplebroker demo remains at 14 transactions and 2 holdings, including
+its original planted Motors reconciliation difference. It is imported only into its own
+installation.

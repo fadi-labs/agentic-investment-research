@@ -150,7 +150,10 @@ def test_an_empty_database_says_nothing_to_value_and_succeeds(
     code, output = status(loaded, monkeypatch, capsys)
 
     assert code == 0
-    assert output.endswith("  nothing to reconcile\n" + EMPTY)
+    assert "  nothing to reconcile\n" + EMPTY in output
+    policy = output.partition("Current investment policy\n")[2]
+    assert policy.startswith("  Valued 2026-10-05; settings version 11; hash ")
+    assert policy.endswith("  nothing to check\n")
 
 
 EMPTY = (
@@ -175,7 +178,7 @@ def test_the_demo_portfolio_is_valued_with_weights_that_add_up_to_100(
     assert section.startswith(
         "Portfolio valuation (base DKK, valued 2026-10-02; not a tax calculation)\n"
     )
-    assert "(4 holdings)" in section
+    assert "(8 holdings)" in section
     assert "the reconciliation flags 0 holdings" in section
     assert "  Cash (outside the portfolio value and the weights)\n" in section
     for prefix in (
@@ -189,7 +192,7 @@ def test_the_demo_portfolio_is_valued_with_weights_that_add_up_to_100(
         Decimal(m)
         for m in re.findall(r"^      value .* weight (\d+\.\d\d)%", section, re.M)
     ]
-    assert len(weights) == 4 and sum(weights) == 100
+    assert len(weights) == 8 and sum(weights) == 100
     assert "-0.00" not in section
 
 
@@ -242,11 +245,11 @@ def test_holdings_export_prices_are_labelled_and_stale_values_are_counted(
     )
 
     stale = [x for x in later.splitlines() if x.endswith("  stale") and "weight" in x]
-    assert len(stale) == 4
+    assert len(stale) == 8
     assert "(eodhd, 2026-10-01, stale)" in later
     assert "rate 6.8123 (frankfurter, 2026-10-01, stale)" in later
     # The Nordnet-only demo has four stale holdings; FX rates are not counted separately.
-    assert "  4 values are stale\n" in later
+    assert "  8 values are stale\n" in later
 
 
 def test_examplebroker_snapshot_price_is_stale_in_its_own_installation(
