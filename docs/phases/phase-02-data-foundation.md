@@ -36,7 +36,7 @@ Filings, announcements, news and agents. This also leaves out:
 | 5 | Price history and technical indicators | FR-024 to FR-026 | 4 | done | [013](../../specs/013-price-history-technicals/) |
 | 6 | Ledger rebuild, lots and cost basis | FR-052, FR-053 | 3 | done | [015](../../specs/015-ledger-rebuild-cost-basis/) |
 | 7 | Valuation, exposure and concentration | FR-020, FR-021, FR-054 | 4, 6 | done | [016](../../specs/016-valuation-exposure-concentration/) |
-| 8 | Single-broker, single-account enforcement | FR-007, NFR-081 | Phase 1 | in progress | [018](../../specs/018-single-broker-account/) |
+| 8 | Single-broker, single-account enforcement | FR-007, NFR-081 | Phase 1 | done | [018](../../specs/018-single-broker-account/) |
 | 9 | Policy checks and purchase simulation | FR-022, FR-023 (purchases) | 5, 7 | planned | |
 | 10 | Concentration and caps across listings | FR-021, FR-054, FR-022, FR-023 (same ISIN on several listings) | 7, 9 | planned | |
 | 11 | Market structure and technical levels | FR-036, FR-037 | 5 | planned | |
