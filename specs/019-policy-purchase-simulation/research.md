@@ -1,6 +1,6 @@
 # Research: Policy checks and purchase simulation
 
-Decisions behind [plan.md](plan.md). The approved spec resolves the behavioral questions and supplies independent expected values. Repository research confirmed that the required settings, valuation, rebuild, price-history, split, calendar, status, logging, and synthetic-demo patterns already exist. No `NEEDS CLARIFICATION` remains.
+Decisions behind [plan.md](plan.md). The amended draft spec records the approved scope expansion to local `status --report` output and shipped market defaults. It retains the independent expected values for policy arithmetic. Repository research confirmed that the required settings, valuation, rebuild, price-history, split, calendar, status, logging, and synthetic-demo patterns already exist. Re-approval of the amended artifacts is pending.
 
 ## R1. Keep policy evaluation and simulation transient
 
@@ -12,9 +12,9 @@ Decisions behind [plan.md](plan.md). The approved spec resolves the behavioral q
 
 ## R2. Pass one immutable policy value to pure domain code
 
-**Decision**: Map the existing `PolicySettings` fields and existing settings hash/version into a frozen `InvestmentPolicy`. Keep research source and critic settings out of it.
+**Decision**: Map the existing `PolicySettings` fields and existing settings hash/version into a frozen `InvestmentPolicy`. Keep research source and critic settings out of it; policy keys/defaults remain unchanged.
 
-**Rationale**: `application/settings_models.py` already validates caps, review bases, data age, and `limit_scope`; the domain must not read configuration. ADR-0005 and constitution principles I and IV require deterministic domain arithmetic and values passed across the layer boundary. The setting keys/defaults remain unchanged.
+**Rationale**: `application/settings_models.py` already validates caps, review bases, data age, and `limit_scope`; the domain must not read configuration. ADR-0005 and constitution principles I and IV require deterministic domain arithmetic and values passed across the layer boundary. Policy setting keys/defaults remain unchanged; shipped market defaults are updated under R9.
 
 **Alternatives considered**: Read `policy.yaml` in the domain or duplicate its defaults in code. Rejected because each violates the architecture/configuration rules and risks divergence from effective settings.
 
@@ -44,7 +44,7 @@ Decisions behind [plan.md](plan.md). The approved spec resolves the behavioral q
 
 ## R6. Carry dependencies and unavailable data with each result
 
-**Decision**: Results keep calculated status distinct from stale provenance; missing required inputs produce a stable reason and no numeric value. Aggregate coverage and omitted counts remain visible. Reuse the existing count-only `status` telemetry and add no policy event or sensitive log field unless a demonstrated need arises.
+**Decision**: Results keep calculated status distinct from stale provenance; missing required inputs produce a stable reason and no numeric value. Aggregate coverage and omitted counts remain visible in terminal `status` and `status --report`. Reuse the existing count-only `status` telemetry and add no policy event or sensitive log field unless a demonstrated need arises.
 
 **Rationale**: The spec requires stale results to retain their arithmetic, prohibits substituted values, and distinguishes dependencies: portfolio caps depend on the shared denominator; purchase-price reviews depend on own-currency price/cost; simulated top-ups also depend on FX conversion. The existing valuation/status architecture already separates terminal output from count-only telemetry.
 
@@ -58,6 +58,22 @@ Decisions behind [plan.md](plan.md). The approved spec resolves the behavioral q
 
 **Alternatives considered**: Build disconnected test-only fixtures for every integration case. Rejected because they would not prove the reusable end-to-end demo and would duplicate expected outcomes.
 
+## R8. Render policy results in the local status report
+
+**Decision**: Extend only the separate Markdown document written by `status --report` with the same current-policy evaluation shown by terminal `status`. Keep generated research reports unchanged.
+
+**Rationale**: The maintainer explicitly approved this addition. Reusing the same `PolicyStatus` projection prevents a second calculation path and preserves settings provenance, stale inputs, unavailable reasons and coverage.
+
+**Alternatives considered**: Keep policy output terminal-only, or add policy data to research reports. The first is no longer the approved scope; the second remains out of scope.
+
+## R9. Narrow shipped market defaults to configured research markets
+
+**Decision**: Ship research markets XCSE/XNAS, tracked-only XETR, and null benchmark entries only for XCSE/XNAS. Preserve the existing local override contract.
+
+**Rationale**: The maintainer explicitly approved the current defaults change. Tests and the settings guide must state the same values.
+
+**Alternatives considered**: Retain ARCX and unused benchmark entries in shipped defaults. Rejected for this amended slice.
+
 ## Sources inspected
 
 - `docs/architecture/context.md`, `docs/architecture/domain-model.md`, `docs/architecture/AGENTS.md`
@@ -67,4 +83,4 @@ Decisions behind [plan.md](plan.md). The approved spec resolves the behavioral q
 - `specs/015-ledger-rebuild-cost-basis/data-model.md`
 - `specs/016-valuation-exposure-concentration/{plan.md,data-model.md,research.md}`
 - `src/agentic_investment_research/{application/valuation.py,application/price_history.py,application/positions.py,application/status.py,application/settings.py,application/log_fields.py,domain/valuation.py,domain/ledger.py,domain/technicals.py,domain/instruments.py,infrastructure/database/market_data.py,infrastructure/database/price_history.py,interfaces/composition.py,interfaces/cli/main.py,interfaces/cli/status_markdown.py}`
-- `config/policy.yaml`, `config/profiles/demo.yaml`, `tests/fixtures/synthetic/demo/README.md`
+- `config/policy.yaml`, `config/markets.yaml`, `config/profiles/demo.yaml`, `tests/fixtures/synthetic/demo/README.md`

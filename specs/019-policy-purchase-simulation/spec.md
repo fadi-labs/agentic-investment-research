@@ -8,6 +8,8 @@
 
 **Source**: Phase 2, slice 9 in `docs/phases/phase-02-data-foundation.md` | **BRD**: FR-022, FR-023 (purchases) | **ADRs**: ADR-0005
 
+**Scope amendment**: Add current-policy results to the local `status --report` Markdown output and update shipped market defaults to research XCSE/XNAS, track XETR only, and ship null benchmarks for XCSE/XNAS. These additions require maintainer approval before implementation/ship continues.
+
 **Input**: User description: "Phase 2, slice 9 "Policy checks and purchase simulation" from docs/phases/phase-02-data-foundation.md. Evaluate the investment policy from policy.yaml (single-stock, ETF and opportunity-sleeve caps, review drop by sleeve basis) with limit_scope as in docs/brd/02-investment-policy.md, simulate a candidate purchase as a new position or a top-up with before and after results, mark results that rest on stale data, and show policy results in status. Complete the synthetic demo portfolio so every case is covered. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-022, FR-023, ADR-0005."
 
 **Testing**: Tests are explicitly requested. Every acceptance scenario gets an automated test, written in the same task as its code. High-risk behaviour (constitution, principle II) is test-first: every weight, cap, FX conversion, average-price and review-drop calculation; every `limit_scope` case; stale-input propagation; incomplete and unavailable data; simulation without writes; and keeping identifiers, quantities and amounts out of logs and traces. The hand-calculated reference cases below are fixed expected values, worked out independently of the code under test. Property tests cover the invariants in User Story 3. The completed demo is imported into a throwaway database for the integration scenarios.
@@ -124,7 +126,7 @@ Every policy result that can be calculated is shown, but it carries stale proven
 
 ### User Story 5 - Show policy results in `status` (Priority: P2)
 
-The investor sees the current policy evaluation beside the existing portfolio summary, with caps and review drops in percent, their limits and bases, info versus flag or breach, stale and incomplete marks, and what needs fixing.
+The investor sees the current policy evaluation beside the existing portfolio summary in terminal `status` and the local Markdown `status --report`, with caps and review drops in percent, their limits and bases, info versus flag or breach, stale and incomplete marks, and what needs fixing.
 
 **Why this priority**: This is the local, pre-agent interface required by acceptance criterion 7. It makes the default “above cap” behaviour visible without turning it into a recommendation.
 
@@ -136,6 +138,7 @@ The investor sees the current policy evaluation beside the existing portfolio su
 2. **Given** stale or unavailable inputs, **When** `status` runs, **Then** each affected policy line says stale or unavailable, gives the relevant as-of date or reason, and the section carries the incomplete count and a “to fix” entry for each missing input. A stale result keeps its calculated value and status.
 3. **Given** an empty database, **When** `status` runs, **Then** the policy section says there is nothing to check and the command succeeds.
 4. **Given** repeated runs with unchanged inputs, **When** output is compared, **Then** rule and holding order and all displayed figures are identical. Logs and traces contain counts and reason codes only: no instrument identifier, quantity, price, rate, amount, value, weight, purchase basis or account identifier.
+5. **Given** `status --report` runs with a populated, stale, unavailable, incomplete, or empty synthetic portfolio, **When** it writes its Markdown file, **Then** the file includes the same current-policy results and settings version/hash as terminal `status`, including stale provenance, unavailable reasons, incomplete coverage and “to fix”; an empty portfolio says “nothing to check”. The Markdown remains local and is not sent to a model.
 
 ---
 
@@ -145,7 +148,7 @@ The maintainer has one documented Nordnet demo that later Phase 3 and 5 end-to-e
 
 **Why this priority**: Acceptance criteria 4 and 8 require the same shared fixture to prove the rules end to end, rather than isolated examples whose integration behaviour is unknown.
 
-**Independent Test**: Import the extended demo with recorded provider answers, run current policy and the named simulations under default and overridden settings, and compare the documented outcomes. The separate examplebroker fixture and its planted reconciliation difference remain unchanged.
+**Independent Test**: Import the extended demo with recorded provider answers, run current policy and the named simulations under default and overridden settings, and compare the documented outcomes. Verify the exact shipped market defaults and local overrides. The separate examplebroker fixture and its planted reconciliation difference remain unchanged.
 
 **Acceptance Scenarios**:
 
@@ -165,7 +168,22 @@ The maintainer has one documented Nordnet demo that later Phase 3 and 5 end-to-e
 5. **Given** the same imported demo at a later frozen time when its prices and rates exceed the freshness limit, **When** `status` and simulations run, **Then** the dependent policy results are marked stale as in User Story 4, while their calculated values and statuses remain visible.
 6. **Given** the demo fixtures and profile, **When** their README and settings comments are read, **Then** they document every instrument, transaction period, price/history recording, candidate amount, default and overridden expected result, stale case, and how Phase 3 and 5 tests select each case. Existing import expectations are updated from 14 to 18 stored Nordnet transactions and from 4 to 8 holdings; the cancelled-purchase pair and the original overlap remain intact.
 7. **Given** the examplebroker demo, **When** all slice tests run, **Then** its two holdings, 14 transactions and planted Motors reconciliation difference are unchanged, and it is still imported only into its own separate installation.
-8. **Given** the domain-model and user-guide documentation, **When** compared with this behaviour, **Then** the policy value, evaluation, result and simulation entities include their status, unavailable and provenance fields, and the guides describe slice 9 as active without changing any documented default or calling the feature planned.
+8. **Given** the domain-model and user-guide documentation, **When** compared with this behaviour, **Then** the policy value, evaluation, result and simulation entities include their status, unavailable and provenance fields, and the guides describe slice 9 as active without changing any documented policy default or calling the feature planned. Market defaults are documented under User Story 7.
+
+---
+
+### User Story 7 - Align shipped market defaults with supported research markets (Priority: P2)
+
+The maintainer ships defaults that research only Copenhagen and Nasdaq US, tracks Xetra-only instruments, and defines null benchmarks only for the researched markets. A user can still override these values locally.
+
+**Why this priority**: Defaults must match the supported out-of-box provider/calendar configuration and must not advertise unconfigured research markets.
+
+**Independent Test**: Load shipped settings and verify the exact market lists and benchmark map; verify local settings can still add a market without changing the shipped defaults.
+
+**Acceptance Scenarios**:
+
+1. **Given** shipped settings with no local market override, **When** they load, **Then** `research_markets` is exactly `[XCSE, XNAS]`, `tracked_only_markets` is exactly `[XETR]`, and `benchmark_per_market` contains exactly `XCSE: null` and `XNAS: null`.
+2. **Given** a local market override, **When** settings load, **Then** the local override still replaces or extends the shipped values according to the existing settings contract, while the shipped defaults and their documentation remain unchanged.
 
 ### Edge Cases
 
@@ -227,6 +245,8 @@ The maintainer has one documented Nordnet demo that later Phase 3 and 5 end-to-e
 - **REQ-022** (FR-022, FR-023): Synthetic policy reference fixtures MUST contain R, C, P, foreign holding F and the boundary/history cases in this spec, with independently hand-calculated expected values for every acceptance scenario. Expected values MUST NOT be generated from the code under test.
 - **REQ-023** (supporting): The Nordnet synthetic demo and demo profile MUST be extended exactly as User Story 6 specifies: four new held instruments, their transactions and holdings rows, current and historical recorded prices and split lists, two unheld watchlist candidates, reference-field and sleeve assignments, and documented simulations. Its README MUST map every slice acceptance case to fixture inputs and expected outcomes for reuse in Phase 3 and 5. Existing import expectations MUST be updated to 18 Nordnet transactions and 8 holdings without changing the original overlap, cancellation pair or separate examplebroker fixture.
 - **REQ-024** (supporting): `docs/architecture/domain-model.md` MUST describe the completed `InvestmentPolicy`, `PolicyResult`, `PolicyEvaluation` and `PurchaseSimulation` values, including unavailable and provenance fields. `docs/guide/investment-settings.md` and `docs/guide/reference.md` MUST describe the active slice 9 behaviour rather than saying policy checks are planned. No BRD policy default or setting key changes are needed.
+- **REQ-025** (supporting): When `status --report` writes its local Markdown file and a valuation is available, it MUST include a current-policy section with every field required by REQ-019, including settings version/hash, status severity, stale provenance, unavailable reasons, incomplete coverage and “to fix”. It MUST say “nothing to check” for an empty portfolio. The renderer MUST remain deterministic, use display-only two-decimal percentages, and MUST NOT call a model or change generated research reports.
+- **REQ-026** (supporting): Shipped `markets` defaults MUST be `research_markets: [XCSE, XNAS]`, `tracked_only_markets: [XETR]`, and `benchmark_per_market: {XCSE: null, XNAS: null}`. Local overrides MUST continue to work under the existing settings contract. The settings schema/version and policy defaults MUST NOT change, and the settings guide and shipped-default tests MUST match these values.
 
 ### Key Entities *(include if feature involves data)*
 
@@ -247,14 +267,14 @@ The maintainer has one documented Nordnet demo that later Phase 3 and 5 end-to-e
 - Trade execution, order sizing constraints, affordability, cash movements, fees, taxes, paper trades or live-versus-paper allocation decisions. `opportunity_sleeve_mode` is carried but does not alter the checks here.
 - Fetching or backfilling market data, storing a policy-run history, changing transactions, snapshots, prices, rates or settings, and any model call.
 - Grouping different ISINs of one company, depositary receipts or share classes.
-- Report rendering and stale-portfolio warnings in reports (Phases 4 and 5); this slice adds current policy results to `status` only.
+- Generated research-report rendering and stale-portfolio warnings beyond policy results (Phases 4 and 5); this slice adds policy results to terminal `status` and its separate local `status --report` Markdown output only.
 - Demo mode or a guided demo command (FR-082, Phase 5); this slice extends only the synthetic fixtures and demo profile used by tests.
 
 ## Data, Privacy and Cost *(mandatory)*
 
-- **Sensitive data**: evaluation touches real holdings, quantities, cost bases, prices, FX rates, weights and candidate amounts. They remain in the local database and local terminal output. Logs and traces contain counts and reason codes only (REQ-021). Every reference fixture, demo identifier, account number, ISIN, price and amount is synthetic; no real portfolio data is committed.
+- **Sensitive data**: evaluation touches real holdings, quantities, cost bases, prices, FX rates, weights and candidate amounts. They remain in the local database, local terminal output, and local `status --report` file. Logs and traces contain counts and reason codes only (REQ-021). Every reference fixture, demo identifier, account number, ISIN, price and amount is synthetic; no real portfolio data is committed.
 - **Sent to models**: None. This slice has no model call and no agent serializer. Later tools must separately enforce `docs/brd/09-data-sent-to-models.md`, including percentages only and no currency amounts or quantities.
-- **Provenance**: every result carries valuation date and settings hash/version; caps trace to the valuation's price/rate sources, as-of dates, freshness and coverage; purchase-price reviews trace to the rebuilt average cost and current price; recent-high reviews trace to entry, source price series, split data and high/current dates. Simulation before results are exactly the current evaluation.
+- **Provenance**: every result carries valuation date and settings hash/version; caps trace to the valuation's price/rate sources, as-of dates, freshness and coverage; purchase-price reviews trace to the rebuilt average cost and current price; recent-high reviews trace to entry, source price series, split data and high/current dates. Simulation before results are exactly the current evaluation. Both status renderers preserve this provenance.
 - **Settings**: uses existing `policy.yaml` keys listed in REQ-001, `portfolio.base_currency`, `portfolio.sleeve_rules`, instrument override/watchlist reference fields, market and FX calendars through existing freshness, and stored history/split data from spec 013. Adds no setting and raises no settings version. Demo-only reference fields, candidates and sleeve rules remain synthetic profile data.
 - **Running cost**: None. No provider or model calls; evaluation and simulation reuse already stored data and add no persistent run records.
 
@@ -268,10 +288,12 @@ The maintainer has one documented Nordnet demo that later Phase 3 and 5 end-to-e
 - **SC-004** (AC 4): With the extended demo and default settings, 100% of the documented 7% stock, 15% narrow-ETF, 15% opportunity-sleeve and 10% review cases have the documented outcomes; a new 8,000 DKK stock is flagged, and a 1,000 DKK Shipping top-up is allowed with info.
 - **SC-005** (AC 5): With `all_positions`, 100% of simulated top-ups ending above a cap in R and the demo are `breach`, while their review results are unchanged from `new_positions`.
 - **SC-006** (AC 6): Every stale price/FX dependency in User Story 4 marks exactly the dependent results stale, including the FX-only after-review case, and 0 old historical highs are marked stale solely because of age.
-- **SC-007** (AC 7): Repeating evaluation or simulation at least twice with unchanged or reordered inputs yields byte-identical ordered results; `status` shows all current results with info (“above cap”), stale/incomplete/unavailable details, and succeeds on an empty database.
+- **SC-007** (AC 7): Repeating evaluation or simulation at least twice with unchanged or reordered inputs yields byte-identical ordered results; terminal `status` and `status --report` show all current results with info (“above cap”), stale/incomplete/unavailable details, and succeed on an empty database.
 - **SC-008** (AC 8): The extended Nordnet demo imports 18 transactions and 8 holdings and covers every scenario in User Story 6; its README maps all cases for Phase 3 and 5, while the separate examplebroker demo retains 14 transactions, 2 holdings and exactly its original planted reconciliation difference.
-- **SC-009**: No log line or trace from evaluation, simulation or `status` contains a seeded instrument identifier, quantity, price, rate, amount, value, weight, average basis or account identifier; no simulation writes portfolio data or makes a provider/model call.
+- **SC-009**: No log line or trace from evaluation, simulation, terminal `status`, or `status --report` contains a seeded instrument identifier, quantity, price, rate, amount, value, weight, average basis or account identifier; no simulation writes portfolio data or makes a provider/model call.
 - **SC-010**: Missing type, sleeve, price, FX, cost and history fixtures return the specified unavailable or incomplete reason in 100% of cases, with 0 substituted or estimated numbers and all independent results still present.
+- **SC-011** (US5-AS5): `status --report` renders the complete policy projection with settings provenance and all stale/unavailable/incomplete details; its output is deterministic and does not change generated research reports.
+- **SC-012** (US7-AS1–US7-AS2): Shipped market defaults and their documentation/tests agree exactly, and existing local override behavior remains available.
 
 ## Assumptions
 
@@ -280,7 +302,7 @@ The maintainer has one documented Nordnet demo that later Phase 3 and 5 end-to-e
 - **Execution convention**: a simulation uses the valuation's current price and rate as its execution convention, charges no fees and allows exact fractional quantities. This is a deterministic what-if, not a forecast or order.
 - **Average purchase price**: GAK means spec 015's average book cost per current share, including purchase fees, even when realised sales use FIFO. The simulated top-up itself has no fee, so its added trading-currency cost equals the converted amount.
 - **Recent-high adjustment**: split adjustment is always required for a financially comparable high, independently of the indicator display setting. Dividend adjustment is not applied. An incomplete window is unavailable rather than optimistic partial evidence.
-- **No new command**: this slice supplies the application capability that later agent tools reuse and adds current results to `status`. It does not introduce `allocate` or a separate order command.
+- **No new command**: this slice supplies the application capability that later agent tools reuse and adds current results to terminal `status` and `status --report`. It does not introduce `allocate` or a separate order command.
 - **No policy persistence**: evaluations and simulations are reproducible on demand from existing stored data and are not a new historical research run. The effective settings hash/version supplies policy provenance.
 - **Opportunity paper mode**: the cap and review rules still apply to held and simulated opportunity positions in either mode. Paper/live controls later recommendations and allocation, not arithmetic.
 - **Instrument boundary**: exact identity remains ISIN + exchange + currency in this slice. Cross-listing aggregation and second-listing top-ups belong to slice 10.

@@ -25,7 +25,7 @@ uv run agentic-investment-research status        # shows the effect
 | [Watchlist](#watchlist) | `watchlist.yaml` | Used |
 | [Cost basis, reconciliation, concentration](#cost-basis-reconciliation-and-concentration) | `analytics.yaml` | Used |
 | [Price history and indicators](#price-history-and-indicators) | `technicals.yaml` | Used; triggers and paper-trade levels planned |
-| [Investment rules](#investment-rules) | `policy.yaml` | Only data freshness; the rest planned |
+| [Investment rules](#investment-rules) | `policy.yaml` | Used for current policy checks and purchase simulation; also controls freshness |
 | [Review events and track record](#review-events-and-track-record-planned) | `rules.yaml`, `track_record.yaml` | Planned |
 
 ## Accounts and currencies
@@ -99,20 +99,19 @@ entries:
 
 ## Benchmarks and markets
 
-A benchmark is what the instruments on one exchange are compared with. None is chosen by default. Give every research market an entry, `null` for those you leave unset.
+A benchmark is what the instruments on one exchange are compared with. No benchmark is chosen by default; the shipped null entries let you set one in a local override.
 
-`config/local/markets.yaml`:
+The shipped `config/markets.yaml` defaults are:
 
 ```yaml
+research_markets: [XCSE, XNAS]
+tracked_only_markets: [XETR]
 benchmark_per_market:
-  XCSE: {name: Synthetic Denmark Index ETF, isin: DK0000000035, exchange: XCSE, currency: DKK, type: etf, etf_kind: broad}
-  XNYS: null
+  XCSE: null
   XNAS: null
-  ARCX: null
-  XASE: null
 ```
 
-The research markets themselves are `research_markets` (default `[XCSE, XNAS, ARCX]`) and `tracked_only_markets` (default `[XETR]`). NYSE (`XNYS`) and NYSE American (`XASE`) are not researched by default: add them to `research_markets` if you hold or watch instruments there. [Watchlist and benchmarks](watchlist-and-benchmarks.md) explains how a benchmark is matched.
+You can add supported markets or choose benchmarks in `config/local/markets.yaml`; local overrides remain in effect. NYSE (`XNYS`), NYSE Arca (`ARCX`) and NYSE American (`XASE`) are not researched by default. [Watchlist and benchmarks](watchlist-and-benchmarks.md) explains how a benchmark is matched.
 
 ## Watchlist
 
@@ -162,12 +161,14 @@ Free price plans limit the history you get ([Market data](market-data.md)). `tri
 
 ## Investment rules
 
-`config/local/policy.yaml`. Weights are fractions: `0.07` is 7%.
+`config/local/policy.yaml`. Weights and thresholds are fractions: `0.07` is 7%.
+The unchanged defaults are a 7% single-stock cap, no broad ETF cap, 15% narrow-ETF
+and opportunity-sleeve caps, a 10% review-drop threshold, and `new_positions` scope.
 
 ```yaml
 max_data_age_trading_days: 2     # default 1. Used today: older data shows as stale
 
-# Checked from Phase 2, slice 8 on (planned)
+# Current policy checks (Phase 2, slice 9)
 max_single_stock_weight: 0.05    # default 0.07
 max_broad_etf_weight: null       # default: no cap
 max_narrow_etf_weight: 0.10      # default 0.15
@@ -179,6 +180,28 @@ review_drop_basis:               # purchase_price or recent_high
   opportunity: recent_high
 limit_scope: new_positions       # or all_positions
 ```
+
+`status` evaluates the current holdings and prints their position cap, opportunity-sleeve
+cap, and review-drop result. A cap applies only above its exact limit; a review drop flags
+at or above its threshold. Under `new_positions`, an existing holding above a cap reads
+`over_limit_existing — info (above cap)`. It is not a reduction recommendation. A new
+simulated position above its cap is `warn`; a top-up above a cap is allowed with
+informational status. `all_positions` makes every above-cap result a breach. Changing
+`limit_scope` never changes review-drop results.
+
+The review basis is selected separately for `core`, `core_stock`, and `opportunity`.
+`purchase_price` uses the rebuilt average cost per current share; `recent_high` uses the
+highest split-adjusted stored close since the current open lots began, including the
+current price. A missing price, incomplete history or missing split list is shown as
+unavailable, not replaced with a cost estimate. Stale results keep their calculated
+value and status and are marked stale. `status` also shows incomplete coverage and a
+`To fix` list. An empty portfolio says `nothing to check`.
+
+Purchase simulation is an application capability for a later consumer, not an order or
+an additional command. It accepts a positive amount in the base currency, classifies an
+exact instrument identity as new or top-up, and returns complete before/after policy
+results. It performs no writes, provider requests, affordability checks, or fee/tax
+estimates.
 
 ## Review events and track record (planned)
 

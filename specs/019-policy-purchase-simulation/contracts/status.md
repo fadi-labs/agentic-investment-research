@@ -1,10 +1,10 @@
 # CLI contract: current policy section
 
-This contract extends the existing local terminal `status` output only. It adds no command-line arguments, simulation command, HTTP API, agent contract, or policy section to generated research reports / `status --report`.
+This contract extends the existing local terminal `status` output and the separate local Markdown document written by `status --report`. It adds no command-line arguments, simulation command, HTTP API, agent contract, or policy section to generated research reports.
 
 ## Section content
 
-When policy data is available, `status` prints a policy section alongside the existing portfolio valuation:
+When policy data is available, terminal `status` prints a policy section alongside the existing portfolio valuation, and `status --report` renders the same policy evaluation in its Markdown file:
 
 - valuation date and effective settings hash/version;
 - each held identity's applicable position cap and review-drop result;
@@ -14,7 +14,7 @@ When policy data is available, `status` prints a policy section alongside the ex
 - stale marker and input as-of/source information for each stale result;
 - incomplete coverage/omitted count and a `To fix` entry for each missing input.
 
-Display percentages are half-even to two decimal places. Display rounding never changes policy comparisons. Results use stable order by instrument identity, then cap before review; the aggregate opportunity-sleeve result follows the per-instrument results. Rule/holding names and values are permitted in local terminal output.
+Both renderers include the effective settings version/hash. Display percentages are half-even to two decimal places. Display rounding never changes policy comparisons. Results use stable order by instrument identity, then cap before review; the aggregate opportunity-sleeve result follows the per-instrument results. Rule/holding names and values are permitted in local terminal output and in the local report file.
 
 ## Status wording
 
@@ -31,4 +31,4 @@ No recommendation category or reduction/buy/sell wording is attached to policy o
 
 ## Privacy and side effects
 
-`status` is local output. Evaluation emits only counts and reason codes to logs/traces; never instrument/account identifiers, quantities, prices, rates, amounts, values, weights, or purchase basis. It performs no write, provider fetch, model call, or settings mutation.
+Terminal output and the `status --report` file remain local and may contain real holdings and amounts. Evaluation emits only counts and reason codes to logs/traces; never instrument/account identifiers, quantities, prices, rates, amounts, values, weights, or purchase basis. Rendering performs no provider fetch, model call, or settings mutation.

@@ -6,7 +6,7 @@
 
 ## Summary
 
-Add deterministic, read-only policy evaluation and purchase simulation on top of the rebuilt positions and valuation from specs 015 and 016. An immutable policy value is assembled from effective settings; pure domain functions calculate cap and review results and complete before/after simulations. The application reads only stored valuation, lot, history, and split inputs, calculates freshness, and adds policy results to `status`. The existing Nordnet synthetic demo is extended to cover the slice; no database schema, setting key, provider call, model call, or trade-facing command is added.
+Add deterministic, read-only policy evaluation and purchase simulation on top of the rebuilt positions and valuation from specs 015 and 016. An immutable policy value is assembled from effective settings; pure domain functions calculate cap and review results and complete before/after simulations. The application reads only stored valuation, lot, history, and split inputs, calculates freshness, and adds policy results to terminal `status` and its local Markdown `status --report` output. The existing Nordnet synthetic demo is extended to cover the slice; no database schema, setting key, provider call, model call, or trade-facing command is added. Shipped market defaults are narrowed to the configured research markets.
 
 ## Technical Context
 
@@ -31,7 +31,7 @@ Add deterministic, read-only policy evaluation and purchase simulation on top of
 - Evaluation and simulation are read-only: no table writes, provider requests, model calls, cash checks, order or recommendation creation.
 - Keep missing values unavailable, retain incomplete coverage, and mark only results dependent on stale inputs.
 - Logs and traces contain counts and reason codes only, not identifiers or financial values.
-- Output order is stable regardless of storage/input order. Only terminal display uses two-decimal half-even percentages.
+- Output order is stable regardless of storage/input order. Terminal and Markdown display use two-decimal half-even percentages.
 
 **Scale/Scope**: One installation's currently configured single broker/account, current portfolio, and one candidate. Recent-high windows run from the earliest current open-lot entry through the valuation price's as-of date. The synthetic demo has eight held Nordnet instruments and two unheld candidates; property tests use at least 200 generated portfolios. Other listings remain separate in this slice.
 
@@ -74,9 +74,10 @@ ADR-0001 and ADR-0005 are followed. No accepted ADR is contradicted. No complexi
 | `application/valuation.py`, `application/price_history.py`, `application/positions.py`, `application/status.py` | Expose the valuation, stored history/split evidence, and shared rebuild inputs needed by policy; add the policy section to `StatusReport` without duplicating rebuild work. Preserve existing behavior of other sections. |
 | `infrastructure/database/policy.py` (new) | Read-only access to required source-specific bars, history-state/source metadata, newest split lists/events, and stored candidate price evidence for held positions and candidates. Reuse existing market-data and price-history table conventions. No writes or provider access. |
 | `interfaces/composition.py` | Wire the policy reader and policy use case into `read_status` and the in-memory simulation capability, reusing existing settings hash and frozen clock/calendar setup. |
-| `interfaces/cli/main.py`, `interfaces/cli/formatting.py` | Render the deterministic terminal current-policy section, stale/incomplete/unavailable details, basis dates, settings hash/version, and “to fix” entries; no recommendation language. Do not extend research report rendering in this slice. |
+| `interfaces/cli/main.py`, `interfaces/cli/formatting.py`, `interfaces/cli/status_markdown.py` | Render deterministic terminal and `status --report` current-policy sections, stale/incomplete/unavailable details, basis dates, settings hash/version, and “to fix” entries; no recommendation language. Generated research reports remain unchanged. |
 | `config/profiles/demo.yaml` and `tests/fixtures/synthetic/demo/` | Add the specified synthetic overrides, exports, recorded prices/history/splits and README mapping every case to expected results. Do not alter examplebroker samples. |
-| `docs/architecture/domain-model.md`, `docs/guide/investment-settings.md`, `docs/guide/reference.md` | Document the active policy value/result/evaluation/simulation and the status behavior; do not change defaults or settings keys. |
+| `config/markets.yaml`, settings/default tests | Ship research markets XCSE/XNAS, tracked-only XETR, and null benchmarks only for XCSE/XNAS; preserve local override behavior. |
+| `docs/architecture/domain-model.md`, `docs/guide/investment-settings.md`, `docs/guide/reference.md`, `docs/guide/importing.md` | Document the active policy value/result/evaluation/simulation, terminal and Markdown status behavior, and shipped market defaults without changing policy defaults or settings keys. |
 
 ### Test design
 
@@ -87,14 +88,16 @@ ADR-0001 and ADR-0005 are followed. No accepted ADR is contradicted. No complexi
 | `tests/unit/test_purchase_simulation.py` | New position, top-up, foreign-currency average-cost formulas, empty portfolio, missing candidate inputs, stale FX/price dependencies, complete before/after sets, no input mutation. |
 | `tests/unit/test_purchase_simulation_property.py` | At least 200 generated portfolios for value conservation, weight sum tolerance, unchanged non-candidate values, deterministic order/results, and `limit_scope` independence of review results. |
 | `tests/unit/test_policy_status.py`, `tests/unit/test_policy_privacy.py` | Status projection/rendering for fresh, stale, incomplete, unavailable and empty data; stable display order and percentages; seeded sensitive values absent from logs/traces. |
+| `tests/unit/test_policy_status_markdown.py` | Markdown policy section for populated, stale, unavailable, incomplete and empty evaluations; settings provenance, escaping, deterministic formatting, and no generated research-report changes. |
+| Settings/market tests | `tests/unit/test_settings.py`, `tests/unit/test_settings_loader.py`, `tests/unit/test_instruments_use_case.py`, and `tests/integration/test_instruments.py` verify exact shipped research/tracked-only market lists and benchmark map, local override behavior, and updated market-status expectations. |
 | `tests/integration/test_policy.py` | Read-only policy reader on throwaway PostgreSQL; imported extended Nordnet demo, fresh and stale status/simulation, settings overrides, empty database, and examplebroker unchanged. |
-| Existing settings/status/demo tests | Update only expectations required for the expanded Nordnet demo; verify no policy setting/version change and no regression to the existing status sections. Preserve the separate `status --report` rendering and existing telemetry schema unless a safe count-only change is demonstrated necessary. |
+| Existing settings/status/demo tests | Update expectations required for the expanded Nordnet demo, the Markdown policy section, and shipped market defaults; verify no policy setting/version change and no regression to existing status sections or telemetry schema. |
 
 All expected fixture values come from the spec's independent calculations, not from the implementation. Tests use synthetic data, frozen clocks, recorded provider responses, and the project's throwaway database fixtures.
 
 ### Documentation and contracts
 
-The existing terminal `status` CLI output is the only user-facing interface changed; [contracts/status.md](contracts/status.md) defines its policy section. Keep generated research reports and the separate `status --report` document rendering out of scope. No public HTTP API, command, settings key, or external agent contract is added. The simulation remains an application capability for a later consumer.
+The terminal `status` CLI and its separate local `status --report` Markdown document are the user-facing interfaces changed; [contracts/status.md](contracts/status.md) defines the policy projection. Generated research reports remain out of scope. Shipped market defaults change as specified in REQ-026 while the settings schema and local override contract remain unchanged. No public HTTP API, new command, policy setting key, or external agent contract is added. The simulation remains an application capability for a later consumer.
 
 ## Project Structure
 
@@ -128,9 +131,9 @@ src/agentic_investment_research/
 │   └── policy.py
 └── interfaces/
     ├── composition.py
-    └── cli/{main.py,formatting.py}
+    └── cli/{main.py,formatting.py,status_markdown.py}
 
-config/profiles/demo.yaml
+config/{markets.yaml,profiles/demo.yaml}
 tests/
 ├── unit/
 │   ├── test_investment_policy_reference.py
@@ -145,7 +148,7 @@ tests/
     └── demo/
 
 docs/architecture/domain-model.md
-docs/guide/{investment-settings.md,reference.md}
+docs/guide/{how-it-works.md,importing.md,investment-settings.md,reference.md}
 ```
 
 **Structure Decision**: Follow the existing six-layer single-package layout. Financial rules and immutable result types are in `domain`; stored evidence assembly/freshness are in `application`; SQL reads are isolated in `infrastructure`; composition and terminal output stay in `interfaces`. No module sits beside the existing layers.

@@ -11,7 +11,7 @@ The project is built in phases ([roadmap](../roadmap.md)). The foundation and mo
 | Settings, database, logging, Docker stack (Phase 1) | Works |
 | Broker import, instruments, end-of-day prices and FX rates, price history and technical indicators (Phase 2, slices 1 to 5) | Works |
 | Cost basis, reconciliation, valuation, exposure and concentration (Phase 2, slices 6 and 7) | Works |
-| Policy checks and purchase simulation (Phase 2, slice 8) | Planned |
+| Policy checks and purchase simulation (Phase 2, slice 9) | Works |
 | AI research, portfolio-aware assessment, `run` workflow, reports, track record (Phases 3 to 5) | Planned |
 
 ## Commands
@@ -21,7 +21,7 @@ The project is built in phases ([roadmap](../roadmap.md)). The foundation and mo
 | `health` | Checks the settings, the database and which API keys are set | Works |
 | `config show` | Prints the settings in use, with secrets masked | Works |
 | `import` | Reads new broker exports, resolves instruments, fetches prices, price history and FX rates, and computes the indicators | Works |
-| `status` | Shows imports, instruments to fix, market data freshness, price history, reconciliation and the portfolio's valuation; `--report` also saves it as Markdown | Works |
+| `status` | Shows imports, instruments to fix, market data freshness, price history, reconciliation, valuation and current policy results; `--report` saves the existing Markdown report | Works |
 | `run` | What changed since my last run, and does it matter to me? | Planned |
 | `allocate 10000` | I have cash. Where should it go? | Planned |
 | `sell-check <holding>` | Should I sell some or all of this holding? | Planned |
@@ -50,9 +50,10 @@ Run each one as `uv run agentic-investment-research <command>`. `run`, `allocate
 - Exports often leave out details the app needs, such as an ISIN, an exchange or the instrument type. The app never guesses: a row without an ISIN holds back its whole file, and `status` lists what is missing with an entry to copy into `config/local/instrument_overrides.yaml` ([Fixing unresolved instruments](importing.md#fixing-unresolved-instruments)).
 - A Nordnet holdings export has no date, so `import` asks for one.
 
-**Not built yet**
+**Current limits**
 
-- No policy checks or purchase simulation yet (rest of Phase 2), and no time-weighted returns or risk measures (Phase 4).
+- Purchase simulation is a read-only policy capability, not a CLI command or trade order. It does not simulate sales, check affordability, or estimate fees and taxes.
+- No time-weighted returns or risk measures yet (Phase 4).
 - The indicators are computed and stored, but not shown yet: the research agents use them from Phase 3.
 - No AI research, news, filings or recommendations yet (Phases 3 to 5).
 - Models will run only through Azure AI Foundry at first ([Paid providers and other models](#paid-providers-and-other-models)).
@@ -83,7 +84,7 @@ API keys and passwords go only in `.env`. Any mistake stops every command with a
 | `markets` | Research markets, trading calendars, time zone, benchmark per exchange ([how](watchlist-and-benchmarks.md)) | Copenhagen and the US exchanges; no benchmarks | Yes |
 | `watchlist` | Instruments you follow but do not hold | empty, at most 40 | Yes |
 | `providers` | Price provider per market, FX provider, rate limits, timeouts, cache lifetimes | EODHD for the US and Copenhagen; Frankfurter for FX | Yes |
-| `policy` | Your investment rules: position caps, sleeves, review triggers, data freshness | 7% per stock; 15% per narrow ETF; data at most 1 trading day old | Freshness only |
+| `policy` | Position caps, opportunity sleeve cap, review basis/threshold, limit scope and data freshness | 7% per stock; no broad ETF cap; 15% narrow ETF and opportunity sleeve; data at most 1 trading day old | Yes |
 | `database` | PostgreSQL address, database name per profile, timeouts | `127.0.0.1:5432` | Yes |
 | `logging` | Log level, allowed log fields, tracing | `INFO`; tracing off | Yes |
 | `retention` | How long imported files, reports and backups are kept | Imported files and reports 365 days; backups 14 | Imported files |
