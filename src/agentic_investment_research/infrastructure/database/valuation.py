@@ -53,6 +53,7 @@ class PostgresValuationReader(_Connected):
                             country=row.country,
                             tags=tuple(row.tags),
                         ),
+                        sleeve=row.sleeve,
                     )
                 )
                 for row in found

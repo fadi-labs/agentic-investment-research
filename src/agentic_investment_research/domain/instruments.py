@@ -554,10 +554,18 @@ def assign_sleeve(
     """
     if instrument.is_past:
         return SleeveAssignment()
-    by_isin = rules.get(instrument.identity.isin)
+    return assign_sleeve_fields(instrument.identity, instrument.reference, rules)
+
+
+def assign_sleeve_fields(
+    identity: Identity,
+    reference: ReferenceFields,
+    rules: Mapping[str, str],
+) -> SleeveAssignment:
+    """Assign a sleeve from an exact identity and its resolved reference fields."""
+    by_isin = rules.get(identity.isin)
     if by_isin is not None:
         return SleeveAssignment(sleeve=by_isin)
-    reference = instrument.reference
     by_tag = {tag: rules[tag] for tag in reference.tags if tag in rules}
     if len(set(by_tag.values())) > 1:
         return SleeveAssignment(

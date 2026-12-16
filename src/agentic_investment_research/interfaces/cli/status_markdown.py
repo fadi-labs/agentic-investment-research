@@ -20,8 +20,13 @@ from agentic_investment_research.application.positions import (
 )
 from agentic_investment_research.application.price_history import PriceHistoryStatus
 from agentic_investment_research.application.status import StatusReport
-from agentic_investment_research.application.valuation import ValuationStatus
-from agentic_investment_research.domain.figures import Missing
+from agentic_investment_research.application.valuation import (
+    PolicyStatus as PolicyStatusReport,
+)
+from agentic_investment_research.application.valuation import (
+    ValuationStatus,
+)
+from agentic_investment_research.domain.figures import Missing, PriceUsed, RateUsed
 from agentic_investment_research.domain.income import IncomeLine
 from agentic_investment_research.domain.instruments import Identity
 from agentic_investment_research.domain.ledger import NotAppliedReason, identity_key
@@ -492,6 +497,83 @@ def _valuation(status: ValuationStatus, fixes: str) -> list[str]:
     return lines
 
 
+def _policy(status: PolicyStatusReport) -> list[str]:
+    evaluation = status.evaluation
+    lines = ["## Current investment policy", ""]
+    lines += [
+        f"Valued {evaluation.on.isoformat()}; settings version "
+        f"{evaluation.settings_version}; hash {evaluation.settings_hash}.",
+        "",
+    ]
+    if status.empty or not evaluation.results:
+        lines += ["Nothing to check.", ""]
+        return lines
+
+    rows = []
+    for result in evaluation.results:
+        subject = (
+            "Portfolio"
+            if result.instrument is None
+            else _name(status.names.get(result.instrument), result.instrument.isin)
+        )
+        value = "unavailable" if result.value is None else fmt.policy_pct(result.value)
+        limit = "no limit" if result.limit is None else fmt.policy_pct(result.limit)
+        details = []
+        if result.reason:
+            details.append(result.reason)
+        if result.note:
+            details.append(result.note)
+        basis = result.review_basis
+        if basis is not None:
+            parts = [basis.sleeve or "no sleeve", basis.basis or "no basis"]
+            if basis.basis_price is not None:
+                parts.append(f"basis price {basis.basis_price}")
+            if basis.current_price is not None:
+                parts.append(f"current price {basis.current_price}")
+            if basis.entry_date is not None:
+                parts.append(f"entry {basis.entry_date.isoformat()}")
+            if basis.basis_date is not None:
+                parts.append(f"basis date {basis.basis_date.isoformat()}")
+            if basis.current_as_of is not None:
+                parts.append(f"current as of {basis.current_as_of.isoformat()}")
+            if basis.source is not None:
+                parts.append(f"source {basis.source}")
+            details.append("; ".join(parts))
+        if result.stale:
+            stale_sources = [
+                f"{item.source} as of {item.as_of.isoformat()}"
+                for item in result.provenance
+                if isinstance(item, (PriceUsed, RateUsed))
+            ]
+            suffix = f" ({', '.join(stale_sources)})" if stale_sources else ""
+            details.append("stale" + suffix)
+        rows.append(
+            [
+                result.rule.value,
+                subject,
+                value,
+                limit,
+                result.status.value,
+                result.severity,
+                "; ".join(details),
+            ]
+        )
+    lines += _table(
+        ("Rule", "Instrument", "Value", "Limit", "Status", "Severity", "Details"),
+        rows,
+    )
+    if evaluation.incomplete:
+        lines += [
+            f"Incomplete valuation: {evaluation.omitted_count} holding(s) left out.",
+            "",
+        ]
+    if evaluation.to_fix:
+        lines += ["### To fix", ""]
+        lines += [f"- {escaped(item)}" for item in evaluation.to_fix]
+        lines.append("")
+    return lines
+
+
 def _not_applied(account: AccountReconciliation) -> list[str]:
     """The rows behind the counts, then what each reason means for the figures."""
     if not account.not_applied:
@@ -770,6 +852,8 @@ def render(
     ]
     if report.valuation is not None:
         lines += _valuation(report.valuation, terminal.valuation_fixes)
+        if report.policy is not None:
+            lines += _policy(report.policy)
     if report.reconciliation is not None:
         lines += _reconciliation(report.reconciliation, terminal.reconciliation_fixes)
     if report.market_data is not None:
