@@ -3,7 +3,10 @@ currencies: [DKK, USD, EUR]
 base_currency: DKK
 # The account has an id, broker, type and label. The id is a short name you
 # choose, never the broker's account number. Exactly one account, for the one
-# enabled broker: exports are matched to it by the broker.
+# enabled broker: exports are matched to it by the broker. This empty list is a
+# template: configure one account before the first command that loads settings.
+# Empty/multiple accounts fail with "must have exactly one account"; a broker
+# mismatch fails with "must use the enabled broker".
 accounts: []
 # Instrument, tag or instrument type to sleeve: core, core_stock or opportunity
 sleeve_rules:

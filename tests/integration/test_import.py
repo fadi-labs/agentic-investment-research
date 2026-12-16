@@ -28,7 +28,10 @@ from agentic_investment_research.application.importing import (
     Outcome,
     RetentionResult,
 )
-from agentic_investment_research.application.settings import LoadedSettings
+from agentic_investment_research.application.settings import (
+    LoadedSettings,
+    SettingsError,
+)
 from agentic_investment_research.application.settings_models import (
     AccountSettings,
     DatabaseSettings,
@@ -109,17 +112,14 @@ def loaded(
 def configured(
     accounts: list[AccountSettings], max_file_mb: int | None = None
 ) -> LoadedSettings[Settings]:
-    """The settings loaded from the current folder, with these accounts."""
-    found = composition.load_settings()
-    portfolio = found.settings.portfolio.model_copy(update={"accounts": accounts})
-    update: dict[str, object] = {"portfolio": portfolio}
+    """Load and validate effective settings with one synthetic account."""
+    values = [account.model_dump() for account in accounts]
+    os.environ["AIR_PORTFOLIO__ACCOUNTS"] = json.dumps(values)
     if max_file_mb is not None:
-        update["brokers"] = found.settings.brokers.model_copy(
-            update={"max_file_mb": max_file_mb}
-        )
-    result = replace(found, settings=found.settings.model_copy(update=update))
-    composition.prepare_database(result)
-    return result
+        os.environ["AIR_BROKERS__MAX_FILE_MB"] = str(max_file_mb)
+    found = composition.load_settings()
+    composition.prepare_database(found)
+    return found
 
 
 def put(root: Path, broker: str, kind: str, name: str | None = None) -> Path:
@@ -346,7 +346,7 @@ def test_fingerprint_rows_of_an_overlapping_export_are_not_stored_again(
     monkeypatch: pytest.MonkeyPatch,
     restored_process: None,
 ) -> None:
-    loaded = with_examplebroker(root, settings, monkeypatch, [EXAMPLE])
+    loaded = with_examplebroker(root, settings, monkeypatch)
     put(root, "examplebroker", "transactions")
     run_import(loaded)
     before = stored(loaded, "examplebroker")
@@ -814,7 +814,7 @@ OUTSIDE_ROWS = {
 }
 
 
-# T016: one account per broker
+# T016: one account per installation
 
 
 EXAMPLE = AccountSettings(
@@ -826,18 +826,17 @@ def with_examplebroker(
     root: Path,
     settings: DatabaseSettings,
     monkeypatch: pytest.MonkeyPatch,
-    accounts: list[AccountSettings],
 ) -> LoadedSettings[Settings]:
-    """Enable the example broker's synthetic mapping next to Nordnet's."""
+    """Enable only the example broker, with its one matching account."""
     shutil.copyfile(
         SAMPLES / "examplebroker/examplebroker.yaml",
         root / "config/brokers/examplebroker.yaml",
     )
     monkeypatch.chdir(root)
     use(settings, monkeypatch)
-    monkeypatch.setenv("AIR_BROKERS__ENABLED", '["nordnet", "examplebroker"]')
+    monkeypatch.setenv("AIR_BROKERS__ENABLED", '["examplebroker"]')
     write_overrides(root)  # for the gaps of the samples (spec 011)
-    return configured(accounts)
+    return configured([EXAMPLE])
 
 
 SAMPLE_NUMBER = "87654321"  # the synthetic number in the example broker's sample
@@ -856,7 +855,7 @@ def test_another_account_number_is_held_back_and_nothing_is_stored(
     monkeypatch: pytest.MonkeyPatch,
     restored_process: None,
 ) -> None:
-    loaded = with_examplebroker(root, settings, monkeypatch, [NORDNET, EXAMPLE])
+    loaded = with_examplebroker(root, settings, monkeypatch)
     put_bytes(root, "a.csv", example_holdings())
     run_import(loaded)
     before = table_counts(loaded)
@@ -879,18 +878,19 @@ def test_another_account_number_is_held_back_and_nothing_is_stored(
         assert value not in repr(account) or value == account.account_ref
 
 
-def test_a_broker_without_an_account_is_held_back(
+def test_a_broker_without_an_account_fails_settings_before_import(
     root: Path,
     settings: DatabaseSettings,
     monkeypatch: pytest.MonkeyPatch,
     restored_process: None,
 ) -> None:
-    loaded = with_examplebroker(root, settings, monkeypatch, [NORDNET])
+    loaded = with_examplebroker(root, settings, monkeypatch)
     put_bytes(root, "a.csv", example_holdings())
+    monkeypatch.setenv("AIR_PORTFOLIO__ACCOUNTS", "[]")
 
-    (outcome,) = run_import(loaded).outcomes
+    with pytest.raises(SettingsError, match="must have exactly one account"):
+        composition.load_settings()
 
-    assert (outcome.outcome, outcome.held) == (Outcome.HELD, HeldReason.NO_ACCOUNT)
     assert table_counts(loaded) == dict.fromkeys(TABLES, 0)
     assert (root / "data/imports/a.csv").exists()
 
@@ -901,7 +901,7 @@ def test_a_renamed_account_id_keeps_its_history(
     monkeypatch: pytest.MonkeyPatch,
     restored_process: None,
 ) -> None:
-    loaded = with_examplebroker(root, settings, monkeypatch, [EXAMPLE])
+    loaded = with_examplebroker(root, settings, monkeypatch)
     put(root, "examplebroker", "transactions")
     run_import(loaded)
     renamed = AccountSettings(

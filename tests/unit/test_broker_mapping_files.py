@@ -26,6 +26,11 @@ SHIPPED = "config/brokers/nordnet.yaml"
 PLANTED = "Plantedheader Qx"
 
 
+@pytest.fixture(autouse=True)
+def configured_root(valid_settings_files: Path) -> Path:
+    return valid_settings_files
+
+
 def brokers(root: Path, *enabled: str) -> BrokersSettings:
     settings = load(Settings, root, {}).settings.brokers
     return settings.model_copy(update={"enabled": list(enabled) or ["nordnet"]})

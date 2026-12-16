@@ -1,7 +1,36 @@
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import pytest
+
+VALID_ACCOUNT = {
+    "id": "main",
+    "broker": "nordnet",
+    "type": "regular",
+    "label": "Synthetic",
+}
+VALID_ACCOUNT_INLINE = "[{id: main, broker: nordnet, type: regular, label: Synthetic}]"
+
+
+def write_one_account_override(root: Path) -> None:
+    """Give a copied configuration one synthetic Nordnet account."""
+    file = root / "config/local/portfolio.yaml"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(f"accounts: {VALID_ACCOUNT_INLINE}\n", encoding="utf-8")
+
+
+@pytest.fixture
+def valid_settings_files(root: Path) -> Path:
+    """A copied configuration that satisfies the one-account startup boundary."""
+    portfolio = root / "config/portfolio.yaml"
+    text = portfolio.read_text(encoding="utf-8")
+    portfolio.write_text(
+        text.replace("accounts: []", f"accounts: {VALID_ACCOUNT_INLINE}"),
+        encoding="utf-8",
+    )
+    write_one_account_override(root)
+    return root
 
 
 @pytest.fixture
@@ -20,13 +49,28 @@ def fake_values() -> dict[str, str]:
 
 
 @pytest.fixture
+def account_secrets() -> dict[str, str]:
+    """Distinct synthetic values that settings diagnostics must never reveal."""
+    number = "SyntheticAccountNumber9182736455"
+    hashed = "SyntheticAccountHashZq7Xw9Vk3Lm8"
+    return {
+        "enabled_broker": "EnabledBrokerConfidentialQx7",
+        "account_broker": "AccountBrokerConfidentialRk4",
+        "account_id": f"AccountId{number}",
+        "account_label": f"AccountLabel{hashed}",
+        "account_number": number,
+        "account_hash": hashed,
+    }
+
+
+@pytest.fixture
 def documented() -> dict[str, dict[str, Any]]:
     """The defaults in brd/08, written by hand, with their types."""
     return {
         "portfolio": {
             "currencies": ["DKK", "USD", "EUR"],
             "base_currency": "DKK",
-            "accounts": [],
+            "accounts": [dict(VALID_ACCOUNT)],
             "sleeve_rules": {"broad_etf": "core", "stock": "core_stock"},
         },
         "policy": {
@@ -398,3 +442,10 @@ def documented() -> dict[str, dict[str, Any]]:
             "password": None,
         },
     }
+
+
+@pytest.fixture
+def unconfigured(documented: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """The raw shipped values, whose empty account list needs user configuration."""
+    documented["portfolio"]["accounts"] = []
+    return documented

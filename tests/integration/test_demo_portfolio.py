@@ -7,7 +7,6 @@ mapping comes from the fixtures, never from `config/`.
 import json
 import shutil
 from collections import Counter
-from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -20,7 +19,10 @@ from agentic_investment_research.application.importing import (
     Outcome,
 )
 from agentic_investment_research.application.settings import LoadedSettings
-from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.application.settings_models import (
+    DatabaseSettings,
+    Settings,
+)
 from agentic_investment_research.domain.broker_export import (
     HoldingRow,
     TransactionRow,
@@ -31,58 +33,91 @@ from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.database.ledger import PostgresLedger
 from agentic_investment_research.interfaces import composition
 from agentic_investment_research.interfaces.cli import main as main_module
-from tests.brokers import SAMPLES, loaded_mapping
+from tests.brokers import SAMPLES
 from tests.integration.conftest import Query
 from tests.integration.test_import import use
 
 DEMO = Path(__file__).parents[1] / "fixtures/synthetic/demo"
 NOW = datetime(2026, 10, 2, 9, tzinfo=UTC)
 NORDNET_AS_OF = date(2026, 9, 30)
-ACCOUNTS = [
-    {"id": "depot", "broker": "nordnet", "type": "regular", "label": "Demo depot"},
-    {"id": "pension", "broker": "examplebroker", "type": "pension", "label": "Demo"},
-]
+ACCOUNTS = {
+    "nordnet": [
+        {"id": "depot", "broker": "nordnet", "type": "regular", "label": "Demo depot"}
+    ],
+    "examplebroker": [
+        {"id": "pension", "broker": "examplebroker", "type": "pension", "label": "Demo"}
+    ],
+}
+
+
+def load_demo(
+    root: Path,
+    settings: DatabaseSettings,
+    monkeypatch: pytest.MonkeyPatch,
+    query: Query,
+    request: pytest.FixtureRequest,
+    broker: str,
+) -> LoadedSettings[Settings]:
+    """Load one broker and its matching account into a new empty demo database."""
+    monkeypatch.chdir(root)
+    use(settings, monkeypatch)
+    monkeypatch.setenv("AIR_PORTFOLIO__ACCOUNTS", json.dumps(ACCOUNTS[broker]))
+    # The demo profile file holds the synthetic overrides of the demo portfolio, and
+    # the profile wants its database name to end in _demo
+    monkeypatch.setenv("AIR_PROFILE", "demo")
+    name = f"{settings.name}_demo"
+    monkeypatch.setenv("AIR_DATABASE__NAME", name)
+    request.addfinalizer(
+        lambda: query("postgres", f"drop database if exists {name} with (force)")
+    )
+    demo = root / "config/profiles/demo.yaml"
+    if broker == "nordnet":
+        # The other broker's entries would be unused in this separate installation.
+        lines = demo.read_text(encoding="utf-8").splitlines(keepends=True)
+        demo.write_text("".join(lines[:15]), encoding="utf-8")
+    else:
+        monkeypatch.setenv("AIR_BROKERS__ENABLED", '["examplebroker"]')
+        mapping = SAMPLES / "examplebroker/examplebroker.yaml"
+        shutil.copyfile(mapping, root / "config/brokers/examplebroker.yaml")
+        # Keep only this broker's overrides, then cover the sample's planted gaps.
+        lines = demo.read_text(encoding="utf-8").splitlines(keepends=True)
+        demo.write_text(
+            "".join([*lines[:11], *lines[15:]])
+            + "    - {match: {name: Synthetic Small Cap}, isin: SE0000000010}\n"
+            + "    - {match: {name: Synthetic Bad Check Fund}, isin: LU0000000058}\n"
+            + "    - {match: {name: Synthetic Dual Corp}, isin: US0000000044}\n",
+            encoding="utf-8",
+        )
+    found = composition.load_settings()
+    assert [m.broker for m in found.broker_mappings] == [broker]
+    composition.prepare_database(found)
+    return found
 
 
 @pytest.fixture
 def loaded(
     root: Path,
-    settings: object,
+    settings: DatabaseSettings,
     monkeypatch: pytest.MonkeyPatch,
     restored_process: None,
     query: Query,
     request: pytest.FixtureRequest,
 ) -> LoadedSettings[Settings]:
-    """The real settings, the README's accounts and the fixture example mapping."""
-    monkeypatch.chdir(root)
-    use(settings, monkeypatch)  # type: ignore[arg-type]
-    monkeypatch.setenv("AIR_PORTFOLIO__ACCOUNTS", json.dumps(ACCOUNTS))
-    # The demo profile file holds the synthetic overrides of the demo portfolio, and
-    # the profile wants its database name to end in _demo
-    monkeypatch.setenv("AIR_PROFILE", "demo")
-    name = f"{settings.name}_demo"  # type: ignore[attr-defined]
-    monkeypatch.setenv("AIR_DATABASE__NAME", name)
-    request.addfinalizer(
-        lambda: query("postgres", f"drop database if exists {name} with (force)")
-    )
-    # The example broker's holdings sample has holdings without a valid ISIN, which the
-    # demo does not have (spec 011, SC-006): the sample imports with this override
-    demo = root / "config/profiles/demo.yaml"
-    demo.write_text(
-        demo.read_text(encoding="utf-8")
-        + "    - {match: {name: Synthetic Small Cap}, isin: SE0000000010}\n"
-        + "    - {match: {name: Synthetic Bad Check Fund}, isin: LU0000000058}\n"
-        + "    - {match: {name: Synthetic Dual Corp}, isin: US0000000044}\n",
-        encoding="utf-8",
-    )
-    found = composition.load_settings()
-    assert [m.broker for m in found.broker_mappings] == ["nordnet"]
-    result = replace(
-        found,
-        broker_mappings=(*found.broker_mappings, loaded_mapping("examplebroker")),
-    )
-    composition.prepare_database(result)
-    return result
+    """The Nordnet demo in its own valid single-broker installation."""
+    return load_demo(root, settings, monkeypatch, query, request, "nordnet")
+
+
+@pytest.fixture
+def example_loaded(
+    root: Path,
+    settings: DatabaseSettings,
+    monkeypatch: pytest.MonkeyPatch,
+    restored_process: None,
+    query: Query,
+    request: pytest.FixtureRequest,
+) -> LoadedSettings[Settings]:
+    """The example broker in its own valid installation and empty database."""
+    return load_demo(root, settings, monkeypatch, query, request, "examplebroker")
 
 
 def give(root: Path, *files: Path) -> None:
@@ -129,7 +164,7 @@ def positions(rows: list[TransactionRow], key: str) -> Counter[str]:
     return +held
 
 
-def test_the_demo_and_the_samples_import_without_errors_and_add_up(
+def test_the_nordnet_demo_imports_without_errors_and_adds_up(
     root: Path, loaded: LoadedSettings[Settings]
 ) -> None:
     give(
@@ -137,23 +172,15 @@ def test_the_demo_and_the_samples_import_without_errors_and_add_up(
         DEMO / "nordnet/transactions-2026-h1.csv",
         DEMO / "nordnet/transactions-2026-q2-q3.csv",
         DEMO / "nordnet/holdings.csv",
-        SAMPLES / "examplebroker/transactions.csv",
-        SAMPLES / "examplebroker/holdings.csv",
-        DEMO / "examplebroker/transactions.csv",
-        DEMO / "examplebroker/holdings.csv",
     )
 
     summary = run(loaded)
 
     assert summary.succeeded
-    assert [o.outcome for o in summary.outcomes] == [Outcome.IMPORTED] * 7
-    assert [o.reason for o in summary.outcomes] == [None] * 7
+    assert [o.outcome for o in summary.outcomes] == [Outcome.IMPORTED] * 3
+    assert [o.reason for o in summary.outcomes] == [None] * 3
     counts = [(o.rows_new, o.rows_duplicate) for o in summary.outcomes]
     assert counts[:2] == [(10, 0), (4, 3)]  # the Nordnet exports overlap by a quarter
-    # The sample has 11 rows, two of them the gaps of spec 011; the demo repeats its
-    # first 9 rows, found again by their fingerprint
-    assert counts[3] == (11, 0)
-    assert counts[5] == (3, 9)
 
     holdings, transactions = ledger(loaded, "nordnet")
     assert len(transactions) == 14
@@ -173,7 +200,27 @@ def test_the_demo_and_the_samples_import_without_errors_and_add_up(
     assert kinds[TransactionType.DEPOSIT] == 2
     assert kinds[TransactionType.SELL] == 1
 
-    holdings, transactions = ledger(loaded, "examplebroker")
+
+def test_examplebroker_samples_import_in_their_own_installation(
+    root: Path, example_loaded: LoadedSettings[Settings]
+) -> None:
+    give(
+        root,
+        SAMPLES / "examplebroker/transactions.csv",
+        SAMPLES / "examplebroker/holdings.csv",
+        DEMO / "examplebroker/transactions.csv",
+        DEMO / "examplebroker/holdings.csv",
+    )
+
+    summary = run(example_loaded)
+
+    assert summary.succeeded
+    assert [o.outcome for o in summary.outcomes] == [Outcome.IMPORTED] * 4
+    counts = [(o.rows_new, o.rows_duplicate) for o in summary.outcomes]
+    # The sample has 11 rows; the demo repeats its first 9 by their fingerprint.
+    assert counts[0] == (11, 0)
+    assert counts[2] == (3, 9)
+    holdings, transactions = ledger(example_loaded, "examplebroker")
     assert len(transactions) == 14
     # The sample's two SYND purchases (spec 011's ambiguous gap) are not in the demo's
     # holdings
@@ -243,9 +290,6 @@ def test_status_on_an_empty_database(
         "  depot (Demo depot, regular)\n"
         "    holdings      no imports yet\n"
         "    transactions  no imports yet\n"
-        "  pension (Demo, pension)\n"
-        "    holdings      no imports yet\n"
-        "    transactions  no imports yet\n"
         "Instruments\n"
         "  none yet\n"
         "Market data\n"
@@ -259,7 +303,7 @@ def test_status_on_an_empty_database(
     )
 
 
-def test_status_after_the_demo_shows_each_account_and_kind(
+def test_status_after_the_nordnet_demo_shows_the_account_and_kinds(
     root: Path,
     loaded: LoadedSettings[Settings],
     monkeypatch: pytest.MonkeyPatch,
@@ -270,10 +314,6 @@ def test_status_after_the_demo_shows_each_account_and_kind(
         DEMO / "nordnet/transactions-2026-h1.csv",
         DEMO / "nordnet/transactions-2026-q2-q3.csv",
         DEMO / "nordnet/holdings.csv",
-        SAMPLES / "examplebroker/transactions.csv",
-        SAMPLES / "examplebroker/holdings.csv",
-        DEMO / "examplebroker/transactions.csv",
-        DEMO / "examplebroker/holdings.csv",
     )
     assert run(loaded).succeeded
 
@@ -286,20 +326,43 @@ def test_status_after_the_demo_shows_each_account_and_kind(
         "  depot (Demo depot, regular)\n"
         "    holdings      last 2026-10-02 11:00, 3 days ago, 4 new, 0 duplicate, "
         "snapshot as of 2026-09-30\n"
-        "    transactions  last 2026-10-02 11:00, 3 days ago, 4 new, 3 duplicate\n"
-        "  pension (Demo, pension)\n"
-        "    holdings      last 2026-10-02 11:00, 3 days ago, 2 new, 0 duplicate, "
-        "snapshot as of 2026-06-30\n"
-        "    transactions  last 2026-10-02 11:00, 3 days ago, 3 new, 9 duplicate\n",
+        "    transactions  last 2026-10-02 11:00, 3 days ago, 4 new, 3 duplicate\n",
     )
     # What the instruments section says about the demo is tested with its overrides
     assert instruments.startswith("  ")
 
 
+def test_examplebroker_status_uses_its_own_installation(
+    root: Path,
+    example_loaded: LoadedSettings[Settings],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    give(
+        root,
+        SAMPLES / "examplebroker/transactions.csv",
+        SAMPLES / "examplebroker/holdings.csv",
+        DEMO / "examplebroker/transactions.csv",
+        DEMO / "examplebroker/holdings.csv",
+    )
+    assert run(example_loaded).succeeded
+
+    code, output = status(example_loaded, monkeypatch, capsys)
+    imports, _, _ = output.partition("Instruments\n")
+    assert (code, imports) == (
+        0,
+        "Imports\n"
+        "  pension (Demo, pension)\n"
+        "    holdings      last 2026-10-02 11:00, 3 days ago, 2 new, 0 duplicate, "
+        "snapshot as of 2026-06-30\n"
+        "    transactions  last 2026-10-02 11:00, 3 days ago, 3 new, 9 duplicate\n",
+    )
+
+
 # SC-001, REQ-018: the demo and the samples resolve completely with the demo overrides
 
 
-def test_the_demo_resolves_with_no_unresolved_source_and_a_sleeve_for_every_holding(
+def test_the_nordnet_demo_resolves_with_no_gaps_or_unused_overrides(
     root: Path,
     loaded: LoadedSettings[Settings],
     monkeypatch: pytest.MonkeyPatch,
@@ -310,10 +373,6 @@ def test_the_demo_resolves_with_no_unresolved_source_and_a_sleeve_for_every_hold
         DEMO / "nordnet/transactions-2026-h1.csv",
         DEMO / "nordnet/transactions-2026-q2-q3.csv",
         DEMO / "nordnet/holdings.csv",
-        SAMPLES / "examplebroker/transactions.csv",
-        SAMPLES / "examplebroker/holdings.csv",
-        DEMO / "examplebroker/transactions.csv",
-        DEMO / "examplebroker/holdings.csv",
     )
     summary = run(loaded)
     assert summary.succeeded
@@ -327,10 +386,38 @@ def test_the_demo_resolves_with_no_unresolved_source_and_a_sleeve_for_every_hold
     assert "No sleeve" not in instruments
     assert "ETF without etf_kind" not in instruments
     assert "Overrides that match nothing" not in instruments
-    assert instruments.startswith("  6 held, 0 on the watchlist, 0 benchmarks")
+    assert instruments.startswith("  4 held, 0 on the watchlist, 0 benchmarks")
 
 
-def test_the_demo_alone_imports_with_nothing_held_back(
+def test_examplebroker_samples_resolve_in_their_own_installation(
+    root: Path,
+    example_loaded: LoadedSettings[Settings],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    give(
+        root,
+        SAMPLES / "examplebroker/transactions.csv",
+        SAMPLES / "examplebroker/holdings.csv",
+        DEMO / "examplebroker/transactions.csv",
+        DEMO / "examplebroker/holdings.csv",
+    )
+    summary = run(example_loaded)
+    assert summary.succeeded
+    assert summary.instruments is not None
+    code, output = status(example_loaded, monkeypatch, capsys)
+    assert summary.instruments.unresolved == 0
+
+    _, _, instruments = output.partition("Instruments\n")
+    assert code == 0
+    assert "Unresolved" not in instruments
+    assert "No sleeve" not in instruments
+    assert "ETF without etf_kind" not in instruments
+    assert "Overrides that match nothing" not in instruments
+    assert instruments.startswith("  2 held, 0 on the watchlist, 0 benchmarks")
+
+
+def test_the_nordnet_demo_alone_imports_with_nothing_held_back(
     root: Path, loaded: LoadedSettings[Settings]
 ) -> None:
     """Spec 011, SC-006: the demo has no ISIN gap, so no file of it is held."""
@@ -339,13 +426,27 @@ def test_the_demo_alone_imports_with_nothing_held_back(
         DEMO / "nordnet/transactions-2026-h1.csv",
         DEMO / "nordnet/transactions-2026-q2-q3.csv",
         DEMO / "nordnet/holdings.csv",
-        DEMO / "examplebroker/transactions.csv",
-        DEMO / "examplebroker/holdings.csv",
     )
 
     summary = run(loaded)
 
-    assert [o.outcome for o in summary.outcomes] == [Outcome.IMPORTED] * 5
+    assert [o.outcome for o in summary.outcomes] == [Outcome.IMPORTED] * 3
+    assert summary.count(Outcome.HELD) == 0
+    assert all(o.isin_gaps == () for o in summary.outcomes)
+
+
+def test_examplebroker_demo_alone_imports_with_nothing_held_back(
+    root: Path, example_loaded: LoadedSettings[Settings]
+) -> None:
+    give(
+        root,
+        DEMO / "examplebroker/transactions.csv",
+        DEMO / "examplebroker/holdings.csv",
+    )
+
+    summary = run(example_loaded)
+
+    assert [o.outcome for o in summary.outcomes] == [Outcome.IMPORTED] * 2
     assert summary.count(Outcome.HELD) == 0
     assert all(o.isin_gaps == () for o in summary.outcomes)
 

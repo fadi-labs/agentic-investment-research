@@ -35,7 +35,14 @@ IDENTITY = {
     "AIR_MODELS__TENANT_ID": "fake-tenant",
     "AIR_MODELS__CERTIFICATE_PATH": "/fake/cert.pem",
 }
+
+
 # The texts of slice 5's contract
+@pytest.fixture(autouse=True)
+def configured_root(valid_settings_files: Path) -> Path:
+    return valid_settings_files
+
+
 DATABASE_TEXTS: dict[DatabaseFailure, str] = {
     "not_set": "The database user name or password is not set. Set "
     "AIR_DATABASE__USER and AIR_DATABASE__PASSWORD, for example in .env.",

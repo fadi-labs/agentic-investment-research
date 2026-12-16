@@ -29,12 +29,13 @@ from tests.integration.test_demo_portfolio import (  # noqa: F401
     DEMO,
     NOW,
     confirm,
+    example_loaded,
     give,
     loaded,
     run,
     status,
 )
-from tests.integration.test_reconciliation import imported  # noqa: F401
+from tests.integration.test_reconciliation import example_imported, imported  # noqa: F401
 from tests.market_data_contract import PROVIDERS
 from tests.market_data_fakes import RecordingSleeper
 
@@ -62,6 +63,22 @@ def fetched(imported: LoadedSettings[Settings]) -> LoadedSettings[Settings]:  # 
     )
     assert summary.market_data is not None and not summary.market_data_failed
     return imported
+
+
+@pytest.fixture
+def example_fetched(
+    example_imported: LoadedSettings[Settings],  # noqa: F811
+) -> LoadedSettings[Settings]:
+    """The separate example-broker demo with its recorded prices and rates."""
+    summary = composition.run_import(
+        example_imported,
+        confirm,
+        FrozenClock(NOW),
+        transport=ReplayProviderTransport(PROVIDERS / "demo"),
+        sleeper=RecordingSleeper(),
+    )
+    assert summary.market_data is not None and not summary.market_data_failed
+    return example_imported
 
 
 def status_at(
@@ -158,12 +175,8 @@ def test_the_demo_portfolio_is_valued_with_weights_that_add_up_to_100(
     assert section.startswith(
         "Portfolio valuation (base DKK, valued 2026-10-02; not a tax calculation)\n"
     )
-    assert "(6 holdings)" in section
-    # The reconciliation flags the planted difference of the example broker
-    assert (
-        "Values rest on the rebuilt positions; the reconciliation flags 1 holding\n"
-        in section
-    )
+    assert "(4 holdings)" in section
+    assert "the reconciliation flags 0 holdings" in section
     assert "  Cash (outside the portfolio value and the weights)\n" in section
     for prefix in (
         "  Exposure by currency",
@@ -176,7 +189,7 @@ def test_the_demo_portfolio_is_valued_with_weights_that_add_up_to_100(
         Decimal(m)
         for m in re.findall(r"^      value .* weight (\d+\.\d\d)%", section, re.M)
     ]
-    assert len(weights) == 6 and sum(weights) == 100
+    assert len(weights) == 4 and sum(weights) == 100
     assert "-0.00" not in section
 
 
@@ -193,12 +206,21 @@ def test_a_provider_price_in_usd_is_converted_at_the_stored_rate(
         "  rate 6.8123 (frankfurter, 2026-10-01, fresh)\n"
         "      value 2,175.00 USD = 14,816.75 DKK  weight "
     ) in section
-    # 20 x 88.40 USD = 1,768.00 USD, and x 6.8123 = 12,044.1464 DKK
-    assert "      value 1,768.00 USD = 12,044.15 DKK  weight " in section
     # A DKK instrument has a provider price and no rate
     assert (
         '    "Synthetic Shipping A/S"  40  price 560.00 DKK (eodhd, 2026-10-01, fresh)\n'
     ) in section
+
+
+def test_examplebroker_provider_price_uses_its_own_installation(
+    example_fetched: LoadedSettings[Settings],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    section = status_at(example_fetched, monkeypatch, capsys, NOW)
+
+    # 20 x 88.40 USD = 1,768.00 USD, and x 6.8123 = 12,044.1464 DKK
+    assert "      value 1,768.00 USD = 12,044.15 DKK  weight " in section
 
 
 def test_holdings_export_prices_are_labelled_and_stale_values_are_counted(
@@ -208,9 +230,10 @@ def test_holdings_export_prices_are_labelled_and_stale_values_are_counted(
 ) -> None:
     fresh = status_at(fetched, monkeypatch, capsys, NOW)
 
-    # The bond fund has no provider price: its snapshot price of June 30 is labelled
-    assert "(holdings_export, 2026-06-30, stale)" in fresh
-    assert "  1 value is stale\n" in fresh
+    # The Europe ETF has no provider price: its one-session-old snapshot is still fresh
+    # on Friday morning, within the configured maximum data age.
+    assert "(holdings_export, 2026-09-30, fresh)" in fresh
+    assert "  1 value is stale\n" not in fresh
 
     # Wednesday of the next week: three sessions have closed since the recorded close, so
     # every price and rate is past `max_data_age_trading_days` (1)
@@ -219,11 +242,23 @@ def test_holdings_export_prices_are_labelled_and_stale_values_are_counted(
     )
 
     stale = [x for x in later.splitlines() if x.endswith("  stale") and "weight" in x]
-    assert len(stale) == 6
+    assert len(stale) == 4
     assert "(eodhd, 2026-10-01, stale)" in later
     assert "rate 6.8123 (frankfurter, 2026-10-01, stale)" in later
-    # Six holdings and the EUR cash balance rest on a stale value
-    assert "  7 values are stale\n" in later
+    # The Nordnet-only demo has four stale holdings; FX rates are not counted separately.
+    assert "  4 values are stale\n" in later
+
+
+def test_examplebroker_snapshot_price_is_stale_in_its_own_installation(
+    example_fetched: LoadedSettings[Settings],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fresh = status_at(example_fetched, monkeypatch, capsys, NOW)
+
+    # The bond fund has no provider price: its snapshot price of June 30 is labelled
+    assert "(holdings_export, 2026-06-30, stale)" in fresh
+    assert "  1 value is stale\n" in fresh
 
 
 def test_a_missing_rate_is_listed_to_fix_and_the_values_stay_unavailable(
@@ -239,6 +274,23 @@ def test_a_missing_rate_is_listed_to_fix_and_the_values_stay_unavailable(
     assert code == 0
     assert "unavailable (fx_rate_missing)" in section
     assert "incomplete: " in section
+    to_fix = section.partition("  To fix\n")[2]
+    assert '"Synthetic Software Inc"  fx_rate_missing\n' in to_fix
+    assert "no USD/DKK rate on or before 2026-10-05; `import` fetches rates\n" in to_fix
+
+
+def test_examplebroker_missing_rate_is_listed_in_its_own_installation(
+    example_imported: LoadedSettings[Settings],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    store_market_data(example_imported, rates=False)
+
+    code, output = status(example_imported, monkeypatch, capsys)
+
+    section = section_of(output)
+    assert code == 0
+    assert "unavailable (fx_rate_missing)" in section
     to_fix = section.partition("  To fix\n")[2]
     assert '"Synthetic Motors Inc"  fx_rate_missing\n' in to_fix
     assert "no USD/DKK rate on or before 2026-10-05; `import` fetches rates\n" in to_fix

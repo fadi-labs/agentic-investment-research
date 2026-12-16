@@ -274,6 +274,8 @@ class PortfolioSettings(SettingsModel):
     @field_validator("accounts")
     @classmethod
     def _unique_account_ids(cls, value: list[AccountSettings]) -> list[AccountSettings]:
+        if len(value) != 1:
+            raise PydanticCustomError("one_account", "must have exactly one account")
         if len({account.id for account in value}) < len(value):
             raise PydanticCustomError("duplicate", "must not repeat an id")
         # Several accounts per broker are not supported yet (decision-log row 8)
@@ -585,7 +587,7 @@ class LookupLink(SettingsModel):
 
 
 class BrokersSettings(SettingsModel):
-    enabled: Unique[Text]
+    enabled: list[Text]
     mappings_folder: Text
     import_folder: Text
     processed_folder: Text
@@ -595,6 +597,13 @@ class BrokersSettings(SettingsModel):
     lookup_links: Annotated[list[LookupLink], AfterValidator(_few_links)]
     # The key of the hash that replaces account numbers on import
     account_hash_key: Annotated[SecretStr, AfterValidator(_hash_key)] | None = None
+
+    @field_validator("enabled")
+    @classmethod
+    def _exactly_one_enabled(cls, value: list[str]) -> list[str]:
+        if len(value) != 1:
+            raise PydanticCustomError("one_broker", "must have exactly one broker")
+        return value
 
 
 class PricesSettings(SettingsModel):
@@ -1236,6 +1245,16 @@ class Settings(SettingsModel):
     logging: LoggingSettings
     retention: RetentionSettings
     database: DatabaseSettings
+
+    @model_validator(mode="after")
+    def _account_uses_the_enabled_broker(self) -> "Settings":
+        if self.portfolio.accounts[0].broker != self.brokers.enabled[0]:
+            raise PydanticCustomError(
+                "cross_conflict",
+                "must use the enabled broker",
+                {"at": [["portfolio", "accounts"]], "other": "brokers.enabled"},
+            )
+        return self
 
     @model_validator(mode="after")
     def _types_are_instrument_types(self) -> "Settings":

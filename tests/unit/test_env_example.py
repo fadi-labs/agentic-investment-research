@@ -13,6 +13,13 @@ from agentic_investment_research.infrastructure.settings.loader import load
 EXAMPLE = Path(__file__).parents[2] / ".env.example"
 
 
+def test_unchanged_copy_changes_nothing(root: Path, valid_settings_files: Path) -> None:
+    before = load(Settings, root, {})
+    shutil.copy(EXAMPLE, root / ".env")
+
+    assert load(Settings, root, {}) == before
+
+
 def test_lists_every_environment_only_variable_without_a_value() -> None:
     secrets = [
         f"AIR_{area}__{key}".upper()
@@ -28,13 +35,6 @@ def test_lists_every_environment_only_variable_without_a_value() -> None:
 
     assert sorted(assignments) == sorted(f"{n}=" for n in ["AIR_PROFILE", *secrets])
     assert set(dotenv_values(EXAMPLE).values()) == {""}
-
-
-def test_unchanged_copy_changes_nothing(root: Path) -> None:
-    before = load(Settings, root, {})
-    shutil.copy(EXAMPLE, root / ".env")
-
-    assert load(Settings, root, {}) == before
 
 
 def test_first_comment_explains_how_to_use_it() -> None:

@@ -32,6 +32,19 @@ def isolated(
     for name in list(os.environ):
         if name.upper().startswith(("AIR_", "PG")):
             monkeypatch.delenv(name)
+    monkeypatch.setenv(
+        "AIR_PORTFOLIO__ACCOUNTS",
+        json.dumps(
+            [
+                {
+                    "id": "main",
+                    "broker": "nordnet",
+                    "type": "regular",
+                    "label": "Synthetic",
+                }
+            ]
+        ),
+    )
 
 
 def use(settings: DatabaseSettings, monkeypatch: pytest.MonkeyPatch) -> None:

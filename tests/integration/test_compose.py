@@ -51,7 +51,10 @@ def test_database_starts_keeps_its_data_and_is_only_local(
         f"AIR_DATABASE__PORT={port}\n",
         encoding="utf-8",
     )
-    loaded = load(Settings, project, {})
+    account = (
+        '{"id": "main", "broker": "nordnet", "type": "regular", "label": "Synthetic"}'
+    )
+    loaded = load(Settings, project, {"AIR_PORTFOLIO__ACCOUNTS": f"[{account}]"})
     assert loaded.settings.database.port == port
 
     started = compose("up", "--wait", "postgres")

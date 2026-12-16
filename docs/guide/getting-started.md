@@ -25,6 +25,18 @@ AIR_DATABASE__PASSWORD='choose-a-long-password'
 
 Also in `.env`, set the key that replaces your broker account number by a hash when exports are read. See [broker mappings](importing.md#broker-mappings) for how to create it, and keep it: it must never change.
 
+Before running `health` or any other command that loads settings, configure exactly one account for the one enabled broker. With the shipped Nordnet broker, create `config/local/portfolio.yaml` and replace the synthetic placeholders with your own account details:
+
+```yaml
+accounts:
+  - id: your-account-id
+    broker: nordnet
+    type: regular
+    label: Your account label
+```
+
+The shipped `accounts: []` is a template, not a runnable configuration. Zero or multiple accounts, zero or multiple enabled brokers, and an account whose `broker` does not match the enabled broker stop the command before it does any other work. `--help` remains available without valid settings.
+
 Install the git hook that refuses to commit a real broker export, once per clone:
 
 ```shell
@@ -103,7 +115,7 @@ Docker Compose runs PostgreSQL and the app container. The app container runs one
 `docker compose up` shows only the app's output, and returns when the app exits. Read its last line: `app-1 exited with code 0` means `health` passed, and any other code means it failed. `docker compose up` itself exits 0 either way. `docker compose run --rm app health` returns the real exit code.
 
 - **Profile.** The app container uses `prod`, with its own database `research`, unless `AIR_PROFILE` in `.env` names another profile. Write a plain name, such as `AIR_PROFILE=demo`. Docker Compose reads `AIR_PROFILE=# demo` as the text `# demo`, which is an unknown profile.
-- **Settings.** The container reads `.env` and the whole `config/` folder from your machine, read-only, so your own `config/local/` applies there too. It also starts without `config/local/`.
+- **Settings.** The container reads `.env` and the whole `config/` folder from your machine, read-only, so your own `config/local/` applies there too. The image itself has no `config/local/`; supply the required one-account configuration in your mounted settings or in `.env`.
 - **Database address.** Docker Compose sets the database host and port of the app container, whatever `.env` says. `AIR_DATABASE__PORT` in `.env` changes only the port on your machine.
 - **Files.** The container cannot write files, and runs as a user without root rights.
 - **What the image leaves out.** It holds only the installed app and the default `config/`. It never contains `.env` or other `.env.*` files, `data/`, `config/local/`, certificates or keys (`*.pem`, `*.pfx`, `*.key`), the tests, the docs or the git history. `.dockerignore` lists what may go in, so a new file stays out unless it is added there. The image is never published.

@@ -18,6 +18,8 @@ precedence, validation, and environment-variable syntax.
 | `accounts` | One user-defined account, for the enabled broker; its ID is a short name, not the broker account number. | `[]` |
 | `sleeve_rules` | Default sleeve by instrument type. | `{broad_etf: core, stock: core_stock}` |
 
+The shipped `accounts: []` is a template, not a runnable configuration. Before the first command that loads settings, put exactly one account in `config/local/portfolio.yaml`, with its `broker` equal to the one entry in `brokers.enabled`. Empty or multiple accounts fail with `must have exactly one account`; a broker mismatch fails with `must use the enabled broker`. Empty, multiple or duplicate enabled brokers fail with `must have exactly one broker`.
+
 ### `policy.yaml`
 
 | Setting | Description | Default |

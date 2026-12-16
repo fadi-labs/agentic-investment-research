@@ -33,6 +33,7 @@ from tests.integration.test_demo_portfolio import (  # noqa: F401
     DEMO,
     NOW,
     SAMPLES,
+    example_loaded,
     give,
     loaded,
     run,
@@ -52,54 +53,69 @@ def imported(
         DEMO / "nordnet/transactions-2026-h1.csv",
         DEMO / "nordnet/transactions-2026-q2-q3.csv",
         DEMO / "nordnet/holdings.csv",
-        DEMO / "examplebroker/transactions.csv",
-        DEMO / "examplebroker/holdings.csv",
     )
     assert run(loaded).succeeded
     return loaded
 
 
-def test_demo_portfolio_flags_only_the_planted_difference(
+@pytest.fixture
+def example_imported(
+    root: Path,
+    example_loaded: LoadedSettings[Settings],  # noqa: F811
+) -> LoadedSettings[Settings]:
+    give(
+        root,
+        DEMO / "examplebroker/transactions.csv",
+        DEMO / "examplebroker/holdings.csv",
+    )
+    assert run(example_loaded).succeeded
+    return example_loaded
+
+
+def test_nordnet_demo_portfolio_has_no_planted_difference(
     imported: LoadedSettings[Settings],
 ) -> None:
     reader = PostgresPositionsReader(imported.settings.database)
     config = PositionsConfig.from_settings(imported.settings)
-    found = {}
-    for broker in ("nordnet", "examplebroker"):
-        rebuilt = rebuild_account(reader, broker, config, date(2026, 10, 2))
-        reconciled = reconcile_account(
-            reader, broker, config, rebuilt, FrozenClock(NOW)
-        )
-        assert isinstance(reconciled, Reconciliation), broker
-        found[broker] = (rebuilt, reconciled)
+    rebuilt = rebuild_account(reader, "nordnet", config, date(2026, 10, 2))
+    reconciled = reconcile_account(reader, "nordnet", config, rebuilt, FrozenClock(NOW))
 
-    flagged = [
-        (broker, line.instrument.isin if line.instrument else None, line.flag, line)
-        for broker, (_, reconciled) in found.items()
-        for line in reconciled.lines
-        if line.flag is not ReconcileFlag.MATCH
-    ]
-    assert [(b, i, f) for b, i, f, _ in flagged] == [
-        ("examplebroker", MOTORS_ISIN, ReconcileFlag.QUANTITY_DIFFERENCE)
-    ]
-    motors = flagged[0][3]
-    assert (motors.rebuilt_quantity, motors.snapshot_quantity) == (20, 25)
-    assert motors.quantity_difference == -5
-    # the Merger row is not applied; the cancelled index ETF purchase is paired
-    listed = {
-        broker: [(n.reason, n.trade_date) for n in rebuilt.not_applied]
-        for broker, (rebuilt, _) in found.items()
-    }
-    assert [r for r, _ in listed["examplebroker"]] == [NotAppliedReason.UNCLASSIFIED]
+    assert isinstance(reconciled, Reconciliation)
+    assert all(line.flag is ReconcileFlag.MATCH for line in reconciled.lines)
+    # The cancelled index ETF purchase is paired.
     assert all(
-        r
+        n.reason
         not in (
             NotAppliedReason.UNPAIRED_CANCELLATION,
             NotAppliedReason.UNPAIRED_REVERSAL,
         )
-        for rows in listed.values()
-        for r, _ in rows
+        for n in rebuilt.not_applied
     )
+
+
+def test_examplebroker_demo_flags_only_the_planted_difference(
+    example_imported: LoadedSettings[Settings],
+) -> None:
+    reader = PostgresPositionsReader(example_imported.settings.database)
+    config = PositionsConfig.from_settings(example_imported.settings)
+    rebuilt = rebuild_account(reader, "examplebroker", config, date(2026, 10, 2))
+    reconciled = reconcile_account(
+        reader, "examplebroker", config, rebuilt, FrozenClock(NOW)
+    )
+
+    assert isinstance(reconciled, Reconciliation)
+    flagged = [
+        line for line in reconciled.lines if line.flag is not ReconcileFlag.MATCH
+    ]
+    assert [
+        (line.instrument.isin if line.instrument else None, line.flag)
+        for line in flagged
+    ] == [(MOTORS_ISIN, ReconcileFlag.QUANTITY_DIFFERENCE)]
+    (motors,) = flagged
+    assert (motors.rebuilt_quantity, motors.snapshot_quantity) == (20, 25)
+    assert motors.quantity_difference == -5
+    # The Merger row is not applied.
+    assert [n.reason for n in rebuilt.not_applied] == [NotAppliedReason.UNCLASSIFIED]
 
 
 def test_an_account_that_was_never_imported_has_no_snapshot(
@@ -118,7 +134,7 @@ def test_an_account_that_was_never_imported_has_no_snapshot(
 # `status` (US7)
 
 
-def test_status_on_the_demo_portfolio_prints_a_result_for_each_account(
+def test_status_on_the_nordnet_demo_prints_its_reconciliation(
     imported: LoadedSettings[Settings],
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -127,10 +143,23 @@ def test_status_on_the_demo_portfolio_prints_a_result_for_each_account(
 
     _, _, section = output.partition("Positions and reconciliation")
     section = section.partition("Portfolio valuation")[0]
-    print(section)
     assert code == 0
     assert section.startswith(" (cost basis: average; not a tax calculation)\n")
     assert "  Demo depot (nordnet)  reconciled with holdings of 2026-09-30\n" in section
+    assert "quantity_difference" not in section
+    assert "To fix" not in section
+
+
+def test_examplebroker_status_prints_its_planted_difference(
+    example_imported: LoadedSettings[Settings],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code, output = status(example_imported, monkeypatch, capsys)
+
+    _, _, section = output.partition("Positions and reconciliation")
+    section = section.partition("Portfolio valuation")[0]
+    assert code == 0
     assert "  Demo (examplebroker)  reconciled with holdings of 2026-06-30\n" in section
     assert section.count("quantity_difference") == 1
     assert "rebuilt 20  holdings 25  difference -5" in section
@@ -210,12 +239,12 @@ def test_the_split_with_redemption_is_listed_to_fix_until_an_entry_is_given(
     assert "matches no event" not in after
 
 
-def test_status_report_on_the_demo_portfolio_writes_every_section(
-    imported: LoadedSettings[Settings],
+def test_status_report_on_the_examplebroker_demo_writes_every_section(
+    example_imported: LoadedSettings[Settings],
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    code, _ = status(imported, monkeypatch, capsys)
+    code, _ = status(example_imported, monkeypatch, capsys)
     monkeypatch.setattr(
         "sys.argv", ["agentic-investment-research", "status", "--report"]
     )

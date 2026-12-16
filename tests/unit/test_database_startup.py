@@ -29,6 +29,11 @@ UNREACHABLE = (
 
 
 @pytest.fixture(autouse=True)
+def configured_root(valid_settings_files: Path) -> Path:
+    return valid_settings_files
+
+
+@pytest.fixture(autouse=True)
 def isolated(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(root)
     for name in list(os.environ):

@@ -45,7 +45,7 @@ Accepted values and the rules between settings are in `specs/002-typed-settings/
 | --- | --- |
 | `base_currency` | DKK |
 | `currencies` | [DKK, USD, EUR] |
-| `accounts` | list of {id, broker, type, label}; type examples: regular, tax-advantaged, pension. Exactly one account, with the broker that is enabled in `brokers.enabled`; a second account fails with a message that names the limit (`must have exactly one account`, enforced from spec NNN). The `id` can be renamed later without losing the imported history |
+| `accounts` | list of {id, broker, type, label}; type examples: regular, tax-advantaged, pension. Exactly one account, whose `broker` equals the one entry in `brokers.enabled`. Empty or multiple entries fail with `must have exactly one account`; a mismatch fails with `must use the enabled broker`. The shipped empty list is a template: configure one account before the first command that loads settings. The `id` can be renamed later without losing the imported history |
 | `sleeve_rules` | map of instrument or tag to sleeve (core, core_stock, opportunity); default `{broad_etf: core, stock: core_stock}`. Keys are tried in this order for a held instrument: its ISIN (checked like any ISIN), its tags, then its type key (`stock`, `broad_etf` or `narrow_etf`). The first match decides; tags that map to different sleeves, or no match, give no sleeve and are listed by `status` |
 
 ### `policy.yaml`
@@ -104,7 +104,7 @@ The fraction of the original line's cost that goes to the shares of one split wi
 
 | Setting | Default |
 | --- | --- |
-| `enabled` | [nordnet]. Exactly one broker (enforced from spec NNN) |
+| `enabled` | [nordnet]. Exactly one broker; empty, multiple or duplicate entries fail with `must have exactly one broker` |
 | `mappings_folder` | config/brokers (one mapping file per broker, below) |
 | `import_folder` | data/imports |
 | `processed_folder` | data/imports/processed |

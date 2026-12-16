@@ -11,6 +11,8 @@ How to get your broker's exports into the app, check them with `status` and fix 
       - {id: depot, broker: nordnet, type: regular, label: Nordnet depot}
     ```
 
+   This account is required before the first command that loads settings: the shipped empty list is only a template. Empty or multiple accounts fail with `must have exactly one account`, and an account whose broker differs from the one enabled broker fails with `must use the enabled broker`.
+
 2. Set the [account hash key](#account-hash-key) in `.env`.
 3. Export the holdings and transactions files from your broker and save them in `data/imports/`. The folder is created on the first import. In Nordnet they are two separate CSV exports, one for holdings and one for transactions.
 

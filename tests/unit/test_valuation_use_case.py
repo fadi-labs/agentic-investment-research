@@ -62,6 +62,10 @@ DKK = "DKK"
 D = day("2026-12-10")  # the snapshot date of the examples: Thursday
 ACCOUNTS = [
     AccountSettings(id="depot", broker="nordnet", type="regular", label="Demo depot"),
+]
+# Lower-level valuation behavior remains general across accounts and brokers.
+GENERAL_ACCOUNTS = [
+    *ACCOUNTS,
     AccountSettings(
         id="pension", broker="examplebroker", type="pension", label="Pension"
     ),
@@ -186,6 +190,7 @@ def status_of(
     *,
     now: datetime = NOW,
     flagged: int | None = 0,
+    accounts: Sequence[AccountSettings] = ACCOUNTS,
     mappings: Sequence[str] = ("nordnet",),
     **edits: Any,
 ) -> ValuationStatus:
@@ -194,7 +199,7 @@ def status_of(
     clock = Clock(now)
     rebuilds = rebuild_accounts(
         memory,
-        ACCOUNTS,
+        accounts,
         [loaded_mapping(name) for name in mappings],
         PositionsConfig.from_settings(settings),
         clock.now().astimezone(config.zone).date(),
@@ -315,7 +320,12 @@ def test_a_snapshot_price_of_an_account_that_does_not_hold_it_is_not_used(
         snapshots={"examplebroker": [snapshot(p, "B", "54", "2026-12-10")]},
     )
 
-    found = status_of(documented, memory, mappings=("nordnet", "examplebroker"))
+    found = status_of(
+        documented,
+        memory,
+        accounts=GENERAL_ACCOUNTS,
+        mappings=("nordnet", "examplebroker"),
+    )
 
     assert holding(found, p, "B").price == Missing(ValuationReason.PRICE_MISSING)
 
@@ -349,7 +359,12 @@ def test_two_accounts_snapshot_prices_on_different_dates_give_the_newer(
         },
     )
 
-    found = status_of(documented, memory, mappings=("nordnet", "examplebroker"))
+    found = status_of(
+        documented,
+        memory,
+        accounts=GENERAL_ACCOUNTS,
+        mappings=("nordnet", "examplebroker"),
+    )
 
     b = holding(found, p, "B")
     assert b.price == PriceUsed(
@@ -445,7 +460,12 @@ def test_us7_as2_cash_per_account_and_currency_is_converted_at_todays_rate(
     ]
     memory = world(p, ledgers={"nordnet": p.entries, "examplebroker": deposits})
 
-    found = status_of(documented, memory, mappings=("nordnet", "examplebroker"))
+    found = status_of(
+        documented,
+        memory,
+        accounts=GENERAL_ACCOUNTS,
+        mappings=("nordnet", "examplebroker"),
+    )
 
     assert found.valuation is not None
     lines = {(c.account_id, c.balance.currency): c for c in found.valuation.cash}
@@ -469,6 +489,7 @@ def test_cash_without_a_rate_is_unavailable(
     found = status_of(
         documented,
         memory,
+        accounts=GENERAL_ACCOUNTS,
         mappings=("nordnet", "examplebroker"),
         portfolio__currencies=["DKK", "USD", "EUR", "SEK"],
     )
@@ -487,7 +508,12 @@ def test_a_balance_of_zero_is_not_a_cash_line(
     ]
     memory = world(p, ledgers={"nordnet": p.entries, "examplebroker": rows})
 
-    found = status_of(documented, memory, mappings=("nordnet", "examplebroker"))
+    found = status_of(
+        documented,
+        memory,
+        accounts=GENERAL_ACCOUNTS,
+        mappings=("nordnet", "examplebroker"),
+    )
 
     assert found.valuation is not None
     assert [c.balance.currency for c in found.valuation.cash] == [DKK]
@@ -889,6 +915,7 @@ def test_an_unavailable_cash_balance_is_listed_without_a_holding(
     found = status_of(
         documented,
         memory,
+        accounts=GENERAL_ACCOUNTS,
         mappings=("nordnet", "examplebroker"),
         portfolio__currencies=["DKK", "USD", "EUR", "SEK"],
     )
