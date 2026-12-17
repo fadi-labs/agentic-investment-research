@@ -37,7 +37,7 @@
 
 ## Settings catalogue (defaults)
 
-Accepted values and the rules between settings are in `specs/002-typed-settings/spec.md` and `specs/003-settings-catalogue/spec.md`, except where this page differs: ADR-0018 removed the `schedule` and `notifications` areas and changed a few settings (settings version 4). Slice 5 added `database.yaml` (settings version 5; `specs/005-database-migrations/spec.md`). Spec 008 added `brokers.account_hash_key` and the broker mapping files (settings version 6; `specs/008-broker-mapping-files/spec.md`). Spec 010 added `instrument_overrides.yaml`, the new watchlist and benchmark fields and the `markets` key of the broker mappings (settings version 7; `specs/010-instrument-resolution/contracts/settings.md`). Spec 011 added `brokers.lookup_links` and the log field `isin_gaps` (settings version 8; `specs/011-strict-isin-import/contracts/settings.md`). Spec 012 added `providers.fx_calendar`, the `symbols` key of override entries and the market data log fields (settings version 9; `specs/012-prices-fx/contracts/settings.md`). Spec 015 added `cost_allocations.yaml` and the reconciliation log fields (settings version 10; `specs/015-ledger-rebuild-cost-basis/contracts/settings.md`). Spec 016 added the valuation log fields (settings version 11; `specs/016-valuation-exposure-concentration/contracts/settings.md`). Fee-basis reconciliation in broker mappings is settings version 12.
+Accepted values and the rules between settings are in `specs/002-typed-settings/spec.md` and `specs/003-settings-catalogue/spec.md`, except where this page differs: ADR-0018 removed the `schedule` and `notifications` areas and changed a few settings (settings version 4). Slice 5 added `database.yaml` (settings version 5; `specs/005-database-migrations/spec.md`). Spec 008 added `brokers.account_hash_key` and the broker mapping files (settings version 6; `specs/008-broker-mapping-files/spec.md`). Spec 010 added `instrument_overrides.yaml`, the new watchlist and benchmark fields and the `markets` key of the broker mappings (settings version 7; `specs/010-instrument-resolution/contracts/settings.md`). Spec 011 added `brokers.lookup_links` and the log field `isin_gaps` (settings version 8; `specs/011-strict-isin-import/contracts/settings.md`). Spec 012 added `providers.fx_calendar`, the `symbols` key of override entries and the market data log fields (settings version 9; `specs/012-prices-fx/contracts/settings.md`). Spec 015 added `cost_allocations.yaml` and the reconciliation log fields (settings version 10; `specs/015-ledger-rebuild-cost-basis/contracts/settings.md`). Spec 016 added the valuation log fields (settings version 11; `specs/016-valuation-exposure-concentration/contracts/settings.md`). Fee-basis reconciliation in broker mappings is settings version 12. Spec 021 added `technicals.structure` (settings version 13; `specs/021-market-structure-levels/contracts/settings.md`).
 
 ### `portfolio.yaml`
 
@@ -216,7 +216,21 @@ Every key not marked optional is required, and unknown keys are errors. Position
 | `paper_trade.stop_atr_multiple` | 2.0 |
 | `paper_trade.target_atr_multiple` | 3.0 |
 
-Phase 2 slice 10 adds `structure` settings for swing confirmation, market-state and range detection, and support/resistance zones, including touch and strength rules. The slice spec fixes their exact keys and defaults. Every definition, threshold and tolerance is a setting, never hard-coded.
+Market structure (Phase 2, slice 11; definitions in `specs/021-market-structure-levels/spec.md`) is set under `structure`. Every definition, threshold and tolerance is a setting, never hard-coded. Percentages are in percent. Start-up fails, naming the keys, when a count is below 1 (`range.min_touches`, `zones.min_touches` and `zones.strong.min_touches` below 2), a percentage is negative, `min_sessions` is below `swing.left_bars + swing.right_bars + 1` or above `history_days`, or `zones.strong.min_touches` is below `zones.min_touches`.
+
+| Setting | Default |
+| --- | --- |
+| `structure.min_sessions` | 60 (fewest sessions for any result) |
+| `structure.swing.left_bars` | 5 (sessions before a swing point that it must exceed) |
+| `structure.swing.right_bars` | 5 (sessions after it that confirm it) |
+| `structure.swing.equal_tolerance_pct` | 1.0 (two prices this close count as equal) |
+| `structure.state.swing_comparisons` | 1 (newest high and low comparisons that must all agree for a trend) |
+| `structure.range.min_touches` | 2 (equal swing highs, and equal swing lows, that make a range) |
+| `structure.range.min_width_pct` | 3.0 (narrowest band that is a range) |
+| `structure.zones.width_pct` | 1.5 (widest a zone may be, from its lowest price) |
+| `structure.zones.min_touches` | 2 (fewest swing points that make a zone) |
+| `structure.zones.strong.min_touches` | 3 |
+| `structure.zones.strong.max_age_sessions` | 120 (newest touch of a strong zone is at most this old) |
 
 ### `analytics.yaml`
 
@@ -341,10 +355,10 @@ These settings can only narrow what is sent; fields outside the allowlist in brd
 | `provider` | `twelvedata`, `eodhd`, `frankfurter` or `holdings_export`: the source of a market data event | |
 | `reason` | The reason of a failed or skipped request, from a fixed list in code (`timeout`, `rate_limit`, `no_api_key` and so on) | |
 | `attempt`, `requests`, `fetched`, `unchanged`, `not_fetched`, `failed` | Whole numbers, 0 to 1,000,000: the attempt number of a request (`market_data_request`, DEBUG) and the counts of one source in one update (`market_data_updated`). Never a symbol, ISIN, name, price or address | |
-| `backfilled`, `extended`, `pending`, `split_lists`, `splits_signalled`, `computed`, `unavailable`, `already_stored` | Whole numbers, 0 to 1,000,000: the counts of one provider's histories (`price_history_updated`) and of the indicator values of one update (`indicators_computed`). Never a name, symbol, price, volume, split ratio or indicator value | |
+| `backfilled`, `extended`, `pending`, `split_lists`, `splits_signalled`, `computed`, `unavailable`, `already_stored` | Whole numbers, 0 to 1,000,000: the counts of one provider's histories (`price_history_updated`), of the indicator values of one update (`indicators_computed`) and of one provider's structure results (`structure_computed`). Never a name, symbol, price, volume, split ratio or indicator value | |
 | `error_type` | Class name of a real exception | |
 | `error_location` | Module and line number of the last step in the app's own code | |
 
-Settings are at version 12: spec 016 added the `holdings` and `stale` log fields at version 11, and fee-basis reconciliation added an optional broker-mapping rule at version 12. An older `logging.allowed_fields` list stays valid and simply leaves the two out.
+Settings are at version 13: spec 016 added the `holdings` and `stale` log fields at version 11, fee-basis reconciliation added an optional broker-mapping rule at version 12, and spec 021 added `technicals.structure` at version 13. An older `logging.allowed_fields` list stays valid and simply leaves the two out.
 
 Besides these fields, a trace has only its name, ids, start and end time, kind and status, a fixed service name, and the name, language and version of the tracing library.

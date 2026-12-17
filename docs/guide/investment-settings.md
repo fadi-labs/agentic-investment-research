@@ -157,6 +157,25 @@ indicators:
   relative_strength: {lookback_days: 63}
 ```
 
+`structure` in the same file sets how swing points, the market state and the support and resistance zones are found ([Market data](market-data.md#market-structure)). Percentages are in percent. These are the defaults:
+
+```yaml
+structure:
+  min_sessions: 60          # fewest sessions for any result
+  swing:
+    left_bars: 5            # sessions before a swing point that it must exceed
+    right_bars: 5           # sessions after it that confirm it
+    equal_tolerance_pct: 1.0
+  state: {swing_comparisons: 1}
+  range: {min_touches: 2, min_width_pct: 3.0}
+  zones:
+    width_pct: 1.5          # widest a zone may be, from its lowest price
+    min_touches: 2
+    strong: {min_touches: 3, max_age_sessions: 120}
+```
+
+A change takes effect on the next `import`: new results are stored, the old ones are kept, and no extra request is sent. Start-up fails if the values do not fit together, for example if `min_sessions` is above `history_days`.
+
 Free price plans limit the history you get ([Market data](market-data.md)). `triggers` and `paper_trade` in this file are not used yet.
 
 ## Investment rules

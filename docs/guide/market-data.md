@@ -50,7 +50,32 @@ The indicators are those in `technicals.indicators`: SMA, EMA, MACD, RSI, ATR, d
 | `no_benchmark` | Relative strength needs a benchmark, and none is chosen for the instrument's exchange | Set it under that exchange's code in `markets.benchmark_per_market` ([how](watchlist-and-benchmarks.md)) |
 | `benchmark_history` | The benchmark has too little history, or none because its exchange has no price provider | Wait for the backfill, or choose a benchmark on a routed market |
 
-Only splits are adjusted for, not dividends. Once a history is stored, keeping it current costs no request beyond the daily price, unless the provider's answer shows a new split; then the split list is fetched again. The values themselves are not shown yet: the research agents use them from Phase 3.
+Only splits are adjusted for, not dividends. Once a history is stored, keeping it current costs no request beyond the daily price, unless the provider's answer shows a new split; then the split list is fetched again. The indicator values themselves are not shown yet: the research agents use them from Phase 3.
+
+## Market structure
+
+After the indicators, each update works out, from the stored bars and split events and with no provider request, the swing highs and lows of each held, benchmark and watchlist instrument, its market state (`uptrend`, `downtrend`, `range` or `undetermined`) and its support and resistance zones. A swing point counts only once the sessions that confirm it have passed, so a later bar never changes an earlier result. Every definition and number is a setting ([Investment settings](investment-settings.md#price-history-and-indicators)).
+
+`import` counts the results per provider:
+
+```text
+Structure:
+  eodhd        9 computed, 3 unavailable
+```
+
+`status` has a `Market structure` section: each instrument's state with its as-of and confirmation dates, the band of a range, and each zone's band, number of touches, role (`support`, `resistance` or `at price`) and `strong` when the rule is met. A result older than `policy.max_data_age_trading_days` is marked `stale`. Swing points are stored but not listed.
+
+A result is never estimated. It is `unavailable` instead, with a reason:
+
+| Reason | Why | What to do |
+| --- | --- | --- |
+| `no_history`, `splits_pending` | As for the indicators above | As above |
+| `adjustment_off` | Structure needs split-adjusted prices and `technicals.use_adjusted_prices` is off | Turn it on |
+| `insufficient_history` | Fewer sessions than `technicals.structure.min_sessions` | Wait |
+| `missing_high_low` | A session in the window has no high or low | Wait until it leaves the window |
+| `insufficient_swings` | Too few swing highs or lows to name a market state; zones are still shown and swings are still stored | Wait |
+
+These are descriptions of past prices, not predictions or advice.
 
 ## Data usage
 
