@@ -29,6 +29,7 @@ from agentic_investment_research.domain.valuation import (
     Valuation,
     ValuationInput,
     display_weights,
+    group_exposures,
     round_percent,
     value_portfolio,
 )
@@ -66,6 +67,61 @@ def one(found: Valuation, p: PortfolioP, name: str) -> HoldingValue:
 
 def money(text: str, currency: str = DKK) -> Amount:
     return Amount(Decimal(text), currency)
+
+
+def test_isin_group_keeps_listings_and_sums_only_available_values(
+    p: PortfolioP,
+) -> None:
+    base = portfolio_p_input(p)
+    a, b = p.identities["A"], p.identities["B"]
+    joined = tuple(
+        replace(item, instrument=replace(item.instrument, isin=a.isin))
+        if item.instrument == b
+        else item
+        for item in base.holdings
+    )
+    found = value_portfolio(replace(base, holdings=joined))
+
+    groups = group_exposures(found.holdings)
+    group = next(each for each in groups if each.key.isin == a.isin)
+    assert len(group.listings) == 2
+    assert isinstance(group.value_base, Amount)
+    assert group.value_base.value == Decimal("4245")
+    assert group.coverage.left_out == 0
+    assert [each.holding.instrument for each in group.listings] == sorted(
+        (replace(a, isin=a.isin), replace(b, isin=a.isin)),
+        key=lambda identity: (identity.isin, identity.mic or "", identity.currency),
+    )
+    assert not isinstance(found.concentration, Missing)
+    assert found.concentration.top_n_weight == Decimal(1)
+    assert found.concentration.covered == 2
+    assert found.concentration.effective_holdings == quotient(
+        Decimal(12451) ** 2, Decimal(4245) ** 2 + Decimal(8206) ** 2
+    )
+
+    unavailable_b = replace(
+        next(item for item in joined if item.instrument.mic == "XNAS"),
+        price=Missing(ValuationReason.PRICE_MISSING),
+    )
+    partial = value_portfolio(
+        replace(
+            base,
+            holdings=tuple(
+                unavailable_b if item.instrument.mic == "XNAS" else item
+                for item in joined
+            ),
+        )
+    )
+    assert not isinstance(partial.exposure, Missing)
+    instrument_exposure = next(
+        each for each in partial.exposure if each.dimension == "instrument"
+    )
+    partial_group = next(
+        each for each in instrument_exposure.groups if each.key == a.isin
+    )
+    assert partial_group.coverage.left_out == 1
+    assert len(partial_group.listings) == 2
+    assert partial_group.weight == quotient(Decimal(2100), Decimal(10306))
 
 
 # T010: market value (US1)
@@ -809,6 +865,34 @@ def test_us4_as6_an_instrument_in_two_accounts_appears_once_with_its_split(
         ("depot", Decimal(5)),
         ("pension", Decimal(10)),
     ]
+
+
+def test_group_tie_at_nth_position_uses_stable_isin_order(p: PortfolioP) -> None:
+    base = portfolio_p_input(p, top_n=1)
+    a, b, e = p.identities["A"], p.identities["B"], p.identities["E"]
+    holdings = tuple(
+        replace(item, instrument=replace(item.instrument, isin=a.isin))
+        if item.instrument == b
+        else replace(
+            item,
+            instrument=replace(item.instrument, currency="DKK"),
+            price=price_used("424.5", "DKK"),
+            rate=None,
+        )
+        if item.instrument == e
+        else item
+        for item in base.holdings
+    )
+
+    found = value_portfolio(replace(base, holdings=holdings))
+    reversed_found = value_portfolio(replace(base, holdings=tuple(reversed(holdings))))
+
+    assert not isinstance(found.concentration, Missing)
+    assert found.concentration.top_n_weight == Decimal("0.5")
+    assert found.concentration.covered == 1
+    assert found.concentration.top == (a,)
+    assert found.concentration.effective_holdings == Decimal(2)
+    assert reversed_found.concentration == found.concentration
 
 
 def test_us4_as7_a_holding_left_out_is_counted_in_each_figure(p: PortfolioP) -> None:

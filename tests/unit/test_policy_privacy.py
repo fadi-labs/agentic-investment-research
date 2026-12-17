@@ -37,5 +37,28 @@ def test_evaluation_and_simulation_emit_no_sensitive_log_fields(
             Decimal("918273.45"), "DKK", ON, "recorded", Freshness.FRESH
         ),
     )
+    held = next(
+        state
+        for state in inputs.positions
+        if inputs.reference_fields[state.instrument].type == "stock"
+    )
+    alternate = Identity(
+        isin=held.instrument.isin,
+        mic="XNAS",
+        currency="USD",
+    )
+    simulate_purchase(
+        inputs,
+        alternate,
+        Amount(Decimal("918273.45"), "DKK"),
+        reference_fields={
+            **inputs.reference_fields,
+            alternate: ReferenceFields(type="stock"),
+        },
+        sleeves={**inputs.sleeves, alternate: "core_stock"},
+        candidate_price=PriceUsed(
+            Decimal("918273.45"), "USD", ON, "recorded", Freshness.FRESH
+        ),
+    )
 
     assert caplog.text == ""  # type: ignore[attr-defined]

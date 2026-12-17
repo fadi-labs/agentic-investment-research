@@ -43,6 +43,22 @@
     "review_threshold": "0.10",
     "expected_review_at_threshold": "warn"
   },
+  "multi_listing_caps": {
+    "portfolio_value": "108000",
+    "listings": [
+      {"mic": "XCSE", "currency": "DKK", "type": "stock", "value": "8000"},
+      {"mic": "XNAS", "currency": "USD", "type": "etf", "etf_kind": "broad", "value": "8000"}
+    ],
+    "group_value": "16000",
+    "group_weight": "16000/108000",
+    "limits": {"single_stock_cap": "0.07", "broad_etf_cap": "0.08"},
+    "expected": {
+      "governing_rule": "single_stock_cap",
+      "governing_limit": "0.07",
+      "new_positions_status": "over_limit_existing",
+      "all_positions_status": "breach"
+    }
+  },
   "history_cases": {
     "core_stock_recent_high_override": {"entry": "2026-09-28", "high": "100", "current": "89", "drop": "0.11", "status": "warn"},
     "in_window_split": {"entry": "2026-09-28", "pre_split_close": "200", "split_ex_date": "2026-10-01", "ratio_new": "2", "ratio_old": "1", "current": "80", "adjusted_high": "100", "drop": "0.2"},

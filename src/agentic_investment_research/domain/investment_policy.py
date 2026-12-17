@@ -32,7 +32,13 @@ from agentic_investment_research.domain.ledger import (
     identity_key,
 )
 from agentic_investment_research.domain.technicals import SplitEvent
-from agentic_investment_research.domain.valuation import HoldingValue, Valuation
+from agentic_investment_research.domain.valuation import (
+    Concentration,
+    ExposureGroupKey,
+    HoldingValue,
+    Valuation,
+    concentration_after_purchase,
+)
 
 type ReviewBasisName = str
 type PolicyStatusName = str
@@ -109,6 +115,17 @@ class PolicyResult:
 
 
 @dataclass(frozen=True)
+class PositionCapGroupResult:
+    """One economic position's cap outcomes and the rule that governs its status."""
+
+    key: ExposureGroupKey
+    listings: tuple[tuple[Identity, str | None, str | None], ...]
+    applicable_results: tuple[PolicyResult, ...]
+    governing_result: PolicyResult
+    classification_conflict: bool
+
+
+@dataclass(frozen=True)
 class PolicyEvaluation:
     on: date
     settings_hash: str
@@ -117,6 +134,7 @@ class PolicyEvaluation:
     incomplete: bool = False
     omitted_count: int = 0
     to_fix: tuple[str, ...] = ()
+    cap_groups: tuple[PositionCapGroupResult, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -153,6 +171,8 @@ class PurchaseSimulation:
     kind: str
     before: PolicyEvaluation
     after: PolicyEvaluation
+    before_concentration: Concentration | Missing
+    after_concentration: Concentration | Missing
 
 
 def _reason_of(value: object) -> str:
@@ -239,6 +259,38 @@ def evaluate_caps(inputs: PolicyEvaluationInput) -> PolicyEvaluation:
         )
         denominator_stale = any(h.stale for h in holdings)
         denominator_provenance = _cap_provenance(holdings)
+        grouped_holdings: dict[ExposureGroupKey, list[HoldingValue]] = {}
+        for holding in holdings:
+            key = ExposureGroupKey(
+                holding.instrument.isin,
+                holding.instrument if holding.instrument.isin is None else None,
+            )
+            grouped_holdings.setdefault(key, []).append(holding)
+        cap_weights: dict[ExposureGroupKey, Decimal | Missing] = {}
+        for key, members in grouped_holdings.items():
+            unavailable = next(
+                (
+                    member.value_base
+                    for member in members
+                    if isinstance(member.value_base, Missing)
+                ),
+                None,
+            )
+            portfolio_value = valuation.portfolio.value
+            if isinstance(unavailable, Missing):
+                cap_weights[key] = unavailable
+            elif not isinstance(portfolio_value, Amount) or portfolio_value.value <= 0:
+                cap_weights[key] = Missing(ValuationReason.NO_PORTFOLIO_VALUE)
+            else:
+                group_value = sum(
+                    (
+                        member.value_base.value
+                        for member in members
+                        if isinstance(member.value_base, Amount)
+                    ),
+                    Decimal(0),
+                )
+                cap_weights[key] = CONTEXT.divide(group_value, portfolio_value.value)
         results: list[PolicyResult] = []
         opportunity_weights: list[Decimal] = []
         opportunity_missing: str | None = None
@@ -246,6 +298,10 @@ def evaluate_caps(inputs: PolicyEvaluationInput) -> PolicyEvaluation:
 
         for holding in holdings:
             identity = holding.instrument
+            group_key = ExposureGroupKey(
+                identity.isin, identity if identity.isin is None else None
+            )
+            cap_weight = cap_weights[group_key]
             reference = inputs.reference_fields.get(identity, holding.reference)
             sleeve = inputs.sleeves.get(identity)
             if sleeve is None:
@@ -291,7 +347,7 @@ def evaluate_caps(inputs: PolicyEvaluationInput) -> PolicyEvaluation:
                         opportunity_weights.append(holding.weight)
                 continue
 
-            if isinstance(holding.weight, Missing):
+            if isinstance(cap_weight, Missing):
                 results.append(
                     PolicyResult(
                         rule,
@@ -300,7 +356,7 @@ def evaluate_caps(inputs: PolicyEvaluationInput) -> PolicyEvaluation:
                         limit,
                         PolicyStatus.UNAVAILABLE,
                         "unavailable",
-                        reason=_reason_of(holding.weight),
+                        reason=_reason_of(cap_weight),
                         stale=holding.stale or denominator_stale,
                         provenance=denominator_provenance,
                     )
@@ -312,13 +368,13 @@ def evaluate_caps(inputs: PolicyEvaluationInput) -> PolicyEvaluation:
             status, severity = (
                 (PolicyStatus.OK, "none")
                 if limit is None
-                else _cap_status(holding.weight, limit, inputs.policy.limit_scope)
+                else _cap_status(cap_weight, limit, inputs.policy.limit_scope)
             )
             results.append(
                 PolicyResult(
                     rule,
                     identity,
-                    holding.weight,
+                    cap_weight,
                     limit,
                     status,
                     severity,
@@ -327,7 +383,11 @@ def evaluate_caps(inputs: PolicyEvaluationInput) -> PolicyEvaluation:
                 )
             )
             if sleeve == "opportunity":
-                opportunity_weights.append(holding.weight)
+                if isinstance(holding.weight, Decimal):
+                    opportunity_weights.append(holding.weight)
+                else:
+                    opportunity_missing = _reason_of(holding.weight)
+                    opportunity_missing_count += 1
 
         if holdings:
             if opportunity_missing is not None:
@@ -367,13 +427,124 @@ def evaluate_caps(inputs: PolicyEvaluationInput) -> PolicyEvaluation:
                 )
             results.append(aggregate)
 
+        raw_caps = [
+            result
+            for result in results
+            if result.rule
+            in {
+                PolicyRule.SINGLE_STOCK_CAP,
+                PolicyRule.BROAD_ETF_CAP,
+                PolicyRule.NARROW_ETF_CAP,
+            }
+        ]
+        aggregates = [
+            result
+            for result in results
+            if result.rule is PolicyRule.OPPORTUNITY_SLEEVE_CAP
+        ]
+        group_results: list[PositionCapGroupResult] = []
+        grouped_caps: list[PolicyResult] = []
+        rule_order = {
+            rule: index
+            for index, rule in enumerate(
+                (
+                    PolicyRule.SINGLE_STOCK_CAP,
+                    PolicyRule.NARROW_ETF_CAP,
+                    PolicyRule.BROAD_ETF_CAP,
+                )
+            )
+        }
+        for key, members in grouped_holdings.items():
+            identities = tuple(member.instrument for member in members)
+            member_caps = [
+                result for result in raw_caps if result.instrument in identities
+            ]
+            applicable: list[PolicyResult] = []
+            for rule in sorted(
+                {result.rule for result in member_caps}, key=rule_order.__getitem__
+            ):
+                candidates = [result for result in member_caps if result.rule is rule]
+                applicable.append(
+                    next(
+                        (
+                            result
+                            for result in candidates
+                            if result.reason != "missing_type"
+                        ),
+                        candidates[0],
+                    )
+                )
+            listings = tuple(
+                (
+                    member.instrument,
+                    (
+                        ref := inputs.reference_fields.get(
+                            member.instrument, member.reference
+                        )
+                    ).type,
+                    effective_etf_kind(ref) if ref.type == "etf" else None,
+                )
+                for member in members
+            )
+            classifications = {
+                (type_name, etf_kind) for _, type_name, etf_kind in listings
+            }
+            conflict = len(classifications) > 1
+            if not applicable:
+                applicable = [next(result for result in member_caps)]
+            constrained = [result for result in applicable if result.limit is not None]
+            governing = min(
+                constrained or applicable,
+                key=lambda result: (
+                    result.limit if result.limit is not None else Decimal("Infinity"),
+                    rule_order[result.rule],
+                ),
+            )
+            note = governing.note
+            if conflict:
+                details = ", ".join(
+                    f"{identity.isin}/{identity.mic or 'unknown'}/{identity.currency}:"
+                    f"{type_name or 'unknown'}"
+                    f"{('/' + etf_kind) if etf_kind else ''}"
+                    for identity, type_name, etf_kind in listings
+                )
+                selected = (
+                    "no configured cap"
+                    if governing.limit is None
+                    else governing.rule.value
+                )
+                outcomes = ", ".join(
+                    f"{result.rule.value}: {result.status.value}"
+                    for result in applicable
+                )
+                note = (
+                    f"classification conflict [{details}]; applicable [{outcomes}]; "
+                    f"selected {selected}"
+                )
+            governing = replace(
+                governing,
+                instrument=members[0].instrument,
+                note=note,
+            )
+            group_results.append(
+                PositionCapGroupResult(
+                    key=key,
+                    listings=listings,
+                    applicable_results=tuple(applicable),
+                    governing_result=governing,
+                    classification_conflict=conflict,
+                )
+            )
+            grouped_caps.append(governing)
+
         return PolicyEvaluation(
             on=inputs.on,
             settings_hash=inputs.policy.settings_hash,
             settings_version=inputs.policy.settings_version,
-            results=tuple(results),
+            results=tuple((*grouped_caps, *aggregates)),
             incomplete=valuation.portfolio.coverage.incomplete,
             omitted_count=valuation.portfolio.coverage.left_out,
+            cap_groups=tuple(group_results),
         )
 
 
@@ -422,6 +593,7 @@ def evaluate_policy(inputs: PolicyEvaluationInput) -> PolicyEvaluation:
             incomplete=caps.incomplete,
             omitted_count=caps.omitted_count,
             to_fix=_to_fix(all_results),
+            cap_groups=caps.cap_groups,
         )
 
 
@@ -452,7 +624,12 @@ def simulate_purchase(
     states = [
         state
         for state in inputs.positions
-        if state.instrument == candidate and state.quantity > 0
+        if state.quantity > 0
+        and (
+            state.instrument == candidate
+            if candidate.isin is None
+            else state.instrument.isin == candidate.isin
+        )
     ]
     kind = "top_up" if states else "new_position"
     valuation = inputs.valuation
@@ -663,6 +840,79 @@ def simulate_purchase(
             ),
         )
     )
+    simulated_caps: PolicyEvaluation | None = None
+    if (
+        held is not None
+        and isinstance(value_before, Amount)
+        and denominator is not None
+    ):
+        after_holdings: list[HoldingValue] = []
+        for holding in valuation.holdings:
+            value = holding.value_base
+            if holding.instrument == candidate and isinstance(value, Amount):
+                value = Amount(
+                    EXACT.add(value.value, amount.value), inputs.base_currency
+                )
+            simulated_weight = (
+                CONTEXT.divide(value.value, denominator)
+                if isinstance(value, Amount)
+                else value
+            )
+            after_holdings.append(
+                replace(holding, value_base=value, weight=simulated_weight)
+            )
+        after_valuation = replace(
+            valuation,
+            holdings=tuple(after_holdings),
+            portfolio=replace(
+                valuation.portfolio,
+                value=Amount(denominator, inputs.base_currency),
+            ),
+        )
+        simulated_caps = evaluate_policy(
+            replace(simulation_inputs, valuation=after_valuation)
+        )
+        prior_cap_notes = {
+            (result.instrument, result.rule): result.note
+            for result in transformed
+            if result.note is not None
+        }
+        ordered = tuple(
+            sorted(
+                (
+                    *(
+                        result
+                        for result in ordered
+                        if result.rule
+                        in {
+                            PolicyRule.REVIEW_DROP,
+                            PolicyRule.OPPORTUNITY_SLEEVE_CAP,
+                        }
+                    ),
+                    *(
+                        replace(
+                            result,
+                            note=prior_cap_notes.get(
+                                (result.instrument, result.rule), result.note
+                            ),
+                        )
+                        for result in simulated_caps.results
+                        if result.rule
+                        not in {
+                            PolicyRule.REVIEW_DROP,
+                            PolicyRule.OPPORTUNITY_SLEEVE_CAP,
+                        }
+                    ),
+                ),
+                key=lambda result: (
+                    result.instrument is None,
+                    identity_key(result.instrument)
+                    if result.instrument
+                    else ("", "", ""),
+                    1 if result.rule is PolicyRule.REVIEW_DROP else 0,
+                ),
+            )
+        )
     after = PolicyEvaluation(
         on=before.on,
         settings_hash=before.settings_hash,
@@ -671,8 +921,34 @@ def simulate_purchase(
         incomplete=before.incomplete,
         omitted_count=before.omitted_count,
         to_fix=_to_fix(ordered),
+        cap_groups=(
+            before.cap_groups if simulated_caps is None else simulated_caps.cap_groups
+        ),
     )
-    return PurchaseSimulation(candidate, amount, inputs.on, kind, before, after)
+    after_concentration: Concentration | Missing
+    if isinstance(value_before, Missing):
+        after_concentration = value_before
+    elif denominator is None:
+        after_concentration = Missing(ValuationReason.NO_PORTFOLIO_VALUE)
+    else:
+        after_concentration = concentration_after_purchase(
+            valuation.holdings,
+            candidate,
+            amount.value,
+            denominator,
+            valuation.concentration_n,
+            valuation.portfolio.coverage,
+        )
+    return PurchaseSimulation(
+        candidate=candidate,
+        amount=amount,
+        on=inputs.on,
+        kind=kind,
+        before=before,
+        after=after,
+        before_concentration=valuation.concentration,
+        after_concentration=after_concentration,
+    )
 
 
 def _simulated_position_cap(

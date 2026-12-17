@@ -11,6 +11,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 
 from agentic_investment_research.application.market_data import MarketDataStatus
 from agentic_investment_research.application.positions import (
@@ -351,19 +352,60 @@ def _exposure(found: Valuation, status: ValuationStatus) -> list[str]:
             [((g.key, g.instrument), g.weight) for g in each.groups],
             key=lambda pair: (pair[0], identity_key(pair[1]) if pair[1] else ()),
         )
+        listing_shown = display_weights(
+            [
+                (holding.instrument, holding.weight)
+                for holding in found.holdings
+                if isinstance(holding.weight, Decimal)
+            ],
+            key=identity_key,
+        )
         for group in each.groups:
             name = (
                 _holding(group.instrument, status)
                 if group.instrument is not None
                 else group.key
             )
-            rows.append([dimension, name, f"{shown[(group.key, group.instrument)]:f}%"])
+            rows.append(
+                [
+                    dimension,
+                    name,
+                    f"{fmt.shown_money(group.value_base)}; "
+                    f"{shown[(group.key, group.instrument)]:f}%",
+                ]
+            )
+            if dimension == "instrument":
+                for listing in group.listings:
+                    weight = (
+                        fmt.gone(listing.weight)
+                        if isinstance(listing.weight, Missing)
+                        else f"{listing_shown[listing.instrument]:f}%"
+                    )
+                    rows.append(
+                        [
+                            "listing",
+                            f"↳ {_holding(listing.instrument, status)} "
+                            f"({listing.instrument.isin}; "
+                            f"{listing.instrument.mic or 'unknown'}; "
+                            f"{listing.instrument.currency})",
+                            f"{fmt.shown_money(listing.value_base)}; weight {weight}",
+                        ]
+                    )
+                if group.coverage.incomplete:
+                    notes.append(
+                        f"Instrument group {name} is incomplete: "
+                        f"{group.coverage.left_out} listing(s) unavailable."
+                    )
         if each.coverage.left_out:
             notes.append(
                 f"Exposure by {dimension} is incomplete: "
                 f"{each.coverage.left_out} left out."
             )
-    lines += _table(("Dimension", "Group", "Weight"), rows, right=("Weight",))
+    lines += _table(
+        ("Dimension", "Group", "Base value; weight"),
+        rows,
+        right=("Base value; weight",),
+    )
     return lines + [line for note in notes for line in (note, "")]
 
 
@@ -464,6 +506,28 @@ def _summary(found: Valuation, status: ValuationStatus) -> list[str]:
             [f"Top {top.n} weight", weight + fmt.left_out(top.coverage)],
             ["Effective holdings", effective],
         ]
+        if not isinstance(found.exposure, Missing):
+            instrument = next(
+                each for each in found.exposure if each.dimension == "instrument"
+            )
+            by_identity = {group.instrument: group for group in instrument.groups}
+            selected = [
+                by_identity[identity] for identity in top.top if identity in by_identity
+            ]
+            shown_top = display_weights(
+                [((group.key, group.instrument), group.weight) for group in selected],
+                key=lambda group_key: (
+                    group_key[0],
+                    identity_key(group_key[1]) if group_key[1] else (),
+                ),
+            )
+            names = ", ".join(
+                f"{_name(status.names.get(group.instrument), group.instrument.isin)} "
+                f"{shown_top[(group.key, group.instrument)]:f}%"
+                for group in selected
+                if group.instrument is not None
+            )
+            rows.append(["Top holdings", names])
     if found.stale_values:
         rows.append(["Stale values", str(found.stale_values)])
     lines = _table(("Figure", "Value"), rows)

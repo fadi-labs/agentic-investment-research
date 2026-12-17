@@ -48,7 +48,7 @@ Withdrawn by ADR-0018, numbers not reused: FR-034, FR-060, FR-061, FR-062, FR-06
 | ID | Requirement |
 | --- | --- |
 | FR-020 | Compute market value, weights, unrealised and realised return, dividends and fees in the configured base currency (default DKK). |
-| FR-021 | Compute exposure by instrument, currency, sector and geography where reference data exists. |
+| FR-021 | Compute exposure by instrument, currency, sector and geography where reference data exists. Instrument exposure and single-stock/ETF position caps count a non-null ISIN once across its listings; listing identities and trading-currency exposure remain separate. |
 | FR-022 | Evaluate the investment policy from settings: single-stock cap, ETF caps, opportunity-sleeve cap, review-drop flag; caps act according to `policy.limit_scope` (brd/02), and an existing holding above a cap is reported as `over_limit_existing` (info) by default. |
 | FR-023 | Simulate the effect of a candidate purchase of a given amount on all policy checks, telling a new position from a top-up of an existing holding; from Phase 4, also the effect of selling part or all of a holding. |
 
@@ -118,7 +118,7 @@ All analytics are deterministic code over the transaction ledger and stored pric
 | --- | --- |
 | FR-052 | Rebuild daily positions, cash and cost basis from the transaction ledger (buys, sells, dividends, fees, splits, FX); reconcile with the latest holdings export and flag any difference above `analytics.reconcile_tolerance` (Phase 2). |
 | FR-053 | Keep one lot per purchase (trade date, quantity, price, fees, FX rate) and the cost basis per instrument by the configured method (default average cost, which is the Danish method for shares; FIFO available); realised results use the same method. Labelled "not a tax calculation" wherever shown (Phase 2). |
-| FR-054 | Concentration and currency: top-5 weight, effective number of holdings (inverse Herfindahl index), exposure by trading currency, and each holding's return split into local price effect and currency effect (Phase 2; extends FR-021). |
+| FR-054 | Concentration and currency: top-5 weight and effective number of holdings (inverse Herfindahl index) count each non-null ISIN once across listings; exposure by trading currency and each listing's return split into local price effect and currency effect remain per listing (Phase 2; extends FR-021). |
 | FR-055 | Returns: time-weighted return for the portfolio and each holding, and money-weighted return (XIRR) for the portfolio, over configured periods and against the market benchmark (Phase 4). |
 | FR-056 | Risk from daily returns over `analytics.risk_window_days` (default 252): volatility, maximum drawdown, beta against the benchmark, a correlation matrix of holdings, and each holding's correlation to the rest of the portfolio; too little history gives "unavailable" (Phase 4). |
 | FR-057 | Assessor tools expose analytics in % and ratios only: `get_risk` returns the measures above; `simulate_purchase` and `simulate_sale` also return before and after volatility and concentration, and the instrument's correlation to the portfolio (Phase 4). |

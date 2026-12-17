@@ -21,6 +21,7 @@ from agentic_investment_research.domain.valuation import (
     Missing,
     Valuation,
     display_weights,
+    group_exposures,
     value_portfolio,
 )
 from tests.valuation_helpers import (
@@ -47,6 +48,41 @@ def total(values: list[Decimal]) -> Decimal:
 
 def weights_of(found: Valuation) -> list[Decimal]:
     return [h.weight for h in found.holdings if isinstance(h.weight, Decimal)]
+
+
+@RUN
+@given(scenarios())
+def test_isin_grouping_conserves_weights_and_is_order_independent(
+    scenario: Scenario,
+) -> None:
+    inputs = scenario.build()
+    if len(inputs.holdings) < 2:
+        return
+    first, second = inputs.holdings[:2]
+    mic = second.instrument.mic
+    if mic == first.instrument.mic:
+        mic = "XNAS" if mic != "XNAS" else "XCSE"
+    joined_identity = replace(second.instrument, isin=first.instrument.isin, mic=mic)
+    joined = replace(second, instrument=joined_identity)
+    changed = replace(
+        inputs, holdings=(*inputs.holdings[:1], joined, *inputs.holdings[2:])
+    )
+
+    found = value_portfolio(changed)
+    reversed_found = value_portfolio(
+        replace(changed, holdings=tuple(reversed(changed.holdings)))
+    )
+    groups = group_exposures(found.holdings)
+    valued_weights = [
+        group.weight for group in groups if isinstance(group.weight, Decimal)
+    ]
+    assert total(valued_weights) == total(weights_of(found))
+    assert groups == group_exposures(reversed_found.holdings)
+    assert found.concentration == reversed_found.concentration
+    concentration = found.concentration
+    if not isinstance(concentration, Missing):
+        covered_groups = sum(isinstance(group.weight, Decimal) for group in groups)
+        assert Decimal(1) <= concentration.effective_holdings <= covered_groups
 
 
 @RUN
@@ -223,4 +259,11 @@ def test_the_top_n_setting_changes_only_the_concentration(
     base = value_portfolio(built)
     other = value_portfolio(replace(built, top_n=top_n))
 
-    assert replace(other, concentration=base.concentration) == base
+    assert (
+        replace(
+            other,
+            concentration=base.concentration,
+            concentration_n=base.concentration_n,
+        )
+        == base
+    )

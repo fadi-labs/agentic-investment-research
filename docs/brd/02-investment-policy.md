@@ -32,6 +32,8 @@ The setting `limit_scope` decides what the single-stock, ETF and opportunity-sle
 
 A holding that grows above a cap through price gains is treated the same as any other existing holding above a cap.
 
+For concentration and the single-stock and ETF position caps, listings with the same non-null ISIN count as one holding. The combined weight is checked against the applicable cap; if listings disagree on stock/ETF type or ETF kind, the strictest applicable configured cap governs and the disagreement is shown. Listing-level costs, returns, review flags and currency exposure remain separate.
+
 ## Style
 
 Blended for diversification: quality, value, growth, momentum and event perspectives may all be used. Each perspective is reported separately with its evidence. No single opaque combined score.

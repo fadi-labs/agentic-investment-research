@@ -208,6 +208,97 @@ class ExposureGroup:
     weight: Decimal
     holdings: int
     instrument: Identity | None = None  # set for the dimension `instrument`
+    listings: tuple[HoldingValue, ...] = ()
+    coverage: Coverage = Coverage()
+    value_base: Money = Missing(ValuationReason.NO_PORTFOLIO_VALUE)
+
+
+@dataclass(frozen=True)
+class ExposureGroupKey:
+    """Stable economic grouping key; no-ISIN instruments stay singletons."""
+
+    isin: str | None
+    instrument: Identity | None = None
+
+
+@dataclass(frozen=True)
+class ListingExposure:
+    """A listing-level valuation retained beneath its derived group."""
+
+    holding: HoldingValue
+
+
+@dataclass(frozen=True)
+class InstrumentExposureGroup:
+    key: ExposureGroupKey
+    listings: tuple[ListingExposure, ...]
+    value_base: Money
+    weight: Num
+    coverage: Coverage
+
+
+def group_exposures(
+    holdings: Sequence[HoldingValue],
+) -> tuple[InstrumentExposureGroup, ...]:
+    """Group available and unavailable listing values without merging holdings."""
+    groups: dict[ExposureGroupKey, list[HoldingValue]] = {}
+    for holding in holdings:
+        key = ExposureGroupKey(
+            holding.instrument.isin,
+            holding.instrument if holding.instrument.isin is None else None,
+        )
+        groups.setdefault(key, []).append(holding)
+    output: list[InstrumentExposureGroup] = []
+    for key, members in groups.items():
+        members.sort(key=lambda each: identity_key(each.instrument))
+        available = [each for each in members if isinstance(each.value_base, Amount)]
+        omitted = [each for each in members if isinstance(each.value_base, Missing)]
+        value: Money
+        weight: Num
+        if available:
+            first_value = available[0].value_base
+            assert isinstance(first_value, Amount)
+            value = Amount(
+                _sum(
+                    each.value_base.value
+                    for each in available
+                    if isinstance(each.value_base, Amount)
+                ),
+                first_value.currency,
+            )
+            weight = _sum(
+                each.weight for each in available if isinstance(each.weight, Decimal)
+            )
+        else:
+            value = members[0].value_base
+            weight = (
+                value
+                if isinstance(value, Missing)
+                else Missing(ValuationReason.NO_PORTFOLIO_VALUE)
+            )
+        output.append(
+            InstrumentExposureGroup(
+                key=key,
+                listings=tuple(ListingExposure(each) for each in members),
+                value_base=value,
+                weight=weight,
+                coverage=Coverage(
+                    left_out=len(omitted), stale=sum(each.stale for each in available)
+                ),
+            )
+        )
+    return tuple(
+        sorted(
+            output,
+            key=lambda group: (
+                group.key.isin is None,
+                group.key.isin or "",
+                identity_key(group.key.instrument)
+                if group.key.instrument
+                else ("", "", ""),
+            ),
+        )
+    )
 
 
 @dataclass(frozen=True)
@@ -271,6 +362,7 @@ class Valuation:
     returns: ReturnTotals
     exposure: tuple[Exposure, ...] | Missing
     concentration: Concentration | Missing
+    concentration_n: int
     income: IncomeSummary
     unavailable: tuple[UnavailableItem, ...]
     stale_values: int
@@ -547,11 +639,11 @@ def _value(inputs: ValuationInput) -> Valuation:
     if total <= 0:
         exposure = concentration = Missing(ValuationReason.NO_PORTFOLIO_VALUE)
     else:
-        weighted = [h for h in holdings if isinstance(h.weight, Decimal)]
         exposure = tuple(
-            _exposure(weighted, dimension, portfolio.coverage)
+            _exposure(holdings, dimension, portfolio.coverage)
             for dimension in _DIMENSIONS
         )
+        weighted = [h for h in holdings if isinstance(h.weight, Decimal)]
         concentration = _concentration(
             weighted, total, inputs.top_n, portfolio.coverage
         )
@@ -584,6 +676,7 @@ def _value(inputs: ValuationInput) -> Valuation:
         returns=_totals(holdings, base),
         exposure=exposure,
         concentration=concentration,
+        concentration_n=inputs.top_n,
         income=summarise_income(inputs.income, base),
         unavailable=unavailable,
         stale_values=sum(h.stale for h in holdings)
@@ -673,22 +766,44 @@ def _group_key(holding: HoldingValue, dimension: str) -> str:
 
 
 def _exposure(
-    valued: Sequence[HoldingValue], dimension: str, coverage: Coverage
+    holdings: Sequence[HoldingValue], dimension: str, coverage: Coverage
 ) -> Exposure:
     """The exact sum of the weights of each group (research R12). Descending weight,
     then name, with `unknown` last."""
-    groups: dict[tuple[str, Identity | None], list[Decimal]] = {}
-    for each in valued:
-        assert isinstance(each.weight, Decimal)
-        identity = each.instrument if dimension == "instrument" else None
-        groups.setdefault((_group_key(each, dimension), identity), []).append(
-            each.weight
-        )
+    groups: dict[tuple[str, Identity | None], list[HoldingValue]] = {}
+    valued = [each for each in holdings if isinstance(each.weight, Decimal)]
+    if dimension == "instrument":
+        covered_keys = {
+            (
+                each.instrument.isin or _UNKNOWN,
+                each.instrument if each.instrument.isin is None else None,
+            )
+            for each in valued
+        }
+        candidates = [
+            each
+            for each in holdings
+            if (
+                each.instrument.isin or _UNKNOWN,
+                each.instrument if each.instrument.isin is None else None,
+            )
+            in covered_keys
+        ]
+    else:
+        candidates = valued
+    for each in candidates:
+        if dimension == "instrument":
+            identity = each.instrument if each.instrument.isin is None else None
+            key = each.instrument.isin or _UNKNOWN
+            groups.setdefault((key, identity), []).append(each)
+        else:
+            assert isinstance(each.weight, Decimal)
+            groups.setdefault((_group_key(each, dimension), None), []).append(each)
     ordered = sorted(
         groups.items(),
         key=lambda pair: (
             pair[0][0] == _UNKNOWN,
-            -_sum(pair[1]),
+            -_sum(h.weight for h in pair[1] if isinstance(h.weight, Decimal)),
             pair[0][0],
             identity_key(pair[0][1]) if pair[0][1] else ("", "", ""),
         ),
@@ -696,10 +811,59 @@ def _exposure(
     return Exposure(
         dimension=dimension,
         groups=tuple(
-            ExposureGroup(key, _sum(weights), len(weights), identity)
+            _exposure_group(key, identity, weights, dimension)
             for (key, identity), weights in ordered
         ),
         coverage=coverage,
+    )
+
+
+def _exposure_group(
+    key: str,
+    identity: Identity | None,
+    holdings: Sequence[HoldingValue],
+    dimension: str,
+) -> ExposureGroup:
+    valued = [holding for holding in holdings if isinstance(holding.value_base, Amount)]
+    if valued:
+        first_value = valued[0].value_base
+        assert isinstance(first_value, Amount)
+        value_base: Money = Amount(
+            _sum(
+                holding.value_base.value
+                for holding in valued
+                if isinstance(holding.value_base, Amount)
+            ),
+            first_value.currency,
+        )
+    else:
+        missing = next(
+            (
+                holding.value_base
+                for holding in holdings
+                if isinstance(holding.value_base, Missing)
+            ),
+            Missing(ValuationReason.NO_PORTFOLIO_VALUE),
+        )
+        assert isinstance(missing, Missing)
+        value_base = missing
+    return ExposureGroup(
+        key=key,
+        weight=_sum(
+            holding.weight
+            for holding in holdings
+            if isinstance(holding.weight, Decimal)
+        ),
+        holdings=sum(isinstance(holding.weight, Decimal) for holding in holdings),
+        instrument=(holdings[0].instrument if dimension == "instrument" else identity),
+        listings=tuple(holdings),
+        coverage=Coverage(
+            left_out=sum(
+                isinstance(holding.value_base, Missing) for holding in holdings
+            ),
+            stale=sum(holding.stale for holding in valued),
+        ),
+        value_base=value_base,
     )
 
 
@@ -708,11 +872,62 @@ def _concentration(
 ) -> Concentration:
     """The top-N weight and the effective number of holdings, each one quotient of exact
     values (research R12)."""
-    values = [
-        (h.instrument, h.value_base.value)
-        for h in valued
-        if isinstance(h.value_base, Amount)
+    groups = group_exposures(valued)
+    values = _group_values(groups)
+    return _concentration_values(values, total, n, coverage)
+
+
+def concentration_after_purchase(
+    holdings: Sequence[HoldingValue],
+    candidate: Identity,
+    amount: Decimal,
+    total: Decimal,
+    n: int,
+    coverage: Coverage,
+) -> Concentration | Missing:
+    """Recalculate concentration after adding a base-currency amount to a listing."""
+    if total <= 0:
+        return Missing(ValuationReason.NO_PORTFOLIO_VALUE)
+    groups = group_exposures(holdings)
+    values = _group_values(groups)
+    candidate_key = ExposureGroupKey(
+        candidate.isin, candidate if candidate.isin is None else None
+    )
+    candidate_group = next(
+        (group for group in groups if group.key == candidate_key), None
+    )
+    if candidate_group is not None:
+        if isinstance(candidate_group.value_base, Missing):
+            return candidate_group.value_base
+        representative = candidate_group.listings[0].holding.instrument
+        index = next(
+            index
+            for index, (identity, _) in enumerate(values)
+            if identity == representative
+        )
+        identity, value = values[index]
+        values[index] = (identity, EXACT.add(value, amount))
+    else:
+        values.append((candidate, amount))
+    return _concentration_values(values, total, n, coverage)
+
+
+def _group_values(
+    groups: Sequence[InstrumentExposureGroup],
+) -> list[tuple[Identity, Decimal]]:
+    return [
+        (group.listings[0].holding.instrument, group.value_base.value)
+        for group in groups
+        if group.listings and isinstance(group.value_base, Amount)
     ]
+
+
+def _concentration_values(
+    values: Sequence[tuple[Identity, Decimal]],
+    total: Decimal,
+    n: int,
+    coverage: Coverage,
+) -> Concentration:
     ranked = sorted(values, key=lambda pair: (-pair[1], identity_key(pair[0])))
     top = ranked[: max(n, 0)]
     squares = _sum(EXACT.multiply(v, v) for _, v in values)

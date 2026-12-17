@@ -23,8 +23,10 @@ from agentic_investment_research.application.settings import (
 from agentic_investment_research.application.settings_models import Settings
 from agentic_investment_research.application.valuation import ValuationConfig
 from agentic_investment_research.domain.broker_export import Amount
+from agentic_investment_research.domain.figures import Missing, ValuationReason
 from agentic_investment_research.domain.instruments import (
     Identity,
+    ReferenceFields,
     assign_sleeve_fields,
 )
 from agentic_investment_research.domain.investment_policy import (
@@ -343,6 +345,103 @@ def test_demo_current_policy_and_candidate_simulations_match_spec(
         ).status
         == "breach"
     )
+
+    # Derive a second synthetic listing from the database-backed demo valuation.
+    # The test database remains the source of all original holdings and positions.
+    shipping = instruments["Synthetic Shipping A/S"][0]
+    candidate = Identity(isin=shipping.isin, mic="XNAS", currency="USD")
+    source = next(
+        holding
+        for holding in inputs.valuation.holdings
+        if holding.instrument == shipping
+    )
+    assert isinstance(source.value_base, Amount)
+    assert isinstance(inputs.valuation.portfolio.value, Amount)
+    grouped_total = inputs.valuation.portfolio.value.value + source.value_base.value
+    original_holdings = tuple(
+        replace(
+            holding,
+            weight=CONTEXT.divide(holding.value_base.value, grouped_total),
+        )
+        if isinstance(holding.value_base, Amount)
+        else holding
+        for holding in inputs.valuation.holdings
+    )
+    candidate_holding = replace(
+        source,
+        instrument=candidate,
+        weight=CONTEXT.divide(source.value_base.value, grouped_total),
+        reference=ReferenceFields(type="etf", etf_kind="broad"),
+    )
+    grouped_valuation = replace(
+        inputs.valuation,
+        holdings=(*original_holdings, candidate_holding),
+        portfolio=replace(
+            inputs.valuation.portfolio,
+            value=Amount(grouped_total, "DKK"),
+        ),
+    )
+    shipping_state = next(
+        state for state in inputs.positions if state.instrument == shipping
+    )
+    grouped_inputs = replace(
+        inputs,
+        valuation=grouped_valuation,
+        positions=(*inputs.positions, replace(shipping_state, instrument=candidate)),
+        reference_fields={
+            **inputs.reference_fields,
+            candidate: ReferenceFields(type="etf", etf_kind="broad"),
+        },
+        sleeves={**inputs.sleeves, candidate: "core"},
+        policy=replace(inputs.policy, max_broad_etf_weight=Decimal("0.08")),
+    )
+    grouped_result = evaluate_policy(grouped_inputs)
+    isin_group = next(
+        group for group in grouped_result.cap_groups if group.key.isin == shipping.isin
+    )
+    assert isin_group.classification_conflict
+    assert isin_group.governing_result.rule.value == "single_stock_cap"
+    assert isin_group.governing_result.value == CONTEXT.divide(
+        source.value_base.value * 2, grouped_total
+    )
+    assert (
+        sum(
+            result.instrument in {shipping, candidate}
+            and result.rule.value == "review_drop"
+            for result in grouped_result.results
+        )
+        == 2
+    )
+    reordered = evaluate_policy(
+        replace(
+            grouped_inputs,
+            valuation=replace(
+                grouped_valuation,
+                holdings=tuple(reversed(grouped_valuation.holdings)),
+            ),
+            positions=tuple(reversed(grouped_inputs.positions)),
+        )
+    )
+    assert reordered.cap_groups == grouped_result.cap_groups
+    incomplete_holding = replace(
+        candidate_holding,
+        value_base=Missing(ValuationReason.FX_RATE_MISSING),
+        weight=Missing(ValuationReason.FX_RATE_MISSING),
+    )
+    incomplete = evaluate_policy(
+        replace(
+            grouped_inputs,
+            valuation=replace(
+                grouped_valuation,
+                holdings=(*original_holdings, incomplete_holding),
+            ),
+        )
+    )
+    incomplete_group = next(
+        group for group in incomplete.cap_groups if group.key.isin == shipping.isin
+    )
+    assert incomplete_group.governing_result.status.value == "unavailable"
+    assert incomplete_group.governing_result.reason == "fx_rate_missing"
     assert ledger(imported_policy_demo, "nordnet") == before_simulations
 
     broad_policy = replace(

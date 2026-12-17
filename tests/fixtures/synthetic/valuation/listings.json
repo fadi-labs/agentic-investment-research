@@ -1,0 +1,31 @@
+{
+  "description": "Two synthetic listings of one ISIN, independently valued in DKK.",
+  "base_currency": "DKK",
+  "portfolio_value": "12451",
+  "listings": [
+    {
+      "name": "Synthetic A",
+      "isin": "DK0000000019",
+      "mic": "XCSE",
+      "currency": "DKK",
+      "value_base": "2100"
+    },
+    {
+      "name": "Synthetic B",
+      "isin": "DK0000000019",
+      "mic": "XNAS",
+      "currency": "USD",
+      "value_base": "2145"
+    }
+  ],
+  "expected": {
+    "group_value_base": "4245",
+    "group_weight": "4245/12451",
+    "listing_count": 2,
+    "currency_weights": {
+      "DKK": "2100/12451",
+      "USD": "2145/12451",
+      "EUR": "8206/12451"
+    }
+  }
+}

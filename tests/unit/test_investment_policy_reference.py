@@ -8,16 +8,22 @@ from pathlib import Path
 from typing import Any
 
 from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.figures import PriceUsed
+from agentic_investment_research.domain.figures import (
+    Missing,
+    PriceUsed,
+    ValuationReason,
+)
 from agentic_investment_research.domain.instruments import Identity, ReferenceFields
 from agentic_investment_research.domain.investment_policy import (
     InvestmentPolicy,
     PolicyEvaluationInput,
+    PolicyRule,
+    PolicyStatus,
     RecentHighInput,
     evaluate_policy,
     simulate_purchase,
 )
-from agentic_investment_research.domain.ledger import Lot, PositionState
+from agentic_investment_research.domain.ledger import CONTEXT, Lot, PositionState
 from agentic_investment_research.domain.market_data import Freshness
 from agentic_investment_research.domain.technicals import SplitEvent
 from agentic_investment_research.domain.valuation import (
@@ -261,6 +267,178 @@ def test_unknown_type_has_an_unavailable_position_rule() -> None:
 
     assert stock.status == "unavailable"
     assert stock.reason == "missing_type"
+
+
+def test_isin_cap_group_uses_combined_weight_and_strictest_conflicting_cap() -> None:
+    reference = fixture()["multi_listing_caps"]
+    inputs, identities = reference_input(broad="0.08")
+    held = identities["S"]
+    candidate = Identity(isin=held.isin, mic="XNAS", currency="USD")
+    source = next(h for h in inputs.valuation.holdings if h.instrument == held)
+    candidate_value = source.value_base
+    assert isinstance(candidate_value, Amount)
+    total = inputs.valuation.portfolio.value
+    assert isinstance(total, Amount)
+    new_total = total.value + candidate_value.value
+    candidate_holding = replace(
+        source,
+        instrument=candidate,
+        value_base=candidate_value,
+        weight=CONTEXT.divide(candidate_value.value, new_total),
+        reference=ReferenceFields(type="etf", etf_kind="broad"),
+    )
+    reweighted = tuple(
+        replace(
+            holding,
+            weight=CONTEXT.divide(holding.value_base.value, new_total),
+        )
+        if isinstance(holding.value_base, Amount)
+        else holding
+        for holding in inputs.valuation.holdings
+    )
+    valuation = replace(
+        inputs.valuation,
+        holdings=(*reweighted, candidate_holding),
+        portfolio=replace(inputs.valuation.portfolio, value=Amount(new_total, "DKK")),
+    )
+    state = next(state for state in inputs.positions if state.instrument == held)
+    references = {
+        **inputs.reference_fields,
+        candidate: ReferenceFields(type="etf", etf_kind="broad"),
+    }
+    grouped = replace(
+        inputs,
+        valuation=valuation,
+        positions=(*inputs.positions, replace(state, instrument=candidate)),
+        reference_fields=references,
+        sleeves={**inputs.sleeves, candidate: "core"},
+    )
+
+    evaluation = evaluate_policy(grouped)
+
+    cap_group = next(
+        group for group in evaluation.cap_groups if group.key.isin == held.isin
+    )
+    assert cap_group.classification_conflict is True
+    assert {item[1] for item in cap_group.listings} == {"stock", "etf"}
+    assert [result.rule for result in cap_group.applicable_results] == [
+        PolicyRule.SINGLE_STOCK_CAP,
+        PolicyRule.BROAD_ETF_CAP,
+    ]
+    assert (
+        cap_group.governing_result.rule.value == reference["expected"]["governing_rule"]
+    )
+    numerator, denominator = reference["group_weight"].split("/")
+    assert cap_group.governing_result.value == CONTEXT.divide(
+        Decimal(numerator), Decimal(denominator)
+    )
+    assert cap_group.governing_result.limit == Decimal(
+        reference["expected"]["governing_limit"]
+    )
+    assert (
+        cap_group.governing_result.status.value
+        == reference["expected"]["new_positions_status"]
+    )
+    assert "classification conflict" in (cap_group.governing_result.note or "")
+    assert "broad_etf_cap" in (cap_group.governing_result.note or "")
+    assert "selected single_stock_cap" in (cap_group.governing_result.note or "")
+    all_positions = evaluate_policy(
+        replace(grouped, policy=replace(grouped.policy, limit_scope="all_positions"))
+    )
+    all_group = next(
+        group for group in all_positions.cap_groups if group.key.isin == held.isin
+    )
+    assert (
+        all_group.governing_result.status.value
+        == reference["expected"]["all_positions_status"]
+    )
+
+    unavailable_member = replace(
+        candidate_holding,
+        value_base=Missing(ValuationReason.FX_RATE_MISSING),
+        weight=Missing(ValuationReason.FX_RATE_MISSING),
+    )
+    incomplete_valuation = replace(
+        valuation, holdings=(*reweighted, unavailable_member)
+    )
+    incomplete = evaluate_policy(replace(grouped, valuation=incomplete_valuation))
+    incomplete_group = next(
+        group for group in incomplete.cap_groups if group.key.isin == held.isin
+    )
+    assert incomplete_group.governing_result.value is None
+    assert incomplete_group.governing_result.status is PolicyStatus.UNAVAILABLE
+    assert incomplete_group.governing_result.reason == "fx_rate_missing"
+
+
+def test_isin_cap_group_checks_broad_and_narrow_etf_rules_together() -> None:
+    inputs, identities = reference_input(broad="0.08")
+    held = identities["S"]
+    candidates = (
+        (Identity(isin=held.isin, mic="XNAS", currency="USD"), "broad"),
+        (Identity(isin=held.isin, mic="XLON", currency="EUR"), "narrow"),
+    )
+    source = next(h for h in inputs.valuation.holdings if h.instrument == held)
+    assert isinstance(source.value_base, Amount)
+    assert isinstance(inputs.valuation.portfolio.value, Amount)
+    denominator = inputs.valuation.portfolio.value.value + 2 * source.value_base.value
+    original = tuple(
+        replace(
+            holding,
+            weight=CONTEXT.divide(holding.value_base.value, denominator),
+        )
+        if isinstance(holding.value_base, Amount)
+        else holding
+        for holding in inputs.valuation.holdings
+    )
+    new_holdings = tuple(
+        replace(
+            source,
+            instrument=identity,
+            weight=CONTEXT.divide(source.value_base.value, denominator),
+            reference=ReferenceFields(type="etf", etf_kind=kind),
+        )
+        for identity, kind in candidates
+    )
+    valuation = replace(
+        inputs.valuation,
+        holdings=(*original, *new_holdings),
+        portfolio=replace(
+            inputs.valuation.portfolio,
+            value=Amount(denominator, "DKK"),
+        ),
+    )
+    state = next(state for state in inputs.positions if state.instrument == held)
+    references = dict(inputs.reference_fields)
+    sleeves = dict(inputs.sleeves)
+    for identity, kind in candidates:
+        references[identity] = ReferenceFields(type="etf", etf_kind=kind)
+        sleeves[identity] = "core"
+    result = evaluate_policy(
+        replace(
+            inputs,
+            valuation=valuation,
+            positions=(
+                *inputs.positions,
+                *(replace(state, instrument=identity) for identity, _ in candidates),
+            ),
+            reference_fields=references,
+            sleeves=sleeves,
+        )
+    )
+
+    group = next(each for each in result.cap_groups if each.key.isin == held.isin)
+
+    assert {classification[2] for classification in group.listings} == {
+        None,
+        "broad",
+        "narrow",
+    }
+    assert [each.rule for each in group.applicable_results] == [
+        PolicyRule.SINGLE_STOCK_CAP,
+        PolicyRule.NARROW_ETF_CAP,
+        PolicyRule.BROAD_ETF_CAP,
+    ]
+    assert group.governing_result.rule is PolicyRule.SINGLE_STOCK_CAP
 
 
 def test_exact_stock_narrow_and_opportunity_limits_are_ok_under_both_scopes() -> None:

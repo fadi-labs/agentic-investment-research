@@ -43,6 +43,36 @@ def test_current_policy_prints_values_limits_review_basis_and_above_cap_info() -
     assert "Consider reducing" not in text
 
 
+def test_current_policy_displays_conflicting_classifications_and_selected_cap() -> None:
+    inputs, identities = reference_input()
+    evaluation = evaluate_policy(inputs)
+    identity = identities["S"]
+    cap = next(
+        result
+        for result in evaluation.results
+        if result.instrument == identity and result.rule == "single_stock_cap"
+    )
+    note = (
+        "classification conflict [Synthetic S:stock, Synthetic S alternate:etf/broad]; "
+        "applicable [single_stock_cap limit 0.07: breach, broad_etf_cap limit 0.08: ok]; "
+        "selected single_stock_cap 0.07"
+    )
+    evaluation = replace(
+        evaluation,
+        results=tuple(
+            replace(result, note=note) if result is cap else result
+            for result in evaluation.results
+        ),
+    )
+
+    text = rendered(PolicyStatus(evaluation, {identity: "Synthetic S"}, False))
+
+    assert "classification conflict" in text
+    assert "single_stock_cap limit 0.07: breach" in text
+    assert "broad_etf_cap limit 0.08: ok" in text
+    assert "selected single_stock_cap 0.07" in text
+
+
 def test_stale_and_unavailable_results_keep_reason_and_incomplete_coverage() -> None:
     inputs, identities = reference_input()
     identity = identities["S"]

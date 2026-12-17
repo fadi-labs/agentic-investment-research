@@ -169,3 +169,75 @@ def test_generated_portfolios_conserve_value_weights_and_order(
         if result.rule.value == "review_drop"
     )
     assert review_before == review_all
+
+
+@settings(max_examples=200, deadline=None)
+@given(scenario=portfolios())
+def test_generated_alternate_listing_topups_recompute_isin_group_weight(
+    scenario: tuple[PolicyEvaluationInput, tuple[int, ...], int],
+) -> None:
+    inputs, values, amount = scenario
+    held = inputs.valuation.holdings[0]
+    identity = held.instrument
+    candidate = Identity(isin=identity.isin, mic="XNAS", currency="USD")
+    assert isinstance(held.value_base, Amount)
+    assert isinstance(inputs.valuation.portfolio.value, Amount)
+    before_total = inputs.valuation.portfolio.value.value + held.value_base.value
+    added_listing = replace(
+        held,
+        instrument=candidate,
+        weight=CONTEXT.divide(held.value_base.value, before_total),
+    )
+    holdings = tuple(
+        replace(
+            each,
+            weight=CONTEXT.divide(each.value_base.value, before_total),
+        )
+        if isinstance(each.value_base, Amount)
+        else each
+        for each in inputs.valuation.holdings
+    )
+    valuation = replace(
+        inputs.valuation,
+        holdings=(*holdings, added_listing),
+        portfolio=replace(
+            inputs.valuation.portfolio,
+            value=Amount(before_total, "DKK"),
+        ),
+    )
+    state = inputs.positions[0]
+    changed = replace(
+        inputs,
+        valuation=valuation,
+        positions=(*inputs.positions, replace(state, instrument=candidate)),
+        reference_fields={
+            **inputs.reference_fields,
+            candidate: ReferenceFields(type="stock"),
+        },
+        sleeves={**inputs.sleeves, candidate: "core_stock"},
+    )
+    simulation_amount = Decimal(amount)
+
+    simulation = simulate_purchase(
+        changed,
+        candidate,
+        Amount(simulation_amount, "DKK"),
+        candidate_price=PriceUsed(Decimal(50), "USD", ON, "recorded", Freshness.FRESH),
+    )
+
+    group = next(
+        group
+        for group in simulation.after.cap_groups
+        if group.key.isin == identity.isin
+    )
+    assert simulation.kind == "top_up"
+    assert len(group.listings) == 2
+    assert group.governing_result.value == CONTEXT.divide(
+        held.value_base.value * 2 + simulation_amount,
+        before_total + simulation_amount,
+    )
+    assert tuple(listing[0] for listing in group.listings) == tuple(
+        sorted(
+            (identity, candidate), key=lambda each: (each.isin, each.mic, each.currency)
+        )
+    )
