@@ -45,6 +45,7 @@ from agentic_investment_research.domain.market_data import (
     freshness,
     newer_close_due,
 )
+from agentic_investment_research.domain.structure import StructureParameters
 from agentic_investment_research.domain.technicals import IndicatorSpec, SplitEvent
 
 if TYPE_CHECKING:
@@ -52,12 +53,14 @@ if TYPE_CHECKING:
         PriceHistoryStore,
         StoredHistory,
     )
+    from agentic_investment_research.application.structure import StructureStore
 
 _logger = logging.getLogger(__name__)
 _UPDATED: Event = "market_data_updated"
 _UNEXPECTED_ERROR: Event = "unexpected_error"
 _HISTORY_UPDATED: Event = "price_history_updated"
 _INDICATORS_COMPUTED: Event = "indicators_computed"
+_STRUCTURE_COMPUTED: Event = "structure_computed"
 _MILLISECONDS = 1000  # not a setting: seconds to milliseconds
 _BACKOFF_BASE = 2  # not a setting: the retry wait doubles
 SPLITS_FROM = date(1990, 1, 1)  # not a setting: the split list is asked for whole
@@ -551,6 +554,7 @@ class MarketDataConfig:
     history_days: int  # technicals.history_days (spec 013)
     use_adjusted_prices: bool  # technicals.use_adjusted_prices
     indicators: tuple[IndicatorSpec, ...]  # technicals.indicators, one per period
+    structure: StructureParameters  # technicals.structure (spec 021)
     overrides: tuple[SymbolOverride, ...] = ()
     benchmark_markets_unset: tuple[str, ...] = ()
     watchlist_markets: frozenset[str] = frozenset()
@@ -601,6 +605,7 @@ class MarketDataConfig:
             history_days=settings.technicals.history_days,
             use_adjusted_prices=settings.technicals.use_adjusted_prices,
             indicators=settings.technicals.indicator_specs(),
+            structure=settings.technicals.structure.parameters(),
             overrides=tuple(overrides),
             benchmark_markets_unset=tuple(
                 market
@@ -739,10 +744,21 @@ class IndicatorSummary:
 
 
 @dataclass(frozen=True)
+class StructureSummary:
+    """The structure results of one update, as counts only (spec 021, REQ-013)."""
+
+    computed: int = 0  # `ok` results added in this run
+    unavailable: int = 0  # `unavailable` results added in this run
+    already_stored: int = 0  # results whose inputs were stored already
+    failed: int = 0  # instruments that could not be computed
+
+
+@dataclass(frozen=True)
 class MarketDataSummary:
     """What an update did, per source: FX first, then the price providers, then the
     holdings export. Only sources that had a target appear. `history` and `indicators`
-    have the providers that have a routed target (spec 013)."""
+    have the providers that have a routed target (spec 013); `structure` has every
+    source with a target (spec 021)."""
 
     sources: Mapping[str, SourceSummary] = field(default_factory=dict)
     history: Mapping[str, HistorySummary] = field(default_factory=dict)
@@ -750,6 +766,8 @@ class MarketDataSummary:
     # A failure of either step does not fail the update (REQ-017)
     history_failed: bool = False
     indicators_failed: bool = False
+    structure: Mapping[str, StructureSummary] = field(default_factory=dict)
+    structure_failed: bool = False
 
     @property
     def needs_attention(self) -> bool:
@@ -908,11 +926,13 @@ class _Update:
         observer: RequestObserver | None,
         on_wait: Callable[[str, int], None] | None,
         history_store: "PriceHistoryStore",
+        structure_store: "StructureStore",
         retry_failed: bool = False,
     ) -> None:
         self.retry_failed = retry_failed
         self.store = store
         self.history_store = history_store
+        self.structure_store = structure_store
         self.budget = budget
         self.calendars = calendars
         self.transport = transport
@@ -1509,6 +1529,8 @@ class _Update:
         indicators: Mapping[str, IndicatorSummary] | None = None,
         history_failed: bool = False,
         indicators_failed: bool = False,
+        structure: Mapping[str, StructureSummary] | None = None,
+        structure_failed: bool = False,
     ) -> MarketDataSummary:
         fx = self.fx.descriptor.name
         order = [fx, *self.price_providers, HOLDINGS_EXPORT]
@@ -1520,6 +1542,8 @@ class _Update:
             indicators or {},
             history_failed,
             indicators_failed,
+            structure or {},
+            structure_failed,
         )
 
 
@@ -1535,6 +1559,7 @@ def update_market_data(
     price_providers: Mapping[str, PriceProvider],
     fx_provider: FxProvider,
     history_store: "PriceHistoryStore",
+    structure_store: "StructureStore",
     observer: RequestObserver | None = None,
     on_wait: Callable[[str, int], None] | None = None,
     retry_failed: bool = False,
@@ -1566,12 +1591,16 @@ def update_market_data(
         observer=observer,
         on_wait=on_wait,
         history_store=history_store,
+        structure_store=structure_store,
         retry_failed=retry_failed,
     )
     # Not at the top: the history module reads this one
     from agentic_investment_research.application.price_history import (
         compute_and_store_indicators,
         finish_histories,
+    )
+    from agentic_investment_research.application.structure import (
+        compute_and_store_structure,
     )
 
     inputs = store.target_inputs()
@@ -1597,11 +1626,21 @@ def update_market_data(
     except Exception as error:
         _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))
         indicators_failed = True
+    structure: Mapping[str, StructureSummary] = {}
+    structure_failed = False
+    try:
+        # Stored bars and split events only: no request is sent (spec 021, REQ-013)
+        structure = compute_and_store_structure(run, targets)
+    except Exception as error:
+        _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))
+        structure_failed = True
     summary = run.summary(
         history=history,
         indicators=indicators,
         history_failed=history_failed,
         indicators_failed=indicators_failed,
+        structure=structure,
+        structure_failed=structure_failed,
     )
     duration = round((perf_counter() - started) * _MILLISECONDS)
     for source, found in summary.sources.items():
@@ -1643,6 +1682,18 @@ def update_market_data(
                 "already_stored": sum(
                     each.already_stored for each in summary.indicators.values()
                 ),
+                "duration_ms": duration,
+            },
+        )
+    for source, computed in summary.structure.items():
+        _logger.info(
+            _STRUCTURE_COMPUTED,
+            extra={
+                "provider": source,
+                "computed": computed.computed,
+                "unavailable": computed.unavailable,
+                "already_stored": computed.already_stored,
+                "failed": computed.failed,
                 "duration_ms": duration,
             },
         )

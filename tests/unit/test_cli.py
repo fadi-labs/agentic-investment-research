@@ -68,6 +68,7 @@ from agentic_investment_research.application.status import (
     KindStatus,
     StatusReport,
 )
+from agentic_investment_research.application.structure import StructureStatus
 from agentic_investment_research.domain.broker_export import (
     Amount,
     ExportKind,
@@ -252,7 +253,7 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> FrozenClock:
 
 # The output of `health` with the defaults, a ready database and nothing else set
 HEALTH = re.compile(
-    r"configuration: ok \(profile dev, settings version 12, settings hash "
+    r"configuration: ok \(profile dev, settings version 13, settings hash "
     r"[0-9a-f]{64}\)\n"
     r"database: ok \(research_dev is at the latest migration\)\n"
     r"twelvedata key: not needed \(no market is routed to twelvedata\)\n"
@@ -312,10 +313,10 @@ def test_health_shows_the_hash_of_config_show(
     first = capsys.readouterr().out.splitlines()[0]
     assert shown == [
         "# profile: prod",
-        "# settings version: 12",
+        "# settings version: 13",
         f"# settings hash: {first.split()[-1].rstrip(')')}",
     ]
-    assert first.startswith("configuration: ok (profile prod, settings version 12, ")
+    assert first.startswith("configuration: ok (profile prod, settings version 13, ")
 
 
 def test_health_with_keys_and_foundry_set(
@@ -516,7 +517,7 @@ def test_config_show_prints_valid_one_account_settings(
 
     output = capsys.readouterr().out
     header = (
-        "# profile: dev\n# settings version: 12\n# settings hash: [0-9a-f]{64}\n"
+        "# profile: dev\n# settings version: 13\n# settings hash: [0-9a-f]{64}\n"
         "# broker mapping: nordnet, version 3, config/brokers/nordnet[.]yaml\n"
     )
     assert re.match(header + re.escape(DEFAULTS), output)
@@ -542,7 +543,7 @@ def test_config_show_lists_the_instrument_overrides(
     assert run(monkeypatch, "config", "show") == 0
 
     output = capsys.readouterr().out
-    assert "\n# settings version: 12\n" in output
+    assert "\n# settings version: 13\n" in output
     assert "\ninstrument_overrides:\n  instruments: []\n" in output
 
 
@@ -3443,7 +3444,7 @@ def test_config_show_lists_the_fx_calendar_and_the_symbols_of_overrides(
     assert run(monkeypatch, "config", "show") == 0
 
     output = capsys.readouterr().out
-    assert "\n# settings version: 12\n" in output
+    assert "\n# settings version: 13\n" in output
     assert "\n  fx_calendar: ECB\n" in output
     assert "\n      eodhd: SYN.CO\n" in output
 
@@ -3881,6 +3882,7 @@ def test_a_name_with_control_characters_is_escaped(
 from agentic_investment_research.application.market_data import (  # noqa: E402
     MarketDataSummary,
     SourceSummary,
+    StructureSummary,
 )
 
 
@@ -5917,3 +5919,62 @@ def test_status_report_that_cannot_be_written_fails_and_leaves_no_file(
     assert "The status report could not be written.\n" in errors
     assert str(root) not in errors
     assert (root / "data" / "reports").read_text(encoding="utf-8") == "in the way"
+
+
+def test_import_prints_a_structure_line_per_source_after_the_indicators(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    # Spec 021, US6-AS4: counts of 0 are left out
+    found = history_summary(
+        {},
+        {"eodhd": IndicatorSummary(computed=1)},
+        structure={
+            "eodhd": StructureSummary(computed=9, unavailable=3),
+            "twelvedata": StructureSummary(computed=3, already_stored=3, failed=1),
+        },
+    )
+    summary = ImportSummary((), retention=RetentionResult(0, 0), market_data=found)
+
+    code, output = import_with_market_data(monkeypatch, capsys, importer, summary)
+
+    assert code == 0
+    assert (
+        "Indicators: 1 computed\n"
+        "Structure:\n"
+        "  eodhd        9 computed, 3 unavailable\n"
+        "  twelvedata   3 computed, 3 already stored, 1 failed\n"
+    ) in output
+
+
+def test_a_failed_structure_step_is_said_and_does_not_fail_the_command(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    found = history_summary({}, {}, structure_failed=True)
+    summary = ImportSummary((), retention=RetentionResult(0, 0), market_data=found)
+
+    code, output = import_with_market_data(monkeypatch, capsys, importer, summary)
+
+    assert code == 0
+    assert "Structure could not be computed.\n" in output
+
+
+def test_status_report_has_a_market_structure_section(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+    root: Path,
+) -> None:
+    # Spec 021, US6-AS1: in the terminal and in the report
+    status_step.report = StatusReport(
+        (), 0, no_accounts=True, structure=StructureStatus(())
+    )
+
+    assert run(monkeypatch, "status", "--report") == 0
+
+    assert "Market structure\n  none yet\n" in capsys.readouterr().out
+    written = (root / REPORT).read_text(encoding="utf-8")
+    assert "## Market structure\n\nNone yet.\n" in written

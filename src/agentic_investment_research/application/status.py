@@ -17,6 +17,7 @@ from agentic_investment_research.application.positions import ReconciliationStat
 from agentic_investment_research.application.price_history import PriceHistoryStatus
 from agentic_investment_research.application.settings import LoadedMapping
 from agentic_investment_research.application.settings_models import AccountSettings
+from agentic_investment_research.application.structure import StructureStatus
 from agentic_investment_research.application.valuation import (
     PolicyStatus,
     ValuationStatus,
@@ -85,6 +86,8 @@ class StatusReport:
     reconciliation: ReconciliationStatus | None = None
     # The sixth part (spec 016): the valuation of the rebuilt positions
     valuation: ValuationStatus | None = None
+    # Spec 021: market structure, shown after the price histories
+    structure: StructureStatus | None = None
 
     @property
     def policy(self) -> PolicyStatus | None:

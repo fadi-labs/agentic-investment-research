@@ -20,8 +20,10 @@ from agentic_investment_research.application.settings_models import (
     Settings,
     SettingsModel,
 )
+from agentic_investment_research.infrastructure.settings.loader import load
 from tests.brokers import changed as changed_mapping
 from tests.brokers import nordnet
+from tests.unit.conftest import VALID_ACCOUNT_INLINE
 
 type Values = dict[str, dict[str, Any]]
 
@@ -171,9 +173,9 @@ def test_account_must_use_the_enabled_broker(documented: Values) -> None:
     assert details["ctx"]["other"] == "brokers.enabled"
 
 
-def test_the_settings_version_counts_the_valuation_log_fields() -> None:
-    # Spec 016 added the log fields `holdings` and `stale`
-    assert SETTINGS_VERSION == 12
+def test_the_settings_version_counts_the_structure_settings() -> None:
+    # Spec 021 added `technicals.structure`
+    assert SETTINGS_VERSION == 13
 
 
 def test_the_shipped_logging_file_allows_the_valuation_counts() -> None:
@@ -322,8 +324,9 @@ POSITIVE = [
 # Whole numbers with a rule of their own, with the lowest accepted value
 LOWEST = {
     # MACD needs `slow + signal - 1` sessions, and `slow` is above `fast`, so 2 is the
-    # least that covers the smallest indicators (spec 013, REQ-019)
-    "technicals.history_days": 2,
+    # least that covers the smallest indicators (spec 013, REQ-019). A swing needs a
+    # session on each side, so structure needs one more (spec 021, REQ-003)
+    "technicals.history_days": 3,
     "technicals.indicators.macd.fast": 1,
     "technicals.indicators.macd.slow": 13,
     "technicals.triggers.close_below_sma.period": 20,
@@ -470,6 +473,19 @@ def with_unset_reference_fields(values: Values) -> Values:
     return values
 
 
+SMALL_STRUCTURE: dict[str, object] = {
+    "min_sessions": 3,
+    "swing": {"left_bars": 1, "right_bars": 1, "equal_tolerance_pct": Decimal("1.0")},
+    "state": {"swing_comparisons": 1},
+    "range": {"min_touches": 2, "min_width_pct": Decimal("3.0")},
+    "zones": {
+        "width_pct": Decimal("1.5"),
+        "min_touches": 2,
+        "strong": {"min_touches": 3, "max_age_sessions": 120},
+    },
+}
+
+
 def room_for(values: Values, setting: str) -> Values:
     """Make `technicals.history_days` and the indicators agree (spec 013, REQ-019), so
     that a value of the catalogue is tested alone: a long period gets a long history,
@@ -488,6 +504,7 @@ def room_for(values: Values, setting: str) -> Values:
             "relative_strength": {"lookback_days": 1},
         }
         values = changed(values, "technicals.indicators", smallest)
+        values = changed(values, "technicals.structure", SMALL_STRUCTURE)
         return changed(values, "technicals.triggers.close_below_sma.period", 1)
     return changed(values, "technicals.history_days", 10_000)
 
@@ -887,6 +904,8 @@ def with_history(
     assert isinstance(averages, list)
     values = changed(documented, "technicals.indicators", indicators)
     values = changed(values, "technicals.triggers.close_below_sma.period", averages[0])
+    # Small windows, so that a short history still holds them (spec 021, REQ-003)
+    values = changed(values, "technicals.structure", SMALL_STRUCTURE)
     return changed(values, "technicals.history_days", history_days)
 
 
@@ -1020,7 +1039,7 @@ def test_every_setting_is_required(documented: Values) -> None:
         for key in documented[area]
         if f"{area}.{key}" not in SECRETS
     ]
-    assert len(missing) == 115
+    assert len(missing) == 116
 
 
 @pytest.mark.parametrize(
@@ -2108,3 +2127,125 @@ def test_cost_allocations_count_in_the_settings_hash(documented: Values) -> None
     two = settings_hash(Settings.model_validate(with_allocations(documented, [other])))
 
     assert len({before, one, two}) == 3
+
+
+# `technicals.structure` (spec 021, REQ-002 and REQ-003)
+
+STRUCTURE = "technicals.structure"
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        "min_sessions",
+        "swing.left_bars",
+        "swing.right_bars",
+        "state.swing_comparisons",
+        "zones.strong.max_age_sessions",
+    ],
+)
+@pytest.mark.parametrize("value", [0, -1])
+def test_a_structure_count_below_one_is_refused_by_its_name(
+    documented: Values, setting: str, value: int
+) -> None:
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(changed(documented, f"{STRUCTURE}.{setting}", value))
+
+    (details,) = error.value.errors()
+    assert details["loc"] == ("technicals", "structure", *setting.split("."))
+
+
+@pytest.mark.parametrize(
+    "setting",
+    ["range.min_touches", "zones.min_touches", "zones.strong.min_touches"],
+)
+def test_a_structure_touch_count_below_two_is_refused(
+    documented: Values, setting: str
+) -> None:
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(changed(documented, f"{STRUCTURE}.{setting}", 1))
+
+    (details,) = error.value.errors()
+    assert details["loc"] == ("technicals", "structure", *setting.split("."))
+
+
+@pytest.mark.parametrize(
+    "setting",
+    ["swing.equal_tolerance_pct", "range.min_width_pct", "zones.width_pct"],
+)
+def test_a_structure_percentage_may_be_zero_and_not_negative(
+    documented: Values, setting: str
+) -> None:
+    Settings.model_validate(changed(documented, f"{STRUCTURE}.{setting}", Decimal(0)))
+
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(
+            changed(documented, f"{STRUCTURE}.{setting}", Decimal("-0.01"))
+        )
+
+    (details,) = error.value.errors()
+    assert details["loc"] == ("technicals", "structure", *setting.split("."))
+
+
+@pytest.mark.parametrize(
+    ("changes", "at", "other"),
+    [
+        # left 5 + right 5 + 1 = 11
+        (
+            {"min_sessions": 10},
+            "structure.min_sessions",
+            "structure.swing.left_bars",
+        ),
+        ({"min_sessions": 261}, "structure.min_sessions", "history_days"),
+        (
+            {"zones.min_touches": 4},
+            "structure.zones.strong.min_touches",
+            "structure.zones.min_touches",
+        ),
+    ],
+)
+def test_a_broken_rule_between_structure_keys_names_them_and_no_value(
+    documented: Values, changes: dict[str, int], at: str, other: str
+) -> None:
+    values = documented
+    for setting, value in changes.items():
+        values = changed(values, f"{STRUCTURE}.{setting}", value)
+
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(values)
+
+    (details,) = error.value.errors()
+    assert details["type"] == "conflict"
+    assert details["ctx"]["at"] == [at]
+    assert details["ctx"]["other"] == other
+    assert not any(str(value) in details["msg"] for value in changes.values())
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"min_sessions": 11}, {"min_sessions": 260}, {"zones.min_touches": 3}],
+)
+def test_the_structure_rules_are_accepted_at_their_boundaries(
+    documented: Values, changes: dict[str, int]
+) -> None:
+    values = documented
+    for setting, value in changes.items():
+        values = changed(values, f"{STRUCTURE}.{setting}", value)
+
+    Settings.model_validate(values)
+
+
+def test_a_local_file_overrides_a_structure_value(root: Path) -> None:
+    # SC-001: every number can be changed without a code change
+    local = root / "config/local/technicals.yaml"
+    local.parent.mkdir(parents=True, exist_ok=True)
+    local.write_text("structure: {zones: {width_pct: 2.5}}", encoding="utf-8")
+    (root / "config/local/portfolio.yaml").write_text(
+        f"accounts: {VALID_ACCOUNT_INLINE}", encoding="utf-8"
+    )
+
+    found = load(Settings, root, {}).settings.technicals.structure
+
+    assert found.zones.width_pct == Decimal("2.5")
+    assert found.zones.min_touches == 2
+    assert found.parameters().zone_width_pct == Decimal("2.5")

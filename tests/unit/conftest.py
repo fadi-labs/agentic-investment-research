@@ -335,6 +335,21 @@ def documented() -> dict[str, dict[str, Any]]:
                 "stop_atr_multiple": Decimal("2.0"),
                 "target_atr_multiple": Decimal("3.0"),
             },
+            "structure": {
+                "min_sessions": 60,
+                "swing": {
+                    "left_bars": 5,
+                    "right_bars": 5,
+                    "equal_tolerance_pct": Decimal("1.0"),
+                },
+                "state": {"swing_comparisons": 1},
+                "range": {"min_touches": 2, "min_width_pct": Decimal("3.0")},
+                "zones": {
+                    "width_pct": Decimal("1.5"),
+                    "min_touches": 2,
+                    "strong": {"min_touches": 3, "max_age_sessions": 120},
+                },
+            },
         },
         "analytics": {
             "cost_basis_method": "average",

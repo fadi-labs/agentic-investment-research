@@ -36,6 +36,7 @@ from agentic_investment_research.domain.instruments import (
     isin_is_valid,
     match_text,
 )
+from agentic_investment_research.domain.structure import StructureParameters
 from agentic_investment_research.domain.technicals import IndicatorSpec, needs
 
 
@@ -911,12 +912,97 @@ class PaperTrade(SettingsModel):
     target_atr_multiple: AboveZero
 
 
+AtLeastZero = Annotated[
+    Decimal, _number(lambda n: n >= 0, "must be a number, 0 or more")
+]
+
+
+class SwingSettings(SettingsModel):
+    left_bars: Positive
+    right_bars: Positive
+    equal_tolerance_pct: AtLeastZero
+
+
+class StateSettings(SettingsModel):
+    swing_comparisons: Positive
+
+
+class RangeSettings(SettingsModel):
+    min_touches: TwoOrMore
+    min_width_pct: AtLeastZero
+
+
+class StrongZoneSettings(SettingsModel):
+    min_touches: TwoOrMore
+    max_age_sessions: Positive
+
+
+class ZoneSettings(SettingsModel):
+    width_pct: AtLeastZero
+    min_touches: TwoOrMore
+    strong: StrongZoneSettings
+
+
+class StructureSettings(SettingsModel):
+    """The definitions of market structure (spec 021, REQ-002). The rules between
+    these keys are checked by `TechnicalsSettings`, which also has `history_days`."""
+
+    min_sessions: Positive
+    swing: SwingSettings
+    state: StateSettings
+    range: RangeSettings
+    zones: ZoneSettings
+
+    def parameters(self) -> StructureParameters:
+        return StructureParameters(
+            min_sessions=self.min_sessions,
+            left_bars=self.swing.left_bars,
+            right_bars=self.swing.right_bars,
+            equal_tolerance_pct=self.swing.equal_tolerance_pct,
+            swing_comparisons=self.state.swing_comparisons,
+            range_min_touches=self.range.min_touches,
+            range_min_width_pct=self.range.min_width_pct,
+            zone_width_pct=self.zones.width_pct,
+            zone_min_touches=self.zones.min_touches,
+            strong_min_touches=self.zones.strong.min_touches,
+            strong_max_age_sessions=self.zones.strong.max_age_sessions,
+        )
+
+
 class TechnicalsSettings(SettingsModel):
     history_days: Positive
     use_adjusted_prices: bool
     indicators: Indicators
     triggers: Triggers  # after `indicators`, which its check needs
     paper_trade: PaperTrade
+    structure: StructureSettings  # after `history_days`, which its check needs
+
+    @field_validator("structure")
+    @classmethod
+    def _structure_keys_agree(
+        cls, value: StructureSettings, info: ValidationInfo
+    ) -> StructureSettings:
+        """The rules between the structure keys (spec 021, REQ-003). The messages
+        name keys and hold no value."""
+        swing = value.swing
+        if value.min_sessions < swing.left_bars + swing.right_bars + 1:
+            raise _conflict(
+                ["structure.min_sessions"],
+                "too small for {other} and structure.swing.right_bars",
+                "structure.swing.left_bars",
+            )
+        history_days = info.data.get("history_days")
+        if history_days is not None and value.min_sessions > history_days:
+            raise _conflict(
+                ["structure.min_sessions"], "must not be above {other}", "history_days"
+            )
+        if value.zones.strong.min_touches < value.zones.min_touches:
+            raise _conflict(
+                ["structure.zones.strong.min_touches"],
+                "must not be below {other}",
+                "structure.zones.min_touches",
+            )
+        return value
 
     def indicator_specs(self) -> tuple[IndicatorSpec, ...]:
         """One spec for each configured indicator and period, in the order of

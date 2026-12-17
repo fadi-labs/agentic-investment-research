@@ -38,8 +38,8 @@ Filings, announcements, news and agents. This also leaves out:
 | 7 | Valuation, exposure and concentration | FR-020, FR-021, FR-054 | 4, 6 | done | [016](../../specs/016-valuation-exposure-concentration/) |
 | 8 | Single-broker, single-account enforcement | FR-007, NFR-081 | Phase 1 | done | [018](../../specs/018-single-broker-account/) |
 | 9 | Policy checks and purchase simulation | FR-022, FR-023 (purchases) | 5, 7 | done | [019](../../specs/019-policy-purchase-simulation/) |
-| 10 | Concentration and caps across listings | FR-021, FR-054, FR-022, FR-023 (same ISIN on several listings) | 7, 9 | planned | [020](../../specs/020-concentration-across-listings/) |
-| 11 | Market structure and technical levels | FR-036, FR-037 | 5 | planned | |
+| 10 | Concentration and caps across listings | FR-021, FR-054, FR-022, FR-023 (same ISIN on several listings) | 7, 9 | done | [020](../../specs/020-concentration-across-listings/) |
+| 11 | Market structure and technical levels | FR-036, FR-037 | 5 | done | [021](../../specs/021-market-structure-levels/) |
 
 Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status` starts in slice 2, and later data and analytics slices add their own sections. Everything `status` prints is local terminal output: the logging rules from Phase 1 still keep holdings, quantities, values and account numbers out of logs and traces.
 

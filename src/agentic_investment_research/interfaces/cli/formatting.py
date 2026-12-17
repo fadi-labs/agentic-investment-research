@@ -5,6 +5,7 @@ so that they never show a figure differently.
 """
 
 from collections.abc import Mapping, Sequence
+from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal, localcontext
 
 from agentic_investment_research.application.instruments import (
@@ -16,6 +17,7 @@ from agentic_investment_research.application.market_data import (
     PriceRow,
 )
 from agentic_investment_research.application.price_history import PriceHistoryRow
+from agentic_investment_research.application.structure import StructureStatusRow
 from agentic_investment_research.domain.broker_export import Amount
 from agentic_investment_research.domain.figures import Coverage, Missing
 from agentic_investment_research.domain.income import IncomeFigure
@@ -36,6 +38,11 @@ from agentic_investment_research.domain.reconciliation import (
     ReconcileFeeBasis,
     ReconcileFlag,
     ReconcileLine,
+)
+from agentic_investment_research.domain.structure import (
+    MarketState,
+    PriceZone,
+    StructureResult,
 )
 from agentic_investment_research.domain.technicals import HistoryState
 from agentic_investment_research.domain.valuation import round_money, round_percent
@@ -349,3 +356,64 @@ def income_figure(figure: IncomeFigure) -> str:
 
 def left_out(coverage: Coverage) -> str:
     return f"  ({coverage.left_out} left out)" if coverage.left_out else ""
+
+
+# Market structure (spec 021, contracts/cli.md). Prices are rounded here only
+
+
+def price(value: Decimal) -> str:
+    return f"{value.quantize(CENTS, ROUND_HALF_EVEN):f}"
+
+
+def _band(bottom: Decimal, top: Decimal) -> str:
+    return f"{price(bottom)} – {price(top)}"
+
+
+def unavailable_text(result: StructureResult) -> str:
+    """`unavailable (insufficient_history: needs 60, has 59)`."""
+    assert result.reason is not None
+    why = result.reason.value
+    if result.needed is not None:
+        why += f": needs {result.needed}, has {result.available}"
+    return f"unavailable ({why})"
+
+
+def structure_state(row: StructureStatusRow) -> str:
+    """The market state, `range 95.00 – 110.00` for a range, or why there is none."""
+    result = row.state
+    if result is None:
+        return "none computed"
+    content = result.content
+    if not isinstance(content, MarketState):
+        return unavailable_text(result)
+    if content.top is None or content.bottom is None:
+        return content.label
+    return f"{content.label} {_band(content.bottom, content.top)}"
+
+
+def structure_confirmed(row: StructureStatusRow) -> date | None:
+    """The confirmation date of the state: none when undetermined or unavailable."""
+    content = None if row.state is None else row.state.content
+    return content.confirmed if isinstance(content, MarketState) else None
+
+
+def structure_zones(row: StructureStatusRow) -> list[str]:
+    """A line per zone, `no zones`, or why there are none."""
+    result = row.zones
+    if result is None:
+        return []
+    if not isinstance(result.content, tuple):
+        return [f"zones {unavailable_text(result)}"]
+    lines = []
+    for zone in result.content:
+        if not isinstance(zone, PriceZone):
+            continue
+        role = zone.role.replace("_", " ")
+        line = (
+            f"{role.ljust(len('resistance'))}  {_band(zone.bottom, zone.top)}  "
+            f"{len(zone.touches)} touches"
+        )
+        if zone.strength is not None:
+            line += f"  {zone.strength}"
+        lines.append(line)
+    return lines or ["no zones"]

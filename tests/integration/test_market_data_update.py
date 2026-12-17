@@ -36,6 +36,9 @@ from agentic_investment_research.infrastructure.database.market_data import (
 from agentic_investment_research.infrastructure.database.price_history import (
     PostgresPriceHistoryStore,
 )
+from agentic_investment_research.infrastructure.database.structure import (
+    PostgresStructureStore,
+)
 from agentic_investment_research.interfaces import composition
 from tests.integration.test_import import use
 from tests.integration.test_instrument_store import add, instrument
@@ -161,6 +164,7 @@ def world(base: Settings, db: DatabaseSettings, **kwargs: Any) -> World:
         store=PostgresMarketDataStore(db),
         budget=PostgresRequestBudget(db),
         history_store=PostgresPriceHistoryStore(db),
+        structure_store=PostgresStructureStore(db),
         **kwargs,
     )
 

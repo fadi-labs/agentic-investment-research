@@ -1,0 +1,116 @@
+{
+  "made_by": "By hand from the definitions of spec 021. Every price is made up; the high, low and close of a session are its one price.",
+  "steps": [
+      "Highs 110 (index 2) and 109.5 (index 6); lows 100 (index 4) and 100.5 (index 8).",
+      "110 - 109.5 = 0.5, at most 1% of 110: equal_high. 0.5 is at most 1% of 100: equal_low.",
+      "Range: the 2 highs spread 0.5 of 109.5 and the 2 lows 0.5 of 100; top 110, bottom 100; 10 is at least 3% of 100; the close 106 is inside.",
+      "Zones at 1.5%: from 100 (limit 101.5) 100.5 joins and 109.5 does not; from 109.5 (limit 111.1425) 110 joins.",
+      "Each zone is confirmed by its 2nd confirmed touch: index 10 for the low one, index 8 for the high one. Close 106: support below it, resistance above."
+  ],
+  "parameters": {"min_sessions": 5, "left_bars": 2, "right_bars": 2, "equal_tolerance_pct": "1.0", "swing_comparisons": 1, "range_min_touches": 2, "range_min_width_pct": "3.0", "zone_width_pct": "1.5", "zone_min_touches": 2, "strong_min_touches": 3, "strong_max_age_sessions": 120},
+  "bars": [
+    ["2026-01-05", "105", "105", "105"],
+    ["2026-01-06", "108", "108", "108"],
+    ["2026-01-07", "110", "110", "110"],
+    ["2026-01-08", "105", "105", "105"],
+    ["2026-01-09", "100", "100", "100"],
+    ["2026-01-12", "105", "105", "105"],
+    ["2026-01-13", "109.5", "109.5", "109.5"],
+    ["2026-01-14", "105", "105", "105"],
+    ["2026-01-15", "100.5", "100.5", "100.5"],
+    ["2026-01-16", "104", "104", "104"],
+    ["2026-01-19", "106", "106", "106"]
+  ],
+  "expected": {
+    "swings": [
+      {
+        "kind": "high",
+        "session": "2026-01-07",
+        "price": "110",
+        "confirmed": "2026-01-09",
+        "label": null
+      },
+      {
+        "kind": "low",
+        "session": "2026-01-09",
+        "price": "100",
+        "confirmed": "2026-01-13",
+        "label": null
+      },
+      {
+        "kind": "high",
+        "session": "2026-01-13",
+        "price": "109.5",
+        "confirmed": "2026-01-15",
+        "label": "equal_high"
+      },
+      {
+        "kind": "low",
+        "session": "2026-01-15",
+        "price": "100.5",
+        "confirmed": "2026-01-19",
+        "label": "equal_low"
+      }
+    ],
+    "market_state": {
+      "label": "range",
+      "confirmed": "2026-01-19",
+      "sessions": [
+        "2026-01-07",
+        "2026-01-09",
+        "2026-01-13",
+        "2026-01-15"
+      ],
+      "top": "110",
+      "bottom": "100"
+    },
+    "zones": [
+      {
+        "bottom": "100",
+        "top": "100.5",
+        "role": "support",
+        "strength": null,
+        "confirmed": "2026-01-19",
+        "touches": [
+          {
+            "kind": "low",
+            "session": "2026-01-09",
+            "price": "100",
+            "confirmed": "2026-01-13",
+            "label": null
+          },
+          {
+            "kind": "low",
+            "session": "2026-01-15",
+            "price": "100.5",
+            "confirmed": "2026-01-19",
+            "label": "equal_low"
+          }
+        ]
+      },
+      {
+        "bottom": "109.5",
+        "top": "110",
+        "role": "resistance",
+        "strength": null,
+        "confirmed": "2026-01-15",
+        "touches": [
+          {
+            "kind": "high",
+            "session": "2026-01-07",
+            "price": "110",
+            "confirmed": "2026-01-09",
+            "label": null
+          },
+          {
+            "kind": "high",
+            "session": "2026-01-13",
+            "price": "109.5",
+            "confirmed": "2026-01-15",
+            "label": "equal_high"
+          }
+        ]
+      }
+    ]
+  }
+}

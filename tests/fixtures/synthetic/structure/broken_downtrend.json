@@ -1,0 +1,63 @@
+{
+  "made_by": "By hand from the definitions of spec 021. Every price is made up; the high, low and close of a session are its one price.",
+  "steps": [
+      "The downtrend path with two more sessions that confirm nothing new (101 keeps index 10 from being a low).",
+      "The close 116 is 2 above the last swing high 114, more than 1% of 114 (1.14): undetermined."
+  ],
+  "parameters": {"min_sessions": 5, "left_bars": 2, "right_bars": 2, "equal_tolerance_pct": "1.0", "swing_comparisons": 1, "range_min_touches": 2, "range_min_width_pct": "3.0", "zone_width_pct": "1.5", "zone_min_touches": 2, "strong_min_touches": 3, "strong_max_age_sessions": 120},
+  "bars": [
+    ["2026-01-05", "120", "120", "120"],
+    ["2026-01-06", "115", "115", "115"],
+    ["2026-01-07", "110", "110", "110"],
+    ["2026-01-08", "115", "115", "115"],
+    ["2026-01-09", "120", "120", "120"],
+    ["2026-01-12", "110", "110", "110"],
+    ["2026-01-13", "100", "100", "100"],
+    ["2026-01-14", "107", "107", "107"],
+    ["2026-01-15", "114", "114", "114"],
+    ["2026-01-16", "108", "108", "108"],
+    ["2026-01-19", "102", "102", "102"],
+    ["2026-01-20", "101", "101", "101"],
+    ["2026-01-21", "116", "116", "116"]
+  ],
+  "expected": {
+    "swings": [
+      {
+        "kind": "low",
+        "session": "2026-01-07",
+        "price": "110",
+        "confirmed": "2026-01-09",
+        "label": null
+      },
+      {
+        "kind": "high",
+        "session": "2026-01-09",
+        "price": "120",
+        "confirmed": "2026-01-13",
+        "label": null
+      },
+      {
+        "kind": "low",
+        "session": "2026-01-13",
+        "price": "100",
+        "confirmed": "2026-01-15",
+        "label": "lower_low"
+      },
+      {
+        "kind": "high",
+        "session": "2026-01-15",
+        "price": "114",
+        "confirmed": "2026-01-19",
+        "label": "lower_high"
+      }
+    ],
+    "market_state": {
+      "label": "undetermined",
+      "confirmed": null,
+      "sessions": [],
+      "top": null,
+      "bottom": null
+    },
+    "zones": []
+  }
+}

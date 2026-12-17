@@ -1,0 +1,35 @@
+{
+  "made_by": "By hand from the definitions of spec 021. Every price is made up; the high, low and close of a session are its one price.",
+  "steps": [
+      "9 sessions with min_sessions 10: all three results are unavailable, needed 10, available 9."
+  ],
+  "parameters": {"min_sessions": 10, "left_bars": 2, "right_bars": 2, "equal_tolerance_pct": "1.0", "swing_comparisons": 1, "range_min_touches": 2, "range_min_width_pct": "3.0", "zone_width_pct": "1.5", "zone_min_touches": 2, "strong_min_touches": 3, "strong_max_age_sessions": 120},
+  "bars": [
+    ["2026-01-05", "100", "100", "100"],
+    ["2026-01-06", "105", "105", "105"],
+    ["2026-01-07", "110", "110", "110"],
+    ["2026-01-08", "105", "105", "105"],
+    ["2026-01-09", "100", "100", "100"],
+    ["2026-01-12", "110", "110", "110"],
+    ["2026-01-13", "120", "120", "120"],
+    ["2026-01-14", "113", "113", "113"],
+    ["2026-01-15", "106", "106", "106"]
+  ],
+  "expected": {
+    "swings": {
+      "unavailable": "insufficient_history",
+      "needed": 10,
+      "available": 9
+    },
+    "market_state": {
+      "unavailable": "insufficient_history",
+      "needed": 10,
+      "available": 9
+    },
+    "zones": {
+      "unavailable": "insufficient_history",
+      "needed": 10,
+      "available": 9
+    }
+  }
+}
