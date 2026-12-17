@@ -1,0 +1,74 @@
+{
+  "made_by": "By hand from the definitions of spec 021. Every price is made up; the high, low and close of a session are its one price.",
+  "steps": [
+      "Lows 100 (index 2) and 101 (index 6): 1 apart, at most 1% of 100: equal_low. One high, 130.",
+      "One swing high is too few for the state: insufficient_swings.",
+      "101 is at most 100 * 1.015 = 101.5: one zone 100 to 101; 130 alone is discarded. The close 120 is above it: support.",
+      "Its 2nd confirmed touch is the one confirmed at index 8."
+  ],
+  "parameters": {"min_sessions": 5, "left_bars": 2, "right_bars": 2, "equal_tolerance_pct": "1.0", "swing_comparisons": 1, "range_min_touches": 2, "range_min_width_pct": "3.0", "zone_width_pct": "1.5", "zone_min_touches": 2, "strong_min_touches": 3, "strong_max_age_sessions": 120},
+  "bars": [
+    ["2026-01-05", "120", "120", "120"],
+    ["2026-01-06", "110", "110", "110"],
+    ["2026-01-07", "100", "100", "100"],
+    ["2026-01-08", "115", "115", "115"],
+    ["2026-01-09", "130", "130", "130"],
+    ["2026-01-12", "115", "115", "115"],
+    ["2026-01-13", "101", "101", "101"],
+    ["2026-01-14", "110", "110", "110"],
+    ["2026-01-15", "120", "120", "120"]
+  ],
+  "expected": {
+    "swings": [
+      {
+        "kind": "low",
+        "session": "2026-01-07",
+        "price": "100",
+        "confirmed": "2026-01-09",
+        "label": null
+      },
+      {
+        "kind": "high",
+        "session": "2026-01-09",
+        "price": "130",
+        "confirmed": "2026-01-13",
+        "label": null
+      },
+      {
+        "kind": "low",
+        "session": "2026-01-13",
+        "price": "101",
+        "confirmed": "2026-01-15",
+        "label": "equal_low"
+      }
+    ],
+    "market_state": {
+      "unavailable": "insufficient_swings"
+    },
+    "zones": [
+      {
+        "bottom": "100",
+        "top": "101",
+        "role": "support",
+        "strength": null,
+        "confirmed": "2026-01-15",
+        "touches": [
+          {
+            "kind": "low",
+            "session": "2026-01-07",
+            "price": "100",
+            "confirmed": "2026-01-09",
+            "label": null
+          },
+          {
+            "kind": "low",
+            "session": "2026-01-13",
+            "price": "101",
+            "confirmed": "2026-01-15",
+            "label": "equal_low"
+          }
+        ]
+      }
+    ]
+  }
+}

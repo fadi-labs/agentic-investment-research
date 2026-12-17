@@ -272,3 +272,18 @@ def test_the_valuation_counts_are_dropped_by_a_list_that_leaves_them_out(
         "event": "portfolio_valued",
         field: 4,
     }
+
+
+def test_the_structure_event_and_its_counts_are_accepted() -> None:
+    # Spec 021: no new field, only the event
+    fields = {
+        "event": "structure_computed",
+        "provider": "eodhd",
+        "computed": 3,
+        "unavailable": 1,
+        "already_stored": 2,
+        "failed": 0,
+        "duration_ms": 12,
+    }
+
+    assert safe_fields(fields, frozenset(LOG_FIELDS)) == fields

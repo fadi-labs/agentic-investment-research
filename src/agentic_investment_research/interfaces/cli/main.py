@@ -75,6 +75,10 @@ from agentic_investment_research.application.settings_models import (
     Settings,
 )
 from agentic_investment_research.application.status import KindStatus, StatusReport
+from agentic_investment_research.application.structure import (
+    StructureStatus,
+    StructureStatusRow,
+)
 from agentic_investment_research.application.valuation import (
     COST_IS_ZERO,
     COST_IS_ZERO_IN_BASE,
@@ -398,6 +402,30 @@ def _print_history_lines(found: MarketDataSummary) -> None:
         _say(f"Indicators: {', '.join(parts) or 'nothing new'}")
 
 
+def _print_structure_lines(found: MarketDataSummary) -> None:
+    """The `Structure:` block of `import` (spec 021, contracts/cli.md)."""
+    if found.structure_failed:
+        _say("Structure could not be computed.")
+        return
+    if not found.structure:
+        return
+    _say("Structure:")
+    names = {name: fmt.source_text(name) for name in found.structure}
+    width = max(len(text) for text in names.values())
+    for name, each in found.structure.items():
+        parts = [
+            f"{count} {word}"
+            for count, word in (
+                (each.computed, "computed"),
+                (each.unavailable, "unavailable"),
+                (each.already_stored, "already stored"),
+                (each.failed, "failed"),
+            )
+            if count
+        ]
+        _say(f"  {names[name].ljust(width)}   {', '.join(parts)}")
+
+
 def _gap_line(group: GapGroup) -> str:
     """`"Name"  USD  missing_isin  (2 rows, buy)`: the name in quotes, else the ticker."""
     label = fmt.quoted(group.name) or ([fmt.text(group.ticker)] if group.ticker else [])
@@ -476,6 +504,7 @@ def _print_summary(
     elif summary.market_data is not None:
         _print_market_data_lines(summary.market_data)
         _print_history_lines(summary.market_data)
+        _print_structure_lines(summary.market_data)
         if summary.market_data.needs_attention:
             _say("Run status for details.")
     if summary.outcomes:
@@ -1457,6 +1486,40 @@ def _print_policy(status: PolicyStatusReport) -> None:
             _say(f"    - {fmt.text(item)}")
 
 
+def _print_structure(found: StructureStatus) -> None:
+    _say("Market structure")
+    if found.empty:
+        _say("  none yet")
+        return
+    name_width = max(len(_structure_name(row)) for row in found.rows)
+    market_width = max(len(fmt.text(row.market)) for row in found.rows)
+    for row in found.rows:
+        parts = [
+            _structure_name(row).ljust(name_width),
+            fmt.text(row.market).ljust(market_width),
+            fmt.structure_state(row),
+        ]
+        if row.as_of is not None:
+            parts.append(f"as of {row.as_of.isoformat()}")
+        confirmed = fmt.structure_confirmed(row)
+        if confirmed is not None:
+            parts.append(f"confirmed {confirmed.isoformat()}")
+        if row.stale:
+            parts.append("stale")
+        if row.group is Group.BENCHMARK:
+            markets = ", ".join(fmt.text(m) for m in row.benchmark_markets)
+            parts.append(f"(benchmark {markets})")
+        elif row.group is Group.WATCHLIST:
+            parts.append("(watchlist)")
+        _say(f"  {'  '.join(parts)}")
+        for line in fmt.structure_zones(row):
+            _say(f"        {line}")
+
+
+def _structure_name(row: StructureStatusRow) -> str:
+    return " ".join(fmt.quoted(row.name)) or fmt.text(row.isin)
+
+
 def _print_status(report: StatusReport) -> None:
     _print_imports(report)
     if report.instruments is not None:
@@ -1466,6 +1529,8 @@ def _print_status(report: StatusReport) -> None:
         _print_market_data(report.market_data, files)
     if report.price_history is not None:
         _print_price_history(report.price_history)
+    if report.structure is not None:
+        _print_structure(report.structure)
     if report.reconciliation is not None:
         _print_reconciliation(report.reconciliation)
     if report.valuation is not None:

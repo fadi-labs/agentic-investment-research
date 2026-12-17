@@ -60,6 +60,7 @@ from agentic_investment_research.application.settings import (
 )
 from agentic_investment_research.application.settings_models import Settings
 from agentic_investment_research.application.status import StatusReport, import_status
+from agentic_investment_research.application.structure import structure_status
 from agentic_investment_research.application.transport import ProviderTransport
 from agentic_investment_research.application.valuation import (
     PolicyStatus,
@@ -316,6 +317,9 @@ def _update_market_data(
     from agentic_investment_research.infrastructure.database.price_history import (
         PostgresPriceHistoryStore,
     )
+    from agentic_investment_research.infrastructure.database.structure import (
+        PostgresStructureStore,
+    )
     from agentic_investment_research.infrastructure.market_data.calendars import (
         ExchangeCalendars,
     )
@@ -351,6 +355,7 @@ def _update_market_data(
         },
         fx_provider=FrankfurterRates(providers.frankfurter),
         history_store=PostgresPriceHistoryStore(settings.database),
+        structure_store=PostgresStructureStore(settings.database),
         observer=LoggingRequestObserver(),
         on_wait=on_wait,
         retry_failed=retry_failed,
@@ -384,6 +389,9 @@ def read_status(loaded: LoadedSettings[Settings], clock: Clock) -> StatusReport:
     )
     from agentic_investment_research.infrastructure.database.price_history import (
         PostgresPriceHistoryStore,
+    )
+    from agentic_investment_research.infrastructure.database.structure import (
+        PostgresStructureStore,
     )
     from agentic_investment_research.infrastructure.database.valuation import (
         PostgresValuationReader,
@@ -437,6 +445,13 @@ def read_status(loaded: LoadedSettings[Settings], clock: Clock) -> StatusReport:
         price_history=price_history_status(
             store=PostgresMarketDataStore(settings.database),
             history_store=PostgresPriceHistoryStore(settings.database),
+            calendars=ExchangeCalendars(),
+            clock=clock,
+            config=MarketDataConfig.from_settings(settings),
+        ),
+        structure=structure_status(
+            store=PostgresMarketDataStore(settings.database),
+            structure_store=PostgresStructureStore(settings.database),
             calendars=ExchangeCalendars(),
             clock=clock,
             config=MarketDataConfig.from_settings(settings),

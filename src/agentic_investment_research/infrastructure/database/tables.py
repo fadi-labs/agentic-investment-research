@@ -294,3 +294,24 @@ indicator_values = Table(
     Column("series_key", Text, nullable=False),
     _time("computed_at"),
 )
+
+# Spec 021: append-only, content as JSON with prices as strings
+structure_results = Table(
+    "structure_results",
+    metadata,
+    Column("id", BigInteger, primary_key=True),
+    Column("instrument_id", BigInteger, ForeignKey("instruments.id"), nullable=False),
+    Column("as_of", Date, nullable=False),
+    Column("kind", Text, nullable=False),
+    Column("status", Text, nullable=False),
+    Column("reason", Text),
+    Column("needed", Integer),
+    Column("available", Integer),
+    Column("parameters", JSONB, nullable=False),
+    Column("parameters_key", Text, nullable=False),
+    # A missing content is SQL null, not the JSON value `null`
+    Column("content", JSONB(none_as_null=True)),
+    Column("source_series", JSONB, nullable=False),
+    Column("series_key", Text, nullable=False),
+    _time("computed_at"),
+)

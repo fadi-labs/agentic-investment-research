@@ -1,0 +1,70 @@
+{
+  "made_by": "By hand from the definitions of spec 021. Every price is made up; the high, low and close of a session are its one price.",
+  "steps": [
+      "Swings need 2 sessions on each side. Index 2 (110) is above 100 and 105 and at or above 105 and 100: a high, confirmed at index 4.",
+      "Index 4 (100) is a low (confirmed 6), index 6 (120) a high (confirmed 8), index 8 (106) a low (confirmed 10). Indexes 9 and 10 cannot be confirmed.",
+      "120 - 110 is above 1% of 110: higher_high. 106 - 100 is above 1% of 100: higher_low.",
+      "No range: the highs differ by more than 1%. Uptrend: both comparisons rise and the close 118 is above the last low 106.",
+      "The state rests on indexes 2, 4, 6 and 8; its date is the newest confirmation, index 10.",
+      "Zones: no two of 100, 106, 110 and 120 lie within 1.5%, so the list is empty."
+  ],
+  "parameters": {"min_sessions": 5, "left_bars": 2, "right_bars": 2, "equal_tolerance_pct": "1.0", "swing_comparisons": 1, "range_min_touches": 2, "range_min_width_pct": "3.0", "zone_width_pct": "1.5", "zone_min_touches": 2, "strong_min_touches": 3, "strong_max_age_sessions": 120},
+  "bars": [
+    ["2026-01-05", "100", "100", "100"],
+    ["2026-01-06", "105", "105", "105"],
+    ["2026-01-07", "110", "110", "110"],
+    ["2026-01-08", "105", "105", "105"],
+    ["2026-01-09", "100", "100", "100"],
+    ["2026-01-12", "110", "110", "110"],
+    ["2026-01-13", "120", "120", "120"],
+    ["2026-01-14", "113", "113", "113"],
+    ["2026-01-15", "106", "106", "106"],
+    ["2026-01-16", "112", "112", "112"],
+    ["2026-01-19", "118", "118", "118"]
+  ],
+  "expected": {
+    "swings": [
+      {
+        "kind": "high",
+        "session": "2026-01-07",
+        "price": "110",
+        "confirmed": "2026-01-09",
+        "label": null
+      },
+      {
+        "kind": "low",
+        "session": "2026-01-09",
+        "price": "100",
+        "confirmed": "2026-01-13",
+        "label": null
+      },
+      {
+        "kind": "high",
+        "session": "2026-01-13",
+        "price": "120",
+        "confirmed": "2026-01-15",
+        "label": "higher_high"
+      },
+      {
+        "kind": "low",
+        "session": "2026-01-15",
+        "price": "106",
+        "confirmed": "2026-01-19",
+        "label": "higher_low"
+      }
+    ],
+    "market_state": {
+      "label": "uptrend",
+      "confirmed": "2026-01-19",
+      "sessions": [
+        "2026-01-07",
+        "2026-01-09",
+        "2026-01-13",
+        "2026-01-15"
+      ],
+      "top": null,
+      "bottom": null
+    },
+    "zones": []
+  }
+}

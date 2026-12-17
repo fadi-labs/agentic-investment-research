@@ -21,6 +21,7 @@ from agentic_investment_research.application.positions import (
 )
 from agentic_investment_research.application.price_history import PriceHistoryStatus
 from agentic_investment_research.application.status import StatusReport
+from agentic_investment_research.application.structure import StructureStatus
 from agentic_investment_research.application.valuation import (
     PolicyStatus as PolicyStatusReport,
 )
@@ -31,7 +32,7 @@ from agentic_investment_research.domain.figures import Missing, PriceUsed, RateU
 from agentic_investment_research.domain.income import IncomeLine
 from agentic_investment_research.domain.instruments import Identity
 from agentic_investment_research.domain.ledger import NotAppliedReason, identity_key
-from agentic_investment_research.domain.market_data import Freshness
+from agentic_investment_research.domain.market_data import Freshness, Group
 from agentic_investment_research.domain.reconciliation import (
     ReconcileFeeBasis,
     ReconcileFlag,
@@ -859,6 +860,41 @@ def _price_history(found: PriceHistoryStatus) -> list[str]:
     return lines + _table(headers, rows, right=("Sessions",))
 
 
+def _structure(found: StructureStatus) -> list[str]:
+    lines = ["## Market structure", ""]
+    if found.empty:
+        return [*lines, "None yet.", ""]
+    rows = []
+    for row in found.rows:
+        confirmed = fmt.structure_confirmed(row)
+        notes = ["stale"] if row.stale else []
+        if row.group is Group.BENCHMARK:
+            notes.append(f"benchmark {', '.join(row.benchmark_markets)}")
+        elif row.group is Group.WATCHLIST:
+            notes.append("watchlist")
+        rows.append(
+            [
+                _name(row.name, row.isin),
+                row.market,
+                fmt.structure_state(row),
+                fmt.NO_DATE if row.as_of is None else row.as_of.isoformat(),
+                "" if confirmed is None else confirmed.isoformat(),
+                "; ".join(" ".join(z.split()) for z in fmt.structure_zones(row)),
+                ", ".join(notes),
+            ]
+        )
+    headers = (
+        "Instrument",
+        "Market",
+        "State",
+        "As of",
+        "Confirmed",
+        "Zones",
+        "Note",
+    )
+    return lines + _table(headers, rows)
+
+
 def _imports(report: StatusReport) -> list[str]:
     lines = ["## Imports", ""]
     if report.no_accounts:
@@ -929,6 +965,8 @@ def render(
         lines += _market_data(report.market_data, price_hints)
     if report.price_history is not None:
         lines += _price_history(report.price_history)
+    if report.structure is not None:
+        lines += _structure(report.structure)
     if report.instruments is not None:
         lines += ["## Instruments", ""]
         if report.instruments.empty:

@@ -28,7 +28,7 @@ from agentic_investment_research.domain.market_data import PricePoint
 # Exact decimal arithmetic at a fixed precision, rounded half to even (research R8). Values
 # are stored unrounded at this precision and rounded only when shown
 _PRECISION = 34  # not a setting: decimal digits of the arithmetic (research R8)
-_CONTEXT = Context(
+CONTEXT = Context(
     prec=_PRECISION,
     rounding=ROUND_HALF_EVEN,
     traps=[InvalidOperation, DivisionByZero, Overflow],
@@ -211,7 +211,7 @@ def split_adjust(
         raise ValueError("a series has one bar for each date")
     events = tuple(splits)
     found = []
-    with localcontext(_CONTEXT):
+    with localcontext(CONTEXT):
         for each in ordered:
             later = [event for event in events if each.as_of < event.ex_date]
             new = _product(event.new for event in later)
@@ -247,7 +247,7 @@ def history_window(bars: Iterable[Bar], history_days: int) -> tuple[Bar, ...]:
     return tuple(ordered[-history_days:])
 
 
-def _canonical(value: Decimal | None) -> str | None:
+def canonical_number(value: Decimal | None) -> str | None:
     """A number written the same way whatever its scale or exponent."""
     if value is None:
         return None
@@ -258,10 +258,10 @@ def _canonical_bars(bars: Iterable[Bar]) -> list[list[str | None]]:
     return [
         [
             each.as_of.isoformat(),
-            _canonical(each.close),
-            _canonical(each.high),
-            _canonical(each.low),
-            _canonical(each.volume),
+            canonical_number(each.close),
+            canonical_number(each.high),
+            canonical_number(each.low),
+            canonical_number(each.volume),
         ]
         for each in sorted(bars, key=lambda each: each.as_of)
     ]
@@ -281,7 +281,11 @@ def series_key(
         "adjustment": adjustment,
         "bars": _canonical_bars(window),
         "splits": sorted(
-            [event.ex_date.isoformat(), _canonical(event.new), _canonical(event.old)]
+            [
+                event.ex_date.isoformat(),
+                canonical_number(event.new),
+                canonical_number(event.old),
+            ]
             for event in splits
         ),
         "benchmark": (
@@ -301,7 +305,11 @@ def split_list_key(events: Iterable[SplitEvent]) -> str:
     """A SHA-256 of a split list: the same events in any order give the same key, and an
     empty list has a key too (data-model.md, `split_lists`)."""
     document = sorted(
-        [event.ex_date.isoformat(), _canonical(event.new), _canonical(event.old)]
+        [
+            event.ex_date.isoformat(),
+            canonical_number(event.new),
+            canonical_number(event.old),
+        ]
         for event in events
     )
     text = json.dumps(document, separators=(",", ":"))
@@ -386,7 +394,7 @@ def sma(bars: Sequence[Bar], period: int) -> IndicatorResult:
     parameters: Parameters = (("period", period),)
     if len(bars) < period:
         return _short("sma", parameters, "", period, len(bars))
-    with localcontext(_CONTEXT):
+    with localcontext(CONTEXT):
         return _ok("sma", parameters, "", _mean([b.close for b in bars[-period:]]))
 
 
@@ -406,7 +414,7 @@ def ema(bars: Sequence[Bar], period: int) -> IndicatorResult:
     parameters: Parameters = (("period", period),)
     if len(bars) < period:
         return _short("ema", parameters, "", period, len(bars))
-    with localcontext(_CONTEXT):
+    with localcontext(CONTEXT):
         return _ok(
             "ema", parameters, "", _ema_series([b.close for b in bars], period)[-1]
         )
@@ -424,7 +432,7 @@ def macd(
             _short("macd", parameters, component, need, len(bars))
             for component in ("line", "signal", "histogram")
         )
-    with localcontext(_CONTEXT):
+    with localcontext(CONTEXT):
         closes = [b.close for b in bars]
         fast_ema = _mean(closes[slow - fast : slow])
         slow_ema = _mean(closes[:slow])
@@ -457,7 +465,7 @@ def rsi(bars: Sequence[Bar], period: int) -> IndicatorResult:
     parameters: Parameters = (("period", period),)
     if len(bars) < period + 1:
         return _short("rsi", parameters, "", period + 1, len(bars))
-    with localcontext(_CONTEXT):
+    with localcontext(CONTEXT):
         changes = [b.close - a.close for a, b in zip(bars, bars[1:], strict=False)]
         gain = _wilder([max(change, Decimal(0)) for change in changes], period)
         loss = _wilder([max(-change, Decimal(0)) for change in changes], period)
@@ -476,7 +484,7 @@ def atr(bars: Sequence[Bar], period: int) -> IndicatorResult:
         return _short("atr", parameters, "", period + 1, len(bars))
     if any(b.high is None or b.low is None for b in bars[1:]):
         return _gone("atr", parameters, "", Unavailable.MISSING_HIGH_LOW)
-    with localcontext(_CONTEXT):
+    with localcontext(CONTEXT):
         ranges = []
         for before, each in zip(bars, bars[1:], strict=False):
             assert each.high is not None and each.low is not None
@@ -513,7 +521,7 @@ def range_52w(bars: Sequence[Bar]) -> tuple[IndicatorResult, IndicatorResult]:
             _gone("range_52w", (), component, Unavailable.MISSING_HIGH_LOW)
             for component, _ in names
         )
-    with localcontext(_CONTEXT):
+    with localcontext(CONTEXT):
         highest = max(b.high for b in inside if b.high is not None)
         lowest = min(b.low for b in inside if b.low is not None)
         return (
@@ -532,7 +540,7 @@ def volume_ratio(bars: Sequence[Bar], period: int) -> IndicatorResult:
     if any(volume is None for volume in volumes):
         return _gone("volume_ratio", parameters, "", Unavailable.MISSING_VOLUME)
     known = [volume for volume in volumes if volume is not None]
-    with localcontext(_CONTEXT):
+    with localcontext(CONTEXT):
         average = _mean(known[:-1])
         if average == 0:
             return _gone("volume_ratio", parameters, "", Unavailable.NO_VOLUME)
@@ -562,7 +570,7 @@ def relative_strength(
             needed=need,
             available=len(usable),
         )
-    with localcontext(_CONTEXT):
+    with localcontext(CONTEXT):
         own = bars[-1].close / bars[-need].close
         other = usable[-1].close / usable[-need].close
         return _ok("relative_strength", parameters, "", (own / other - 1) * _PERCENT)

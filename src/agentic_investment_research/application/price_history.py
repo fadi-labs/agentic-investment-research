@@ -384,8 +384,8 @@ def finish_histories(
 
 
 @dataclass(frozen=True)
-class _Series:
-    """The window of one instrument as the indicators read it."""
+class Series:
+    """The window of one instrument as the indicators and structure read it."""
 
     points: tuple[PricePoint, ...]
     bars: tuple[Bar, ...]
@@ -410,11 +410,11 @@ class _Series:
         }
 
 
-def _series(
+def read_series(
     run: "_Update",
     target: Target,
     lists: Mapping[tuple[int, str], StoredHistory],
-) -> _Series:
+) -> Series:
     """The newest `history_days` bars of the target at its routed source, adjusted with
     the newest split list when the settings ask for it (REQ-005). With no list yet the
     series is `pending`: nothing is guessed."""
@@ -423,14 +423,14 @@ def _series(
         # No bars to adjust, but the value follows the setting, so that it is the current
         # one (REQ-016)
         adjustment = "split" if run.config.use_adjusted_prices else "none"
-        return _Series((), (), (), adjustment, None, False)
+        return Series((), (), (), adjustment, None, False)
     points = tuple(
         run.store.bars(target.instrument_id, target.source, None)[
             -run.config.history_days :
         ]
     )
     if not run.config.use_adjusted_prices:
-        return _Series(points, split_adjust(points, ()), (), "none", None, False)
+        return Series(points, split_adjust(points, ()), (), "none", None, False)
     stored = lists.get((target.instrument_id, target.source))
     list_id = None if stored is None else stored.split_list_id
     found = None if list_id is None else run.history_store.split_list(list_id)
@@ -439,8 +439,8 @@ def _series(
         or found is None
         or _needs_splits(run, target)
     ):
-        return _Series(points, (), (), "pending", list_id, bool(points))
-    return _Series(
+        return Series(points, (), (), "pending", list_id, bool(points))
+    return Series(
         points,
         split_adjust(points, found.events),
         found.events,
@@ -460,11 +460,11 @@ def compute_and_store_indicators(
     instrument of each market's benchmark. Counts only come back."""
     lists = run.history_store.history_states()
     by_id = {target.instrument_id: target for target in targets}
-    cache: dict[int, _Series] = {}
+    cache: dict[int, Series] = {}
 
-    def series_of(target: Target) -> _Series:
+    def series_of(target: Target) -> Series:
         if target.instrument_id not in cache:
-            cache[target.instrument_id] = _series(run, target, lists)
+            cache[target.instrument_id] = read_series(run, target, lists)
         return cache[target.instrument_id]
 
     counts: dict[str, Counter[str]] = {}

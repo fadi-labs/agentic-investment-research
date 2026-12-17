@@ -23,6 +23,7 @@ from agentic_investment_research.application.market_data import (
 )
 from agentic_investment_research.application.price_history import PriceHistoryStore
 from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.application.structure import StructureStore
 from agentic_investment_research.application.transport import (
     ProviderRequest,
     ProviderTransport,
@@ -41,6 +42,7 @@ from tests.market_data_fakes import (
     FakeCalendars,
     FakePriceHistoryStore,
     FakeStore,
+    FakeStructureStore,
     FakeTransport,
     RecordingSleeper,
     ok,
@@ -204,6 +206,7 @@ class World:
         answers: Callable[[ProviderRequest], Any] | Sequence[Any] | None = None,
         store: MarketDataStore | None = None,
         history_store: PriceHistoryStore | None = None,
+        structure_store: StructureStore | None = None,
         budget: RequestBudget | None = None,
         transport: ProviderTransport | None = None,
         now: datetime = NOW,
@@ -217,6 +220,9 @@ class World:
         self.store: Any = store if store is not None else FakeStore(inputs)
         self.history_store: Any = (
             history_store if history_store is not None else FakePriceHistoryStore()
+        )
+        self.structure_store: Any = (
+            structure_store if structure_store is not None else FakeStructureStore()
         )
         self.budget: Any = budget if budget is not None else FakeBudget()
         closed = {"XCSE": [date(2026, 12, 24), date(2026, 12, 25)]}
@@ -249,6 +255,7 @@ class World:
             price_providers=self.price_providers,
             fx_provider=self.fx,
             history_store=self.history_store,
+            structure_store=self.structure_store,
             retry_failed=retry_failed,
             on_wait=lambda provider, seconds: self.waited.append((provider, seconds)),
         )

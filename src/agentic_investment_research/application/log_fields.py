@@ -37,6 +37,8 @@ Event = Literal[
     # the indicators, with counts only
     "price_history_updated",
     "indicators_computed",
+    # Spec 021: one per source of an update, with counts only
+    "structure_computed",
     # Spec 015: one per `status` run with an account, with counts only
     "positions_reconciled",
     # Spec 016: one per `status` run with an account, with counts only

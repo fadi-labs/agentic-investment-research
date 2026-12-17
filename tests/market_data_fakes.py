@@ -25,6 +25,7 @@ from agentic_investment_research.application.price_history import (
     StoredHistory,
 )
 from agentic_investment_research.application.settings_models import RateLimit
+from agentic_investment_research.application.structure import StructureRow
 from agentic_investment_research.application.transport import (
     ProviderRequest,
     Response,
@@ -34,6 +35,7 @@ from agentic_investment_research.domain.market_data import (
     PricePoint,
     current_value,
 )
+from agentic_investment_research.domain.structure import structure_parameters_key
 from agentic_investment_research.domain.technicals import SplitEvent, split_list_key
 from agentic_investment_research.infrastructure.clock import FrozenClock
 
@@ -402,3 +404,49 @@ class OfflineTransport:
 
     def send(self, request: ProviderRequest) -> Response:
         return Response(401, {}, "")
+
+
+class FakeStructureStore:
+    """A `StructureStore` in memory, with the rules of the real one."""
+
+    def __init__(self) -> None:
+        self.results: list[StructureRow] = []
+
+    def add_structure_results(self, rows: Sequence[StructureRow]) -> int:
+        stored = {_structure_key(each) for each in self.results}
+        added = 0
+        for each in rows:
+            key = _structure_key(each)
+            if key not in stored:
+                stored.add(key)
+                self.results.append(each)
+                added += 1
+        return added
+
+    def current_structure(
+        self, *, adjusted: bool, parameters_key: str
+    ) -> tuple[StructureRow, ...]:
+        newest: dict[tuple[int, str], StructureRow] = {}
+        for each in self.results:
+            if (each.source_series.get("adjustment") != "none") is not adjusted:
+                continue
+            if structure_parameters_key(each.parameters) != parameters_key:
+                continue
+            key = (each.instrument_id, each.result.kind)
+            old = newest.get(key)
+            if old is None or (each.as_of, each.computed_at) >= (
+                old.as_of,
+                old.computed_at,
+            ):
+                newest[key] = each
+        return tuple(newest.values())
+
+
+def _structure_key(row: StructureRow) -> tuple[object, ...]:
+    return (
+        row.instrument_id,
+        row.as_of,
+        row.result.kind,
+        structure_parameters_key(row.parameters),
+        row.series_key,
+    )
