@@ -13,6 +13,8 @@ import pytest
 
 from agentic_investment_research.application.market_data import (
     HOLDINGS_EXPORT,
+)
+from agentic_investment_research.application.market_status import (
     market_data_status,
 )
 from agentic_investment_research.application.settings_models import (

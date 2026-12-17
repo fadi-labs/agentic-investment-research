@@ -199,7 +199,10 @@ ProviderSymbol = Annotated[
         "must be 1 to 40 letters, digits or . - _ : /",
     ),
 ]
+# Every price provider by name. A new one is added here, as two fields of
+# `ProvidersSettings`, and in `infrastructure/market_data/registry.py`
 PriceProviderName = Literal["twelvedata", "eodhd"]
+PRICE_PROVIDERS: tuple[PriceProviderName, ...] = get_args(PriceProviderName)
 Timezone = Annotated[str, AfterValidator(_timezone)]
 OnlyTrue = Annotated[bool, _only(True)]
 OnlyFalse = Annotated[bool, _only(False)]
@@ -608,7 +611,7 @@ class BrokersSettings(SettingsModel):
 
 
 class PricesSettings(SettingsModel):
-    routing: dict[RoutingKey, Literal["twelvedata", "eodhd", "holdings_export"]]
+    routing: dict[RoutingKey, Literal[PriceProviderName, "holdings_export"]]
 
     @field_validator("routing")
     @classmethod

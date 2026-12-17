@@ -165,6 +165,7 @@ class ValuationStatus:
     empty: bool  # nothing to value: no position and no cash
     failed: bool = False
     policy: "PolicyStatus | None" = None
+    policy_failed: bool = False  # valued, but the policy could not be checked
 
     @property
     def counts(self) -> dict[str, int]:

@@ -14,6 +14,8 @@ from agentic_investment_research.application.instruments import (
 )
 from agentic_investment_research.application.market_data import (
     HOLDINGS_EXPORT,
+)
+from agentic_investment_research.application.market_status import (
     PriceRow,
 )
 from agentic_investment_research.application.price_history import PriceHistoryRow

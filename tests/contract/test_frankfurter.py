@@ -8,7 +8,12 @@ from decimal import Decimal
 
 import pytest
 
-from agentic_investment_research.application.market_data import RateResult, SendResult
+from agentic_investment_research.application.market_data import (
+    RateResult,
+)
+from agentic_investment_research.application.market_requests import (
+    SendResult,
+)
 from agentic_investment_research.application.transport import Response
 from agentic_investment_research.domain.market_data import Reason
 from agentic_investment_research.infrastructure.market_data.frankfurter import (

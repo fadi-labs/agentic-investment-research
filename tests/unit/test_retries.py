@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from agentic_investment_research.application.market_data import (
+from agentic_investment_research.application.market_requests import (
     SendResult,
     send_with_retries,
 )

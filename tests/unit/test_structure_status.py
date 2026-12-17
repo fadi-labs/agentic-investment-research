@@ -22,7 +22,7 @@ from agentic_investment_research.domain.structure import (
     StructureResult,
     SwingPoint,
 )
-from agentic_investment_research.interfaces.cli import main
+from agentic_investment_research.interfaces.cli.render.status import print_status
 from agentic_investment_research.interfaces.cli.status_markdown import _structure
 from tests.market_data_harness import BANK, NOW, TECH, World, instrument
 
@@ -143,7 +143,7 @@ def status_of(w: World) -> StructureStatus:
 
 
 def terminal(status: StructureStatus, capsys: pytest.CaptureFixture[str]) -> list[str]:
-    main._print_status(StatusReport((), 0, no_accounts=True, structure=status))
+    print_status(StatusReport((), 0, no_accounts=True, structure=status))
     out = capsys.readouterr().out
     return out[out.index("Market structure") :].splitlines()
 
@@ -250,6 +250,6 @@ def test_only_results_of_the_current_settings_are_shown(
 def test_no_section_without_a_structure_report(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    main._print_status(StatusReport((), 0, no_accounts=True))
+    print_status(StatusReport((), 0, no_accounts=True))
 
     assert "Market structure" not in capsys.readouterr().out

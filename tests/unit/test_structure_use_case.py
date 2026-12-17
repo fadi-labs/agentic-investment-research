@@ -272,7 +272,7 @@ def test_the_update_sends_the_same_requests_with_and_without_the_step(
     with_step.run()
     monkeypatch.setattr(
         "agentic_investment_research.application.structure.compute_and_store_structure",
-        lambda run, targets: {},
+        lambda *args: {},
     )
     without = world(documented, BANK, WATCHED)
 

@@ -202,7 +202,7 @@ def test_a_failure_in_resolution_keeps_the_import_and_says_so(
         raise RuntimeError("Synthetic Bank A/S DK0000000019")
 
     monkeypatch.setattr(
-        "agentic_investment_research.interfaces.composition.resolve_instruments",
+        "agentic_investment_research.application.import_run.resolve_instruments",
         broken,
     )
 
@@ -242,7 +242,7 @@ def test_a_failure_in_resolution_inside_status_is_an_unexpected_error(
         raise RuntimeError("Synthetic Bank A/S DK0000000019")
 
     monkeypatch.setattr(
-        "agentic_investment_research.interfaces.composition.resolve_instruments",
+        "agentic_investment_research.application.status_report.resolve_instruments",
         broken,
     )
 

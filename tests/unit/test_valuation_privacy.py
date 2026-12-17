@@ -15,12 +15,14 @@ from typing import Any
 
 import pytest
 
+from agentic_investment_research.application import status_report
 from agentic_investment_research.application.positions import SnapshotHoldings
 from agentic_investment_research.application.settings import LoadedSettings
 from agentic_investment_research.application.settings_models import (
     LoggingSettings,
     Settings,
 )
+from agentic_investment_research.application.status import StatusReport
 from agentic_investment_research.application.valuation import (
     InstrumentInfo,
     SnapshotPrice,
@@ -38,6 +40,7 @@ from agentic_investment_research.infrastructure.telemetry.logs import (
 from agentic_investment_research.infrastructure.telemetry.traces import Tracing
 from agentic_investment_research.interfaces import composition
 from agentic_investment_research.interfaces.cli.main import main
+from agentic_investment_research.interfaces.cli.render.status import print_status
 from tests.brokers import loaded_mapping
 from tests.ledger_helpers import entry
 from tests.market_data_fakes import FakeCalendars
@@ -184,11 +187,12 @@ def start(documented: dict[str, dict[str, Any]]) -> Tracing:
 def run_status(
     loaded: LoadedSettings[Settings], tracing: Tracing, readers: Readers
 ) -> Any:
-    reconciliation, valuation = composition.positions_and_valuation(
+    reconciliation, valuation = status_report.positions_and_valuation(
         loaded,
         readers,  # type: ignore[arg-type]
         readers,
         FakeCalendars(CLOSES),
+        composition.status_files(loaded),
         FrozenClock(NOW),
     )
     span = tracing.provider.get_tracer(main.__module__).start_span("status")
@@ -286,11 +290,12 @@ def test_a_failure_logs_the_error_type_and_not_its_text_and_leaves_the_rest(
 ) -> None:
     start(documented)
 
-    reconciliation, found = composition.positions_and_valuation(
+    reconciliation, found = status_report.positions_and_valuation(
         loaded,
         Readers(),  # type: ignore[arg-type]
         Readers(fail=True),
         FakeCalendars(CLOSES),
+        composition.status_files(loaded),
         FrozenClock(NOW),
     )
 
@@ -316,11 +321,12 @@ def test_a_failure_of_the_rebuild_fails_both_sections_and_logs_once(
         def ledger_entries(self, broker: str) -> tuple[LedgerEntry, ...]:
             raise RuntimeError(FAILURE_TEXT)
 
-    reconciliation, found = composition.positions_and_valuation(
+    reconciliation, found = status_report.positions_and_valuation(
         loaded,
         Broken(),  # type: ignore[arg-type]
         Readers(),
         FakeCalendars(CLOSES),
+        composition.status_files(loaded),
         FrozenClock(NOW),
     )
 
@@ -337,14 +343,42 @@ def test_no_account_logs_no_event(
     start(documented)
     nothing = LoadedSettings(settings=settings_with(documented), profile="dev")
 
-    _, found = composition.positions_and_valuation(
+    _, found = status_report.positions_and_valuation(
         nothing,
         Readers(),  # type: ignore[arg-type]
         Readers(),
         FakeCalendars(CLOSES),
+        composition.status_files(nothing),
         FrozenClock(NOW),
     )
 
     _, lines = written(capsys)
     assert found.empty is True
     assert not any(line.get("event") == "portfolio_valued" for line in lines)
+
+
+def test_a_failing_policy_keeps_the_valuation_and_says_so(
+    loaded: LoadedSettings[Settings],
+    documented: dict[str, dict[str, Any]],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def broken(inputs: object) -> None:
+        raise RuntimeError(FAILURE_TEXT)
+
+    monkeypatch.setattr(status_report, "evaluate_policy", broken)
+
+    _, found = run_status(loaded, start(documented), Readers())
+
+    output, lines = written(capsys)
+    assert found.failed is False and found.valuation is not None
+    assert found.policy is None and found.policy_failed is True
+    assert FAILURE_TEXT not in output
+    errors = [line for line in lines if line.get("event") == "unexpected_error"]
+    assert [e["error_type"] for e in errors] == ["RuntimeError"]
+    assert any(line.get("event") == "portfolio_valued" for line in lines)
+
+    print_status(StatusReport((), 0, no_accounts=True, valuation=found))
+    shown = capsys.readouterr().out
+    assert "Portfolio value" in shown
+    assert "Current investment policy\n  Policy could not be checked.\n" in shown

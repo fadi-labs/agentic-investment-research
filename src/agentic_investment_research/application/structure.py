@@ -10,7 +10,7 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import Any, Protocol
 
 from agentic_investment_research.application.clock import Clock
 from agentic_investment_research.application.log_fields import Event
@@ -20,9 +20,12 @@ from agentic_investment_research.application.market_data import (
     MarketDataStore,
     StructureSummary,
     build_targets,
+    closed_day,
+    latest_session,
     value_freshness,
 )
 from agentic_investment_research.application.price_history import (
+    SeriesReader,
     StoredHistory,
     read_series,
 )
@@ -35,9 +38,6 @@ from agentic_investment_research.domain.structure import (
     structure_series_key,
 )
 from agentic_investment_research.domain.technicals import SplitEvent, split_adjust
-
-if TYPE_CHECKING:
-    from agentic_investment_research.application.market_data import _Update
 
 _logger = logging.getLogger(__name__)
 _UNEXPECTED_ERROR: Event = "unexpected_error"
@@ -75,30 +75,40 @@ class StructureStore(Protocol):
 
 
 def _compute_one(
-    run: "_Update",
+    reader: SeriesReader,
+    structure_store: StructureStore,
+    now: datetime,
     target: Target,
     lists: Mapping[tuple[int, str], StoredHistory],
 ) -> Counter[str]:
     """Compute and store the three results of one target. The series is adjusted here
     with the split events up to its newest bar only, so that a later split changes no
     result (spec 021, REQ-009, research R2)."""
-    series = read_series(run, target, lists)
+    series = read_series(reader, target, lists)
     events: tuple[SplitEvent, ...] = ()
     bars = series.bars
     if series.adjustment == "split" and series.points:
         newest = series.points[-1].as_of
         events = tuple(e for e in series.events if e.ex_date <= newest)
         bars = split_adjust(series.points, events)
-    parameters = run.config.structure
+    parameters = reader.config.structure
     results = compute_structure(
         parameters,
         bars,
         splits_pending=series.pending,
-        adjusted=run.config.use_adjusted_prices,
+        adjusted=reader.config.use_adjusted_prices,
     )
-    calendar = run.config.calendars.get(target.market)
-    latest = None if calendar is None else run.latest_session(calendar)
-    as_of = bars[-1].as_of if bars else latest or run.closed_day(calendar)
+    calendar = reader.config.calendars.get(target.market)
+    latest = (
+        None
+        if calendar is None
+        else latest_session(reader.calendars, now, reader.config, calendar)
+    )
+    as_of = (
+        bars[-1].as_of
+        if bars
+        else latest or closed_day(reader.calendars, now, reader.config, calendar)
+    )
     key = structure_series_key(
         bars, events, provider=target.source, adjustment=series.adjustment
     )
@@ -110,14 +120,14 @@ def _compute_one(
             parameters=parameters,
             source_series=series.source(target.source),
             series_key=key,
-            computed_at=run.now,
+            computed_at=now,
         )
         for result in results
     ]
-    computed = run.structure_store.add_structure_results(
+    computed = structure_store.add_structure_results(
         [row for row in rows if row.result.status == "ok"]
     )
-    unavailable = run.structure_store.add_structure_results(
+    unavailable = structure_store.add_structure_results(
         [row for row in rows if row.result.status != "ok"]
     )
     return Counter(
@@ -128,17 +138,20 @@ def _compute_one(
 
 
 def compute_and_store_structure(
-    run: "_Update", targets: Sequence[Target]
+    reader: SeriesReader,
+    structure_store: StructureStore,
+    now: datetime,
+    targets: Sequence[Target],
 ) -> dict[str, StructureSummary]:
     """Compute the structure of every target, routed or not, from what is stored, and
     store the results that are not stored yet (REQ-013). A failure of one target never
     stops the others. Counts per source only come back."""
-    lists = run.history_store.history_states()
+    lists = reader.history_store.history_states()
     counts: dict[str, Counter[str]] = {}
     for target in targets:
         total = counts.setdefault(target.source, Counter())
         try:
-            total.update(_compute_one(run, target, lists))
+            total.update(_compute_one(reader, structure_store, now, target, lists))
         except Exception as error:
             # Only the type and place are logged
             _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))

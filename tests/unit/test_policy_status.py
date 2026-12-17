@@ -13,14 +13,14 @@ from agentic_investment_research.domain.investment_policy import (
     evaluate_policy,
 )
 from agentic_investment_research.domain.market_data import Freshness
-from agentic_investment_research.interfaces.cli.main import _print_policy
+from agentic_investment_research.interfaces.cli.render.policy import print_policy
 from tests.unit.test_investment_policy_reference import ON, reference_input
 
 
 def rendered(status: PolicyStatus) -> str:
     output = StringIO()
     with redirect_stdout(output):
-        _print_policy(status)
+        print_policy(status)
     return output.getvalue()
 
 

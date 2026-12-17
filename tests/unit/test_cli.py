@@ -21,7 +21,7 @@ from typing import Any, get_args
 import pytest
 from pydantic import SecretStr
 
-from agentic_investment_research.application import log_fields
+from agentic_investment_research.application import import_run, log_fields
 from agentic_investment_research.application.database import (
     DatabaseError,
     DatabaseFailure,
@@ -3028,8 +3028,8 @@ def test_import_gives_the_use_case_the_overrides_and_markets_of_the_settings(
         "agentic_investment_research.infrastructure.database.ledger.PostgresLedger",
         RecordingLedger,
     )
-    monkeypatch.setattr(composition, "import_exports", record)
-    monkeypatch.setattr(composition, "resolve_instruments", lambda *a, **k: summary)
+    monkeypatch.setattr(import_run, "import_exports", record)
+    monkeypatch.setattr(import_run, "resolve_instruments", lambda *a, **k: summary)
 
     composition.run_import(loaded, lambda name, day: None, FrozenClock(NOW))
 
@@ -3451,7 +3451,7 @@ def test_config_show_lists_the_fx_calendar_and_the_symbols_of_overrides(
 
 # status: the market data section (specs/012-prices-fx/contracts/cli.md)
 
-from agentic_investment_research.application.market_data import (  # noqa: E402
+from agentic_investment_research.application.market_status import (  # noqa: E402
     FxRow,
     MarketDataStatus,
     MissingKey,

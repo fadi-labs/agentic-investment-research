@@ -12,9 +12,11 @@ from agentic_investment_research.application.market_data import (
     InstrumentRef,
     ParsedBar,
     PriceResult,
-    SendResult,
     SplitsResult,
     SymbolResult,
+)
+from agentic_investment_research.application.market_requests import (
+    SendResult,
 )
 from agentic_investment_research.application.transport import Response
 from agentic_investment_research.domain.market_data import Note, Reason

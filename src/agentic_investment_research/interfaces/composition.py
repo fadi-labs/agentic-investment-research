@@ -2,85 +2,48 @@
 
 import logging
 import os
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 from agentic_investment_research.application.clock import Clock
-from agentic_investment_research.application.importing import (
-    ConfirmAsOf,
-    HashKeyMissing,
-    ImportRunning,
-    ImportSummary,
-    hash_key_missing,
-    import_exports,
+from agentic_investment_research.application.import_run import (
+    run_import as import_and_update,
 )
-from agentic_investment_research.application.instruments import (
-    ResolutionConfig,
-    StatusFiles,
-    instrument_status,
-    needs_resolution,
-    resolve_instruments,
-)
-from agentic_investment_research.application.log_fields import Command, Event
+from agentic_investment_research.application.importing import ConfirmAsOf, ImportSummary
+from agentic_investment_research.application.instruments import StatusFiles
+from agentic_investment_research.application.log_fields import Command
 from agentic_investment_research.application.market_data import (
     MarketCalendars,
     MarketDataConfig,
     MarketDataSummary,
     Sleeper,
-    market_data_status,
-    update_market_data,
 )
+from agentic_investment_research.application.market_update import update_market_data
 from agentic_investment_research.application.policy import (
-    PolicyHistoryReader,
     ValuationCandidateEvidenceReader,
-    investment_policy,
-    recent_high_inputs,
 )
 from agentic_investment_research.application.policy import (
     simulate_purchase as _simulate_policy_purchase,
 )
-from agentic_investment_research.application.positions import (
-    AccountRebuild,
-    PositionsConfig,
-    PositionsReader,
-    ReconciliationStatus,
-    rebuild_accounts,
-    reconciliation_status,
-    today_in,
-)
-from agentic_investment_research.application.price_history import (
-    price_history_status,
-)
 from agentic_investment_research.application.settings import (
     LoadedSettings,
     SettingsError,
-    settings_hash,
 )
 from agentic_investment_research.application.settings_models import Settings
-from agentic_investment_research.application.status import StatusReport, import_status
-from agentic_investment_research.application.structure import structure_status
+from agentic_investment_research.application.status import StatusReport
+from agentic_investment_research.application.status_report import StatusSources
+from agentic_investment_research.application.status_report import (
+    read_status as assemble_status,
+)
 from agentic_investment_research.application.transport import ProviderTransport
-from agentic_investment_research.application.valuation import (
-    PolicyStatus,
-    ValuationConfig,
-    ValuationReader,
-    ValuationStatus,
-    valuation_status,
-)
+from agentic_investment_research.application.valuation import ValuationReader
 from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.instruments import (
-    Identity,
-    assign_sleeve_fields,
-)
+from agentic_investment_research.domain.instruments import Identity
 from agentic_investment_research.domain.investment_policy import (
     PolicyEvaluationInput,
     PurchaseSimulation,
-    RecentHighInput,
-    evaluate_policy,
 )
-from agentic_investment_research.domain.reconciliation import Reconciliation
 from agentic_investment_research.infrastructure import reports
 from agentic_investment_research.infrastructure.brokers.export_reader import (
     MappingExportReader,
@@ -113,11 +76,7 @@ __all__ = [
     "status_files",
     "write_status_report",
 ]
-_logger = logging.getLogger(__name__)
-_UNEXPECTED_ERROR: Event = "unexpected_error"
 _STATUS_REPORT = "status.md"  # not a setting: replaced on every run
-_POSITIONS_RECONCILED: Event = "positions_reconciled"
-_PORTFOLIO_VALUED: Event = "portfolio_valued"
 
 
 def load_settings() -> LoadedSettings[Settings]:
@@ -198,11 +157,6 @@ def make_clock() -> Clock:
     return SystemClock()
 
 
-def _markets_of(loaded: LoadedSettings[Settings]) -> dict[str, dict[str, str]]:
-    """The market text to MIC map of each enabled broker."""
-    return {m.broker: dict(m.mapping.markets) for m in loaded.broker_mappings}
-
-
 def status_files(loaded: LoadedSettings[Settings]) -> StatusFiles:
     """The files where the investor makes the changes that `status` and `import`
     suggest: the ones the settings are read from for the active profile."""
@@ -250,56 +204,24 @@ def run_import(
 
     settings = loaded.settings
     brokers = settings.brokers
-    if hash_key_missing(loaded.broker_mappings, brokers.account_hash_key):
-        raise HashKeyMissing
-    store = PostgresLedger(settings.database)
-    folder = FileSystemImportFolder(
-        Path.cwd(),
-        brokers.import_folder,
-        brokers.processed_folder,
-        brokers.failed_folder,
+    return import_and_update(
+        loaded,
+        confirm_as_of,
         clock,
+        folder=FileSystemImportFolder(
+            Path.cwd(),
+            brokers.import_folder,
+            brokers.processed_folder,
+            brokers.failed_folder,
+            clock,
+        ),
+        reader=MappingExportReader(loaded.broker_mappings, brokers.account_hash_key),
+        ledger=PostgresLedger(settings.database),
+        instruments=PostgresInstrumentStore(settings.database),
+        update_market=lambda: _update_market_data(
+            settings, clock, transport, sleeper, on_wait, retry_failed
+        ),
     )
-    reader = MappingExportReader(loaded.broker_mappings, brokers.account_hash_key)
-    config = ResolutionConfig.from_settings(settings)
-    markets = _markets_of(loaded)
-    with store.exclusive():
-        summary = import_exports(
-            folder=folder,
-            reader=reader,
-            store=store,
-            clock=clock,
-            zone=ZoneInfo(settings.markets.timezone),
-            confirm_as_of=confirm_as_of,
-            accounts=settings.portfolio.accounts,
-            max_file_mb=brokers.max_file_mb,
-            imports_days=settings.retention.imports_days,
-            overrides=config.overrides,
-            markets=markets,
-        )
-        # Also when no file was imported: the settings may have changed
-        try:
-            resolved = resolve_instruments(
-                PostgresInstrumentStore(settings.database),
-                clock,
-                markets=markets,
-                config=config,
-            )
-        except Exception as error:
-            # Only the type and place are logged. The imports stay stored
-            _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))
-            return replace(summary, instruments_failed=True)
-        summary = replace(summary, instruments=resolved)
-        # Also when no file was imported: the prices and rates may be due
-        try:
-            updated = _update_market_data(
-                settings, clock, transport, sleeper, on_wait, retry_failed
-            )
-        except Exception as error:
-            # Only the type and place are logged, and the exit code stays as it was
-            _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))
-            return replace(summary, market_data_failed=True)
-        return replace(summary, market_data=updated)
 
 
 def _update_market_data(
@@ -323,9 +245,6 @@ def _update_market_data(
     from agentic_investment_research.infrastructure.market_data.calendars import (
         ExchangeCalendars,
     )
-    from agentic_investment_research.infrastructure.market_data.eodhd import (
-        EodhdPrices,
-    )
     from agentic_investment_research.infrastructure.market_data.frankfurter import (
         FrankfurterRates,
     )
@@ -336,8 +255,8 @@ def _update_market_data(
         LoggingRequestObserver,
         SystemSleeper,
     )
-    from agentic_investment_research.infrastructure.market_data.twelvedata import (
-        TwelveDataPrices,
+    from agentic_investment_research.infrastructure.market_data.registry import (
+        PRICE_ADAPTERS,
     )
 
     providers = settings.providers
@@ -350,8 +269,8 @@ def _update_market_data(
         clock=clock,
         config=MarketDataConfig.from_settings(settings),
         price_providers={
-            "twelvedata": TwelveDataPrices(providers.twelvedata),
-            "eodhd": EodhdPrices(providers.eodhd),
+            name: adapter.create(getattr(providers, name))
+            for name, adapter in PRICE_ADAPTERS.items()
         },
         fx_provider=FrankfurterRates(providers.frankfurter),
         history_store=PostgresPriceHistoryStore(settings.database),
@@ -363,15 +282,7 @@ def _update_market_data(
 
 
 def read_status(loaded: LoadedSettings[Settings], clock: Clock) -> StatusReport:
-    """The import status of each account and the instruments. Call `prepare_database`
-    first.
-
-    Resolves instruments first when stored rows or settings changed since the last run
-    (REQ-013). It takes the import lock without waiting. While an import holds it,
-    nothing is written: the instruments shown are made fresh in memory from the
-    current settings and the stored sources, and the section says that an import is
-    running.
-    """
+    """What `status` shows, from the database. Call `prepare_database` first."""
     from agentic_investment_research.infrastructure.database.instruments import (
         PostgresInstrumentStore,
     )
@@ -400,261 +311,19 @@ def read_status(loaded: LoadedSettings[Settings], clock: Clock) -> StatusReport:
         ExchangeCalendars,
     )
 
-    settings = loaded.settings
-    ledger = PostgresLedger(settings.database)
-    store = PostgresInstrumentStore(settings.database)
-    markets = _markets_of(loaded)
-    config = ResolutionConfig.from_settings(settings)
-    running = False
-    if needs_resolution(store, markets=markets, config=config):
-        try:
-            with ledger.exclusive():
-                resolve_instruments(store, clock, markets=markets, config=config)
-        except ImportRunning:
-            running = True
-    with ledger.unit_of_work() as session:
-        report = import_status(
-            session,
-            settings.portfolio.accounts,
-            loaded.broker_mappings,
-            clock,
-            ZoneInfo(settings.markets.timezone),
-        )
-    found = instrument_status(
-        store, markets=markets, files=status_files(loaded), config=config
+    database = loaded.settings.database
+    sources = StatusSources(
+        ledger=PostgresLedger(database),
+        instruments=PostgresInstrumentStore(database),
+        positions=PostgresPositionsReader(database),
+        valuation=PostgresValuationReader(database),
+        policy_history=PostgresPolicyReader(database),
+        market=PostgresMarketDataStore(database),
+        history=PostgresPriceHistoryStore(database),
+        structure=PostgresStructureStore(database),
+        calendars=ExchangeCalendars(),
     )
-    reconciliation, valuation = positions_and_valuation(
-        loaded,
-        PostgresPositionsReader(settings.database),
-        PostgresValuationReader(settings.database),
-        ExchangeCalendars(),
-        clock,
-        PostgresPolicyReader(settings.database),
-    )
-    return replace(
-        report,
-        instruments=replace(found, import_running=running),
-        reconciliation=reconciliation,
-        valuation=valuation,
-        market_data=market_data_status(
-            store=PostgresMarketDataStore(settings.database),
-            calendars=ExchangeCalendars(),
-            clock=clock,
-            config=MarketDataConfig.from_settings(settings),
-        ),
-        price_history=price_history_status(
-            store=PostgresMarketDataStore(settings.database),
-            history_store=PostgresPriceHistoryStore(settings.database),
-            calendars=ExchangeCalendars(),
-            clock=clock,
-            config=MarketDataConfig.from_settings(settings),
-        ),
-        structure=structure_status(
-            store=PostgresMarketDataStore(settings.database),
-            structure_store=PostgresStructureStore(settings.database),
-            calendars=ExchangeCalendars(),
-            clock=clock,
-            config=MarketDataConfig.from_settings(settings),
-        ),
-    )
-
-
-def _failed_reconciliation(config: PositionsConfig) -> ReconciliationStatus:
-    return ReconciliationStatus(
-        method=config.method,
-        accounts=(),
-        unused_allocations=(),
-        empty=False,
-        failed=True,
-    )
-
-
-def positions_status(
-    loaded: LoadedSettings[Settings],
-    reader: PositionsReader,
-    clock: Clock,
-    rebuilds: Sequence[AccountRebuild] | None = None,
-) -> ReconciliationStatus:
-    """The positions and reconciliation section of `status`. A failure gives a section
-    that says so: only its type and place are logged, and the exit code stays as it
-    was (research R14). The log line holds counts only (REQ-023).
-
-    `rebuilds` are the accounts rebuilt already, which the valuation shares (spec 016,
-    research R8). Without them the accounts are rebuilt here."""
-    settings = loaded.settings
-    config = PositionsConfig.from_settings(settings)
-    try:
-        if rebuilds is None:
-            rebuilds = rebuild_accounts(
-                reader,
-                settings.portfolio.accounts,
-                loaded.broker_mappings,
-                config,
-                today_in(clock, config),
-            )
-        found = reconciliation_status(
-            reader, rebuilds, config, clock, status_files(loaded)
-        )
-    except Exception as error:
-        _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))
-        return _failed_reconciliation(config)
-    if found.accounts:
-        _logger.info(_POSITIONS_RECONCILED, extra=found.counts)
-    return found
-
-
-def valuation_section(
-    loaded: LoadedSettings[Settings],
-    reader: ValuationReader,
-    calendars: MarketCalendars,
-    rebuilds: Sequence[AccountRebuild],
-    reconciliation: ReconciliationStatus,
-    clock: Clock,
-    policy_history_reader: PolicyHistoryReader | None = None,
-) -> ValuationStatus:
-    """The portfolio valuation section of `status`. A failure gives a section that says
-    so: only its type and place are logged, and the exit code stays as it was. The log
-    line holds four counts and nothing else (spec 016, research R15, REQ-023)."""
-    settings = loaded.settings
-    try:
-        reconciled = [
-            account
-            for account in reconciliation.accounts
-            if isinstance(account.reconciliation, Reconciliation)
-        ]
-        found = valuation_status(
-            rebuilds,
-            reader,
-            calendars,
-            ValuationConfig.from_settings(settings),
-            clock,
-            reconciliation.counts["flagged"] if reconciled else None,
-            settings_hash(settings, loaded.broker_mappings),
-        )
-        if found.valuation is not None:
-            known = reader.instruments()
-            policy = investment_policy(
-                settings,
-                effective_hash=settings_hash(settings, loaded.broker_mappings),
-            )
-            references = {
-                holding.instrument: holding.reference
-                for holding in found.valuation.holdings
-            }
-            sleeves = {
-                identity: assign_sleeve_fields(
-                    identity, info.reference, settings.portfolio.sleeve_rules
-                ).sleeve
-                for identity, info in known.items()
-                if identity in references
-            }
-            open_lots = {
-                identity: tuple(
-                    lot
-                    for account in rebuilds
-                    for lot in account.rebuilt.lots
-                    if lot.instrument == identity and lot.remaining_quantity > 0
-                )
-                for identity in references
-            }
-            recent: Mapping[Identity, RecentHighInput] = {}
-            if policy_history_reader is not None:
-                try:
-                    recent = recent_high_inputs(
-                        found.valuation,
-                        open_lots,
-                        sleeves,
-                        {identity: info.id for identity, info in known.items()},
-                        policy,
-                        policy_history_reader,
-                        calendars,
-                        ValuationConfig.from_settings(settings),
-                    )
-                except Exception as error:
-                    _logger.error(
-                        _UNEXPECTED_ERROR, exc_info=error.with_traceback(None)
-                    )
-            policy_inputs = PolicyEvaluationInput(
-                on=found.valuation.on,
-                base_currency=found.valuation.base,
-                policy=policy,
-                valuation=found.valuation,
-                positions=tuple(
-                    state
-                    for account in rebuilds
-                    for state in account.rebuilt.positions_on(found.valuation.on)
-                ),
-                reference_fields=references,
-                sleeves=sleeves,
-                recent_high_inputs=recent,
-                open_lots=open_lots,
-            )
-            evaluation = evaluate_policy(policy_inputs)
-            found = replace(
-                found,
-                policy=PolicyStatus(
-                    evaluation=evaluation,
-                    names=found.names,
-                    empty=not found.valuation.holdings,
-                ),
-            )
-    except Exception as error:
-        _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))
-        return ValuationStatus(
-            valuation=None,
-            names={},
-            labels={},
-            to_fix=(),
-            reconciliation_flagged=None,
-            empty=False,
-            failed=True,
-        )
-    if found.labels:
-        _logger.info(_PORTFOLIO_VALUED, extra=found.counts)
-    return found
-
-
-def positions_and_valuation(
-    loaded: LoadedSettings[Settings],
-    positions: PositionsReader,
-    valuation: ValuationReader,
-    calendars: MarketCalendars,
-    clock: Clock,
-    policy_history_reader: PolicyHistoryReader | None = None,
-) -> tuple[ReconciliationStatus, ValuationStatus]:
-    """The fifth and sixth sections of `status`. The accounts are rebuilt once, and the
-    reconciliation and the valuation share the rebuilds (spec 016, research R8)."""
-    settings = loaded.settings
-    config = PositionsConfig.from_settings(settings)
-    try:
-        rebuilds = rebuild_accounts(
-            positions,
-            settings.portfolio.accounts,
-            loaded.broker_mappings,
-            config,
-            today_in(clock, config),
-        )
-    except Exception as error:
-        _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))
-        return _failed_reconciliation(config), ValuationStatus(
-            valuation=None,
-            names={},
-            labels={},
-            to_fix=(),
-            reconciliation_flagged=None,
-            empty=False,
-            failed=True,
-        )
-    reconciliation = positions_status(loaded, positions, clock, rebuilds)
-    return reconciliation, valuation_section(
-        loaded,
-        valuation,
-        calendars,
-        rebuilds,
-        reconciliation,
-        clock,
-        policy_history_reader,
-    )
+    return assemble_status(loaded, sources, status_files(loaded), clock)
 
 
 def start_command_log(
