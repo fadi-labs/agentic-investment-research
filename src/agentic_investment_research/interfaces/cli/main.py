@@ -1103,18 +1103,51 @@ def _print_exposure(found: Valuation, status: ValuationStatus) -> None:
             [((g.key, g.instrument), g.weight) for g in each.groups],
             key=lambda pair: (pair[0], identity_key(pair[1]) if pair[1] else ()),
         )
+        listing_shown = display_weights(
+            [
+                (holding.instrument, holding.weight)
+                for holding in found.holdings
+                if isinstance(holding.weight, Decimal)
+            ],
+            key=identity_key,
+        )
         groups = []
+        listing_lines = []
         for group in each.groups:
             name = (
                 fmt.holding_name(group.instrument, status.names)
                 if group.instrument is not None
                 else fmt.text(group.key)
             )
-            groups.append(f"{name} {shown[(group.key, group.instrument)]:f}%")
+            exposure_value = (
+                f" {fmt.shown_money(group.value_base)}"
+                if dimension == "instrument"
+                else ""
+            )
+            groups.append(
+                f"{name}{exposure_value} {shown[(group.key, group.instrument)]:f}%"
+            )
+            if dimension == "instrument":
+                if group.coverage.incomplete:
+                    groups[-1] += f" (incomplete; {group.coverage.left_out} omitted)"
+                for listing in group.listings:
+                    weight = (
+                        fmt.gone(listing.weight)
+                        if isinstance(listing.weight, Missing)
+                        else f"{listing_shown[listing.instrument]:f}%"
+                    )
+                    listing_lines.append(
+                        f"    {fmt.holding_name(listing.instrument, status.names)} "
+                        f"[{listing.instrument.isin} {listing.instrument.mic or 'unknown'} "
+                        f"{listing.instrument.currency}]: "
+                        f"{fmt.shown_money(listing.value_base)}  weight {weight}"
+                    )
         _say(f"  {label}{'  '.join(groups)}{_exposure_incomplete(each.coverage)}")
+        for line in listing_lines:
+            _say(line)
 
 
-def _print_concentration(found: Valuation) -> None:
+def _print_concentration(found: Valuation, status: ValuationStatus) -> None:
     top = found.concentration
     if isinstance(top, Missing):
         _say(f"  Concentration  {fmt.gone(top)}")
@@ -1136,6 +1169,30 @@ def _print_concentration(found: Valuation) -> None:
         f"  Concentration  top {top.n} weight {weight}{covers}  "
         f"effective holdings {effective}{_exposure_incomplete(top.coverage)}"
     )
+    if not isinstance(found.exposure, Missing):
+        (instrument,) = [
+            exposure
+            for exposure in found.exposure
+            if exposure.dimension == "instrument"
+        ]
+        by_identity = {group.instrument: group for group in instrument.groups}
+        selected = [
+            by_identity[identity] for identity in top.top if identity in by_identity
+        ]
+        shown = display_weights(
+            [((group.key, group.instrument), group.weight) for group in selected],
+            key=lambda group_key: (
+                group_key[0],
+                identity_key(group_key[1]) if group_key[1] else (),
+            ),
+        )
+        names = "  ".join(
+            f"{fmt.holding_name(group.instrument, status.names)} "
+            f"{shown[(group.key, group.instrument)]:f}%"
+            for group in selected
+            if group.instrument is not None
+        )
+        _say(f"  Top holdings  {names}")
 
 
 def _income_text(line: IncomeLine) -> str:
@@ -1285,7 +1342,7 @@ def _print_holdings_part(found: Valuation, status: ValuationStatus) -> None:
             _print_holding(holding, shown.get(holding.instrument), found, status)
         _print_totals(found)
     _print_exposure(found, status)
-    _print_concentration(found)
+    _print_concentration(found, status)
 
 
 def _print_valuation(status: ValuationStatus) -> None:

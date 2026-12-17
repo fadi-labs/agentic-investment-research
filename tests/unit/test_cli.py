@@ -5113,10 +5113,15 @@ def test_status_valuation_shows_the_contract_example(
         "  Exposure by sector      Technology 17.23%  Industrials 16.86%  "
         "unknown 65.91%\n"
         "  Exposure by geography   IE 65.91%  US 17.23%  DK 16.86%\n"
-        '  Exposure by instrument  "Synthetic E" 65.91%  "Synthetic B" 17.23%  '
-        '"Synthetic A" 16.86%\n'
+        '  Exposure by instrument  "Synthetic E" 8,206.00 DKK 65.91%  '
+        '"Synthetic B" 2,145.00 DKK 17.23%  "Synthetic A" 2,100.00 DKK 16.86%\n'
+        '    "Synthetic E" [IE0000000145 XETR EUR]: 8,206.00 DKK  weight 65.91%\n'
+        '    "Synthetic B" [US0000000010 XNAS USD]: 2,145.00 DKK  weight 17.23%\n'
+        '    "Synthetic A" [DK0000000019 XCSE DKK]: 2,100.00 DKK  weight 16.86%\n'
         "  Concentration  top 5 weight 100.00% (covers 3 holdings)  "
         "effective holdings 2.03\n"
+        '  Top holdings  "Synthetic E" 65.91%  "Synthetic B" 17.23%  '
+        '"Synthetic A" 16.86%\n'
         "  Income since the first transaction\n"
         '    "Synthetic A"  realised 56.50  dividends 0.00  tax withheld 0.00  '
         "net dividends 0.00  trading fees 87.00\n"
@@ -5126,6 +5131,64 @@ def test_status_valuation_shows_the_contract_example(
         "net dividends 165.75  trading fees 156.00  fee rows 0.00\n"
         "  1 value is stale\n"
     )
+
+
+def test_status_shows_isin_group_value_and_unchanged_listing_children(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    p = make_portfolio_p()
+    source = portfolio_p_input(p)
+    a, b = p.identities["A"], p.identities["B"]
+    grouped = replace(
+        source,
+        holdings=tuple(
+            replace(item, instrument=replace(item.instrument, isin=a.isin))
+            if item.instrument == b
+            else item
+            for item in source.holdings
+        ),
+    )
+    found = value_portfolio(grouped)
+
+    shown = show_valuation(monkeypatch, capsys, status_step, valuation_of(p, found))
+
+    assert '"Synthetic A" 4,245.00 DKK 34.09%' in shown
+    assert "[DK0000000019 XCSE DKK]: 2,100.00 DKK" in shown
+    assert "[DK0000000019 XNAS USD]: 2,145.00 DKK" in shown
+    assert "Exposure by currency    EUR 65.91%  USD 17.23%  DKK 16.86%" in shown
+    assert 'Top holdings  "Synthetic E" 65.91%  "Synthetic A" 34.09%' in shown
+
+
+def test_status_marks_partial_isin_group_and_shows_missing_reason(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    p = make_portfolio_p()
+    source = portfolio_p_input(p)
+    a, b = p.identities["A"], p.identities["B"]
+    missing = Missing(ValuationReason.PRICE_MISSING)
+    grouped = replace(
+        source,
+        holdings=tuple(
+            replace(
+                item,
+                instrument=replace(item.instrument, isin=a.isin),
+                price=missing,
+            )
+            if item.instrument == b
+            else item
+            for item in source.holdings
+        ),
+    )
+    found = value_portfolio(grouped)
+
+    shown = show_valuation(monkeypatch, capsys, status_step, valuation_of(p, found))
+
+    assert '"Synthetic A" 2,100.00 DKK 20.38% (incomplete; 1 omitted)' in shown
+    assert "[DK0000000019 XNAS USD]: unavailable (price_missing)" in shown
 
 
 def test_status_valuation_the_heading_says_it_is_not_a_tax_calculation(
@@ -5732,7 +5795,8 @@ def test_status_report_writes_the_figures_and_keeps_the_terminal_output(
     assert written.startswith("# Portfolio status\n")
     assert "| Portfolio value | 12,451.00 DKK, stale |" in written
     assert "| Synthetic A | 15 | 140.00 DKK | eodhd, 2026-12-11, fresh |" in written
-    assert "| currency | EUR | 65.91% |" in written
+    assert "| currency | EUR |" in written
+    assert "65.91%" in written
     assert "not financial or tax advice" in written
     assert "## Instruments\n\nNone yet.\n" in written
     assert list((root / REPORT).parent.iterdir()) == [root / REPORT]

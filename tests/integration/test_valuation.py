@@ -11,13 +11,21 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
+from sqlalchemy import insert, select
 
 from agentic_investment_research.application.settings import LoadedSettings
 from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.domain.instruments import Identity
 from agentic_investment_research.domain.market_data import FxRate, PricePoint
 from agentic_investment_research.infrastructure.clock import FrozenClock
+from agentic_investment_research.infrastructure.database.connection import connect
 from agentic_investment_research.infrastructure.database.market_data import (
     PostgresMarketDataStore,
+)
+from agentic_investment_research.infrastructure.database.tables import (
+    instrument_links,
+    instruments,
+    transactions,
 )
 from agentic_investment_research.infrastructure.database.valuation import (
     PostgresValuationReader,
@@ -194,6 +202,120 @@ def test_the_demo_portfolio_is_valued_with_weights_that_add_up_to_100(
     ]
     assert len(weights) == 8 and sum(weights) == 100
     assert "-0.00" not in section
+
+
+def test_status_groups_stored_listings_and_keeps_currency_exposure_per_listing(
+    fetched: LoadedSettings[Settings],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    database = fetched.settings.database
+    stored = PostgresValuationReader(database).instruments()
+    source, source_info = next(
+        (identity, info)
+        for identity, info in stored.items()
+        if info.name == "Synthetic Software Inc"
+    )
+    candidate = Identity(isin=source.isin, mic="XPAR", currency="EUR")
+    now = moment(date(2026, 10, 1))
+
+    with connect(
+        database, database.name, database.connect_timeout_seconds
+    ) as connection:
+        with connection.begin():
+            second_id = connection.execute(
+                insert(instruments)
+                .values(
+                    isin=candidate.isin,
+                    mic=candidate.mic,
+                    currency=candidate.currency,
+                    name="Synthetic Software Inc Paris listing",
+                    ticker="SYNX",
+                    type=source_info.reference.type,
+                    etf_kind=source_info.reference.etf_kind,
+                    sector=source_info.reference.sector,
+                    country=source_info.reference.country,
+                    tags=list(source_info.reference.tags),
+                    isin_source="listing",
+                    exchange_source="listing",
+                    tracked_only=False,
+                    on_watchlist=False,
+                    sleeve=None,
+                    sleeve_problem=None,
+                    created_at=now,
+                    updated_at=now,
+                )
+                .returning(instruments.c.id)
+            ).scalar_one()
+            source_transaction = (
+                connection.execute(
+                    select(transactions)
+                    .join(
+                        instrument_links,
+                        instrument_links.c.transaction_id == transactions.c.id,
+                    )
+                    .where(
+                        instrument_links.c.instrument_id == source_info.id,
+                        transactions.c.type == "buy",
+                        transactions.c.quantity > 0,
+                        transactions.c.reversal.is_(False),
+                    )
+                    .order_by(transactions.c.id)
+                    .limit(1)
+                )
+                .mappings()
+                .one()
+            )
+            transaction_values = dict(source_transaction)
+            transaction_values.pop("id")
+            transaction_values["dedup_key"] += ":secondary-listing"
+            second_transaction_id = connection.execute(
+                insert(transactions)
+                .values(**transaction_values)
+                .returning(transactions.c.id)
+            ).scalar_one()
+            connection.execute(
+                insert(instrument_links).values(
+                    transaction_id=second_transaction_id,
+                    instrument_id=second_id,
+                    isin_source="listing",
+                    exchange_source="listing",
+                )
+            )
+
+    assert PostgresMarketDataStore(database).add_price(
+        PricePoint(
+            instrument_id=second_id,
+            as_of=date(2026, 10, 1),
+            close=Decimal(100),
+            volume=None,
+            currency=candidate.currency,
+            adjusted=False,
+            source="synthetic",
+            retrieved_at=now,
+            published_at=now,
+        )
+    )
+
+    section = status_at(fetched, monkeypatch, capsys, NOW)
+    instrument_line = next(
+        line
+        for line in section.splitlines()
+        if line.startswith("  Exposure by instrument")
+    )
+    currency_line = next(
+        line
+        for line in section.splitlines()
+        if line.startswith("  Exposure by currency")
+    )
+    children = [line for line in section.splitlines() if f"[{source.isin} " in line]
+
+    assert instrument_line.count("Synthetic Software Inc") == 1
+    assert len(children) == 2
+    assert any("XPAR EUR" in line for line in children)
+    assert any(f"{source.mic} {source.currency}" in line for line in children)
+    assert "EUR" in currency_line and source.currency in currency_line
+    assert sum(percentages(section, "  Exposure by currency")) == 100
 
 
 def test_a_provider_price_in_usd_is_converted_at_the_stored_rate(

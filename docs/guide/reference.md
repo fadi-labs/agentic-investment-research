@@ -14,6 +14,11 @@ The project is built in phases ([roadmap](../roadmap.md)). The foundation and mo
 | Policy checks and purchase simulation (Phase 2, slice 9) | Works |
 | AI research, portfolio-aware assessment, `run` workflow, reports, track record (Phases 3 to 5) | Planned |
 
+Instrument exposure, top-N concentration, effective holdings, and single-stock/ETF
+position caps count listings with the same non-null ISIN as one economic holding.
+`status` keeps each listing's identity, value and trading-currency exposure visible;
+missing listing values mark the ISIN group incomplete.
+
 ## Commands
 
 | Command | What it does | Status |

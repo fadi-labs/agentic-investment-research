@@ -1,10 +1,19 @@
 """The Markdown status report preserves the complete current-policy projection."""
 
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
-from agentic_investment_research.application.valuation import PolicyStatus
-from agentic_investment_research.domain.figures import PriceUsed, RateUsed
+from agentic_investment_research.application.valuation import (
+    PolicyStatus,
+    ValuationStatus,
+)
+from agentic_investment_research.domain.figures import (
+    Missing,
+    PriceUsed,
+    RateUsed,
+    ValuationReason,
+)
 from agentic_investment_research.domain.instruments import Identity
 from agentic_investment_research.domain.investment_policy import (
     PolicyEvaluation,
@@ -16,8 +25,13 @@ from agentic_investment_research.domain.investment_policy import (
     PolicyStatus as ResultStatus,
 )
 from agentic_investment_research.domain.market_data import Freshness
-from agentic_investment_research.interfaces.cli.status_markdown import _policy
+from agentic_investment_research.domain.valuation import value_portfolio
+from agentic_investment_research.interfaces.cli.status_markdown import (
+    _exposure,
+    _policy,
+)
 from tests.market_data_harness import make_isin
+from tests.valuation_helpers import make_portfolio_p, portfolio_p_input
 
 
 def test_markdown_policy_includes_provenance_unavailable_and_coverage() -> None:
@@ -37,6 +51,11 @@ def test_markdown_policy_includes_provenance_unavailable_and_coverage() -> None:
         "info",
         stale=True,
         provenance=(current_price, stale_rate),
+        note=(
+            "classification conflict [stock, etf/broad]; applicable "
+            "[single_stock_cap limit 0.07: breach, broad_etf_cap limit 0.08: ok]; "
+            "selected single_stock_cap 0.07"
+        ),
     )
     review = PolicyResult(
         PolicyRule.REVIEW_DROP,
@@ -87,6 +106,9 @@ def test_markdown_policy_includes_provenance_unavailable_and_coverage() -> None:
     assert "over_limit_existing" in text and "info" in text
     assert "recorded as of 2026-10-02" in text
     assert "recorded as of 2026-10-01" in text
+    assert "classification conflict" in text
+    assert "broad_etf_cap limit 0.08: ok" in text
+    assert "selected single_stock_cap 0.07" in text
     assert "purchase_price" in text and "basis date 2026-09-28" in text
     assert "unavailable" in text and "price_missing" in text
     assert "Incomplete valuation: 1 holding(s) left out." in text
@@ -107,3 +129,40 @@ def test_empty_markdown_policy_says_nothing_to_check() -> None:
     assert "Current investment policy" in text
     assert "settings version 11; hash synthetic-policy-hash" in text
     assert "Nothing to check." in text
+
+
+def test_markdown_exposure_shows_grouped_listings_and_partial_coverage() -> None:
+    portfolio = make_portfolio_p()
+    source = portfolio_p_input(portfolio)
+    a, b = portfolio.identities["A"], portfolio.identities["B"]
+    missing = Missing(ValuationReason.PRICE_MISSING)
+    inputs = replace(
+        source,
+        holdings=tuple(
+            replace(
+                holding,
+                instrument=replace(holding.instrument, isin=a.isin),
+                price=missing,
+            )
+            if holding.instrument == b
+            else holding
+            for holding in source.holdings
+        ),
+    )
+    valuation = value_portfolio(inputs)
+    status = ValuationStatus(
+        valuation=valuation,
+        names={identity: name for name, identity in portfolio.identities.items()},
+        labels={},
+        to_fix=(),
+        reconciliation_flagged=0,
+        empty=False,
+    )
+
+    text = "\n".join(_exposure(valuation, status))
+
+    assert "Base value; weight" in text
+    assert "2,100.00 DKK" in text
+    assert "is incomplete: 1 listing(s) unavailable" in text
+    assert "DK0000000019; XNAS; USD" in text
+    assert "unavailable (price_missing)" in text

@@ -197,10 +197,18 @@ unavailable, not replaced with a cost estimate. Stale results keep their calcula
 value and status and are marked stale. `status` also shows incomplete coverage and a
 `To fix` list. An empty portfolio says `nothing to check`.
 
+Single-stock and ETF position caps use the combined weight of all listings with the same
+non-null ISIN. If those listings disagree on stock/ETF type or ETF kind, `status` shows
+the contributing classifications, each applicable cap outcome, and the strictest
+configured cap that governs the group. An unavailable listing makes that ISIN cap
+unavailable; it is never counted as zero. Review drops continue to use each listing's
+own sleeve and review basis.
+
 Purchase simulation is an application capability for a later consumer, not an order or
-an additional command. It accepts a positive amount in the base currency, classifies an
-exact instrument identity as new or top-up, and returns complete before/after policy
-results. It performs no writes, provider requests, affordability checks, or fee/tax
+an additional command. It accepts a positive amount in the base currency, classifies a
+candidate listing as a top-up when any listing of its non-null ISIN is held, and returns
+before/after policy results using group caps. It applies the amount to the candidate
+listing only. It performs no writes, provider requests, affordability checks, or fee/tax
 estimates.
 
 ## Review events and track record (planned)

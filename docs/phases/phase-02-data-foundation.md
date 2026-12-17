@@ -38,7 +38,7 @@ Filings, announcements, news and agents. This also leaves out:
 | 7 | Valuation, exposure and concentration | FR-020, FR-021, FR-054 | 4, 6 | done | [016](../../specs/016-valuation-exposure-concentration/) |
 | 8 | Single-broker, single-account enforcement | FR-007, NFR-081 | Phase 1 | done | [018](../../specs/018-single-broker-account/) |
 | 9 | Policy checks and purchase simulation | FR-022, FR-023 (purchases) | 5, 7 | done | [019](../../specs/019-policy-purchase-simulation/) |
-| 10 | Concentration and caps across listings | FR-021, FR-054, FR-022, FR-023 (same ISIN on several listings) | 7, 9 | planned | |
+| 10 | Concentration and caps across listings | FR-021, FR-054, FR-022, FR-023 (same ISIN on several listings) | 7, 9 | planned | [020](../../specs/020-concentration-across-listings/) |
 | 11 | Market structure and technical levels | FR-036, FR-037 | 5 | planned | |
 
 Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status` starts in slice 2, and later data and analytics slices add their own sections. Everything `status` prints is local terminal output: the logging rules from Phase 1 still keep holdings, quantities, values and account numbers out of logs and traces.
@@ -402,7 +402,7 @@ See [spec 018](../../specs/018-single-broker-account/) for the approved requirem
     - The cancellation is a separate row with its own `Id` and type `ANNULLERET KØB`. It has the same trade date, value date, instrument and quantity (positive) as the purchase, a booking date a few days later, and `Makuleringsdato` set.
     - The purchase and its cancellation share `Notanummer` and `Verifikationsnummer`. Slice 6 pairs them on those numbers, and the pair cancels out once: the trade counts neither as bought nor as cancelled twice. A cancelled row without its partner is flagged, never guessed. The slice 1 spec fixes how the mapping describes this pairing.
     - An order cancelled before it was filled leaves nothing in the export.
-6. **Listings of one ISIN with different sleeves or types (blocks slice 10).** Overrides by name or ticker can give two listings of one ISIN different reference fields, so a different sleeve or cap. Proposed: apply the strictest cap to the combined weight and say in `status` that the listings disagree.
+6. **Listings of one ISIN with different sleeves or types.** Resolved by slice 10: calculate concentration and each applicable single-stock/ETF cap on the combined ISIN weight. When the listings have conflicting types or ETF kinds, apply every applicable non-null position cap to that combined weight (equivalent to the strictest limit); expose the conflicting listing metadata and selected limit in `status`. Sleeves remain per listing and are not used to resolve the position cap. Review drops remain per listing.
 
 Phase 0 open items 2 (narrow-ETF cap), 4 (EU Data Zone pricing) and 5 (demo watchlist) do not block Phase 2.
 

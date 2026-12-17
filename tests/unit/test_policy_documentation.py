@@ -64,3 +64,26 @@ def test_guides_describe_slice_nine_as_active_without_changing_defaults() -> Non
     assert "current policy results" in reference
     assert "Freshness only" not in reference
     assert "Policy checks are computed" in how_it_works
+
+
+def test_isin_concentration_and_caps_are_documented_consistently() -> None:
+    model = _read("docs/architecture/domain-model.md")
+    settings = _read("docs/guide/investment-settings.md")
+    reference = _read("docs/guide/reference.md")
+    policy_brd = _read("docs/brd/02-investment-policy.md")
+    functional_brd = _read("docs/brd/03-functional-requirements.md")
+    phase = _read("docs/phases/phase-02-data-foundation.md")
+
+    for text in (
+        "same non-null ISIN",
+        "no-ISIN identities remain singletons",
+        "Currency, sector and geography remain listing-based",
+        "strictest non-null limit governs",
+    ):
+        assert text in model
+    assert "combined weight" in settings
+    assert "strictest" in settings
+    assert "trading-currency exposure" in reference
+    assert "same non-null ISIN count as one holding" in policy_brd
+    assert "count a non-null ISIN once across its listings" in functional_brd
+    assert "equivalent to the strictest limit" in phase

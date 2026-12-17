@@ -119,6 +119,116 @@ def test_top_up_is_allowed_above_cap_by_default_but_breaches_all_positions() -> 
     )
 
 
+def test_candidate_on_another_listing_of_held_isin_is_a_top_up() -> None:
+    inputs, identities = reference_input()
+    held = identities["S"]
+    candidate = Identity(isin=held.isin, mic="XNAS", currency="USD")
+    held_state = next(state for state in inputs.positions if state.instrument == held)
+    inputs = replace(
+        inputs,
+        positions=(
+            *inputs.positions,
+            replace(held_state, instrument=candidate),
+        ),
+    )
+
+    simulation = simulate_purchase(
+        inputs,
+        candidate,
+        Amount(Decimal(100), "DKK"),
+        reference_fields={
+            **inputs.reference_fields,
+            candidate: ReferenceFields(type="stock"),
+        },
+        sleeves={**inputs.sleeves, candidate: "core_stock"},
+        candidate_price=PriceUsed(Decimal(80), "USD", ON, "recorded", Freshness.FRESH),
+    )
+
+    assert simulation.kind == "top_up"
+
+
+def test_second_listing_top_up_recomputes_group_cap_on_after_weight() -> None:
+    inputs, identities = reference_input()
+    held = identities["S"]
+    candidate = Identity(isin=held.isin, mic="XNAS", currency="USD")
+    source = next(h for h in inputs.valuation.holdings if h.instrument == held)
+    assert isinstance(source.value_base, Amount)
+    assert isinstance(inputs.valuation.portfolio.value, Amount)
+    denominator = inputs.valuation.portfolio.value.value + source.value_base.value
+    new_listing = replace(
+        source,
+        instrument=candidate,
+        weight=CONTEXT.divide(source.value_base.value, denominator),
+    )
+    holdings = tuple(
+        replace(
+            holding,
+            weight=CONTEXT.divide(holding.value_base.value, denominator),
+        )
+        if isinstance(holding.value_base, Amount)
+        else holding
+        for holding in inputs.valuation.holdings
+    )
+    valuation = replace(
+        inputs.valuation,
+        holdings=(*holdings, new_listing),
+        portfolio=replace(inputs.valuation.portfolio, value=Amount(denominator, "DKK")),
+    )
+    state = next(state for state in inputs.positions if state.instrument == held)
+    inputs = replace(
+        inputs,
+        valuation=valuation,
+        positions=(*inputs.positions, replace(state, instrument=candidate)),
+        reference_fields={
+            **inputs.reference_fields,
+            candidate: ReferenceFields(type="stock"),
+        },
+        sleeves={**inputs.sleeves, candidate: "core_stock"},
+    )
+    amount = Decimal(1000)
+
+    simulation = simulate_purchase(
+        inputs,
+        candidate,
+        Amount(amount, "DKK"),
+        candidate_price=PriceUsed(Decimal(80), "USD", ON, "recorded", Freshness.FRESH),
+    )
+
+    group = next(
+        each for each in simulation.after.cap_groups if each.key.isin == held.isin
+    )
+    assert simulation.kind == "top_up"
+    assert group.governing_result.value == CONTEXT.divide(
+        source.value_base.value * 2 + amount, denominator + amount
+    )
+    values_by_isin: dict[str, Decimal] = {}
+    for holding in valuation.holdings:
+        if not isinstance(holding.value_base, Amount):
+            continue
+        values_by_isin[holding.instrument.isin] = (
+            values_by_isin.get(holding.instrument.isin, Decimal(0))
+            + holding.value_base.value
+        )
+    square_sum = sum(value**2 for value in values_by_isin.values())
+    before_group_value = values_by_isin[held.isin]
+    after_group_value = before_group_value + amount
+    assert simulation.before_concentration == valuation.concentration
+    assert simulation.after_concentration.effective_holdings == CONTEXT.divide(
+        (denominator + amount) ** 2,
+        square_sum - before_group_value**2 + after_group_value**2,
+    )
+    all_scope = simulate_purchase(
+        replace_policy(inputs, "all_positions"),
+        candidate,
+        Amount(amount, "DKK"),
+        candidate_price=PriceUsed(Decimal(80), "USD", ON, "recorded", Freshness.FRESH),
+    )
+    all_group = next(
+        each for each in all_scope.after.cap_groups if each.key.isin == held.isin
+    )
+    assert all_group.governing_result.status.value == "breach"
+
+
 def replace_policy(inputs: object, scope: str) -> object:
 
     return replace(inputs, policy=replace(inputs.policy, limit_scope=scope))
