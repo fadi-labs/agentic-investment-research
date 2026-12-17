@@ -51,7 +51,7 @@ from agentic_investment_research.infrastructure.database.tables import (
 _KEEP_WINDOWS = timedelta(days=2)  # not a setting: how long request counts are kept
 
 
-class _Connected:
+class Connected:
     def __init__(self, settings: DatabaseSettings) -> None:
         self._settings = settings
 
@@ -60,7 +60,7 @@ class _Connected:
         return connect(settings, settings.name, settings.connect_timeout_seconds)
 
 
-class PostgresMarketDataStore(_Connected):
+class PostgresMarketDataStore(Connected):
     """A `MarketDataStore`. Each call has its own connection and transaction."""
 
     # Reads
@@ -123,7 +123,7 @@ class PostgresMarketDataStore(_Connected):
             symbol=row.symbol,
             listing_currency=row.listing_currency,
             origin=cast(Literal["search", "override"], row.origin),
-            found_at=_utc(row.found_at),
+            found_at=as_utc(row.found_at),
         )
 
     def attempts(self) -> dict[tuple[str, str], FetchAttempt]:
@@ -168,7 +168,7 @@ class PostgresMarketDataStore(_Connected):
             close=row.last_price,
             currency=row.last_price_currency,
             as_of=row.as_of,
-            retrieved_at=_utc(row.imported_at),
+            retrieved_at=as_utc(row.imported_at),
         )
 
     def current_prices(self, routed: Mapping[int, str]) -> dict[int, PricePoint]:
@@ -188,7 +188,7 @@ class PostgresMarketDataStore(_Connected):
         by_instrument: dict[int, list[PricePoint]] = defaultdict(list)
         with self._connect() as connection:
             for row in connection.execute(query):
-                by_instrument[row.instrument_id].append(_price(row))
+                by_instrument[row.instrument_id].append(price_point(row))
         current = {
             key: current_value(points, routed.get(key, ""))
             for key, points in by_instrument.items()
@@ -214,7 +214,7 @@ class PostgresMarketDataStore(_Connected):
         by_pair: dict[tuple[str, str], list[FxRate]] = defaultdict(list)
         with self._connect() as connection:
             for row in connection.execute(query):
-                by_pair[(row.base, row.quote)].append(_rate(row))
+                by_pair[(row.base, row.quote)].append(fx_rate(row))
         current = {
             pair: current_value(rates, routed) for pair, rates in by_pair.items()
         }
@@ -326,7 +326,7 @@ class PostgresMarketDataStore(_Connected):
         if since is not None:
             query = query.where(price_points.c.as_of >= since)
         with self._connect() as connection:
-            return tuple(_price(row) for row in connection.execute(query))
+            return tuple(price_point(row) for row in connection.execute(query))
 
     def add_rate(self, rate: FxRate) -> bool:
         statement = (
@@ -347,7 +347,7 @@ class PostgresMarketDataStore(_Connected):
             return connection.execute(statement).first() is not None
 
 
-class PostgresRequestBudget(_Connected):
+class PostgresRequestBudget(Connected):
     """A `RequestBudget`: one atomic statement per request, so that commands that run
     at the same time never go over a limit (research R8)."""
 
@@ -399,7 +399,7 @@ class PostgresRequestBudget(_Connected):
             )
 
 
-def _utc(value: datetime) -> datetime:
+def as_utc(value: datetime) -> datetime:
     return value.astimezone(UTC)
 
 
@@ -432,10 +432,10 @@ def _attempt(row: Row[Any]) -> FetchAttempt:
     return FetchAttempt(
         subject=row.subject,
         source=row.source,
-        attempted_at=_utc(row.attempted_at),
+        attempted_at=as_utc(row.attempted_at),
         state=FetchState(row.state),
         reason=None if row.reason is None else Reason(row.reason),
-        retrieved_at=None if row.retrieved_at is None else _utc(row.retrieved_at),
+        retrieved_at=None if row.retrieved_at is None else as_utc(row.retrieved_at),
         overrides_hash=row.overrides_hash,
     )
 
@@ -458,7 +458,7 @@ def _values(point: PricePoint) -> dict[str, Any]:
     }
 
 
-def _price(row: Row[Any]) -> PricePoint:
+def price_point(row: Row[Any]) -> PricePoint:
     return PricePoint(
         instrument_id=row.instrument_id,
         as_of=row.as_of,
@@ -467,8 +467,8 @@ def _price(row: Row[Any]) -> PricePoint:
         currency=row.currency,
         adjusted=row.adjusted,
         source=row.source,
-        retrieved_at=_utc(row.retrieved_at),
-        published_at=_utc(row.published_at),
+        retrieved_at=as_utc(row.retrieved_at),
+        published_at=as_utc(row.published_at),
         note=None if row.note is None else Note(row.note),
         high=row.high,
         low=row.low,
@@ -476,13 +476,13 @@ def _price(row: Row[Any]) -> PricePoint:
     )
 
 
-def _rate(row: Row[Any]) -> FxRate:
+def fx_rate(row: Row[Any]) -> FxRate:
     return FxRate(
         base=row.base,
         quote=row.quote,
         as_of=row.as_of,
         rate=row.rate,
         source=row.source,
-        retrieved_at=_utc(row.retrieved_at),
-        published_at=_utc(row.published_at),
+        retrieved_at=as_utc(row.retrieved_at),
+        published_at=as_utc(row.published_at),
     )

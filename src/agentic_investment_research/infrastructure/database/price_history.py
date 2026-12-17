@@ -25,8 +25,8 @@ from agentic_investment_research.domain.technicals import (
     split_list_key,
 )
 from agentic_investment_research.infrastructure.database.market_data import (
-    _Connected,
-    _utc,
+    Connected,
+    as_utc,
 )
 from agentic_investment_research.infrastructure.database.tables import (
     indicator_values,
@@ -36,7 +36,7 @@ from agentic_investment_research.infrastructure.database.tables import (
 )
 
 
-class PostgresPriceHistoryStore(_Connected):
+class PostgresPriceHistoryStore(Connected):
     """A `PriceHistoryStore`. Each call has its own connection and transaction."""
 
     def history_states(self) -> dict[tuple[int, str], StoredHistory]:
@@ -55,9 +55,9 @@ class PostgresPriceHistoryStore(_Connected):
                     splits_checked_at=(
                         None
                         if row.splits_checked_at is None
-                        else _utc(row.splits_checked_at)
+                        else as_utc(row.splits_checked_at)
                     ),
-                    updated_at=_utc(row.updated_at),
+                    updated_at=as_utc(row.updated_at),
                 )
                 for row in connection.execute(select(price_histories))
             }
@@ -150,7 +150,7 @@ class PostgresPriceHistoryStore(_Connected):
             id=row.id,
             instrument_id=row.instrument_id,
             source=row.source,
-            retrieved_at=_utc(row.retrieved_at),
+            retrieved_at=as_utc(row.retrieved_at),
             events=events,
         )
 
@@ -233,7 +233,7 @@ class PostgresPriceHistoryStore(_Connected):
                     ),
                     source_series=row.source_series,
                     series_key=row.series_key,
-                    computed_at=_utc(row.computed_at),
+                    computed_at=as_utc(row.computed_at),
                 )
                 for row in connection.execute(statement)
             )

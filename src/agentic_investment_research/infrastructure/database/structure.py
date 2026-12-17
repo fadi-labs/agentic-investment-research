@@ -28,8 +28,8 @@ from agentic_investment_research.domain.structure import (
 )
 from agentic_investment_research.domain.technicals import canonical_number
 from agentic_investment_research.infrastructure.database.market_data import (
-    _Connected,
-    _utc,
+    Connected,
+    as_utc,
 )
 from agentic_investment_research.infrastructure.database.tables import (
     structure_results,
@@ -137,7 +137,7 @@ def _parameters_of(found: Mapping[str, Any]) -> StructureParameters:
     return StructureParameters(**values)
 
 
-class PostgresStructureStore(_Connected):
+class PostgresStructureStore(Connected):
     """A `StructureStore`. Each call has its own connection and transaction."""
 
     def add_structure_results(self, rows: Sequence[StructureRow]) -> int:
@@ -211,7 +211,7 @@ class PostgresStructureStore(_Connected):
                     parameters=_parameters_of(row.parameters),
                     source_series=row.source_series,
                     series_key=row.series_key,
-                    computed_at=_utc(row.computed_at),
+                    computed_at=as_utc(row.computed_at),
                 )
                 for row in connection.execute(statement)
             )

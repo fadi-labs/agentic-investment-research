@@ -13,8 +13,8 @@ from agentic_investment_research.domain.broker_export import Amount
 from agentic_investment_research.domain.instruments import Identity, Unresolved
 from agentic_investment_research.domain.ledger import LedgerEntry
 from agentic_investment_research.domain.reconciliation import HoldingFigure
-from agentic_investment_research.infrastructure.database.ledger import _transaction
-from agentic_investment_research.infrastructure.database.market_data import _Connected
+from agentic_investment_research.infrastructure.database.ledger import transaction_row
+from agentic_investment_research.infrastructure.database.market_data import Connected
 from agentic_investment_research.infrastructure.database.tables import (
     accounts,
     instrument_links,
@@ -25,13 +25,13 @@ from agentic_investment_research.infrastructure.database.tables import (
 )
 
 
-class PostgresPositionsReader(_Connected):
+class PostgresPositionsReader(Connected):
     """A `PositionsReader`. Each call has its own connection and read-only transaction."""
 
     def ledger_entries(self, broker: str) -> tuple[LedgerEntry, ...]:
         with self._connect() as connection, connection.begin():
             connection.exec_driver_sql("set transaction read only")
-            account_id = _account_id(connection, broker)
+            account_id = account_id_of(connection, broker)
             if account_id is None:
                 return ()
             query = (
@@ -59,7 +59,7 @@ class PostgresPositionsReader(_Connected):
     def current_holdings(self, broker: str) -> SnapshotHoldings | None:
         with self._connect() as connection, connection.begin():
             connection.exec_driver_sql("set transaction read only")
-            account_id = _account_id(connection, broker)
+            account_id = account_id_of(connection, broker)
             if account_id is None:
                 return None
             snapshots = portfolio_snapshots.c
@@ -123,7 +123,7 @@ class PostgresPositionsReader(_Connected):
             }
 
 
-def _account_id(connection: Connection, broker: str) -> int | None:
+def account_id_of(connection: Connection, broker: str) -> int | None:
     found = connection.execute(
         select(accounts.c.id).where(accounts.c.broker == broker)
     ).scalar_one_or_none()
@@ -146,7 +146,7 @@ def _link(row: Row[tuple[object, ...]]) -> tuple[Identity | None, Unresolved | N
 def _entry(row: Row[tuple[object, ...]]) -> LedgerEntry:
     instrument, unresolved = _link(row)
     return LedgerEntry(
-        row=_transaction(row), instrument=instrument, unresolved=unresolved
+        row=transaction_row(row), instrument=instrument, unresolved=unresolved
     )
 
 
