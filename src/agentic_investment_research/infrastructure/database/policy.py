@@ -14,8 +14,8 @@ from agentic_investment_research.domain.instruments import Identity
 from agentic_investment_research.domain.market_data import PricePoint
 from agentic_investment_research.domain.technicals import HistoryState, SplitEvent
 from agentic_investment_research.infrastructure.database.market_data import (
-    _Connected,
-    _price,
+    Connected,
+    price_point,
 )
 from agentic_investment_research.infrastructure.database.tables import (
     price_histories,
@@ -25,7 +25,7 @@ from agentic_investment_research.infrastructure.database.tables import (
 )
 
 
-class PostgresPolicyReader(_Connected):
+class PostgresPolicyReader(Connected):
     """Fetch stored recent-high inputs without writes or provider access."""
 
     def recent_histories(
@@ -77,7 +77,7 @@ class PostgresPolicyReader(_Connected):
                     price_points.c.id.desc(),
                 )
             ):
-                point = _price(row)
+                point = price_point(row)
                 bars[(point.instrument_id, point.source)].append(point)
             split_ids = {
                 row.split_list_id

@@ -223,7 +223,7 @@ class PostgresSession:
                     ),
                 )
             )
-            stored.update((row.dedup_key, _transaction(row)) for row in found)
+            stored.update((row.dedup_key, transaction_row(row)) for row in found)
         return stored
 
     def add_transactions(
@@ -253,7 +253,7 @@ class PostgresSession:
             Transaction(
                 account_broker=account.broker,
                 import_file_id=row.import_file_id,
-                row=_transaction(row),
+                row=transaction_row(row),
             )
             for row in found
         )
@@ -471,7 +471,7 @@ def _transaction_values(
     return values
 
 
-def _transaction(row: Row[Any]) -> TransactionRow:
+def transaction_row(row: Row[Any]) -> TransactionRow:
     """A stored transaction. Its account reference is on the account."""
     amounts = {field: _amount(row, field) for field in TRANSACTION_AMOUNTS}
     return TransactionRow(

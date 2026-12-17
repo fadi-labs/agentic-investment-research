@@ -9,7 +9,7 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
 from agentic_investment_research.application.clock import Clock
@@ -21,11 +21,15 @@ from agentic_investment_research.application.market_data import (
     MarketCalendars,
     MarketDataConfig,
     MarketDataStore,
+    ProviderDescriptor,
     build_targets,
+    closed_day,
     failure_wait_ends,
     first_session,
+    latest_session,
     subject_of_instrument,
 )
+from agentic_investment_research.application.market_fetch import FetchRun
 from agentic_investment_research.domain.market_data import (
     FetchState,
     Group,
@@ -44,9 +48,6 @@ from agentic_investment_research.domain.technicals import (
     series_key,
     split_adjust,
 )
-
-if TYPE_CHECKING:
-    from agentic_investment_research.application.market_data import _Update
 
 
 @dataclass(frozen=True)
@@ -147,7 +148,7 @@ def _latest(*attempts: FetchAttempt | None) -> FetchAttempt | None:
     return found
 
 
-def _no_source(run: "_Update", target: Target) -> StoredHistory:
+def _no_source(run: FetchRun, target: Target) -> StoredHistory:
     return StoredHistory(
         instrument_id=target.instrument_id,
         source=target.source,
@@ -164,7 +165,7 @@ def _no_source(run: "_Update", target: Target) -> StoredHistory:
 
 
 def _needs_window(
-    run: "_Update", target: Target, latest: date | None, newest: date | None
+    run: FetchRun, target: Target, latest: date | None, newest: date | None
 ) -> bool:
     """Whether a history-only request is due: the price is current, so no price request
     asks for the window, and the window is missing sessions at its newest end (REQ-002).
@@ -177,7 +178,7 @@ def _needs_window(
     return latest is not None and (newest is None or newest < latest)
 
 
-def _needs_splits(run: "_Update", target: Target) -> bool:
+def _needs_splits(run: FetchRun, target: Target) -> bool:
     """Whether the split list is missing, was signalled as changed, or was asked for and
     not answered (REQ-005). None when adjusted prices are off or the provider has none."""
     provider = run.price_providers[target.source]
@@ -199,7 +200,7 @@ def _needs_splits(run: "_Update", target: Target) -> bool:
     )
 
 
-def history_pass(run: "_Update", targets: Sequence[Target]) -> None:
+def history_pass(run: FetchRun, targets: Sequence[Target]) -> None:
     """History-only requests, then split list requests, with what the price pass left of
     the budget (REQ-002, research R4). Nothing here is sent while a due price was not
     requested: a provider whose budget ran out is `blocked` by then."""
@@ -255,7 +256,7 @@ def history_pass(run: "_Update", targets: Sequence[Target]) -> None:
 
 
 def _state_of(
-    run: "_Update", target: Target, attempts: Mapping[tuple[str, str], FetchAttempt]
+    run: FetchRun, target: Target, attempts: Mapping[tuple[str, str], FetchAttempt]
 ) -> StoredHistory:
     """The history state of a target at the end of the run (data-model.md)."""
     source = target.source
@@ -346,7 +347,7 @@ def _state_of(
 
 
 def finish_histories(
-    run: "_Update", targets: Sequence[Target]
+    run: FetchRun, targets: Sequence[Target]
 ) -> dict[str, HistorySummary]:
     """Run the history pass, save the history state of every target and count them per
     provider (REQ-017). The providers that have a routed target are in the summary."""
@@ -410,34 +411,57 @@ class Series:
         }
 
 
+def awaiting_splits(run: FetchRun, targets: Sequence[Target]) -> frozenset[int]:
+    """The instruments whose split list is still wanted after the requests."""
+    return frozenset(
+        target.instrument_id
+        for target in targets
+        if target.source in run.price_providers
+        and target.source != HOLDINGS_EXPORT
+        and _needs_splits(run, target)
+    )
+
+
+@dataclass(frozen=True)
+class SeriesReader:
+    """What reading the stored series of a target needs, and nothing of the requests."""
+
+    store: MarketDataStore
+    history_store: PriceHistoryStore
+    calendars: MarketCalendars
+    config: MarketDataConfig
+    providers: Mapping[str, ProviderDescriptor]
+    awaiting_splits: frozenset[int]
+
+
 def read_series(
-    run: "_Update",
+    reader: SeriesReader,
     target: Target,
     lists: Mapping[tuple[int, str], StoredHistory],
 ) -> Series:
     """The newest `history_days` bars of the target at its routed source, adjusted with
     the newest split list when the settings ask for it (REQ-005). With no list yet the
     series is `pending`: nothing is guessed."""
-    provider = run.price_providers.get(target.source)
+    provider = reader.providers.get(target.source)
     if provider is None or target.source == HOLDINGS_EXPORT:
         # No bars to adjust, but the value follows the setting, so that it is the current
         # one (REQ-016)
-        adjustment = "split" if run.config.use_adjusted_prices else "none"
+        adjustment = "split" if reader.config.use_adjusted_prices else "none"
         return Series((), (), (), adjustment, None, False)
     points = tuple(
-        run.store.bars(target.instrument_id, target.source, None)[
-            -run.config.history_days :
+        reader.store.bars(target.instrument_id, target.source, None)[
+            -reader.config.history_days :
         ]
     )
-    if not run.config.use_adjusted_prices:
+    if not reader.config.use_adjusted_prices:
         return Series(points, split_adjust(points, ()), (), "none", None, False)
     stored = lists.get((target.instrument_id, target.source))
     list_id = None if stored is None else stored.split_list_id
-    found = None if list_id is None else run.history_store.split_list(list_id)
+    found = None if list_id is None else reader.history_store.split_list(list_id)
     if (
-        not provider.descriptor.has_split_list
+        not provider.has_split_list
         or found is None
-        or _needs_splits(run, target)
+        or target.instrument_id in reader.awaiting_splits
     ):
         return Series(points, (), (), "pending", list_id, bool(points))
     return Series(
@@ -451,20 +475,21 @@ def read_series(
 
 
 def compute_and_store_indicators(
-    run: "_Update",
+    reader: SeriesReader,
+    now: datetime,
     targets: Sequence[Target],
     benchmarks: Mapping[str, int],
 ) -> dict[str, IndicatorSummary]:
     """Compute every configured indicator for every target, routed or not, and store
     the values that are not stored yet (REQ-009, REQ-016). `benchmarks` has the
     instrument of each market's benchmark. Counts only come back."""
-    lists = run.history_store.history_states()
+    lists = reader.history_store.history_states()
     by_id = {target.instrument_id: target for target in targets}
     cache: dict[int, Series] = {}
 
     def series_of(target: Target) -> Series:
         if target.instrument_id not in cache:
-            cache[target.instrument_id] = read_series(run, target, lists)
+            cache[target.instrument_id] = read_series(reader, target, lists)
         return cache[target.instrument_id]
 
     counts: dict[str, Counter[str]] = {}
@@ -478,15 +503,23 @@ def compute_and_store_indicators(
             None if benchmark_id is None else () if compared is None else compared.bars
         )
         results = compute_indicators(
-            run.config.indicators,
+            reader.config.indicators,
             own.bars,
             benchmark_bars,
             splits_pending=own.pending,
             own_benchmark=own_benchmark,
         )
-        calendar = run.config.calendars.get(target.market)
-        latest = None if calendar is None else run.latest_session(calendar)
-        as_of = own.bars[-1].as_of if own.bars else latest or run.closed_day(calendar)
+        calendar = reader.config.calendars.get(target.market)
+        latest = (
+            None
+            if calendar is None
+            else latest_session(reader.calendars, now, reader.config, calendar)
+        )
+        as_of = (
+            own.bars[-1].as_of
+            if own.bars
+            else latest or closed_day(reader.calendars, now, reader.config, calendar)
+        )
         source = own.source(target.source)
         base = series_key(own.bars, own.events, adjustment=own.adjustment)
         # No benchmark (None) and a benchmark with no bars (()) must give different
@@ -507,11 +540,11 @@ def compute_and_store_indicators(
                 result=result,
                 source_series={**source, "benchmark": against} if used else source,
                 series_key=compared_key if used else base,
-                computed_at=run.now,
+                computed_at=now,
             )
             (ok_rows if result.status == "ok" else unavailable_rows).append(row)
-        added_ok = run.history_store.add_indicator_values(ok_rows)
-        added_other = run.history_store.add_indicator_values(unavailable_rows)
+        added_ok = reader.history_store.add_indicator_values(ok_rows)
+        added_other = reader.history_store.add_indicator_values(unavailable_rows)
         total = counts.setdefault(target.source, Counter())
         total["computed"] += added_ok
         total["unavailable"] += added_other

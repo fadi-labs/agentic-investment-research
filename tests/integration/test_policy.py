@@ -9,6 +9,7 @@ import pytest
 
 from agentic_investment_research.application.clock import Clock
 from agentic_investment_research.application.policy import (
+    investment_policy,
     recent_high_inputs,
 )
 from agentic_investment_research.application.positions import (
@@ -133,7 +134,7 @@ def _policy_inputs(
         for account in rebuilds
         for state in account.rebuilt.positions_on(valuation.on)
     )
-    policy = composition.investment_policy(
+    policy = investment_policy(
         settings,
         effective_hash=settings_hash(settings, loaded.broker_mappings),
     )

@@ -8,7 +8,10 @@ from collections.abc import Collection, Mapping
 from typing import Literal, get_args
 
 from agentic_investment_research.application.settings import PROFILES
-from agentic_investment_research.application.settings_models import LogFieldName
+from agentic_investment_research.application.settings_models import (
+    LogFieldName,
+    PriceProviderName,
+)
 from agentic_investment_research.domain.market_data import Reason
 
 Event = Literal[
@@ -59,8 +62,7 @@ COMMANDS: tuple[Command, ...] = get_args(Command)
 Outcome = Literal["ok", "failed", "not_implemented"]
 # The sources of market data, which are the names of providers and one more
 Provider = Literal[
-    "twelvedata",  # not a setting: the names of the sources
-    "eodhd",  # not a setting: the names of the sources
+    PriceProviderName,
     "frankfurter",  # not a setting: the names of the sources
     "holdings_export",  # not a setting: the names of the sources
 ]

@@ -12,8 +12,10 @@ import pytest
 
 from agentic_investment_research.application.market_data import (
     FetchAttempt,
-    market_data_status,
     value_freshness,
+)
+from agentic_investment_research.application.market_status import (
+    market_data_status,
 )
 from agentic_investment_research.domain.market_data import (
     FetchState,

@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 
+from agentic_investment_research.application import status_report
 from agentic_investment_research.application.positions import (
     FixKind,
     SnapshotHoldings,
@@ -274,7 +275,9 @@ def run_section(
     tracing: Tracing,
     reader: Reader,
 ) -> Any:
-    found = composition.positions_status(loaded, reader, FrozenClock(NOW))  # type: ignore[arg-type]
+    found = status_report.positions_status(
+        loaded, reader, composition.status_files(loaded), FrozenClock(NOW)
+    )  # type: ignore[arg-type]
     span = tracing.provider.get_tracer(main.__module__).start_span("status")
     span.set_attributes(found.counts)
     span.end()
@@ -356,7 +359,9 @@ def test_a_failure_logs_the_error_type_and_not_its_text(
 ) -> None:
     start(documented)
 
-    found = composition.positions_status(loaded, Reader(fail=True), FrozenClock(NOW))  # type: ignore[arg-type]
+    found = status_report.positions_status(
+        loaded, Reader(fail=True), composition.status_files(loaded), FrozenClock(NOW)
+    )  # type: ignore[arg-type]
 
     output, lines = written(capsys)
     assert found.failed is True

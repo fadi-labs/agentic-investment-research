@@ -17,12 +17,12 @@ from agentic_investment_research.application.valuation import (
 from agentic_investment_research.domain.instruments import Identity, ReferenceFields
 from agentic_investment_research.domain.market_data import FxRate, PricePoint
 from agentic_investment_research.infrastructure.database.market_data import (
-    _Connected,
-    _price,
-    _rate,
-    _utc,
+    Connected,
+    as_utc,
+    fx_rate,
+    price_point,
 )
-from agentic_investment_research.infrastructure.database.positions import _account_id
+from agentic_investment_research.infrastructure.database.positions import account_id_of
 from agentic_investment_research.infrastructure.database.tables import (
     fx_rates,
     instrument_links,
@@ -33,7 +33,7 @@ from agentic_investment_research.infrastructure.database.tables import (
 )
 
 
-class PostgresValuationReader(_Connected):
+class PostgresValuationReader(Connected):
     """A `ValuationReader`. Each call has its own connection and read-only transaction."""
 
     def instruments(self) -> Mapping[Identity, InstrumentInfo]:
@@ -90,13 +90,13 @@ class PostgresValuationReader(_Connected):
         with self._connect() as connection, connection.begin():
             connection.exec_driver_sql("set transaction read only")
             for row in connection.execute(query):
-                found[row.instrument_id].append(_price(row))
+                found[row.instrument_id].append(price_point(row))
         return {key: tuple(points) for key, points in found.items()}
 
     def snapshot_prices(self, broker: str) -> tuple[SnapshotPrice, ...]:
         with self._connect() as connection, connection.begin():
             connection.exec_driver_sql("set transaction read only")
-            account_id = _account_id(connection, broker)
+            account_id = account_id_of(connection, broker)
             if account_id is None:
                 return ()
             snapshots = portfolio_snapshots.c
@@ -143,7 +143,7 @@ class PostgresValuationReader(_Connected):
                 )
                 .order_by(snapshot_holdings.c.row_number)
             )
-            imported_at = _utc(current.imported_at)
+            imported_at = as_utc(current.imported_at)
             return tuple(
                 SnapshotPrice(
                     instrument=Identity(
@@ -169,4 +169,4 @@ class PostgresValuationReader(_Connected):
         )
         with self._connect() as connection, connection.begin():
             connection.exec_driver_sql("set transaction read only")
-            return tuple(_rate(row) for row in connection.execute(query))
+            return tuple(fx_rate(row) for row in connection.execute(query))

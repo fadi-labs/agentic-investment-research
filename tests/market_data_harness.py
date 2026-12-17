@@ -19,6 +19,8 @@ from agentic_investment_research.application.market_data import (
     PriceProvider,
     RequestBudget,
     TargetInput,
+)
+from agentic_investment_research.application.market_update import (
     update_market_data,
 )
 from agentic_investment_research.application.price_history import PriceHistoryStore

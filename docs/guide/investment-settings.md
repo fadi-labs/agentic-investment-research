@@ -21,6 +21,7 @@ uv run agentic-investment-research status        # shows the effect
 | [Sleeves](#sleeves) | `portfolio.yaml` | Used |
 | [Instrument overrides](#instrument-overrides) | `instrument_overrides.yaml` | Used |
 | [Cost allocations](#cost-allocations) | `cost_allocations.yaml` | Used |
+| [Broker mapping](#broker-mapping) | `brokers/<broker>.yaml` | Used |
 | [Benchmarks and markets](#benchmarks-and-markets) | `markets.yaml` | Used |
 | [Watchlist](#watchlist) | `watchlist.yaml` | Used |
 | [Cost basis, reconciliation, concentration](#cost-basis-reconciliation-and-concentration) | `analytics.yaml` | Used |
@@ -97,6 +98,27 @@ entries:
 
 `status` asks for each entry it needs ([Positions and reconciliation](importing.md#positions-and-reconciliation)).
 
+## Broker mapping
+
+Each broker's mapping file tells the import how to read that broker's exports. Its `markets` table turns the text of a broker's Market column into an exchange code (MIC), matched regardless of case and spaces. Add a line when an import warns about a new market. `reconciliation` sets how holdings costs are compared.
+
+The example below is an excerpt of the shipped `config/brokers/nordnet.yaml`, showing only these two parts. To change it, copy the file to `config/local/brokers/nordnet.yaml` and edit the copy; a file there with the same name replaces the shipped one whole. [Importing](importing.md#broker-mappings) explains the full mapping.
+
+`config/local/brokers/nordnet.yaml`:
+
+```yaml
+markets:
+  Nasdaq: XNAS                    # Nasdaq in the US; the Nordic ones are named in full
+  Nasdaq Copenhagen A/S: XCSE
+  Xetra: XETR
+  American Stock Exchange: XASE   # NYSE American
+
+reconciliation:
+  # Nordnet GAK can include acquisition fees for some holdings and exclude them
+  # for others. Accept either cost basis while keeping the rebuilt cost fee-inclusive.
+  accept_fee_excluded_cost: true
+```
+
 ## Benchmarks and markets
 
 A benchmark is what the instruments on one exchange are compared with. No benchmark is chosen by default; the shipped null entries let you set one in a local override.
@@ -141,21 +163,32 @@ The risk window, minimum history and return periods in the same file are for lat
 
 ## Price history and indicators
 
+This file controls how much price history is kept and which indicators are calculated from it. Prices are fetched and stored as the provider gives them; the indicators are worked out from them in code. [Market data](market-data.md#price-history-and-indicators) explains the fetching.
+
 `config/local/technicals.yaml`:
 
 ```yaml
-history_days: 260           # trading days; default 260
-use_adjusted_prices: true   # adjust for splits; default true
+history_days: 260           # trading days of history per instrument; default 260
+use_adjusted_prices: true   # adjust prices for splits in code; default true
 indicators:
-  sma: [20, 50, 200]
-  ema: [12, 26]
-  macd: {fast: 12, slow: 26, signal: 9}
-  rsi: {period: 14}
-  atr: {period: 14}
+  sma: [20, 50, 200]        # simple moving averages over these many sessions
+  ema: [12, 26]             # exponential moving averages over these many sessions
+  macd: {fast: 12, slow: 26, signal: 9}  # trend: fast and slow EMA, and the signal line
+  rsi: {period: 14}         # momentum, from 0 to 100
+  atr: {period: 14}         # average true range: typical daily price movement, in price units
   range_52w: true           # distance from the 52-week high and low
-  volume_ratio: {period: 20}
-  relative_strength: {lookback_days: 63}
+  volume_ratio: {period: 20} # today's volume against its average over period sessions
+  relative_strength: {lookback_days: 63} # return against the market's benchmark over that many sessions
 ```
+
+What each setting does:
+
+- **`history_days`** is the number of trading days fetched for each instrument. An indicator needs at least its own period of sessions, so this must not be shorter than the longest period in use (200 for the 200-day SMA). Start-up fails if it is. Free price plans may return less, and such histories show as `limited` in `status`.
+- **`use_adjusted_prices`** puts the prices on a split-adjusted basis, so a share split does not look like a fall in price. The adjustment is calculated when needed and never stored. Turn it off only if you accept split-distorted indicators.
+- **`indicators`** lists which indicators are calculated for each held, benchmark and watchlist instrument. Remove a line to stop that indicator; the periods are the only numbers you can change. A value is never estimated: if an indicator cannot be calculated, for example for lack of history or a missing benchmark, it is stored as `unavailable` with its reason.
+- **`relative_strength`** compares the instrument with the benchmark chosen for its market under [Benchmarks and markets](#benchmarks-and-markets). With no benchmark chosen it cannot be calculated.
+
+Changes take effect on the next `import`, which recalculates the indicators from the stored prices.
 
 `structure` in the same file sets how swing points, the market state and the support and resistance zones are found ([Market data](market-data.md#market-structure)). Percentages are in percent. These are the defaults:
 

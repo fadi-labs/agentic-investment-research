@@ -68,6 +68,7 @@ Use a chat agent to explore an investment idea. Use this project to evaluate it 
 | --- | --- | --- |
 | 📈 | **Prices and FX** | End-of-day prices for US and Copenhagen instruments, and daily ECB rates, marked stale when old |
 | 📊 | **Technical indicators** | SMA, EMA, MACD, RSI, ATR, 52-week range, volume ratio, relative strength. Stored for the research agents; not shown yet |
+| 🧭 | **Market structure** | Swing highs and lows, market state (uptrend, downtrend, range) and support and resistance zones, from stored prices. `status` shows each instrument's state and zones |
 | 🎯 | **Benchmarks and watchlist** | A benchmark per exchange for relative strength, and the names you follow |
 
 ## Calculations you can check

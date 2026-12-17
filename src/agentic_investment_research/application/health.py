@@ -7,7 +7,7 @@ the database step is contacted.
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, cast
 
 from pydantic import SecretStr
 
@@ -18,6 +18,7 @@ from agentic_investment_research.application.settings import (
     settings_hash,
 )
 from agentic_investment_research.application.settings_models import (
+    PRICE_PROVIDERS,
     ModelsSettings,
     Settings,
 )
@@ -41,12 +42,10 @@ CheckStatus = Literal[
 ]
 # The providers that need a key, in the order of their lines
 _KEY_CHECKS: tuple[CheckName, ...] = (
-    "twelvedata key",  # not a setting: the name of a check
-    "eodhd key",  # not a setting: the name of a check
+    *(cast(CheckName, f"{name} key") for name in PRICE_PROVIDERS),
     "finnhub key",  # not a setting: the name of a check
 )
 # The providers whose key is needed only when a market's prices are routed to them
-_PRICE_PROVIDERS = frozenset({"twelvedata", "eodhd"})  # not a setting: provider names
 _IDENTITY = ("client_id", "tenant_id", "certificate_path")
 
 type DatabaseStep = Callable[[LoadedSettings[Settings]], None]
@@ -125,7 +124,7 @@ def _key_check(settings: Settings, name: CheckName) -> Check:
     if value is not None:
         return Check(name, "set")
     routed = set(settings.providers.prices.routing.values())
-    if provider in _PRICE_PROVIDERS and provider not in routed:
+    if provider in PRICE_PROVIDERS and provider not in routed:
         return Check(name, "not needed", f"no market is routed to {provider}")
     return Check(name, "missing", variable_name("providers", field))
 

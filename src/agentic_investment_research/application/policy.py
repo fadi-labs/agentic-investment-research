@@ -19,9 +19,9 @@ from agentic_investment_research.application.settings_models import Settings
 from agentic_investment_research.application.valuation import (
     ValuationConfig,
     ValuationReader,
-    _candidates,
-    _price_used,
-    _rate_used,
+    price_candidates,
+    price_used,
+    rate_used,
 )
 from agentic_investment_research.domain.broker_export import Amount
 from agentic_investment_research.domain.conversion import RateBook, choose_price
@@ -109,12 +109,12 @@ class ValuationCandidateEvidenceReader:
             missing = Missing(ValuationReason.PRICE_MISSING)
             return StoredCandidateEvidence(ReferenceFields(), None, missing, missing)
         stored = self.reader.stored_prices((info.id,), on)
-        candidates = _candidates(info.id, stored, ())
+        candidates = price_candidates(info.id, stored, ())
         chosen = choose_price(
             candidates, on, identity.currency, config.route(identity.mic)
         )
         now = self.clock.now()
-        price = _price_used(chosen, identity.mic, self.calendars, config, now)
+        price = price_used(chosen, identity.mic, self.calendars, config, now)
         book = RateBook.from_rates(
             config.base,
             config.currencies,
@@ -124,7 +124,7 @@ class ValuationCandidateEvidenceReader:
         rate = (
             None
             if identity.currency == config.base
-            else _rate_used(
+            else rate_used(
                 book.rate(identity.currency, on),
                 self.calendars,
                 config,

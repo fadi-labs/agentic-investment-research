@@ -165,6 +165,7 @@ class ValuationStatus:
     empty: bool  # nothing to value: no position and no cash
     failed: bool = False
     policy: "PolicyStatus | None" = None
+    policy_failed: bool = False  # valued, but the policy could not be checked
 
     @property
     def counts(self) -> dict[str, int]:
@@ -275,7 +276,7 @@ def _end_of(day: date) -> datetime:
     return datetime.combine(day, _DAY_END, tzinfo=UTC)
 
 
-def _price_used(
+def price_used(
     chosen: PriceCandidate | None,
     mic: str | None,
     calendars: MarketCalendars,
@@ -296,7 +297,7 @@ def _price_used(
     )
 
 
-def _rate_used(
+def rate_used(
     quote: RateQuote | Missing,
     calendars: MarketCalendars,
     config: ValuationConfig,
@@ -316,7 +317,7 @@ def _rate_used(
     )
 
 
-def _candidates(
+def price_candidates(
     instrument_id: int | None,
     stored: Mapping[int, tuple[PricePoint, ...]],
     snapshots: Sequence[SnapshotPrice],
@@ -382,7 +383,7 @@ def valuation_status(
     holdings = []
     for identity in sorted(held, key=identity_key):
         info = known.get(identity)
-        candidates = _candidates(
+        candidates = price_candidates(
             None if info is None else info.id, stored, snapshots.get(identity, [])
         )
         chosen = choose_price(
@@ -391,14 +392,14 @@ def valuation_status(
         rate: RateUsed | Missing | None = (
             None
             if identity.currency == config.base
-            else _rate_used(book.rate(identity.currency, on), calendars, config, now)
+            else rate_used(book.rate(identity.currency, on), calendars, config, now)
         )
         holdings.append(
             HoldingInput(
                 instrument=identity,
                 reference=ReferenceFields() if info is None else info.reference,
                 positions=tuple(held[identity]),
-                price=_price_used(chosen, identity.mic, calendars, config, now),
+                price=price_used(chosen, identity.mic, calendars, config, now),
                 rate=rate,
             )
         )
@@ -418,7 +419,7 @@ def valuation_status(
                 used = (
                     None
                     if converted[1] is None
-                    else _rate_used(converted[1], calendars, config, now)
+                    else rate_used(converted[1], calendars, config, now)
                 )
             cash.append(CashInput(each.account.id, balance, value, used))
         rows.extend(income_rows(each.entries, each.rebuilt, on, each.account.id))

@@ -10,7 +10,7 @@ import hashlib
 import json
 import logging
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
@@ -18,6 +18,7 @@ from typing import Protocol
 
 from agentic_investment_research.application.clock import Clock
 from agentic_investment_research.application.log_fields import Event
+from agentic_investment_research.application.settings import LoadedMapping
 from agentic_investment_research.application.settings_models import Settings
 from agentic_investment_research.domain.instruments import (
     ETF,
@@ -143,6 +144,11 @@ def _reference(
         country=country,
         tags=tuple(tags or ()),
     )
+
+
+def markets_of(mappings: Sequence[LoadedMapping]) -> dict[str, dict[str, str]]:
+    """The market text to MIC map of each enabled broker."""
+    return {m.broker: dict(m.mapping.markets) for m in mappings}
 
 
 @dataclass(frozen=True)

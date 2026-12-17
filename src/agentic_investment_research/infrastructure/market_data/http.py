@@ -16,14 +16,18 @@ from agentic_investment_research.application.transport import (
     TransportFailed,
     TransportTimeout,
 )
+from agentic_investment_research.infrastructure.market_data.registry import (
+    PRICE_ADAPTERS,
+)
 
 # Provider facts, not settings: where each provider answers, and how it takes its key
-_BASES = {
-    "twelvedata": "https://api.twelvedata.com",
-    "eodhd": "https://eodhd.com/api",
-    "frankfurter": "https://api.frankfurter.dev/v1",
-}  # not a setting
-_KEY_PARAMETERS = {"twelvedata": "apikey", "eodhd": "api_token"}  # not a setting
+_BASES: dict[str, str] = {
+    **{name: adapter.base_url for name, adapter in PRICE_ADAPTERS.items()},
+    "frankfurter": "https://api.frankfurter.dev/v1",  # needs no key
+}
+_KEY_PARAMETERS: dict[str, str] = {
+    name: adapter.key_parameter for name, adapter in PRICE_ADAPTERS.items()
+}
 
 
 class HttpProviderTransport:
