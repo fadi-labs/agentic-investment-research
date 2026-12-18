@@ -80,6 +80,8 @@ foundry: not configured, set AIR_MODELS__ENDPOINT
 | Each provider key | `set`; `missing` with the variable to set in `.env`; or, for a price provider no market is routed to, `not needed` |
 | `foundry` | `not configured` with the variables to set, or `configured, not checked`. The sign-in to Microsoft Foundry is checked from Phase 3 |
 
+To create the Azure resource, the model deployments and the guardrail that this line refers to, follow [Foundry setup](foundry-setup.md).
+
 It exits 0 when the database is ready, and 1 when it is not or the settings are invalid. Missing keys and the Foundry line never change the exit code. `health` needs the database: start it first, with `docker compose up --wait postgres` or the [stack](#the-stack). It never prints a secret, only whether it is set, and contacts nothing but the database.
 
 ## Database

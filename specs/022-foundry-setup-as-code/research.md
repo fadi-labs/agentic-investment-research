@@ -6,7 +6,7 @@ Facts about Azure were read from Microsoft Learn on 2026-12-18. Where a fact cou
 
 ### 1. Template shape and API versions
 
-- **Decision**: One Bicep file, `infra/foundry/main.bicep`, at resource group scope. It holds the account (`Microsoft.CognitiveServices/accounts`, kind `AIServices`, `allowProjectManagement: true`, `disableLocalAuth: true`), the project (`accounts/projects`), the guardrail (`accounts/raiPolicies`), the deployments (`accounts/deployments`, a loop over a parameter array), the role assignments and the budget (`Microsoft.Consumption/budgets`). API versions: `2026-11-01` for the Cognitive Services types and `2026-06-01` for budgets, the newest stable versions listed.
+- **Decision**: One Bicep file, `infra/foundry/main.bicep`, at resource group scope. It holds the account (`Microsoft.CognitiveServices/accounts`, kind `AIServices`, `allowProjectManagement: true`, and `disableLocalAuth` from a parameter: `false` only in the first deployment of a new account, `true` in every other, see section 5), the project (`accounts/projects`), the guardrail (`accounts/raiPolicies`), the deployments (`accounts/deployments`, a loop over a parameter array), the role assignments and the budget (`Microsoft.Consumption/budgets`). API versions: `2026-11-01` for the Cognitive Services types and `2026-06-01` for budgets, the newest stable versions listed.
 - **Rationale**: One deployment unit makes the run idempotent by construction (Bicep is declarative). Stable versions avoid preview drift.
 - **Alternatives**: One module per concern (more files for one 150-line template); the `az cognitiveservices` commands only (they cannot create a custom guardrail or assign it, per Microsoft's content filter guide).
 
@@ -35,13 +35,13 @@ Facts about Azure were read from Microsoft Learn on 2026-12-18. Where a fact cou
 1. Refuse in CI. Check `az account show` is signed in and its subscription equals `models.subscription_id`.
 2. Render and validate the parameters (stops here for `render` and `apply --dry-run`). A dry run also runs `az deployment group what-if`, which changes nothing.
 3. Create the resource group if absent.
-4. If the account exists and `disableLocalAuth` is not `true`: regenerate both keys while key access is still on, then continue. A new account is created with key access off, so no key was ever issued.
-5. Create the GitHub identity (app registration, service principal, one federated credential) if absent, or correct them. The app is found by its display name, never created twice.
-6. Deploy `main.bicep`, passing the identity's object id and the maintainer's, for the role assignments.
+4. Create the GitHub identity (app registration, service principal, one federated credential) if absent, or correct them. The app is found by its display name, never created twice.
+5. A new account is created with key access on (Azure rejected creation with it off, preflight error 715-123420, confirmed with `az deployment group validate`), passing the identity's object id and the maintainer's for the role assignments. The wrapper then waits until the account has finished updating.
+6. Deploy `main.bicep` again with key access off. An existing account gets only this deployment. No key is read or regenerated.
 7. Run the check step and print the three GitHub variables.
 
-- **Rationale**: Regeneration must precede turning keys off, because the key operations are refused once local authentication is disabled (to confirm). The identity must exist before the roles can name it, and a Bicep Microsoft Graph extension would add a preview dependency to CI.
-- **Alternatives**: Create the identity in Bicep with the Graph extension (preview, needs Entra permissions in the template run); regenerate keys after the deploy (may be refused).
+- **Rationale**: The identity must exist before the roles can name it, and a Bicep Microsoft Graph extension would add a preview dependency to CI.
+- **Alternatives**: Create the identity in Bicep with the Graph extension (preview, needs Entra permissions in the template run).
 
 ### 6. Roles and identities
 
@@ -79,7 +79,6 @@ Facts about Azure were read from Microsoft Learn on 2026-12-18. Where a fact cou
 
 These cannot be settled from the documentation. The maintainer's first run records the outcome, and the plan names what changes.
 
-1. The filter names `Jailbreak` and `Indirect Attack` and their `Prompt` source. If a name differs, only the constants in the template change. The check step reads the policy back, so a wrong name shows as a failure.
-2. That regenerating keys is refused once `disableLocalAuth` is `true`. If it is not refused, step 4 may move after the deployment.
-3. That a monthly budget accepts the reused start date in a later month.
-4. That `GlobalStandard` quota for each configured model exists in `models.resource_region`. If not, the deployment fails with the model named, and `deployment_capacity` or the region is changed.
+1. The filter names `Jailbreak` and `Indirect Attack` and their `Prompt` source. If a name differs, only the constants in the template change. The check step reads the policy back, so a wrong name shows as a failure. **Confirmed** on the first run.
+2. That a monthly budget accepts the reused start date in a later month. **Not yet confirmed**: both runs were in December 2026.
+3. That `GlobalStandard` quota for each configured model exists in `models.resource_region`. **Confirmed** on the first run. If not, the deployment fails with the model named, and `deployment_capacity` or the region is changed.

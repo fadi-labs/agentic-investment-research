@@ -7,7 +7,7 @@
 - **Files:** `config/*.yaml`, one file per area (below), checked into the repository with the defaults shown here.
 - **Profiles:** `dev`, `test`, `demo`, `prod`. A profile file (`config/profiles/<name>.yaml`) overrides only what differs. The `demo` profile uses the synthetic portfolio, a separate database and recorded responses. Each profile has its own database (`database.name`), so development code never changes real data. In the `demo` profile the name must end in `_demo`, and in every other profile it must not, whichever source sets it; a violation stops start-up.
 - **Local overrides:** `config/local/*.yaml` (git-ignored) for the user's own values, for example their watchlist and policy limits. The `demo` and `test` profiles ignore this folder, so real accounts and limits cannot show up in a demo or affect a test.
-- **Secrets:** environment variables or a `.env` file (git-ignored) only: data-provider API keys and the database user name and password. Never in YAML. There is no Foundry key: the app signs in with Entra ID (ADR-0015). The Foundry endpoint and the service principal's client id, tenant id and certificate path are environment variables; the certificate file itself is mounted read-only from outside the repository. The client id, tenant id and certificate path are unused by default: the app signs in with `az login` on the host (ADR-0019). The key that hashes broker account numbers is one too. These ten settings are **environment-only** (table below): an error in any YAML file, masked in `config show`, left out of the settings hash and null when not set. `.env.example` lists them.
+- **Secrets:** environment variables or a `.env` file (git-ignored) only: data-provider API keys and the database user name and password. Never in YAML. There is no Foundry key: the app signs in with Entra ID (ADR-0015). The Foundry endpoint and the service principal's client id, tenant id and certificate path are environment variables; the certificate file itself is mounted read-only from outside the repository. The client id, tenant id and certificate path are unused by default: the app signs in with `az login` on the host (ADR-0019). The key that hashes broker account numbers is one too. These sixteen settings are **environment-only** (table below): an error in any YAML file, masked in `config show`, left out of the settings hash and null when not set. `.env.example` lists them.
 - **Precedence:** defaults < profile < local overrides < environment variables. A process variable wins over the same one in `.env`. Maps merge key by key; lists and single values are replaced. An area in a profile file, and a setting that is a map, needs at least one entry in every source that sets it, so a map cannot be emptied or replaced by another kind of value. This holds at every depth. No map may be null.
 - **Environment variables:** `AIR_PROFILE` selects the profile (`dev` when unset). `AIR_<AREA>__<KEY>` sets one setting, for example `AIR_POLICY__MAX_SINGLE_STOCK_WEIGHT=0.05`, with the value written as in YAML, except that environment-only settings are plain text. Nested keys are set with a map, such as `AIR_MODELS__RUN={max_research_items: 5}`. A known variable that is empty or holds only a comment counts as not set. Names are in capitals; an `AIR_` name with small letters is an error. An unknown `AIR_` variable is always an error, even if it is blank, holds only a comment or is repeated in `.env`, because it can be a mistyped secret or a secret joined to its name.
 - **`.env` format:** every line is blank, a comment or `NAME=value` on one line, with only letters, digits and underscores in the name and optionally `export` first. Any other line is an error. Secrets belong in single quotes, because unquoted text after a space and `#` is a comment, and double quotes change backslashes.
@@ -31,13 +31,19 @@
 | `models.client_id` | `AIR_MODELS__CLIENT_ID` |
 | `models.tenant_id` | `AIR_MODELS__TENANT_ID` |
 | `models.certificate_path` | `AIR_MODELS__CERTIFICATE_PATH` |
+| `models.subscription_id` | `AIR_MODELS__SUBSCRIPTION_ID`. The subscription the Foundry setup may change (spec 022) |
+| `models.resource_group` | `AIR_MODELS__RESOURCE_GROUP` |
+| `models.resource_name` | `AIR_MODELS__RESOURCE_NAME`. Letters, digits and hyphens; also the start of the endpoint |
+| `models.project_name` | `AIR_MODELS__PROJECT_NAME` |
+| `budget.alert_recipient` | `AIR_BUDGET__ALERT_RECIPIENT`. E-mail address of the budget alert |
+| `evaluation.github_repository` | `AIR_EVALUATION__GITHUB_REPOSITORY`. `owner/name` of the repository that runs `live-evals` |
 | `database.user` | `AIR_DATABASE__USER` |
 | `database.password` | `AIR_DATABASE__PASSWORD` |
 | `brokers.account_hash_key` | `AIR_BROKERS__ACCOUNT_HASH_KEY`, at least 32 characters. The key of the hash that replaces account numbers on import. Create it once and never change it: a new key makes the same account look like another |
 
 ## Settings catalogue (defaults)
 
-Accepted values and the rules between settings are in `specs/002-typed-settings/spec.md` and `specs/003-settings-catalogue/spec.md`, except where this page differs: ADR-0018 removed the `schedule` and `notifications` areas and changed a few settings (settings version 4). Slice 5 added `database.yaml` (settings version 5; `specs/005-database-migrations/spec.md`). Spec 008 added `brokers.account_hash_key` and the broker mapping files (settings version 6; `specs/008-broker-mapping-files/spec.md`). Spec 010 added `instrument_overrides.yaml`, the new watchlist and benchmark fields and the `markets` key of the broker mappings (settings version 7; `specs/010-instrument-resolution/contracts/settings.md`). Spec 011 added `brokers.lookup_links` and the log field `isin_gaps` (settings version 8; `specs/011-strict-isin-import/contracts/settings.md`). Spec 012 added `providers.fx_calendar`, the `symbols` key of override entries and the market data log fields (settings version 9; `specs/012-prices-fx/contracts/settings.md`). Spec 015 added `cost_allocations.yaml` and the reconciliation log fields (settings version 10; `specs/015-ledger-rebuild-cost-basis/contracts/settings.md`). Spec 016 added the valuation log fields (settings version 11; `specs/016-valuation-exposure-concentration/contracts/settings.md`). Fee-basis reconciliation in broker mappings is settings version 12. Spec 021 added `technicals.structure` (settings version 13; `specs/021-market-structure-levels/contracts/settings.md`).
+Accepted values and the rules between settings are in `specs/002-typed-settings/spec.md` and `specs/003-settings-catalogue/spec.md`, except where this page differs: ADR-0018 removed the `schedule` and `notifications` areas and changed a few settings (settings version 4). Slice 5 added `database.yaml` (settings version 5; `specs/005-database-migrations/spec.md`). Spec 008 added `brokers.account_hash_key` and the broker mapping files (settings version 6; `specs/008-broker-mapping-files/spec.md`). Spec 010 added `instrument_overrides.yaml`, the new watchlist and benchmark fields and the `markets` key of the broker mappings (settings version 7; `specs/010-instrument-resolution/contracts/settings.md`). Spec 011 added `brokers.lookup_links` and the log field `isin_gaps` (settings version 8; `specs/011-strict-isin-import/contracts/settings.md`). Spec 012 added `providers.fx_calendar`, the `symbols` key of override entries and the market data log fields (settings version 9; `specs/012-prices-fx/contracts/settings.md`). Spec 015 added `cost_allocations.yaml` and the reconciliation log fields (settings version 10; `specs/015-ledger-rebuild-cost-basis/contracts/settings.md`). Spec 016 added the valuation log fields (settings version 11; `specs/016-valuation-exposure-concentration/contracts/settings.md`). Fee-basis reconciliation in broker mappings is settings version 12. Spec 021 added `technicals.structure` (settings version 13; `specs/021-market-structure-levels/contracts/settings.md`). Spec 022 added `models.deployment_capacity` and six environment-only values for the Foundry setup (settings version 14; `specs/022-foundry-setup-as-code/contracts/settings.md`).
 
 ### `portfolio.yaml`
 
@@ -177,6 +183,7 @@ Every key not marked optional is required, and unknown keys are errors. Position
 | `run.max_research_items` | 8 |
 | `prices_per_million_tokens` | {gpt-5-nano: {input: 0.05, output: 0.40}, gpt-5-mini: {input: 0.25, output: 2.00}, gpt-4.1-mini: {input: 0.40, output: 1.60}} (Global Standard prices from brd/06, used for cost tracking; every agent's model needs one) |
 | `price_currency` | USD |
+| `deployment_capacity` | 50 (thousands of tokens per minute, for every deployment the `infra/foundry/` setup creates; an upper bound that costs nothing while idle; spec 022) |
 | `api` | responses (chat_completions only as a fallback for a model without Responses support; ADR-0014) |
 | `store_responses` | false (only; responses not stored on the service, NFR-018) |
 | `structured_output.strict` | true (strict JSON-schema output and `strict: true` tool definitions) |
@@ -184,7 +191,7 @@ Every key not marked optional is required, and unknown keys are errors. Position
 | `auth.credential_chain` | [environment, azure_cli] (tried in this order) |
 | `auth.token_scope` | https://ai.azure.com/.default (only, ADR-0015) |
 | `auth.role` | Cognitive Services User (only, ADR-0015; on the Foundry resource, assigned by the `infra/foundry/` setup script) |
-| `auth.disable_local_auth` | true (setup script turns key access off and regenerates both keys) |
+| `auth.disable_local_auth` | true (the setup script turns key access off; Entra ID is the only access) |
 
 ### `budget.yaml`
 
@@ -359,6 +366,6 @@ These settings can only narrow what is sent; fields outside the allowlist in brd
 | `error_type` | Class name of a real exception | |
 | `error_location` | Module and line number of the last step in the app's own code | |
 
-Settings are at version 13: spec 016 added the `holdings` and `stale` log fields at version 11, fee-basis reconciliation added an optional broker-mapping rule at version 12, and spec 021 added `technicals.structure` at version 13. An older `logging.allowed_fields` list stays valid and simply leaves the two out.
+Settings are at version 14: spec 016 added the `holdings` and `stale` log fields at version 11, fee-basis reconciliation added an optional broker-mapping rule at version 12, and spec 021 added `technicals.structure` at version 13, and spec 022 added `models.deployment_capacity` and six environment-only values at version 14. An older `logging.allowed_fields` list stays valid and simply leaves the two out.
 
 Besides these fields, a trace has only its name, ids, start and end time, kind and status, a fixed service name, and the name, language and version of the tracing library.

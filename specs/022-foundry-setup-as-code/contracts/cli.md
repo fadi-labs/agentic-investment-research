@@ -51,3 +51,11 @@ One line per `CheckItem`: `PASS|FAIL|APPLYING|UNEXPECTED  area  subject  expecte
 PASS    deployment  gpt-5-mini  guardrail research-guardrail, medium/medium, prompt attack block, document attack block
 FAIL    key_access  resource    disableLocalAuth true -> false
 ```
+
+Beside the guardrail and key access, the check compares:
+
+- the resource's region with `models.resource_region` (`resource region`; Azure's `Sweden Central` and `swedencentral` are the same region);
+- for each deployment, its type (`<name> type`), model (`<name> model`) and capacity (`<name> capacity`) with `DeploymentSpec`;
+- the app registration and its service principal each have no password and no certificate (`credential` items `app secrets and certificates` and `service principal secrets and certificates`). They are read from `passwordCredentials` and `keyCredentials` of `az ad app show` and `az ad sp show`, because `az ad app credential list` shows passwords only.
+
+When a step fails, the message names the step and the likely cause. For a quota or region failure of the deployment it names the models; for a permission failure it names the permission the step most likely needs (Contributor, User Access Administrator for the role assignments, Application Developer for the identity). It never prints the text of `az`.

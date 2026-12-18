@@ -76,7 +76,7 @@ agentic-investment-research/
 ├── evaluation_datasets/
 ├── config/                        # settings with defaults (brd/08-configuration.md), brokers/ (mapping files, nordnet.yaml first), profiles/, local/ (git-ignored)
 ├── data/                          # git-ignored: imports (with processed/ and failed/), reports, backups
-├── infra/foundry/                 # Bicep template + az CLI wrapper for the Foundry setup, run manually (FR-099)
+├── infra/foundry/                 # Bicep template + az CLI wrapper (setup.py: render, apply, check) for the Foundry setup, run manually by the maintainer (FR-099, spec 022); its pure parts are application/foundry_setup.py
 ├── docker-compose.yml
 └── .github/workflows/ci.yml
 ```
