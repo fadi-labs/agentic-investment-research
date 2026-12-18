@@ -15,6 +15,7 @@ import pytest
 import yaml
 
 from agentic_investment_research.infrastructure.settings.yaml_values import parse_yaml
+from tests.unit.foundry_fakes import load_wrapper
 
 ROOT = Path(__file__).parents[2]
 TEMPLATE = ROOT / "infra/foundry/main.bicep"
@@ -108,6 +109,22 @@ def test_every_parameter_without_a_default_is_in_the_contract() -> None:
 
 def test_the_template_has_no_parameter_that_holds_a_default_business_value() -> None:
     assert not any(declared_parameters().values())
+
+
+def test_the_role_ids_of_the_template_and_the_wrapper_agree() -> None:
+    wrapper = load_wrapper()
+    text = code()
+    template_ids = {
+        match.group(1): match.group(2)
+        for match in re.finditer(r"^var (\w+Role) = '([0-9a-f-]{36})'", text, re.M)
+    }
+
+    assert set(template_ids.values()) == set(wrapper.KNOWN_ROLES)
+    assert wrapper.KNOWN_ROLES[template_ids["azureAiUserRole"]] == "Azure AI User"
+    assert (
+        wrapper.KNOWN_ROLES[template_ids["cognitiveServicesUserRole"]]
+        == "Cognitive Services User"
+    )
 
 
 def test_the_project_waits_for_the_model_deployments() -> None:

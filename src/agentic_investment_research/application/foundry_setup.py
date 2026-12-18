@@ -855,8 +855,8 @@ def _budget_items(expected: SetupParameters, actual: ActualState) -> list[CheckI
         CheckItem(
             "budget",
             "amount",
-            format(wanted.amount, "f"),
-            format(found.amount, "f"),
+            format(wanted.amount.normalize(), "f"),
+            format(found.amount.normalize(), "f"),
             _status(found.amount == wanted.amount),
         ),
         CheckItem(
