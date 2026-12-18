@@ -1,6 +1,6 @@
 # ADR-0015: Entra ID authentication to Foundry, no API key
 
-- Status: Accepted (2026-12-07)
+- Status: Accepted (2026-12-07). Amended by ADR-0019 (2026-12-18): no container service principal or certificate; the app signs in with `az login` on the host.
 - Context: The first design used a Foundry API key from an environment variable, and stored the same key in a protected GitHub environment for live evaluations (ADR-0010). A key is a long-lived shared secret. Anyone who holds it can call every deployment on the resource, and it cannot be tied to one caller. Foundry supports Microsoft Entra ID tokens for inference and lets key-based access be turned off. Facts checked 2026-12-07 ([configure Entra ID for Foundry models](https://learn.microsoft.com/azure/foundry/foundry-models/how-to/configure-entra-id)):
   - Inference with Entra ID needs the **Cognitive Services User** role at the scope of the Foundry resource. Owner and Contributor do not grant inference access.
   - The token scope is `https://ai.azure.com/.default`.
