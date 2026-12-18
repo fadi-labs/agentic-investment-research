@@ -408,4 +408,4 @@ Phase 0 open items 2 (narrow-ETF cap), 4 (EU Data Zone pricing) and 5 (demo watc
 
 ## Completion record
 
-The phase is not done yet.
+Done 2026-12-18, marked complete by the maintainer. All 11 slices are merged (specs 008 to 021, without 014 and 017).

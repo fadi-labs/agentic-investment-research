@@ -26,7 +26,7 @@ Business logic, providers and agents. This also leaves out:
 | 5 | Database and migrations | FR-092 | 4 | done | [005](../../specs/005-database-migrations/) |
 | 6 | Health and one-command stack | FR-090, FR-093 | 5 | done | [006](../../specs/006-health-compose-stack/) |
 | 7 | Replay clients and frozen clock | none (prepares FR-082) | 4 | done | [007](../../specs/007-replay-frozen-clock/) |
-| 8 | SkillSpector CI security check | FR-095 | none | in progress | [014](../../specs/014-skillspector-ci/) |
+| 8 | SkillSpector CI security check | FR-095 | none | done | [014](../../specs/014-skillspector-ci/) |
 
 **Changed after slice 4 (ADR-0018):** runs are on demand, so the `schedule` and `notifications` settings, the SMTP credentials and the file-watcher settings are gone, and `sell-check` is a seventh stub. The settings version was 4 then; slice 5 raised it to 5. The slices below and their specs describe what was built at the time; `brd/08` is current.
 
@@ -239,6 +239,6 @@ Builds the loading mechanism with three files: `portfolio.yaml`, `policy.yaml` a
 
 ## Completion record
 
-The phase is not done yet. Measurements recorded so far:
+Done 2026-12-18, marked complete by the maintainer. All 8 slices are merged (slice 8 in PR #26). Measurements:
 
 - **Clean clone to working `health` (AC 6, slice 6), 2026-12-09:** under 2 minutes for the README's set-up steps up to `health` on the host, all passing; `uv run pytest -n auto` was the longest step (about 2.5 minutes on this machine: 2624 passed, 22 skipped, the skips being the Windows-only link tests from slice 2). Well under 15 minutes in total. Machine: AMD Ryzen 7 PRO 8840HS (8 cores), 28 GB RAM, Windows 11 Pro build 26300, Docker 29.9.2, uv 0.13.10. Home network; Docker build cache warm.
