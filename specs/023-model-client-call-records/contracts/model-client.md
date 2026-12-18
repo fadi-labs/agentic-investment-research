@@ -13,9 +13,9 @@ class ModelClient(Protocol):
 
 ## Guarantees
 
-1. Never raises for a service problem. Every service answer, timeout, block and budget stop is a `CallResult`. It raises only for a programming error: no open run, an unknown agent.
+1. Never raises for a service problem. Every service answer, timeout, block and budget stop is a `CallResult`. It raises only for a programming error (no open run, an unknown agent) and, on purpose, `ModelCallError` when the call store or the rate source fails (REQ-022): a paid call that is not recorded would escape the monthly cap, so the failure is not hidden in a result. The error has a fixed message with no prompt, answer, token or detail of the failure, and its `step` is `store` or `rate`. When the call had completed and only its record failed, `error.result` keeps the result.
 2. Exactly one `agent_calls` row is written per call, before `call` returns, including `failed` and `budget_reached`.
-3. At most `models.max_retries + 1` requests are sent, within `timeout_seconds` in total. A block, filtered output, refusal, incomplete answer and any HTTP error other than 429 and 5xx are sent once.
+3. At most `models.max_retries + 1` requests are sent, within `timeout_seconds` in total: the limit is a wall-clock bound on the whole attempt (token acquisition included), and no attempt starts, after a 401 or a wait, when no time is left. A block, filtered output, refusal, incomplete answer and any HTTP error other than 429 and 5xx are sent once.
 4. `store` is false and no continuation field is sent.
 5. Nothing is sent to an address other than `models.endpoint`.
 6. No prompt, completion, token or key is in the result's logs, errors or the stored row. `CallResult.text` is the only place the answer appears, and it is returned, not stored.
@@ -32,6 +32,7 @@ class ModelClient(Protocol):
 | timeout, lost connection | `failed` / `timeout` or `unreachable` | `passed` | yes |
 | 429 | `failed` / `rate_limit` | `passed` | yes |
 | 5xx | `failed` / `service_error` | `passed` | yes |
+| 3xx | `failed` / `redirected` | `passed` | no (never followed, the token is not sent again) |
 | 401 | `failed` / `sign_in` | `passed` | no (after one fresh token, see below) |
 | 403 | `failed` / `permission` | `passed` | no |
 | other 4xx, including 400 without `content_filter` | `failed` / `bad_request` | `passed` | no |
@@ -45,7 +46,7 @@ A 401 gets exactly one more attempt with a fresh token (the cached one may have 
 
 | Port | Methods |
 | --- | --- |
-| `ModelTransport` (Phase 1) | `send(ModelRequest) -> Response`. Raises `TransportTimeout` or `TransportFailed` |
+| `ModelTransport` (Phase 1) | `send(ModelRequest) -> Response`. Raises `TransportTimeout`, `TransportRedirected` (a 3xx) or `TransportFailed` |
 | `CallStore` | `open_run`, `close_run`, `record_call`, `month_spend(start, end) -> Decimal` |
 | `RateSource` | `rate(base, quote, on_or_before) -> FxQuote or None` |
 | `Clock` | Existing |

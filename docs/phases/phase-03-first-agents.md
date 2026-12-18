@@ -32,7 +32,7 @@ Portfolio recommendation. This also leaves out:
 | # | Name | FRs | Depends on | Status | Spec |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Foundry setup as code | FR-099, FR-046, FR-098 (resource part) | Phase 2 | done | [022](../../specs/022-foundry-setup-as-code/) |
-| 2 | Model client, cost and call records | FR-049, FR-098 (app part), FR-048 (detecting a block), FR-093 (token check) | 1 (live check only) | in progress | [023](../../specs/023-model-client-call-records/) |
+| 2 | Model client, cost and call records | FR-049, FR-098 (app part), FR-048 (detecting a block), FR-093 (token check) | 1 (live check only) | done | [023](../../specs/023-model-client-call-records/) |
 | 3 | SEC filings and fundamentals | FR-031 (adapter), FR-012 (filings) | Phase 2 | planned | |
 | 4 | Announcements and news | FR-032, FR-033 (adapters), FR-012 (announcements, news) | 3 | planned | |
 | 5 | Research tools and data allowlist | FR-027, FR-028 (research tools), FR-038, FR-047 | 3, 4 | planned | |
@@ -338,3 +338,29 @@ Only slices 1, 2 and 9 need Azure. The maintainer runs every command that signs 
 ## Completion record
 
 The phase is not done yet.
+
+### Slice 2: live model check (2026-12-18)
+
+`scripts/live_model_check.py --live`, run by the maintainer:
+
+```text
+outcome: completed
+safety outcome: passed
+attempts: 1
+tokens: 14 in, 98 out
+cost: 0.00003990 USD
+latency: 2229 ms
+key access refused: yes
+```
+
+`health` foundry line, signed out:
+
+```text
+foundry: failed. not signed in; run az login
+```
+
+`health` foundry line, signed in:
+
+```text
+foundry: ok (signed in through azure_cli)
+```

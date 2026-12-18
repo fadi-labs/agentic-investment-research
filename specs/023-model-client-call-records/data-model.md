@@ -8,8 +8,8 @@ Names follow `docs/architecture/domain-model.md`. Money is `Decimal`, never `flo
 | --- | --- |
 | `ModelOutcome` | `completed`, `blocked_input`, `filtered_output`, `refused`, `incomplete`, `failed`, `budget_reached` |
 | `SafetyOutcome` | `passed`, `annotated`, `blocked_input`, `filtered_output` |
-| `FailureReason` | `timeout`, `rate_limit`, `service_error`, `sign_in`, `permission`, `bad_request`, `unreadable_answer`, `no_rate`, `no_price`, `unreachable`. Set only with `failed` |
-| `TokenUsage` | `input_tokens`, `output_tokens` (reasoning included, never added again), `reasoning_tokens` (a detail, informational). All whole numbers, or the usage is `None` |
+| `FailureReason` | `timeout`, `rate_limit`, `service_error`, `sign_in`, `permission`, `bad_request`, `unreadable_answer`, `no_rate`, `no_price`, `unreachable`, `redirected`. Set only with `failed` |
+| `TokenUsage` | `input_tokens`, `output_tokens` (reasoning included, never added again), `reasoning_tokens` (a detail, informational; `None` when the service gave no detail, never 0). All whole numbers, or the usage is `None` |
 | `TokenPrice` | `input`, `output`: `Decimal` per million tokens |
 | `FxQuote` | `rate` (`Decimal`, price currency to budget currency), `as_of` (date), `source`, `inverted` (bool) |
 | `CallCost` | `amount` (`Decimal`, budget currency), `price_currency`, `budget_currency`, `fx` (`FxQuote` or `None` when the currencies are equal) |

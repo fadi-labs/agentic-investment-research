@@ -61,6 +61,10 @@ An HTTP error status, such as 429, 500 or a guardrail block (HTTP 400 with error
 
 A request matches a recording when their canonical forms are equal. The canonical form is the request as JSON with sorted keys, no spaces and non-ASCII kept. JSON number types are kept, so `1`, `1.0` and `true` differ, and list order matters. For a provider request, `parameters` defaults to `{}` and `body` to `null`. Credentials are not part of a request, so they are never compared: the real transports add them.
 
+### Model requests and the framework
+
+A model recording keeps the whole Responses body, as the framework builds it. The match is on `deployment` and the body without the fields of `FRAMEWORK_OWNED_FIELDS` (`infrastructure/models/request_shape.py`), removed on both sides: from the recorded body when the folder is loaded and from the incoming body when a call is matched. So a recording that still holds a listed field matches, and the fingerprint in errors is computed on the reduced form. The list holds only fields the framework adds for its own use that carry no meaning for the answer, each with a comment; it is empty for `agent-framework-openai` 1.19.1, and a test fails if `model`, `input`, `instructions`, `tools`, `text`, `store`, `reasoning` or `max_output_tokens` is ever added to it. A request with a top-level field that no recording of the deployment has gets a `NoRecording` message that also lists those field **names** (never values). The framework version is pinned in `uv.lock`, and `tests/unit/test_model_client.py` checks the exact field names of five representative bodies, so a framework update shows up there first. After an update: add a harmless new field to the list and to the expected names (no recording changes), or fix the client and update the affected recordings by hand (spec 023, `contracts/recording-match.md`).
+
 Fingerprint: the first 12 hexadecimal digits of the SHA-256 of the canonical form. Errors show it instead of the request's content; compare it with the requests in the client's `received` list.
 
 ## Refused when loading

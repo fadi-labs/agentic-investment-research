@@ -7,7 +7,7 @@ Settings version 14 to 15 (`SETTINGS_VERSION` in `application/settings.py`).
 | Setting | Default | Accepted | Meaning |
 | --- | --- | --- | --- |
 | `max_retries` | 2 | whole number 0 to 10 | Retries of a transient failure. A call sends at most this plus one requests |
-| `retry_backoff_seconds` | 2 | positive number | First wait; it doubles each retry and is cut to the time left. A longer `Retry-After` wins |
+| `retry_backoff_seconds` | 2 | positive number | First wait; it doubles each retry. A longer `Retry-After` wins. A wait that would end past the time limit of the call is not made: the call ends `failed` with the reason `timeout` |
 | `token_check_timeout_seconds` | 10 | positive number | The limit of the token step of `health` |
 
 `max_retries` has the same range rule as `providers.<name>.max_retries`. Settings from slice 1 and earlier are unchanged.
