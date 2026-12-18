@@ -21,7 +21,7 @@ uv run python infra/foundry/setup.py check
 - The signed-in subscription is not `AIR_MODELS__SUBSCRIPTION_ID`.
 - Invalid settings, a missing personal variable (named), a model without a price, a model that does not start with `gpt-`, `deployment_capacity` not positive, `auth.disable_local_auth` false, `auth.mode` `api_key`, spotlighting `true`.
 - `apply` without `--billing-currency`, or one that differs from `budget.currency`.
-- The resource name is held by a soft-deleted resource or taken by another subscription.
+- The resource name is held by a soft-deleted resource. A name taken by another subscription is found only when the deployment fails, and the setup then stops and says so.
 
 ## Exit codes
 

@@ -46,7 +46,7 @@ The reasons and the Azure facts are in [research.md](research.md).
 | VIII. Bounded and idempotent | Pass. Each `az` call has a timeout, the run is idempotent, and a failure stops it at a named step |
 | IX. One slice at a time | Pass. No model call, no `live-evals` workflow, no model client |
 
-ADR-0009, ADR-0012, ADR-0015, ADR-0017 and ADR-0019 are followed. No ADR is contradicted. Two points go beyond the spec's wording and are recorded in the spec: spotlighting `true` is refused, because the API version has no property for it (ADR-0012 leaves it off by default), and a new resource is created with key access on, because Azure refused to create one with it off, then a second deployment turns key access off. No key is regenerated. No violations to track.
+ADR-0009, ADR-0012, ADR-0015, ADR-0017 and ADR-0019 are followed, and ADR-0020 records how key access is turned off. No ADR is contradicted. Two points go beyond the spec's wording and are recorded in the spec: spotlighting `true` is refused, because the API version has no property for it (ADR-0012 leaves it off by default), and a new resource is created with key access on, because Azure refused to create one with it off, then a second deployment turns key access off. No key is regenerated. No violations to track.
 
 ## Design
 

@@ -65,7 +65,7 @@ Only slices 1, 2 and 9 need Azure. The maintainer runs every command that signs 
 
 **Non-goals:** deploying from CI, hosting the app, the live-evals workflow (slice 9), calling a model.
 
-**Azure run record (2026-12-18, no ids or names).** `apply` first failed, then passed after three fixes; `check` passed, and a second `apply` created nothing twice.
+**Azure run record (2026-12-18, no ids or names).** The first `apply` failed and passed after three fixes, and `check` passed on that run. A later run of the final code, with a new resource name because the first name was soft-deleted, created everything without an error, and every item of `check` passed. A second `apply` ran afterwards with no issues. The GitHub variables were set on the `live-evals` environment.
 
 - Azure refuses to create a Foundry account with key access off (preflight error `715-123420`; `az deployment group validate` passed with it on). A new account is created with key access on, and a second deployment turns it off. No key is read or regenerated.
 - A second operation on an account while one runs gives `RequestConflict`. The project now waits for the model deployments, and `apply` waits until the account reports `Succeeded` before the second deployment.
