@@ -653,6 +653,12 @@ ENVIRONMENT_ONLY = [
     "models.client_id",
     "models.tenant_id",
     "models.certificate_path",
+    "models.subscription_id",
+    "models.resource_group",
+    "models.resource_name",
+    "models.project_name",
+    "budget.alert_recipient",
+    "evaluation.github_repository",
     "database.user",
     "database.password",
     "brokers.account_hash_key",
@@ -705,8 +711,8 @@ def test_every_removed_default_is_reported(
         }
         remove_each(area, whole, "")
         write(root, f"config/{area}.yaml", original)
-    # 113 top-level settings and 123 below them, and 17 of `technicals.structure`
-    assert removed == 255
+    # 114 top-level settings and 123 below them, and 17 of `technicals.structure`
+    assert removed == 256
 
 
 def test_empty_default_file_reports_each_setting(root: Path) -> None:
@@ -956,6 +962,17 @@ def test_unknown_key_that_is_not_a_plain_name_is_hidden(
     write(root, path, text)
 
     assert problems(root) == [f"{place}: contains an unknown setting"]
+
+
+@pytest.mark.parametrize("area", ["models", "budget", "evaluation"])
+def test_an_unknown_key_in_an_area_with_an_environment_only_value_is_not_named(
+    root: Path, area: str
+) -> None:
+    # Spec 022: these areas hold an environment-only value, so a typo that a secret
+    # made part of a name cannot be shown (like `database` and `providers`)
+    write(root, f"config/local/{area}.yaml", "typo: private")
+
+    assert problems(root) == [f"config/local/{area}.yaml: contains an unknown setting"]
 
 
 def test_unknown_variable_that_is_not_a_plain_name_is_hidden(root: Path) -> None:

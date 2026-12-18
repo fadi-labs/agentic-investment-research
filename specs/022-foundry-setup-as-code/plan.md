@@ -46,7 +46,7 @@ The reasons and the Azure facts are in [research.md](research.md).
 | VIII. Bounded and idempotent | Pass. Each `az` call has a timeout, the run is idempotent, and a failure stops it at a named step |
 | IX. One slice at a time | Pass. No model call, no `live-evals` workflow, no model client |
 
-ADR-0009, ADR-0012, ADR-0015, ADR-0017 and ADR-0019 are followed. No ADR is contradicted. Two points go beyond the spec's wording and are recorded in the spec: spotlighting `true` is refused, because the API version has no property for it (ADR-0012 leaves it off by default), and a new resource is created with key access off, so no keys are regenerated for it. No violations to track.
+ADR-0009, ADR-0012, ADR-0015, ADR-0017 and ADR-0019 are followed, and ADR-0020 records how key access is turned off. No ADR is contradicted. Two points go beyond the spec's wording and are recorded in the spec: spotlighting `true` is refused, because the API version has no property for it (ADR-0012 leaves it off by default), and a new resource is created with key access on, because Azure refused to create one with it off, then a second deployment turns key access off. No key is regenerated. No violations to track.
 
 ## Design
 
@@ -81,7 +81,7 @@ ADR-0009, ADR-0012, ADR-0015, ADR-0017 and ADR-0019 are followed. No ADR is cont
 | US2-1 to 3, 7 | `test_foundry_setup.py` with a fake `az`: order of steps, second run creates nothing, a new model adds only its deployment, dry run changes nothing |
 | US2-4 to 6 | the same file: signed out, wrong subscription, `CI` set, permission error names the step |
 | US3, US4-1, 4 to 6, US5-1 to 3, US6-1 to 3 | `test_foundry_check.py`: each mismatch gives the right item and exit status; budget follows `budget.yaml`; no password or certificate on the identity; currency mismatch |
-| US4-2, 3 | `test_foundry_setup.py`: keys regenerated once, before the deployment, only for an existing resource with key access on |
+| US4-2, 3 | `test_foundry_setup.py`: a new resource gets two deployments (key access on, then off), an existing one gets one with key access off, and no key command runs |
 | US7-1, 2 | CI job `bicep`; `test_foundry_template.py` scans for literals that belong in settings and builds when `bicep` exists |
 | US7-3 | The guide is read against the acceptance criteria in review; `test_foundry_template.py` also checks that the guide names the three GitHub variables and the 5-minute delay |
 | Settings | existing settings tests updated: version 14, the six variables in `.env.example`, `deployment_capacity` accepted and rejected values |

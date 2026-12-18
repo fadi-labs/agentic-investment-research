@@ -253,7 +253,7 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> FrozenClock:
 
 # The output of `health` with the defaults, a ready database and nothing else set
 HEALTH = re.compile(
-    r"configuration: ok \(profile dev, settings version 13, settings hash "
+    r"configuration: ok \(profile dev, settings version 14, settings hash "
     r"[0-9a-f]{64}\)\n"
     r"database: ok \(research_dev is at the latest migration\)\n"
     r"twelvedata key: not needed \(no market is routed to twelvedata\)\n"
@@ -313,10 +313,10 @@ def test_health_shows_the_hash_of_config_show(
     first = capsys.readouterr().out.splitlines()[0]
     assert shown == [
         "# profile: prod",
-        "# settings version: 13",
+        "# settings version: 14",
         f"# settings hash: {first.split()[-1].rstrip(')')}",
     ]
-    assert first.startswith("configuration: ok (profile prod, settings version 13, ")
+    assert first.startswith("configuration: ok (profile prod, settings version 14, ")
 
 
 def test_health_with_keys_and_foundry_set(
@@ -517,7 +517,7 @@ def test_config_show_prints_valid_one_account_settings(
 
     output = capsys.readouterr().out
     header = (
-        "# profile: dev\n# settings version: 13\n# settings hash: [0-9a-f]{64}\n"
+        "# profile: dev\n# settings version: 14\n# settings hash: [0-9a-f]{64}\n"
         "# broker mapping: nordnet, version 3, config/brokers/nordnet[.]yaml\n"
     )
     assert re.match(header + re.escape(DEFAULTS), output)
@@ -531,6 +531,12 @@ def test_config_show_prints_valid_one_account_settings(
         "client_id",
         "tenant_id",
         "certificate_path",
+        "subscription_id",
+        "resource_group",
+        "resource_name",
+        "project_name",
+        "alert_recipient",
+        "github_repository",
         "user",
         "password",
     ):
@@ -543,7 +549,7 @@ def test_config_show_lists_the_instrument_overrides(
     assert run(monkeypatch, "config", "show") == 0
 
     output = capsys.readouterr().out
-    assert "\n# settings version: 13\n" in output
+    assert "\n# settings version: 14\n" in output
     assert "\ninstrument_overrides:\n  instruments: []\n" in output
 
 
@@ -639,8 +645,8 @@ def test_invalid_settings_stop_every_command(
     (root / "config/local").mkdir(exist_ok=True)
     policy = root / "config/local/policy.yaml"
     policy.write_text("max_single_stock_weight: 7", encoding="utf-8")
-    budget = root / "config/local/budget.yaml"
-    budget.write_text("curency: DKK", encoding="utf-8")
+    retention = root / "config/local/retention.yaml"
+    retention.write_text("reports_dayz: 7", encoding="utf-8")
 
     assert run(monkeypatch, *command) == 1
 
@@ -650,7 +656,7 @@ def test_invalid_settings_stop_every_command(
         "Invalid settings:\n"
         "- config/local/policy.yaml: max_single_stock_weight: "
         "must be a number from 0 to 1\n"
-        "- config/local/budget.yaml: curency: unknown setting\n"
+        "- config/local/retention.yaml: reports_dayz: unknown setting\n"
     )
 
 
@@ -3444,7 +3450,7 @@ def test_config_show_lists_the_fx_calendar_and_the_symbols_of_overrides(
     assert run(monkeypatch, "config", "show") == 0
 
     output = capsys.readouterr().out
-    assert "\n# settings version: 13\n" in output
+    assert "\n# settings version: 14\n" in output
     assert "\n  fx_calendar: ECB\n" in output
     assert "\n      eodhd: SYN.CO\n" in output
 

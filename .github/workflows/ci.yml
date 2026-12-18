@@ -62,6 +62,43 @@ jobs:
         if: ${{ !cancelled() }}
         run: uv run pytest
 
+  # Spec 022: the Bicep template is built and linted, never deployed. No Azure sign-in and
+  # no secret: deployment is the maintainer's own step (ADR-0009)
+  bicep:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      BICEP_VERSION: v0.50.24
+      # SHA-256 of the bicep-linux-x64 asset of that release, from the digest that GitHub
+      # publishes for the asset (gh api repos/Azure/bicep/releases/tags/v0.50.24). Change
+      # both together
+      BICEP_SHA256: 34ed5bae619f0f3ed2a131ea8b297a4a7236ca848ff31118a36732b52885a01f
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Bicep
+        run: |
+          curl --fail --silent --show-error --location \
+            --output "$RUNNER_TEMP/bicep" \
+            "https://github.com/Azure/bicep/releases/download/${BICEP_VERSION}/bicep-linux-x64"
+          echo "${BICEP_SHA256}  $RUNNER_TEMP/bicep" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/bicep"
+      # A warning fails the job as well as an error: any text from Bicep is a failure
+      - name: Build
+        run: |
+          diagnostics="$("$RUNNER_TEMP/bicep" build infra/foundry/main.bicep --stdout 2>&1 >/dev/null)"
+          printf '%s\n' "$diagnostics"
+          test -z "$diagnostics"
+      - name: Lint
+        if: ${{ !cancelled() }}
+        run: |
+          diagnostics="$("$RUNNER_TEMP/bicep" lint infra/foundry/main.bicep 2>&1)"
+          printf '%s\n' "$diagnostics"
+          test -z "$diagnostics"
+
   secrets:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

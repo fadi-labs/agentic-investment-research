@@ -156,6 +156,7 @@ remain fee-inclusive; `status` reports which basis matched.
 | `resource_region` | Azure resource region. | `swedencentral` |
 | `prices_per_million_tokens` | Model token prices used for cost tracking. | `{gpt-5-nano: {input: 0.05, output: 0.40}, gpt-5-mini: {input: 0.25, output: 2.00}, gpt-4.1-mini: {input: 0.40, output: 1.60}}` |
 | `price_currency` | Currency for token prices. | `USD` |
+| `deployment_capacity` | Capacity of every model deployment the Foundry setup creates, in thousands of tokens per minute. An upper bound that costs nothing while idle. Whole number, 1 or more. | `50` |
 | `agents.triage.model` | Model used by the triage agent. | `gpt-5-nano` |
 | `agents.research.model` | Model used by the research agent. | `gpt-5-mini` |
 | `agents.critic.model` | Model used by the critic agent. | `gpt-5-mini` |
@@ -180,6 +181,7 @@ remain fee-inclusive; `status` reports which basis matched.
 | `auth.token_scope` | Entra token scope. | `https://ai.azure.com/.default` (not configurable) |
 | `auth.role` | Required Foundry resource role. | `Cognitive Services User` (not configurable) |
 | `endpoint`, `client_id`, `tenant_id`, `certificate_path` | Foundry endpoint and service-principal settings. | Supplied through environment variables; no YAML default |
+| `subscription_id`, `resource_group`, `resource_name`, `project_name` | The Azure subscription the setup may change, and the names of the resource group, the Foundry resource (letters, digits and hyphens) and the project. Only `infra/foundry/setup.py` needs them. | Supplied through `AIR_MODELS__SUBSCRIPTION_ID`, `AIR_MODELS__RESOURCE_GROUP`, `AIR_MODELS__RESOURCE_NAME` and `AIR_MODELS__PROJECT_NAME`; no YAML default |
 
 ### `evaluation.yaml`
 
@@ -195,6 +197,7 @@ remain fee-inclusive; `status` reports which basis matched.
 | `smoke_subset_size` | Number of cases in a smoke evaluation. | `8` |
 | `regression_tolerance_pp` | Allowed regression tolerance, in percentage points. | `10` |
 | `judge_min_agreement` | Minimum judge agreement (fraction). | `0.8` |
+| `github_repository` | `owner/name` of the repository that runs the `live-evals` workflow. Only the Foundry setup needs it. | Supplied through `AIR_EVALUATION__GITHUB_REPOSITORY`; no YAML default |
 
 ### `guardrails.yaml`
 

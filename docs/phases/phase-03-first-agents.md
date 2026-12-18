@@ -31,7 +31,7 @@ Portfolio recommendation. This also leaves out:
 
 | # | Name | FRs | Depends on | Status | Spec |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Foundry setup as code | FR-099, FR-046, FR-098 (resource part) | Phase 2 | planned | |
+| 1 | Foundry setup as code | FR-099, FR-046, FR-098 (resource part) | Phase 2 | done | [022](../../specs/022-foundry-setup-as-code/) |
 | 2 | Model client, cost and call records | FR-049, FR-098 (app part), FR-048 (detecting a block), FR-093 (token check) | 1 (live check only) | planned | |
 | 3 | SEC filings and fundamentals | FR-031 (adapter), FR-012 (filings) | Phase 2 | planned | |
 | 4 | Announcements and news | FR-032, FR-033 (adapters), FR-012 (announcements, news) | 3 | planned | |
@@ -56,7 +56,7 @@ Only slices 1, 2 and 9 need Azure. The maintainer runs every command that signs 
 1. `infra/foundry/` holds a Bicep template and an az CLI wrapper. They create the Foundry resource and project in `models.resource_region`, and one deployment for each distinct model in `config/models.yaml` and `evaluation.judge.model`, of the type in `models.deployment_type`.
 2. The guardrail from `config/guardrails.yaml` is assigned to every deployment: content filters at the set severity on input and output, with user prompt attack and document attack detection set to block. A check step reads each deployment back and reports its guardrail.
 3. The maintainer's own sign-in (`az login`) gets Cognitive Services User on the resource. The wrapper creates the GitHub live-evaluation identity with an OpenID Connect federated credential limited to the `live-evals` environment, with no secret or certificate. It gets Cognitive Services User on the resource and Azure AI User on the project. No container service principal or certificate is created (ADR-0019).
-4. Key access is off (`disableLocalAuth: true`), both keys are regenerated when it is first turned off, and the check step confirms it.
+4. Key access is off (`disableLocalAuth: true`), it is created on and turned off by a second deployment, and the check step confirms it.
 5. The budget alert on the resource group follows `budget.yaml`.
 6. Bicep parameters are rendered from the settings and nothing is hard-coded. Values without a setting today, such as the resource group, resource and project names, deployment capacity and alert recipient, become documented settings. Personal values are environment-only.
 7. Running the setup twice on an empty resource group gives the same result. The maintainer runs it and records the outcome, without ids or names, in the completion record.
@@ -64,6 +64,14 @@ Only slices 1, 2 and 9 need Azure. The maintainer runs every command that signs 
 9. The setup guide covers the permissions the maintainer needs, the delay of up to 5 minutes for role assignments, the GitHub variables to set (client, tenant and subscription ids), and the same steps in the portal (ADR-0012). It explains each step one at a time.
 
 **Non-goals:** deploying from CI, hosting the app, the live-evals workflow (slice 9), calling a model.
+
+**Azure run record (2026-12-18, no ids or names).** The first `apply` failed and passed after three fixes, and `check` passed on that run. A later run of the final code, with a new resource name because the first name was soft-deleted, created everything without an error, and every item of `check` passed. A second `apply` ran afterwards with no issues. The GitHub variables were set on the `live-evals` environment.
+
+- Azure refuses to create a Foundry account with key access off (preflight error `715-123420`; `az deployment group validate` passed with it on). A new account is created with key access on, and a second deployment turns it off. No key is read or regenerated.
+- A second operation on an account while one runs gives `RequestConflict`. The project now waits for the model deployments, and `apply` waits until the account reports `Succeeded` before the second deployment.
+- The service principal appears under Entra ID, Enterprise applications, not App registrations.
+- Confirmed from the run: the filter names and `Prompt` source were accepted (`check` reads the policy back), and `GlobalStandard` quota existed for every configured model.
+- Not confirmed: the budget accepting the reused start date in a later month. Both runs were in the same month.
 
 ```text
 /speckit-specify Phase 3, slice 1 "Foundry setup as code" from docs/phases/phase-03-first-agents.md. Add infra/foundry/ with a Bicep template and an az CLI wrapper that render their parameters from the settings and create the Foundry resource and project, one deployment per configured agent and judge model, the custom guardrail on every deployment, least-privilege roles for the maintainer's az login, the GitHub live-evaluation identity with its OpenID Connect federated credential (no container service principal, ADR-0019), key access off and the budget alert. It is idempotent, is run only by the maintainer, and has a check step that reads the result back. CI only builds and lints the template, without Azure sign-in. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-099, FR-046, FR-098, NFR-005, NFR-019, ADR-0009, ADR-0012, ADR-0015, ADR-0017, ADR-0019.

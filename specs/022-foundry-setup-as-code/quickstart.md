@@ -22,4 +22,4 @@ Follow `docs/guide/foundry-setup.md`. In short:
 5. `uv run python infra/foundry/setup.py check`. Expected: exit code 0.
 6. Run step 4 again. Expected: the same result, nothing created twice.
 7. Set the three GitHub variables it printed on the `live-evals` environment.
-8. Record the outcome, without ids or names, in the completion record of `docs/phases/phase-03-first-agents.md`, including the four items "To confirm on the first run" in [research.md](research.md).
+8. Record the outcome, without ids or names, in the completion record of `docs/phases/phase-03-first-agents.md`, including the three items "To confirm on the first run" in [research.md](research.md).

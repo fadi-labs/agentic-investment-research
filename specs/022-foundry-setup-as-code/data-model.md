@@ -52,6 +52,8 @@ One `CheckItem` per fact read back.
 | `actual` | the value read from Azure, or `missing` |
 | `status` | `pass`, `fail`, `applying` (a role that may not have propagated), or `unexpected` (reported, never deleted) |
 
+Per deployment the items are the guardrail, `type`, `model` and `capacity`. The resource has an item for its `region`, and the identity has one item each for the app registration's and the service principal's passwords and certificates (both must be 0).
+
 `CheckReport` holds the items and the time it was read. Its exit status is 1 when any item is `fail`. `applying` and `unexpected` do not fail it, and are shown.
 
 ## Errors
