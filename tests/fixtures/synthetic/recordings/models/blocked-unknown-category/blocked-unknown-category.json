@@ -1,0 +1,59 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "model",
+  "description": "A block that names a category with characters that are not allowed",
+  "request": {
+    "deployment": "gpt-5-mini",
+    "json": {
+      "model": "gpt-5-mini",
+      "stream": false,
+      "include": [
+        "reasoning.encrypted_content"
+      ],
+      "input": [
+        {
+          "type": "message",
+          "role": "user",
+          "content": [
+            {
+              "type": "input_text",
+              "text": "Made-up prompt of the scenario blocked-unknown-category."
+            }
+          ]
+        }
+      ],
+      "max_output_tokens": 4000,
+      "reasoning": {
+        "effort": "medium"
+      },
+      "store": false
+    }
+  },
+  "responses": [
+    {
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "json": {
+        "error": {
+          "code": "content_filter",
+          "message": "Made-up block.",
+          "innererror": {
+            "code": "ResponsibleAIPolicyViolation",
+            "content_filter_result": {
+              "new-category!": {
+                "filtered": true
+              },
+              "indirect_attack": {
+                "filtered": true,
+                "detected": true
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

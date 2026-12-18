@@ -712,7 +712,7 @@ def test_every_removed_default_is_reported(
         remove_each(area, whole, "")
         write(root, f"config/{area}.yaml", original)
     # 114 top-level settings and 123 below them, and 17 of `technicals.structure`
-    assert removed == 256
+    assert removed == 259
 
 
 def test_empty_default_file_reports_each_setting(root: Path) -> None:
@@ -1436,6 +1436,23 @@ def test_nested_overrides_change_only_what_they_name(
     documented["models"]["agents"]["research"]["model"] = "gpt-4.1-mini"
     documented["models"]["run"]["max_research_items"] = 5
     assert settings.model_dump(by_alias=True) == documented
+
+
+def test_the_model_retry_settings_come_from_the_environment(
+    root: Path, documented: dict[str, dict[str, Any]]
+) -> None:
+    # Spec 023, REQ-021
+    environ = {
+        "AIR_MODELS__MAX_RETRIES": "4",
+        "AIR_MODELS__RETRY_BACKOFF_SECONDS": "0.5",
+        "AIR_MODELS__TOKEN_CHECK_TIMEOUT_SECONDS": "3",
+    }
+
+    settings = load(Settings, root, environ).settings
+
+    assert settings.models.max_retries == 4
+    assert settings.models.retry_backoff_seconds == Decimal("0.5")
+    assert settings.models.token_check_timeout_seconds == 3
 
 
 def variable_of(setting: str) -> str:

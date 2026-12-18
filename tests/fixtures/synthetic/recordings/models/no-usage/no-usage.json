@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "model",
+  "description": "A completed answer with no usage figures",
+  "request": {
+    "deployment": "gpt-5-mini",
+    "json": {
+      "model": "gpt-5-mini",
+      "stream": false,
+      "include": [
+        "reasoning.encrypted_content"
+      ],
+      "input": [
+        {
+          "type": "message",
+          "role": "user",
+          "content": [
+            {
+              "type": "input_text",
+              "text": "Made-up prompt of the scenario no-usage."
+            }
+          ]
+        }
+      ],
+      "max_output_tokens": 4000,
+      "reasoning": {
+        "effort": "medium"
+      },
+      "store": false
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "json": {
+        "id": "resp_synthetic",
+        "object": "response",
+        "status": "completed",
+        "model": "gpt-5-mini",
+        "output": [
+          {
+            "type": "message",
+            "id": "msg_1",
+            "role": "assistant",
+            "status": "completed",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "Made-up answer without usage.",
+                "annotations": []
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

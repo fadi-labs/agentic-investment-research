@@ -1,0 +1,65 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "model",
+  "description": "A made-up answer that asks for a tool",
+  "request": {
+    "deployment": "gpt-5-mini",
+    "json": {
+      "model": "gpt-5-mini",
+      "stream": false,
+      "include": [
+        "reasoning.encrypted_content"
+      ],
+      "input": [
+        {
+          "type": "message",
+          "role": "user",
+          "content": [
+            {
+              "type": "input_text",
+              "text": "Made-up prompt of the scenario tool-call."
+            }
+          ]
+        }
+      ],
+      "max_output_tokens": 4000,
+      "reasoning": {
+        "effort": "medium"
+      },
+      "store": false
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "json": {
+        "id": "resp_synthetic",
+        "object": "response",
+        "status": "completed",
+        "model": "gpt-5-mini",
+        "output": [
+          {
+            "type": "function_call",
+            "id": "fc_1",
+            "call_id": "call_1",
+            "name": "get_news",
+            "arguments": "{\"query\":\"MADE-UP ARGUMENT\"}",
+            "status": "completed"
+          }
+        ],
+        "usage": {
+          "input_tokens": 12000,
+          "output_tokens": 3000,
+          "total_tokens": 15000,
+          "output_tokens_details": {
+            "reasoning_tokens": 500
+          }
+        }
+      }
+    }
+  ]
+}

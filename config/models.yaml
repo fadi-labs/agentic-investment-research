@@ -50,6 +50,14 @@ api: responses # or chat_completions, for a model without Responses support
 store_responses: false # cannot be changed
 structured_output:
   strict: true
+# Retries of a timeout, a lost connection, 429 or a 5xx answer, 0 to 10. A block, a
+# refusal and any other error are never retried. A call sends at most one request more.
+max_retries: 2
+# The first wait before a retry, in seconds. It doubles each time; a longer Retry-After
+# wins; it is cut to the time the call has left.
+retry_backoff_seconds: 2
+# How long `health` waits for a sign-in token, in seconds.
+token_check_timeout_seconds: 10
 auth:
   disable_local_auth: true
   mode: entra # api_key is refused while disable_local_auth is true

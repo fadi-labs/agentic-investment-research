@@ -4,7 +4,9 @@ They log nothing and open no connection. Each client keeps its own place in ever
 sequence, so a test that needs a fresh sequence creates a new client.
 """
 
-from collections.abc import Callable, Mapping
+import json
+import re
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from threading import Lock
 from typing import TYPE_CHECKING
@@ -17,6 +19,9 @@ from agentic_investment_research.application.transport import (
     ProviderTransport,
     Response,
     TransportTimeout,
+)
+from agentic_investment_research.infrastructure.models.request_shape import (
+    without_framework_fields,
 )
 from agentic_investment_research.infrastructure.replay.errors import (
     NoRecording,
@@ -42,11 +47,13 @@ class _Replay[Request]:
         form: Callable[[Request], Mapping[str, JsonValue]],
         describe: Callable[[Request], str],
         name: Callable[[Request], str],
+        detail: Callable[[Request, Iterable[str]], str] | None = None,
     ) -> None:
         self._recordings = load(folder, kind)
         self._form = form
         self._describe = describe
         self._name = name
+        self._detail = detail
         self._positions: dict[str, int] = {}
         self._received: list[Request] = []
         self._lock = Lock()
@@ -58,9 +65,10 @@ class _Replay[Request]:
             recording = self._recordings.get(text)
             if recording is None:
                 # Names and a fingerprint only, never the request's content
+                more = self._detail(request, self._recordings) if self._detail else ""
                 raise NoRecording(
                     f"no recording for {self._describe(request)} "
-                    f"(request {fingerprint(text)})"
+                    f"(request {fingerprint(text)}){more}"
                 )
             response = self._next(text, recording)
         if response.status is None:
@@ -107,7 +115,9 @@ class ReplayModelTransport(_Replay[ModelRequest]):
     """A `ModelTransport` that answers from the recordings in a folder."""
 
     def __init__(self, folder: Path) -> None:
-        super().__init__(folder, "model", model_form, _describe_model, _deployment)
+        super().__init__(
+            folder, "model", model_form, _describe_model, _deployment, _new_fields
+        )
 
     def send(self, request: ModelRequest) -> Response:
         return self._send(request)
@@ -128,6 +138,26 @@ def _describe_provider(request: ProviderRequest) -> str:
 
 def _describe_model(request: ModelRequest) -> str:
     return f"model deployment {request.deployment}"
+
+
+_FIELD_NAME = re.compile(r"[A-Za-z0-9_]{1,64}")
+
+
+def _new_fields(request: ModelRequest, recorded: Iterable[str]) -> str:
+    """The names of the top-level fields that no recording of the deployment has.
+
+    Names only, never a value. A name that is not plain is shown as `?`.
+    """
+    known: set[str] = set()
+    for text in recorded:
+        entry = json.loads(text)
+        if entry["deployment"] == request.deployment:
+            known.update(entry["json"])
+    new = sorted(set(without_framework_fields(request.json)) - known)
+    if not new or not known:
+        return ""
+    names = ", ".join(n if _FIELD_NAME.fullmatch(n) else "?" for n in new)
+    return f"; fields that no recording of this deployment has: {names}"
 
 
 def _provider_name(request: ProviderRequest) -> str:

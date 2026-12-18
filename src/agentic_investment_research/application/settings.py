@@ -15,12 +15,14 @@ from agentic_investment_research.application.settings_models import fields_of, i
 
 # The structure of the settings. Raise it when a setting is added, removed, renamed
 # or changes meaning, not when a value changes.
-SETTINGS_VERSION = 14  # not a setting: identifies the structure
+SETTINGS_VERSION = 15  # not a setting: identifies the structure
 
 _MASK = "********"
 
 Profile = Literal["dev", "test", "demo", "prod"]
 PROFILES: tuple[Profile, ...] = get_args(Profile)
+# Profiles whose model calls are answered from recordings: no sign-in, no network
+RECORDED_PROFILES: tuple[Profile, ...] = ("demo", "test")
 
 
 class SettingsError(Exception):

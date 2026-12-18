@@ -1,0 +1,74 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "model",
+  "description": "An answer with both text and a refusal: the refusal wins",
+  "request": {
+    "deployment": "gpt-5-mini",
+    "json": {
+      "model": "gpt-5-mini",
+      "stream": false,
+      "include": [
+        "reasoning.encrypted_content"
+      ],
+      "input": [
+        {
+          "type": "message",
+          "role": "user",
+          "content": [
+            {
+              "type": "input_text",
+              "text": "Made-up prompt of the scenario refused-with-text."
+            }
+          ]
+        }
+      ],
+      "max_output_tokens": 4000,
+      "reasoning": {
+        "effort": "medium"
+      },
+      "store": false
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "json": {
+        "id": "resp_synthetic",
+        "object": "response",
+        "status": "completed",
+        "model": "gpt-5-mini",
+        "output": [
+          {
+            "type": "message",
+            "id": "msg_1",
+            "role": "assistant",
+            "status": "completed",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "Made-up text beside a refusal.",
+                "annotations": []
+              },
+              {
+                "type": "refusal",
+                "refusal": "Made-up refusal."
+              }
+            ]
+          }
+        ],
+        "usage": {
+          "input_tokens": 12000,
+          "output_tokens": 3000,
+          "total_tokens": 15000,
+          "output_tokens_details": {
+            "reasoning_tokens": 500
+          }
+        }
+      }
+    }
+  ]
+}

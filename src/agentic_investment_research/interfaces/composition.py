@@ -20,6 +20,14 @@ from agentic_investment_research.application.market_data import (
     Sleeper,
 )
 from agentic_investment_research.application.market_update import update_market_data
+from agentic_investment_research.application.model_calls import (
+    CallStore,
+    ModelClient,
+    ModelGuard,
+    RateSource,
+    Sleep,
+    TokenCheck,
+)
 from agentic_investment_research.application.policy import (
     ValuationCandidateEvidenceReader,
 )
@@ -27,16 +35,23 @@ from agentic_investment_research.application.policy import (
     simulate_purchase as _simulate_policy_purchase,
 )
 from agentic_investment_research.application.settings import (
+    RECORDED_PROFILES,
     LoadedSettings,
     SettingsError,
 )
-from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.application.settings_models import (
+    FOUNDRY_ENDPOINT,
+    Settings,
+)
 from agentic_investment_research.application.status import StatusReport
 from agentic_investment_research.application.status_report import StatusSources
 from agentic_investment_research.application.status_report import (
     read_status as assemble_status,
 )
-from agentic_investment_research.application.transport import ProviderTransport
+from agentic_investment_research.application.transport import (
+    ModelTransport,
+    ProviderTransport,
+)
 from agentic_investment_research.application.valuation import ValuationReader
 from agentic_investment_research.domain.broker_export import Amount
 from agentic_investment_research.domain.instruments import Identity
@@ -65,7 +80,10 @@ from agentic_investment_research.infrastructure.telemetry.traces import CommandS
 __all__ = [
     "CommandSpan",
     "load_settings",
+    "make_call_store",
     "make_clock",
+    "make_model_client",
+    "make_token_check",
     "prepare_database",
     "prepare_telemetry",
     "read_status",
@@ -77,6 +95,13 @@ __all__ = [
     "write_status_report",
 ]
 _STATUS_REPORT = "status.md"  # not a setting: replaced on every run
+# The synthetic recordings of the checkout this code runs from, so the folder does not
+# depend on the current folder (the same place as `tests/fixtures`)
+_MODEL_RECORDINGS = (
+    Path(__file__).resolve().parents[3]
+    / "tests/fixtures/synthetic/recordings/models"  # not a setting
+)  # What the SDK believes it calls when a recording answers; nothing connects to it
+_RECORDED_BASE_URL = "https://recorded.invalid/openai/v1/"  # not a setting
 
 
 def load_settings() -> LoadedSettings[Settings]:
@@ -341,3 +366,98 @@ def start_command_span(
 ) -> CommandSpan:
     """Open the span of the command. Call this after `prepare_telemetry()`."""
     return CommandSpan(loaded, run_id, command)
+
+
+def make_call_store(loaded: LoadedSettings[Settings]) -> CallStore:
+    """Where runs and model calls are kept. It connects only when it is used."""
+    from agentic_investment_research.infrastructure.database.model_calls import (
+        PostgresCallStore,
+    )
+
+    return PostgresCallStore(loaded.settings.database)
+
+
+def make_model_client(
+    loaded: LoadedSettings[Settings],
+    clock: Clock,
+    *,
+    recordings: Path | None = None,
+    transport: ModelTransport | None = None,
+    store: CallStore | None = None,
+    rates: RateSource | None = None,
+    sleep: Sleep | None = None,
+) -> ModelClient:
+    """The model client for the profile: the replay client in `demo` and `test`, the
+    real one otherwise. The guard, and so the outcome, cost and record code, is the
+    same for both (REQ-007).
+
+    Raises `SettingsError`, naming the setting, for `models.api` other than
+    `responses` (ADR-0014), an endpoint that is not the Foundry address, and, for the
+    real client, a missing endpoint. The other parameters are for tests.
+    """
+    from agentic_investment_research.infrastructure.database.model_calls import (
+        PostgresRateSource,
+    )
+    from agentic_investment_research.infrastructure.models.credentials import (
+        build_token_source,
+    )
+    from agentic_investment_research.infrastructure.models.framework import (
+        FrameworkModelClient,
+    )
+    from agentic_investment_research.infrastructure.models.transport import (
+        HttpModelTransport,
+    )
+    from agentic_investment_research.infrastructure.replay import (
+        ReplayModelTransport,
+    )
+
+    settings = loaded.settings
+    models = settings.models
+    recorded = loaded.profile in RECORDED_PROFILES
+    problems: list[str] = []
+    if models.api != "responses":
+        problems.append("models.api: only responses is supported by the model client")
+    endpoint = None if models.endpoint is None else models.endpoint.get_secret_value()
+    if endpoint is not None and not FOUNDRY_ENDPOINT.fullmatch(endpoint):
+        problems.append("models.endpoint: must be the Foundry resource address")
+    if endpoint is None and not recorded and transport is None:
+        problems.append("models.endpoint: not set; give AIR_MODELS__ENDPOINT")
+    if problems:
+        raise SettingsError(problems)
+
+    tokens = None
+    if transport is not None:
+        sender = transport
+    elif recorded:
+        sender = ReplayModelTransport(recordings or _MODEL_RECORDINGS)
+    else:
+        assert endpoint is not None  # checked above
+        tokens = build_token_source(models, clock)
+        sender = HttpModelTransport(endpoint, tokens)
+    guard = ModelGuard(
+        settings,
+        sender,
+        store if store is not None else make_call_store(loaded),
+        rates if rates is not None else PostgresRateSource(settings.database),
+        clock,
+        sleep,
+        tokens,
+    )
+    return FrameworkModelClient(settings, guard, endpoint or _RECORDED_BASE_URL)
+
+
+def make_token_check(
+    loaded: LoadedSettings[Settings], clock: Clock
+) -> TokenCheck | None:
+    """The sign-in step of `health`, or None when the profile uses recordings."""
+    from agentic_investment_research.infrastructure.models.credentials import (
+        EntraTokenCheck,
+        build_token_source,
+    )
+
+    if loaded.profile in RECORDED_PROFILES:
+        return None
+    models = loaded.settings.models
+    return EntraTokenCheck(
+        build_token_source(models, clock), float(models.token_check_timeout_seconds)
+    )

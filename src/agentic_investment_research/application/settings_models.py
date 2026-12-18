@@ -162,6 +162,11 @@ Money = Annotated[Decimal, _number(lambda n: n >= 0, "must be a number, 0 or mor
 CurrencyCode = Annotated[str, AfterValidator(_currency_code)]
 Text = Annotated[str, Field(min_length=1)]
 Count = Annotated[int, Field(ge=0)]
+Seconds = Annotated[Decimal, _number(lambda n: n > 0, "must be a number above 0")]
+RetryCount = Annotated[
+    int,
+    _number(lambda n: 0 <= n <= 10, "must be a whole number from 0 to 10", whole=True),
+]
 Positive = Annotated[int, Field(ge=1)]
 TwoOrMore = Annotated[int, Field(ge=2)]
 Market = Annotated[
@@ -638,12 +643,7 @@ class RateLimit(SettingsModel):
 class ProviderSettings(SettingsModel):
     rate_limit: RateLimit
     timeout_seconds: Positive
-    max_retries: Annotated[
-        int,
-        _number(
-            lambda n: 0 <= n <= 10, "must be a whole number from 0 to 10", whole=True
-        ),
-    ]
+    max_retries: RetryCount
 
 
 class CacheTtl(SettingsModel):
@@ -718,10 +718,14 @@ class AuthSettings(SettingsModel):
         return value
 
 
+FOUNDRY_ENDPOINT = re.compile(
+    r"https://[A-Za-z0-9-]+[.]openai[.]azure[.]com/openai/v1/"
+)
+
+
 def _azure_endpoint(value: SecretStr) -> SecretStr:
     """Refuse other endpoints, which prompts must never reach."""
-    pattern = r"https://[A-Za-z0-9-]+[.]openai[.]azure[.]com/openai/v1/"
-    if not re.fullmatch(pattern, value.get_secret_value()):
+    if not FOUNDRY_ENDPOINT.fullmatch(value.get_secret_value()):
         raise PydanticCustomError(
             "endpoint", "must be https://<resource>.openai.azure.com/openai/v1/"
         )
@@ -740,6 +744,9 @@ class ModelsSettings(SettingsModel):
     store_responses: OnlyFalse
     structured_output: StructuredOutput
     auth: AuthSettings
+    max_retries: RetryCount  # of a transient failure; a call sends one request more
+    retry_backoff_seconds: Seconds  # the first wait, doubled for each retry
+    token_check_timeout_seconds: Seconds  # the limit of the token step of `health`
     endpoint: Annotated[SecretStr, AfterValidator(_azure_endpoint)] | None = None
     client_id: EnvironmentOnly = None
     tenant_id: EnvironmentOnly = None
