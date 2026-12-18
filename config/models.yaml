@@ -1,5 +1,6 @@
 # Defaults. Put your own values in config/local/models.yaml.
-# The endpoint, client id, tenant id and certificate path belong in .env, never here.
+# The endpoint, client id, tenant id, certificate path and the Azure names for the setup
+# (subscription, resource group, resource and project) belong in .env, never here.
 # See .env.example.
 
 # Prompts may be processed in any Azure region. eu_data_zone keeps them in the EU, but
@@ -13,6 +14,9 @@ prices_per_million_tokens:
   gpt-5-mini: {input: 0.25, output: 2.00}
   gpt-4.1-mini: {input: 0.40, output: 1.60}
 price_currency: USD
+# Capacity of every deployment, in thousands of tokens per minute. It is an upper bound
+# and costs nothing while idle. Used by infra/foundry/setup.py.
+deployment_capacity: 50
 # reasoning_effort is minimal, low, medium or high, or null for a model without
 # reasoning. max_output_tokens applies to each call.
 agents:

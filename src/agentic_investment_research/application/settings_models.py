@@ -315,6 +315,7 @@ class BudgetSettings(SettingsModel):
     data_monthly_cap: Money
     live_eval_monthly_runs: Count
     on_cap_reached: Literal["rules_only_report"]
+    alert_recipient: EnvironmentOnly = None  # e-mail address of the budget alert
 
     @field_validator("model_monthly_warn_at")
     @classmethod
@@ -732,6 +733,7 @@ class ModelsSettings(SettingsModel):
     resource_region: Literal["swedencentral", "francecentral"]
     prices_per_million_tokens: dict[Text, TokenPrices]
     price_currency: CurrencyCode
+    deployment_capacity: Positive  # thousands of tokens per minute, for each deployment
     agents: AgentsSettings  # after the prices, which its check needs
     run: ModelRunSettings
     api: Literal["responses", "chat_completions"]
@@ -742,6 +744,11 @@ class ModelsSettings(SettingsModel):
     client_id: EnvironmentOnly = None
     tenant_id: EnvironmentOnly = None
     certificate_path: EnvironmentOnly = None
+    # The Azure side that infra/foundry/setup.py changes. Only the setup needs them
+    subscription_id: EnvironmentOnly = None
+    resource_group: EnvironmentOnly = None
+    resource_name: EnvironmentOnly = None
+    project_name: EnvironmentOnly = None
 
     @field_validator("agents")
     @classmethod
@@ -802,6 +809,7 @@ class EvaluationSettings(SettingsModel):
     smoke_subset_size: Positive
     regression_tolerance_pp: Percent
     judge_min_agreement: Weight
+    github_repository: EnvironmentOnly = None  # owner/name, runs live-evals
 
 
 class ContentFilters(SettingsModel):

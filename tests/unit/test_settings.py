@@ -35,6 +35,12 @@ SECRETS = [
     "models.client_id",
     "models.tenant_id",
     "models.certificate_path",
+    "models.subscription_id",
+    "models.resource_group",
+    "models.resource_name",
+    "models.project_name",
+    "budget.alert_recipient",
+    "evaluation.github_repository",
     "database.user",
     "database.password",
     "brokers.account_hash_key",
@@ -174,8 +180,8 @@ def test_account_must_use_the_enabled_broker(documented: Values) -> None:
 
 
 def test_the_settings_version_counts_the_structure_settings() -> None:
-    # Spec 021 added `technicals.structure`
-    assert SETTINGS_VERSION == 13
+    # Spec 022 added `models.deployment_capacity` and six environment-only values
+    assert SETTINGS_VERSION == 14
 
 
 def test_the_shipped_logging_file_allows_the_valuation_counts() -> None:
@@ -304,6 +310,7 @@ POSITIVE = [
     *[f"models.agents.{name}.max_output_tokens" for name in AGENTS],
     *[f"models.agents.{name}.timeout_seconds" for name in AGENTS],
     "models.run.max_research_items",
+    "models.deployment_capacity",
     "evaluation.smoke_subset_size",
     "technicals.indicators.macd.signal",
     "technicals.indicators.rsi.period",
@@ -1000,6 +1007,26 @@ def test_catalogue_error_says_what_is_expected(
     assert [e["msg"] for e in error.value.errors()] == [message]
 
 
+@pytest.mark.parametrize("value", [0, -1, -12345])
+def test_deployment_capacity_must_be_positive_and_the_error_has_no_value(
+    documented: Values, value: int
+) -> None:
+    # Spec 022, REQ-013: names the setting, never the rejected value
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(
+            changed(documented, "models.deployment_capacity", value)
+        )
+
+    (details,) = error.value.errors()
+    assert details["loc"] == ("models", "deployment_capacity")
+    assert str(value) not in str(error.value).replace("greater than or equal to 1", "")
+
+
+def test_the_default_deployment_capacity_is_accepted(documented: Values) -> None:
+    assert documented["models"]["deployment_capacity"] == 50
+    assert Settings.model_validate(documented).models.deployment_capacity == 50
+
+
 def test_lists_may_reach_the_limit_of_a_rule(documented: Values) -> None:
     values = changed(documented, "watchlist.max_size", 1)
 
@@ -1039,7 +1066,7 @@ def test_every_setting_is_required(documented: Values) -> None:
         for key in documented[area]
         if f"{area}.{key}" not in SECRETS
     ]
-    assert len(missing) == 116
+    assert len(missing) == 117
 
 
 @pytest.mark.parametrize(
@@ -1171,6 +1198,7 @@ def test_hash_changes_with_every_setting(documented: Values) -> None:
         f"{area}.{key}"
         for area in ("portfolio", "policy", "budget")
         for key in documented[area]
+        if f"{area}.{key}" not in SECRETS
     }
     hashes = {settings_hash(settings) for settings in (defaults, *variants.values())}
     assert len(hashes) == 22

@@ -97,6 +97,7 @@ def documented() -> dict[str, dict[str, Any]]:
             "data_monthly_cap": Decimal(50),
             "live_eval_monthly_runs": 3,
             "on_cap_reached": "rules_only_report",
+            "alert_recipient": None,
         },
         "markets": {
             "research_markets": ["XCSE", "XNAS"],
@@ -211,6 +212,7 @@ def documented() -> dict[str, dict[str, Any]]:
                 "gpt-4.1-mini": {"input": Decimal("0.40"), "output": Decimal("1.60")},
             },
             "price_currency": "USD",
+            "deployment_capacity": 50,
             "agents": {
                 "triage": {
                     "model": "gpt-5-nano",
@@ -256,6 +258,10 @@ def documented() -> dict[str, dict[str, Any]]:
             "client_id": None,
             "tenant_id": None,
             "certificate_path": None,
+            "subscription_id": None,
+            "resource_group": None,
+            "resource_name": None,
+            "project_name": None,
         },
         "evaluation": {
             "judge": {"model": "gpt-4.1-mini"},
@@ -283,6 +289,7 @@ def documented() -> dict[str, dict[str, Any]]:
             "smoke_subset_size": 8,
             "regression_tolerance_pp": Decimal(10),
             "judge_min_agreement": Decimal("0.8"),
+            "github_repository": None,
         },
         "guardrails": {
             "guardrail_name": "research-guardrail",
