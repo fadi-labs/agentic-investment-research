@@ -135,10 +135,15 @@ def test_failed_sign_in_shows_no_secret(
     monkeypatch.setenv("AIR_LOGGING__LEVEL", "DEBUG")
     monkeypatch.setenv("AIR_LOGGING__TRACING", "{exporter: console}")
     code = f"import sys\nfrom {main.__module__} import main\nsys.exit(main())"
+    # The Azure CLI, where a runner has it, phones home to a host the guard blocks. The
+    # health check must not find it, so the child process gets a PATH with no programs.
+    no_programs = root / "no-programs"
+    no_programs.mkdir()
 
     result = subprocess.run(
         [sys.executable, "-c", code, "health"],
         cwd=root,
+        env={**os.environ, "PATH": str(no_programs)},
         capture_output=True,
         encoding="utf-8",
         timeout=60,
