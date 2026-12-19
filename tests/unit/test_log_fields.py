@@ -52,6 +52,13 @@ TABLE = [
     "companies_matched",
     "filings_stored",
     "filings_unchanged",
+    "stored",
+    "unmatched",
+    "ambiguous",
+    "other_market",
+    "malformed",
+    "changed_upstream",
+    "gaps",
     "error_type",
     "error_location",
 ]
@@ -93,6 +100,13 @@ COUNTS = [
     "companies_matched",
     "filings_stored",
     "filings_unchanged",
+    "stored",
+    "unmatched",
+    "ambiguous",
+    "other_market",
+    "malformed",
+    "changed_upstream",
+    "gaps",
     "duration_ms",
 ]
 FITTING = {

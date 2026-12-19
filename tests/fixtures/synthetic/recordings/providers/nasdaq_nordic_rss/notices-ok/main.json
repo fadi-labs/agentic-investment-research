@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "Made-up notices: matched, unmatched, ambiguous, another exchange and derivatives",
+  "request": {
+    "provider": "nasdaq_nordic_rss",
+    "method": "GET",
+    "path": "/news/rss/mainMarketNotices"
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/rss+xml; charset=utf-8"
+      },
+      "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss version=\"2.0\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><channel><title>Synthetic notices</title><link>https://example.test/rss</link><description>Made-up notices</description><language>en</language><item><title>Lift of Suspension in Synthetic Dairy A/S at XCSE</title><link>https://view.news.eu.nasdaq.com/view?id=a1b2c3&amp;lang=en&amp;src=rss</link><description>Lift of suspension</description><category domain=\"https://example.test/rss/market\">Main Market</category><category domain=\"https://example.test/rss/company\">Nasdaq Copenhagen A/S</category><category domain=\"https://example.test/rss/category\">Notices</category><pubDate>Thu, 17 Dec 2026 07:30:00 GMT</pubDate><guid isPermaLink=\"true\">https://view.news.eu.nasdaq.com/view?id=a1b2c3&amp;lang=en&amp;src=rss</guid></item><item><title>Name change of Unknown Holdings A/S</title><link>https://view.news.eu.nasdaq.com/view?id=b2c3d4&amp;lang=en&amp;src=rss</link><description>Name change</description><category domain=\"https://example.test/rss/market\">Main Market</category><category domain=\"https://example.test/rss/company\">Nasdaq Copenhagen A/S</category><category domain=\"https://example.test/rss/category\">Notices</category><pubDate>Thu, 17 Dec 2026 06:45:00 GMT</pubDate><guid isPermaLink=\"true\">https://view.news.eu.nasdaq.com/view?id=b2c3d4&amp;lang=en&amp;src=rss</guid></item><item><title>Suspension of Synthetic Bank A/S</title><link>https://view.news.eu.nasdaq.com/view?id=c3d4e5&amp;lang=en&amp;src=rss</link><description>Suspension</description><category domain=\"https://example.test/rss/market\">Main Market</category><category domain=\"https://example.test/rss/company\">Nasdaq Copenhagen A/S</category><category domain=\"https://example.test/rss/category\">Notices</category><pubDate>Wed, 16 Dec 2026 15:00:00 GMT</pubDate><guid isPermaLink=\"true\">https://view.news.eu.nasdaq.com/view?id=c3d4e5&amp;lang=en&amp;src=rss</guid></item><item><title>Lift of Suspension in Synthetic Stockholm AB</title><link>https://view.news.eu.nasdaq.com/view?id=d4e5f6&amp;lang=en&amp;src=rss</link><description>Lift</description><category domain=\"https://example.test/rss/market\">Main Market</category><category domain=\"https://example.test/rss/company\">Nasdaq Stockholm AB</category><category domain=\"https://example.test/rss/category\">Notices</category><pubDate>Wed, 16 Dec 2026 12:00:00 GMT</pubDate><guid isPermaLink=\"true\">https://view.news.eu.nasdaq.com/view?id=d4e5f6&amp;lang=en&amp;src=rss</guid></item><item><title>Notice of Synthetic Option series</title><link>https://view.news.eu.nasdaq.com/view?id=e5f6a7&amp;lang=en&amp;src=rss</link><description>Series</description><category domain=\"https://example.test/rss/market\">Main Market</category><category domain=\"https://example.test/rss/company\">Derivatives</category><category domain=\"https://example.test/rss/category\">Notices</category><pubDate>Tue, 15 Dec 2026 09:00:00 GMT</pubDate><guid isPermaLink=\"true\">https://view.news.eu.nasdaq.com/view?id=e5f6a7&amp;lang=en&amp;src=rss</guid></item></channel></rss>"
+    }
+  ]
+}

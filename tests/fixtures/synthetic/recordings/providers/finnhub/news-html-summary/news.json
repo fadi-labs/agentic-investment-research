@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "Markup, scripts, styles, comments and encoded markup in a headline and a summary",
+  "request": {
+    "provider": "finnhub",
+    "method": "GET",
+    "path": "/company-news",
+    "parameters": {
+      "symbol": "SYNU",
+      "from": "2026-12-04",
+      "to": "2026-12-18"
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "json": [
+        {
+          "category": "company",
+          "datetime": 1797501600,
+          "headline": "<b>Bold</b> headline &amp; more",
+          "id": 400001,
+          "image": "https://example.test/image.png",
+          "related": "SYNU,OTHR",
+          "source": "Made-up wire",
+          "summary": "<p>Hello <b>world</b></p><script>alert(1)</script><style>p{color:red}</style><!-- hidden -->&lt;i&gt;x&lt;/i&gt;<div>second</div>",
+          "url": "https://news.example.test/article/400001"
+        }
+      ]
+    }
+  ]
+}

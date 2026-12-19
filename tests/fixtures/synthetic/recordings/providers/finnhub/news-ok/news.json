@@ -1,0 +1,70 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "Four made-up items, one without a summary and one before the period",
+  "request": {
+    "provider": "finnhub",
+    "method": "GET",
+    "path": "/company-news",
+    "parameters": {
+      "symbol": "SYNU",
+      "from": "2026-12-04",
+      "to": "2026-12-18"
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "json": [
+        {
+          "category": "company",
+          "datetime": 1797501600,
+          "headline": "Synthetic Tech Inc. raises its outlook",
+          "id": 100001,
+          "image": "https://example.test/image.png",
+          "related": "SYNU,OTHR",
+          "source": "Made-up wire",
+          "summary": "A made-up summary.",
+          "url": "https://news.example.test/article/100001"
+        },
+        {
+          "category": "company",
+          "datetime": 1797431400,
+          "headline": "Analysts discuss Synthetic Tech Inc.",
+          "id": 100002,
+          "image": "https://example.test/image.png",
+          "related": "SYNU,OTHR",
+          "source": "Made-up wire",
+          "summary": "",
+          "url": "https://news.example.test/article/100002"
+        },
+        {
+          "category": "company",
+          "datetime": 1796893200,
+          "headline": "Synthetic Tech Inc. older story",
+          "id": 100003,
+          "image": "https://example.test/image.png",
+          "related": "SYNU,OTHR",
+          "source": "Made-up wire",
+          "summary": "A made-up summary.",
+          "url": "https://news.example.test/article/100003"
+        },
+        {
+          "category": "company",
+          "datetime": 1793534400,
+          "headline": "A story before the period",
+          "id": 100004,
+          "image": "https://example.test/image.png",
+          "related": "SYNU,OTHR",
+          "source": "Made-up wire",
+          "summary": "A made-up summary.",
+          "url": "https://news.example.test/article/100004"
+        }
+      ]
+    }
+  ]
+}

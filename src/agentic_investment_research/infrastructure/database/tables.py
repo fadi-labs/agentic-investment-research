@@ -386,6 +386,7 @@ evidence_items = Table(
     Column("text_reason", Text),
     Column("truncated", Boolean),
     Column("original_size", Integer),
+    Column("language", Text),  # migration 0010 (spec 025): none for a filing
 )
 
 fundamentals = Table(

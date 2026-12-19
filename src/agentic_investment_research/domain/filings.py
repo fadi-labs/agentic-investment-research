@@ -26,6 +26,29 @@ class FilingsReason(StrEnum):
     NO_ACCEPTANCE_TIME = "no_acceptance_time"
 
 
+class FeedReason(StrEnum):
+    """Why announcements or news are missing (spec 025). Used beside the Phase 2 `Reason`
+    and `FetchState`. Here, not in `feeds`, because `EvidenceItem` holds it and `feeds`
+    imports this module."""
+
+    NO_ANNOUNCEMENTS_SOURCE = "no_announcements_source"
+    NO_NEWS_SOURCE = "no_news_source"
+    NO_TICKER = "no_ticker"
+    MARKET_NOT_SERVED = "market_not_served"
+    PLAN_NOT_COVERED = "plan_not_covered"
+    DISABLED = "disabled"
+    NO_PUBLICATION_TIME = "no_publication_time"
+
+
+class Language(StrEnum):
+    """The language of an announcement or news item: the feed's own, or `unknown`.
+    Never detected from text."""
+
+    DA = "da"
+    EN = "en"
+    UNKNOWN = "unknown"
+
+
 MATCH_REASONS = (
     FilingsReason.NO_TICKER,
     FilingsReason.COMPANY_NOT_FOUND,
@@ -35,6 +58,7 @@ MATCH_REASONS = (
 
 class MatchBasis(StrEnum):
     TICKER = "ticker"
+    NAME_IN_TITLE = "name_in_title"  # spec 025: an announcement to an instrument
 
 
 class Concept(StrEnum):
@@ -56,7 +80,7 @@ class PeriodType(StrEnum):
     QUARTERLY = "quarterly"
 
 
-def _aware(value: datetime, name: str) -> None:
+def require_aware(value: datetime, name: str) -> None:
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError(f"{name} has no timezone")
 
@@ -88,7 +112,7 @@ class CompanyMatch:
                 or self.reason is not None
             ):
                 raise ValueError("a match needs a name, a basis and a time, no reason")
-            _aware(self.matched_at, "matched_at")
+            require_aware(self.matched_at, "matched_at")
         elif self.reason not in MATCH_REASONS or any(
             (self.company_name, self.basis, self.matched_at)
         ):
@@ -125,20 +149,26 @@ class Fundamental:
     def __post_init__(self) -> None:
         if not isinstance(self.value, Decimal) or not self.value.is_finite():
             raise ValueError("value must be a finite Decimal")
-        _aware(self.retrieved_at, "retrieved_at")
+        require_aware(self.retrieved_at, "retrieved_at")
         if self.published_at is None:
             if self.published_reason is not FilingsReason.NO_ACCEPTANCE_TIME:
                 raise ValueError("published_at may be none only with its reason")
         else:
-            _aware(self.published_at, "published_at")
+            require_aware(self.published_at, "published_at")
             if self.published_reason is not None:
                 raise ValueError("published_reason is set only without published_at")
 
 
+_FILING = "filing"  # not a setting: the kind of evidence of a filing
+_FEED_KINDS = ("announcement", "news")  # not a setting: the kinds of spec 025
+
+
 @dataclass(frozen=True, kw_only=True)
 class EvidenceItem:
-    """The stored record of one filing: the first kind of evidence (data-model.md). Other
-    kinds arrive in later slices as other values of `kind`."""
+    """The stored record of one filing, announcement or news item (data-model.md).
+
+    A filing has a `filing_type` and no language; an announcement or news item has a
+    language and no `filing_type`."""
 
     kind: str
     instrument_id: int
@@ -147,27 +177,40 @@ class EvidenceItem:
     url: str
     title: str
     published_at: datetime | None
-    published_reason: FilingsReason | None
+    published_reason: FilingsReason | FeedReason | None
     retrieved_at: datetime
     content_hash: str
-    filing_type: str
     text: str | None
     text_reason: FilingsReason | None
     truncated: bool | None
     original_size: int | None
+    filing_type: str | None = None
+    language: Language | None = None
 
     def __post_init__(self) -> None:
-        _aware(self.retrieved_at, "retrieved_at")
+        require_aware(self.retrieved_at, "retrieved_at")
+        if self.kind == _FILING:
+            if not self.filing_type or self.language is not None:
+                raise ValueError("a filing has a filing_type and no language")
+            expected: FilingsReason | FeedReason = FilingsReason.NO_ACCEPTANCE_TIME
+        elif self.kind in _FEED_KINDS:
+            if self.filing_type is not None or self.language is None:
+                raise ValueError("a feed item has a language and no filing_type")
+            expected = FeedReason.NO_PUBLICATION_TIME
+        else:
+            raise ValueError("kind must be filing, announcement or news")
         if (self.published_at is None) != (self.published_reason is not None):
             raise ValueError("published_at is none exactly when it has a reason")
+        if self.published_reason is not None and self.published_reason is not expected:
+            raise ValueError("published_reason does not fit the kind")
         if self.published_at is not None:
-            _aware(self.published_at, "published_at")
+            require_aware(self.published_at, "published_at")
         if (self.text is None) != (self.text_reason is not None):
             raise ValueError("text is none exactly when it has a reason")
         if self.text is None and (
             self.truncated is not None or self.original_size is not None
         ):
-            raise ValueError("a filing without text has no size or cut flag")
+            raise ValueError("an item without text has no size or cut flag")
 
 
 type FundamentalValue = Fundamental | Unavailable
@@ -210,7 +253,7 @@ def cut_text(text: str, limit: int) -> tuple[str, bool, int]:
 
 def in_period(published_at: datetime, first: date, last: date) -> bool:
     """Whether the UTC day of the time is in the period, both ends inclusive."""
-    _aware(published_at, "published_at")
+    require_aware(published_at, "published_at")
     return first <= published_at.astimezone(UTC).date() <= last
 
 
@@ -220,7 +263,7 @@ def fundamentals_as_of(
     """Per concept, period type and period end, the row of the latest filing published at
     or before `as_of` (ADR-0013). A row with no publication time never counts. A tie on
     the time goes to the later retrieval."""
-    _aware(as_of, "as_of")
+    require_aware(as_of, "as_of")
     found: dict[FundamentalKey, Fundamental] = {}
     for row in rows:
         if row.published_at is None or row.published_at > as_of:

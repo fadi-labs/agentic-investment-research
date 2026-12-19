@@ -11,8 +11,8 @@ Researched 2026-12-04. **No provider is production-ready until its terms of use 
 | Instruments listed outside the research markets (for example UCITS ETFs on Xetra) | Last price from the broker holdings export | EODHD | Only as fresh as the user's last export | Format inspected |
 | FX (DKK, EUR, USD) | [Frankfurter](https://frankfurter.dev/) (ECB and other central banks) | ECB data portal directly | No key, no published quota (abuse protection), no SLA; commercial use allowed | Terms read 2026-12-11 |
 | US filings and fundamentals | SEC EDGAR submissions and XBRL company facts APIs | None needed | Requires a descriptive User-Agent and polite request rate. Published limit 10 requests per second; the app uses 5 | Terms read 2026-12-19 (policy last updated 2026-11-20); live check 2026-12-19 (see below) |
-| Copenhagen company announcements | [Nasdaq Europe RSS feeds](https://subscribe.news.eu.nasdaq.com/rss) (Nordic news releases) | Company IR pages / GlobeNewswire per-company RSS | Poll no more often than every 30 seconds; company-level filtering not documented | Feed list verified; Copenhagen company coverage to test |
-| Company news (US) | [Finnhub](https://finnhub.io/pricing) free company news | Google News RSS per company | Free-plan limits and non-US coverage not confirmed | To verify |
+| Copenhagen company announcements | [Nasdaq Europe RSS feeds](https://subscribe.news.eu.nasdaq.com/rss) (Nordic news releases) | Company IR pages / GlobeNewswire per-company RSS | Exchange notices for Copenhagen, Stockholm, Helsinki and Iceland (`mainMarketNotices`, `firstNorthNotices`), not the issuers' own disclosures: suspensions, lifts, name changes, listings. No ISIN, ticker or issuer field, so the adapter matches the exact company name in the title (spec 025, research R1); expect a low yield. Poll no more often than every 30 seconds; about 20 items per feed (live check 2026-12-19: main market about a day, First North one batch within seconds). Terms not yet recorded by the maintainer | Live check 2026-12-19 (see below) |
+| Company news (US) | [Finnhub](https://finnhub.io/pricing) free company news | Google News RSS per company | The free plan serves US companies only (a Copenhagen listing answered 403, reported as `plan_not_covered`); the adapter takes the key as a query parameter (never stored or logged). One answer holds at most about 250 items, so its history depth is not known. Terms and rate not yet recorded by the maintainer | Live check 2026-12-19 (see below) |
 | Danish fundamentals | None free and reliable found | Annual reports (extension E2, RAG) | Gap | Open gap |
 
 ## Terms and coverage check (2026-12-11)
@@ -78,6 +78,39 @@ Live check (`scripts/smoke_providers.py --live`, one fixed public company, not f
 
 The live run also covered the two items `research.md` marked **[confirm]** on `www.sec.gov` (the company list and the main document address): the match and the document read worked, so the recordings' shapes held.
 
+## Announcements and news live check (2026-12-19)
+
+`scripts/smoke_providers.py --live` ran once on fixed public listings, not taken from any holding or watchlist. The providers' terms are not recorded here: the maintainer has not yet recorded having read them.
+
+#### nasdaq_nordic_rss (2026-12-19)
+
+- mainMarketNotices: 20 items, 0 unusable
+  - Window: 2026-12-17T15:41:34+00:00 to 2026-12-18T17:35:55+00:00, 1554 minutes
+  - Copenhagen entity: 1 items
+  - Response size: 16307 characters
+  - DOCTYPE present: no
+- firstNorthNotices: 20 items, 0 unusable
+  - Window: 2026-12-18T19:44:20+00:00 to 2026-12-18T19:44:44+00:00, 0 minutes
+  - Copenhagen entity: 0 items
+  - Response size: 17404 characters
+  - DOCTYPE present: no
+
+#### finnhub (2026-12-19)
+
+- US listing, 30 days: status 200, 249 items
+  - Times: 2026-12-02T16:16:25+00:00 to 2026-12-19T16:35:01+00:00
+  - `id` parsed on all but 0; `datetime` missing on 0
+- Copenhagen listing, 30 days: status 403, plan_not_covered, 0 items
+- US listing, 400 days: status 200, 249 items
+  - Times: 2026-12-02T16:16:25+00:00 to 2026-12-19T16:35:01+00:00
+  - `id` parsed on all but 0; `datetime` missing on 0
+
+Findings:
+
+- **Nasdaq yield is low.** Each feed shows about 20 items. The main market feed covered about 26 hours with 1 Copenhagen item; First North's 20 items were published within 24 seconds, none from Copenhagen. A run less often than daily will leave gaps, and they are reported.
+- **Finnhub plan.** The free plan does not cover Copenhagen (403 mapped to `plan_not_covered`).
+- **Finnhub depth is not confirmed.** The 30-day and 400-day requests returned the same 249 items from 2026-12-02, so an answer looks capped at about 250 of the newest items. The depth of history cannot be read from it, and a busy ticker's window may be shorter than asked. The adapter therefore treats an answer of 249 items or more as cut (`MAX_ITEMS`, still to confirm) and reports the days before its oldest item as a gap.
+
 ## Price history for technical indicators
 
 - Indicators need end-of-day prices, highs, lows and volume for up to 260 trading days per instrument (setting `technicals.history_days`), adjusted for splits in code. EODHD gives raw open, high, low and close with a volume that it already adjusts for splits (its `adjusted_close` is ignored), and a split list on the free plan (`/splits`). The product stores the bars as the provider gave them and works out the split-adjusted series each time (ADR-0013). Twelve Data has no split list in this slice, so with `use_adjusted_prices: true` its indicators are `unavailable (splits_pending)`.
@@ -103,7 +136,7 @@ The maintainer ran `scripts/smoke_providers.py --live` with an EODHD key. Only E
 
 - The track record needs end-of-day prices for each market's benchmark index ETF (`markets.benchmark_per_market`); the Copenhagen benchmark adds one EODHD call per trading day.
 - Every provider adapter records the history depth it actually returns per market, and the Phase 2 coverage check writes it here. Backtests (E8) report it in their bias report.
-- Known now: EODHD free gives about 1 year of Copenhagen history; SEC EDGAR filings are available historically with filing timestamps, and the filings list reaches back to 1994-01-27 and company facts to 2007-12-31 for the fixed test company (check 2026-12-19); news history on free plans is limited and to be verified per provider.
+- Known now: EODHD free gives about 1 year of Copenhagen history; SEC EDGAR filings are available historically with filing timestamps, and the filings list reaches back to 1994-01-27 and company facts to 2007-12-31 for the fixed test company (check 2026-12-19); Finnhub's free answer is capped at about 250 of the newest items, so its depth is unknown (check 2026-12-19).
 - Point-in-time: filings, announcements and news are stored with the time they became public (`published_at`), and prices with their market close date (FR-012, ADR-0013). History stored by the product itself becomes the main backtest source over time.
 
 ## Budget fit

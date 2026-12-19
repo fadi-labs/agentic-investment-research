@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A covered symbol with no news in the period",
+  "request": {
+    "provider": "finnhub",
+    "method": "GET",
+    "path": "/company-news",
+    "parameters": {
+      "symbol": "SYNU",
+      "from": "2026-12-04",
+      "to": "2026-12-18"
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "json": []
+    }
+  ]
+}

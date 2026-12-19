@@ -334,6 +334,9 @@ These settings can only narrow what is sent; fields outside the allowlist in brd
 | --- | --- |
 | `evidence.text_limit_chars` | 200000 (whole number, 1 or more; characters of plain text kept per filing) |
 | `evidence.lookback_days` | 400 (whole number, 1 or more; calendar days a filings update covers when the caller gives no period) |
+| `evidence.enabled_providers` | [] (names of the announcements and news adapters that may send requests: `nasdaq_nordic_rss`, `finnhub`; no repeats, unknown names refused; empty means every adapter reports `disabled`; filled in after the terms check in `docs/brd/05-data-sources.md`) |
+| `evidence.feed_max_response_bytes` | 1048576 (whole number, 1 or more; the largest answer read from a feed or news request; more is cut and the answer is `invalid_response`) |
+| `evidence.feed_title_limit_chars` | 300 (whole number, 1 or more; the longest title or headline; a longer one makes the item `malformed`) |
 
 ### `reports.yaml`, `logging.yaml` and `retention.yaml`
 
@@ -343,7 +346,7 @@ These settings can only narrow what is sent; fields outside the allowlist in brd
 | `reports.format` | [markdown, html] |
 | `reports.disclaimer` | "Research and decision support only. This is not financial or tax advice, and results are not guaranteed. You make your own investment decisions." |
 | `logging.level` | INFO |
-| `logging.allowed_fields` | [timestamp, level, logger, event, run_id, correlation_id, command, profile, settings_hash, settings_version, duration_ms, outcome, instruments, instruments_new, instruments_completed, instruments_unresolved, links_changed, skipped, isin_gaps, accounts, transactions, not_applied, flagged, matched, holdings, stale, companies_matched, filings_stored, filings_unchanged, provider, reason, attempt, requests, fetched, unchanged, not_fetched, failed, backfilled, extended, pending, split_lists, splits_signalled, computed, unavailable, already_stored, error_type, error_location] (explicit allow-list; can only narrow the field table below) |
+| `logging.allowed_fields` | [timestamp, level, logger, event, run_id, correlation_id, command, profile, settings_hash, settings_version, duration_ms, outcome, instruments, instruments_new, instruments_completed, instruments_unresolved, links_changed, skipped, isin_gaps, accounts, transactions, not_applied, flagged, matched, holdings, stale, companies_matched, filings_stored, filings_unchanged, stored, unmatched, ambiguous, other_market, malformed, changed_upstream, gaps, provider, reason, attempt, requests, fetched, unchanged, not_fetched, failed, backfilled, extended, pending, split_lists, splits_signalled, computed, unavailable, already_stored, error_type, error_location] (explicit allow-list; can only narrow the field table below) |
 | `logging.tracing.exporter` | none (or console, otlp) |
 | `logging.tracing.otlp_endpoint` | http://localhost:4318/v1/traces (http or https address without user name, password, query or fragment) |
 | `logging.tracing.otlp_timeout_seconds` | 5 (whole number, 1 or more) |
@@ -372,6 +375,7 @@ These settings can only narrow what is sent; fields outside the allowlist in brd
 | `accounts`, `transactions`, `not_applied`, `flagged`, `matched` | Whole numbers, 0 to 1,000,000: the counts of one `status` run's positions section (`positions_reconciled`): accounts, ledger rows, rows not fully applied, flagged holdings and matching holdings. Never an instrument, quantity, price, amount, cost, result or account number | |
 | `holdings`, `stale` | Whole numbers, 0 to 1,000,000: with `accounts` and `unavailable`, the counts of one `status` run's portfolio valuation (`portfolio_valued`, spec 016): accounts, holdings valued, figures that are unavailable and values that are stale. Never a reason, instrument, quantity, price, rate, value, weight or return | |
 | `companies_matched`, `filings_stored`, `filings_unchanged` | Whole numbers, 0 to 1,000,000: the counts of one filings update (`filings_update`, spec 024), with `not_fetched` and `failed`. Never a ticker, company number, URL, contact or text | |
+| `stored`, `unmatched`, `ambiguous`, `other_market`, `malformed`, `changed_upstream`, `gaps` | Whole numbers, 0 to 1,000,000: the counts of one announcements update (`announcements_update`) or news update (`news_update`, spec 025), with `unchanged`, `not_fetched` and `failed`. Never a ticker, name, headline, URL, text or key | |
 | `provider` | `twelvedata`, `eodhd`, `frankfurter`, `holdings_export` or `sec_edgar`: the source of a market data or filings event | |
 | `reason` | The reason of a failed or skipped request, from a fixed list in code (`timeout`, `rate_limit`, `no_api_key`, `no_contact`, `company_not_found` and so on) | |
 | `attempt`, `requests`, `fetched`, `unchanged`, `not_fetched`, `failed` | Whole numbers, 0 to 1,000,000: the attempt number of a request (`market_data_request`, DEBUG) and the counts of one source in one update (`market_data_updated`). Never a symbol, ISIN, name, price or address | |
@@ -379,6 +383,6 @@ These settings can only narrow what is sent; fields outside the allowlist in brd
 | `error_type` | Class name of a real exception | |
 | `error_location` | Module and line number of the last step in the app's own code | |
 
-Settings are at version 16: spec 024 added `evidence.text_limit_chars`, `evidence.lookback_days`, `providers.sec_edgar_contact` and three filings log fields at version 16; spec 016 added the `holdings` and `stale` log fields at version 11, fee-basis reconciliation added an optional broker-mapping rule at version 12, and spec 021 added `technicals.structure` at version 13, spec 022 added `models.deployment_capacity` and six environment-only values at version 14, and spec 023 added the three model retry and token-check settings at version 15. An older `logging.allowed_fields` list stays valid and simply leaves the two out.
+Settings are at version 17: spec 025 added `evidence.enabled_providers`, `evidence.feed_max_response_bytes` and `evidence.feed_title_limit_chars` at version 17; spec 024 added `evidence.text_limit_chars`, `evidence.lookback_days`, `providers.sec_edgar_contact` and three filings log fields at version 16; spec 016 added the `holdings` and `stale` log fields at version 11, fee-basis reconciliation added an optional broker-mapping rule at version 12, and spec 021 added `technicals.structure` at version 13, spec 022 added `models.deployment_capacity` and six environment-only values at version 14, and spec 023 added the three model retry and token-check settings at version 15. An older `logging.allowed_fields` list stays valid and simply leaves the two out.
 
 Besides these fields, a trace has only its name, ids, start and end time, kind and status, a fixed service name, and the name, language and version of the tracing library.

@@ -67,8 +67,10 @@ agentic-investment-research/
 │   │   │   ├── mapping_importer/  # generic: reads any export through its mapping file
 │   │   │   └── adapters/          # code only for formats a mapping cannot describe
 │   │   ├── market_data/           # twelvedata, eodhd, ...
-│   │   ├── filings/               # registry.py (adapters and their address areas), sec_edgar.py (data.sec.gov and www.sec.gov), plain_text.py (spec 024)
-│   │   ├── fx/ announcements/ news/
+│   │   ├── filings/               # registry.py (adapters and their address areas), sec_edgar.py (data.sec.gov and www.sec.gov), (spec 024)
+│   │   ├── feeds/                 # registry.py (provider addresses, key parameter, adapters), safe_xml.py (no DOCTYPE or entity), common.py (plain text, hash, limits), nasdaq_nordic_rss.py (exchange notices, Copenhagen), finnhub.py (company news) (spec 025)
+│   │   ├── plain_text.py          # HTML to text, shared by filings and feeds (moved here in spec 025)
+│   │   ├── fx/
 │   │   ├── database/              # SQLAlchemy models, Alembic migrations
 │   │   ├── models/                # Foundry Responses client, Entra credential chain, cost tracking
 │   │   └── telemetry/             # JSON logs and OpenTelemetry traces, known fields only

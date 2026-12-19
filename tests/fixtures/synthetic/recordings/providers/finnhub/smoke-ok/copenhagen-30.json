@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A Copenhagen listing, which the plan does not serve",
+  "request": {
+    "provider": "finnhub",
+    "method": "GET",
+    "path": "/company-news",
+    "parameters": {
+      "symbol": "NOVO-B.CO",
+      "from": "2026-11-18",
+      "to": "2026-12-18"
+    }
+  },
+  "responses": [
+    {
+      "status": 403,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "json": {
+        "error": "You don't have access to this resource."
+      }
+    }
+  ]
+}

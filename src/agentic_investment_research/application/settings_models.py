@@ -634,8 +634,16 @@ class FilingsSettings(SettingsModel):
     us: FilingsProviderName
 
 
+# Every announcements and news adapter by name, once (spec 025). The names that
+# `evidence.enabled_providers` may hold are derived from these two lists
+AnnouncementsProviderName = Literal["nasdaq_nordic_rss"]
+NewsProviderName = Literal["finnhub"]
+FeedProviderName = Literal[AnnouncementsProviderName, NewsProviderName]
+FEED_PROVIDERS: tuple[FeedProviderName, ...] = get_args(FeedProviderName)
+
+
 class AnnouncementsSettings(SettingsModel):
-    dk: Literal["nasdaq_nordic_rss"]
+    dk: AnnouncementsProviderName
 
 
 class RateLimit(SettingsModel):
@@ -661,7 +669,7 @@ class ProvidersSettings(SettingsModel):
     fx_calendar: Text
     filings: FilingsSettings
     announcements: AnnouncementsSettings
-    news: Literal["finnhub"]
+    news: NewsProviderName
     twelvedata: ProviderSettings
     eodhd: ProviderSettings
     frankfurter: ProviderSettings
@@ -1146,10 +1154,16 @@ class RulesSettings(SettingsModel):
 
 
 class EvidenceSettings(SettingsModel):
-    """Stored evidence: filings and their text (spec 024)."""
+    """Stored evidence: filings, announcements and news (specs 024 and 025)."""
 
-    text_limit_chars: Positive  # plain text kept per filing
+    text_limit_chars: Positive  # plain text kept per item
     lookback_days: Positive  # the period fetched when the caller gives none
+    # The announcements and news adapters that may send requests. Empty: none (spec 025)
+    enabled_providers: UniqueOrEmpty[FeedProviderName]
+    feed_max_response_bytes: (
+        Positive  # the largest answer read from a feed or news call
+    )
+    feed_title_limit_chars: Positive  # the longest title or headline kept
 
 
 class ReportsSettings(SettingsModel):
@@ -1206,6 +1220,13 @@ LogFieldName = Literal[
     "companies_matched",
     "filings_stored",
     "filings_unchanged",
+    "stored",
+    "unmatched",
+    "ambiguous",
+    "other_market",
+    "malformed",
+    "changed_upstream",
+    "gaps",
     "error_type",
     "error_location",
 ]

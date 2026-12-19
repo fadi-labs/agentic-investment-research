@@ -10,9 +10,10 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime
 from typing import Any
 
-from sqlalchemy import case, delete, select
+from sqlalchemy import Connection, case, delete, select
 from sqlalchemy.dialects.postgresql import insert
 
+from agentic_investment_research.application.feeds import FeedAttempt
 from agentic_investment_research.application.filings import (
     CompanyDirectory,
     DirectoryEntry,
@@ -43,6 +44,7 @@ from agentic_investment_research.infrastructure.database.tables import (
 )
 
 _FILING = "filing"  # not a setting: the kind of evidence this store holds here
+_FEED_KINDS = ("announcement", "news")  # not a setting: the kinds of the feed store
 
 
 def _utc(value: datetime | None) -> datetime | None:
@@ -300,34 +302,113 @@ class PostgresFilingsStore(Connected):
     # Attempts
 
     def save_attempt(self, attempt: SectionAttempt) -> None:
-        values = {
-            "subject": subject_of(attempt),
-            "source": attempt.source,
-            "attempted_at": attempt.attempted_at,
-            "state": attempt.state.value,
-            "reason": _value(attempt.reason),
-            "retrieved_at": attempt.retrieved_at,
-        }
-        statement = insert(fetch_attempts).values(**values)
-        excluded = statement.excluded
-        answered = excluded.state.in_(
-            [FetchState.FETCHED.value, FetchState.UNCHANGED.value]
-        )
-        statement = statement.on_conflict_do_update(
-            index_elements=["subject", "source"],
-            set_={
-                "attempted_at": excluded.attempted_at,
-                "state": excluded.state,
-                "reason": excluded.reason,
-                # A failure or a skip keeps the time of the last answer
-                "retrieved_at": case(
-                    (answered, excluded.retrieved_at),
-                    else_=fetch_attempts.c.retrieved_at,
-                ),
-            },
+        with self._connect() as connection, connection.begin():
+            _save_attempt(
+                connection,
+                subject_of(attempt),
+                attempt.source,
+                attempt.attempted_at,
+                attempt.state,
+                attempt.reason,
+                attempt.retrieved_at,
+            )
+
+
+class PostgresFeedStore(Connected):
+    """A `FeedStore` for announcements and news (spec 025). Items go into the table of
+    filings, which refuses a change or a delete, and a stored item is not stored again."""
+
+    def add_item(self, item: EvidenceItem) -> bool:
+        statement = (
+            insert(evidence_items)
+            .values(
+                kind=item.kind,
+                instrument_id=item.instrument_id,
+                source=item.source,
+                provider_item_id=item.provider_item_id,
+                url=item.url,
+                title=item.title,
+                published_at=item.published_at,
+                published_reason=_value(item.published_reason),
+                retrieved_at=item.retrieved_at,
+                content_hash=item.content_hash,
+                filing_type=item.filing_type,
+                language=_value(item.language),
+                text=item.text,
+                text_reason=_value(item.text_reason),
+                truncated=item.truncated,
+                original_size=item.original_size,
+            )
+            .on_conflict_do_nothing()
+            .returning(evidence_items.c.id)
         )
         with self._connect() as connection, connection.begin():
-            connection.execute(statement)
+            return connection.execute(statement).first() is not None
+
+    def item_hashes(self, instrument_id: int, source: str) -> Mapping[str, str]:
+        query = select(
+            evidence_items.c.provider_item_id, evidence_items.c.content_hash
+        ).where(
+            evidence_items.c.instrument_id == instrument_id,
+            evidence_items.c.source == source,
+            evidence_items.c.kind.in_(_FEED_KINDS),
+        )
+        with self._connect() as connection:
+            return {
+                row.provider_item_id: row.content_hash
+                for row in connection.execute(query)
+            }
+
+    def save_attempt(self, attempt: FeedAttempt) -> None:
+        with self._connect() as connection, connection.begin():
+            _save_attempt(
+                connection,
+                attempt.subject,
+                attempt.source,
+                attempt.attempted_at,
+                attempt.state,
+                attempt.reason,
+                attempt.retrieved_at,
+            )
+
+
+def _save_attempt(
+    connection: Connection,
+    subject: str,
+    source: str,
+    attempted_at: datetime,
+    state: FetchState,
+    reason: Any,
+    retrieved_at: datetime | None,
+) -> None:
+    """The latest attempt of a subject and source, replacing the earlier one."""
+    values = {
+        "subject": subject,
+        "source": source,
+        "attempted_at": attempted_at,
+        "state": state.value,
+        "reason": _value(reason),
+        "retrieved_at": retrieved_at,
+    }
+    statement = insert(fetch_attempts).values(**values)
+    excluded = statement.excluded
+    answered = excluded.state.in_(
+        [FetchState.FETCHED.value, FetchState.UNCHANGED.value]
+    )
+    statement = statement.on_conflict_do_update(
+        index_elements=["subject", "source"],
+        set_={
+            "attempted_at": excluded.attempted_at,
+            "state": excluded.state,
+            "reason": excluded.reason,
+            # A failure or a skip keeps the time of the last answer
+            "retrieved_at": case(
+                (answered, excluded.retrieved_at),
+                else_=fetch_attempts.c.retrieved_at,
+            ),
+        },
+    )
+    connection.execute(statement)
 
 
 def _aware(value: datetime) -> datetime:

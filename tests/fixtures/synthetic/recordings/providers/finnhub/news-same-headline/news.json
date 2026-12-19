@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "Two items with one headline and one time but different ids",
+  "request": {
+    "provider": "finnhub",
+    "method": "GET",
+    "path": "/company-news",
+    "parameters": {
+      "symbol": "SYNU",
+      "from": "2026-12-04",
+      "to": "2026-12-18"
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "json": [
+        {
+          "category": "company",
+          "datetime": 1797501600,
+          "headline": "Synthetic Tech Inc. in the news",
+          "id": 300001,
+          "image": "https://example.test/image.png",
+          "related": "SYNU,OTHR",
+          "source": "Made-up wire",
+          "summary": "A made-up summary.",
+          "url": "https://news.example.test/article/300001"
+        },
+        {
+          "category": "company",
+          "datetime": 1797501600,
+          "headline": "Synthetic Tech Inc. in the news",
+          "id": 300002,
+          "image": "https://example.test/image.png",
+          "related": "SYNU,OTHR",
+          "source": "Made-up wire",
+          "summary": "A made-up summary.",
+          "url": "https://news.example.test/article/300002"
+        }
+      ]
+    }
+  ]
+}

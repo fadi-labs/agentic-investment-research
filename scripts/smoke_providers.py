@@ -14,15 +14,27 @@ docs/brd/05. No holding, watchlist entry or setting decides what is asked.
 Spec 024 adds the SEC EDGAR step. It runs when AIR_PROVIDERS__SEC_EDGAR_CONTACT is set
 and says it is skipped when not; `--probe-rate N` sends N quick requests once, to see
 where the SEC pushes back. Without it no request goes faster than the configured rate.
+
+Spec 025 adds the Nasdaq Nordic and Finnhub steps. The Nasdaq step needs no key: it reads
+both notice feeds and prints counts, the window and the Copenhagen-entity count, with no
+instrument name and no matching. The Finnhub step says it is skipped, and sends nothing,
+when AIR_PROVIDERS__FINNHUB_API_KEY is not set. Neither step prints a key, an address,
+a headline or a summary.
 """
 
 import argparse
 import sys
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 
 from agentic_investment_research.application.clock import Clock
+from agentic_investment_research.application.feeds import (
+    AnnouncementsProvider,
+    FeedInstrument,
+    FeedLimits,
+    NewsProvider,
+)
 from agentic_investment_research.application.filings import (
     FilingsInstrument,
     FilingsProvider,
@@ -64,6 +76,16 @@ SEC_LISTING = FilingsInstrument(id=0, isin="US1912161007", market="XNYS", ticker
 SEC_CONTACT_SETTING = "AIR_PROVIDERS__SEC_EDGAR_CONTACT"
 SEC_SKIPPED = "SEC EDGAR skipped: no contact set"
 SEC_WINDOW_DAYS = 30  # not a setting: the filings of the last 30 days
+# Public listings of the Finnhub step, written here and never read from settings. The
+# Copenhagen one is asked on purpose, to see whether the free plan serves it
+FINNHUB_US = FeedInstrument(id=0, market="XNYS", ticker="KO", name=None)
+FINNHUB_COPENHAGEN = FeedInstrument(id=0, market="XCSE", ticker="NOVO-B.CO", name=None)
+FINNHUB_KEY_SETTING = "AIR_PROVIDERS__FINNHUB_API_KEY"
+FINNHUB_SKIPPED = "Finnhub skipped: no key set"
+FEED_WINDOW_DAYS = 30  # not a setting: the news of the last 30 days
+FEED_DEPTH_DAYS = (
+    400  # not a setting: a period longer than any free plan, to find the depth
+)
 KEY_SETTINGS = {
     "twelvedata": "AIR_PROVIDERS__TWELVEDATA_API_KEY",
     "eodhd": "AIR_PROVIDERS__EODHD_API_KEY",
@@ -470,6 +492,212 @@ def sec_markdown(result: SecResult, day: date) -> str:
     return "\n".join(lines)
 
 
+FeedStep = Callable[[ProviderTransport, date], str]
+
+
+@dataclass
+class NasdaqFeedResult:
+    feed: str
+    items: int = 0
+    malformed: int = 0
+    copenhagen: int = 0
+    oldest: datetime | None = None
+    newest: datetime | None = None
+    doctype: bool = False
+    size: int | None = None
+    note: str = ""
+
+
+@dataclass
+class FinnhubRun:
+    label: str
+    status: str = ""
+    items: int = 0
+    malformed: int = 0
+    without_time: int = 0
+    oldest: datetime | None = None
+    newest: datetime | None = None
+
+
+def _sent(
+    request: ProviderRequest,
+    transport: ProviderTransport,
+    day: date,
+    *,
+    adapter_limit: RateLimit,
+    budget: RequestBudget,
+    sleeper: Sleeper,
+    clock: Clock,
+    max_retries: int,
+    timeout_seconds: int,
+    max_bytes: int,
+) -> tuple[Response | None, str, bool]:
+    """One request on the one request path: the answer or the failing answer, the status
+    or reason as text, and whether it was a success."""
+    sent = send_with_retries(
+        transport=transport,
+        request=replace(request, max_bytes=max_bytes),
+        budget=budget,
+        sleeper=sleeper,
+        clock=clock,
+        limit=adapter_limit,
+        max_retries=max_retries,
+        timeout_seconds=timeout_seconds,
+    )
+    if sent.response is not None:
+        return sent.response, str(sent.response.status), True
+    if sent.failed is not None:
+        return sent.failed, str(sent.failed.status), False
+    return None, sent.reason.value if sent.reason else "failed", False
+
+
+def check_nasdaq(
+    adapter: AnnouncementsProvider,
+    transport: ProviderTransport,
+    day: date,
+    *,
+    limits: FeedLimits,
+    budget: RequestBudget,
+    sleeper: Sleeper,
+    clock: Clock,
+    max_retries: int,
+    timeout_seconds: int,
+) -> list[NasdaqFeedResult]:
+    """Both notice feeds through the real transport and the adapter's own parser. Counts,
+    times and sizes only: no instrument name, no matching, no title or address."""
+    from agentic_investment_research.domain.feeds import normalise_name
+
+    descriptor = adapter.descriptor
+    results = []
+    for feed in adapter.feeds():
+        found = NasdaqFeedResult(feed.feed)
+        results.append(found)
+        response, status, ok = _sent(
+            feed.request,
+            transport,
+            day,
+            adapter_limit=descriptor.rate_limit,
+            budget=budget,
+            sleeper=sleeper,
+            clock=clock,
+            max_retries=max_retries,
+            timeout_seconds=timeout_seconds,
+            max_bytes=limits.max_response_bytes,
+        )
+        if response is None or not ok:
+            found.note = status
+            continue
+        found.size = len(response.body)
+        found.doctype = "<!doctype" in response.body.lower()
+        parsed = adapter.parse_feed(feed.feed, response, limits)
+        if parsed.reason is not None:
+            found.note = parsed.reason.value
+            continue
+        found.items = len(parsed.items)
+        found.malformed = parsed.malformed  # an item with no usable `guid` id is here
+        found.copenhagen = sum(
+            1
+            for each in parsed.items
+            if each.category_entity is not None
+            and normalise_name(each.category_entity) in descriptor.entities
+        )
+        found.oldest, found.newest = parsed.window.oldest, parsed.window.newest
+    return results
+
+
+def nasdaq_markdown(results: Sequence[NasdaqFeedResult], day: date) -> str:
+    lines = [f"#### nasdaq_nordic_rss ({day.isoformat()})", ""]
+    for each in results:
+        lines.append(f"- {each.feed}: {each.items} items, {each.malformed} unusable")
+        if each.note:
+            lines.append(f"  - Not read: {each.note}")
+            continue
+        window = (
+            f"{each.oldest.isoformat()} to {each.newest.isoformat()}, "
+            f"{round((each.newest - each.oldest).total_seconds() / 60)} minutes"
+            if each.oldest and each.newest
+            else "no item with a time"
+        )
+        lines += [
+            f"  - Window: {window}",
+            f"  - Copenhagen entity: {each.copenhagen} items",
+            f"  - Response size: {each.size} characters",
+            f"  - DOCTYPE present: {'yes' if each.doctype else 'no'}",
+        ]
+    lines.append("")
+    return "\n".join(lines)
+
+
+def check_finnhub(
+    adapter: NewsProvider,
+    transport: ProviderTransport,
+    day: date,
+    *,
+    limits: FeedLimits,
+    budget: RequestBudget,
+    sleeper: Sleeper,
+    clock: Clock,
+    max_retries: int,
+    timeout_seconds: int,
+) -> list[FinnhubRun]:
+    """One fixed US listing for 30 days, one fixed Copenhagen listing to see the plan's
+    coverage, and 400 days of the US listing to find the depth. Never a key, an address, a
+    headline or a summary."""
+    steps = (
+        ("US listing, 30 days", FINNHUB_US, FEED_WINDOW_DAYS),
+        ("Copenhagen listing, 30 days", FINNHUB_COPENHAGEN, FEED_WINDOW_DAYS),
+        ("US listing, 400 days", FINNHUB_US, FEED_DEPTH_DAYS),
+    )
+    results = []
+    for label, listing, days in steps:
+        first = day - timedelta(days=days)
+        run = FinnhubRun(label)
+        results.append(run)
+        # `news` builds the request whatever the market: this step looks at coverage
+        response, run.status, _ = _sent(
+            adapter.news(listing, first, day),
+            transport,
+            day,
+            adapter_limit=adapter.descriptor.rate_limit,
+            budget=budget,
+            sleeper=sleeper,
+            clock=clock,
+            max_retries=max_retries,
+            timeout_seconds=timeout_seconds,
+            max_bytes=limits.max_response_bytes,
+        )
+        if response is None:
+            continue
+        parsed = adapter.parse_news(response, first, day, limits)
+        if parsed.reason is not None:
+            run.status += f", {parsed.reason.value}"
+            continue
+        run.items = len(parsed.items)
+        run.malformed = parsed.malformed
+        run.without_time = sum(1 for each in parsed.items if each.published_at is None)
+        run.oldest, run.newest = parsed.window.oldest, parsed.window.newest
+    return results
+
+
+def finnhub_markdown(results: Sequence[FinnhubRun], day: date) -> str:
+    lines = [f"#### finnhub ({day.isoformat()})", ""]
+    for each in results:
+        lines.append(f"- {each.label}: status {each.status}, {each.items} items")
+        if each.items or each.malformed:
+            span = (
+                f"{each.oldest.isoformat()} to {each.newest.isoformat()}"
+                if each.oldest and each.newest
+                else "no item with a time"
+            )
+            lines += [
+                f"  - Times: {span}",
+                f"  - `id` parsed on all but {each.malformed}; `datetime` missing "
+                f"on {each.without_time}",
+            ]
+    lines.append("")
+    return "\n".join(lines)
+
+
 def run(
     argv: Sequence[str],
     *,
@@ -481,6 +709,9 @@ def run(
     err: Callable[[str], None] | None = None,
     contact: str = "",
     sec: SecStep | None = None,
+    nasdaq: FeedStep | None = None,
+    finnhub_key: str = "",
+    finnhub: FeedStep | None = None,
 ) -> int:
     parser = argparse.ArgumentParser(prog="smoke_providers")
     parser.add_argument("--live", action="store_true")
@@ -492,7 +723,8 @@ def run(
         return 2
     keyed = keyed_providers(keys)
     has_contact = bool(contact.strip())
-    if not keyed and not has_contact:
+    has_finnhub = bool(finnhub_key.strip())
+    if not keyed and not has_contact and not has_finnhub:
         say(f"Refusing to run: set {', '.join(missing_keys(keys))}.")
         return 2
     assert transport is not None and adapters is not None
@@ -501,6 +733,13 @@ def run(
         sec_markdown(sec(transport, day, options.probe_rate), day)
         if has_contact and sec is not None
         else SEC_SKIPPED
+    )
+    nasdaq_text = nasdaq(transport, day) if nasdaq is not None else ""
+    # Nothing is sent to Finnhub without its key
+    finnhub_text = (
+        finnhub(transport, day)
+        if has_finnhub and finnhub is not None
+        else FINNHUB_SKIPPED
     )
     for name in KEY_SETTINGS:
         if name not in keyed:
@@ -514,7 +753,14 @@ def run(
         if adapter.descriptor.has_split_list:
             window_and_splits(adapter, transport, day, result)
         results.append(result)
-    out(markdown(results, day) + "\n" + sec_text)
+    out(
+        markdown(results, day)
+        + "\n"
+        + sec_text
+        + ("\n" + nasdaq_text if nasdaq_text else "")
+        + "\n"
+        + finnhub_text
+    )
     return 0
 
 
@@ -523,6 +769,10 @@ def main() -> int:
     import time
 
     from agentic_investment_research.infrastructure.clock import SystemClock
+    from agentic_investment_research.infrastructure.feeds.finnhub import FinnhubNews
+    from agentic_investment_research.infrastructure.feeds.nasdaq_nordic_rss import (
+        NasdaqNordicRss,
+    )
     from agentic_investment_research.infrastructure.filings.sec_edgar import SecEdgar
     from agentic_investment_research.infrastructure.market_data.eodhd import EodhdPrices
     from agentic_investment_research.infrastructure.market_data.http import (
@@ -542,7 +792,10 @@ def main() -> int:
         "eodhd": os.environ.get(KEY_SETTINGS["eodhd"], ""),
     }
     contact = os.environ.get(SEC_CONTACT_SETTING, "")
-    if "--live" not in sys.argv[1:] or (not keyed_providers(keys) and not contact):
+    finnhub_key = os.environ.get(FINNHUB_KEY_SETTING, "")
+    if "--live" not in sys.argv[1:] or (
+        not keyed_providers(keys) and not contact and not finnhub_key.strip()
+    ):
         return run(sys.argv[1:], keys=keys)
     settings = load_settings().settings
     providers = settings.providers
@@ -565,6 +818,46 @@ def main() -> int:
             text_limit=settings.evidence.text_limit_chars,
         )
 
+    limits = FeedLimits(
+        text_limit_chars=settings.evidence.text_limit_chars,
+        title_limit_chars=settings.evidence.feed_title_limit_chars,
+        max_response_bytes=settings.evidence.feed_max_response_bytes,
+    )
+    rss = NasdaqNordicRss(providers.nasdaq_nordic_rss)
+    news = FinnhubNews(providers.finnhub)
+
+    def nasdaq_step(transport: ProviderTransport, day: date) -> str:
+        return nasdaq_markdown(
+            check_nasdaq(
+                rss,
+                transport,
+                day,
+                limits=limits,
+                budget=MemoryBudget(),
+                sleeper=Wait(),
+                clock=SystemClock(),
+                max_retries=providers.nasdaq_nordic_rss.max_retries,
+                timeout_seconds=providers.nasdaq_nordic_rss.timeout_seconds,
+            ),
+            day,
+        )
+
+    def finnhub_step(transport: ProviderTransport, day: date) -> str:
+        return finnhub_markdown(
+            check_finnhub(
+                news,
+                transport,
+                day,
+                limits=limits,
+                budget=MemoryBudget(),
+                sleeper=Wait(),
+                clock=SystemClock(),
+                max_retries=providers.finnhub.max_retries,
+                timeout_seconds=providers.finnhub.timeout_seconds,
+            ),
+            day,
+        )
+
     return run(
         sys.argv[1:],
         keys=keys,
@@ -575,6 +868,9 @@ def main() -> int:
         },
         contact=contact,
         sec=sec_step,
+        nasdaq=nasdaq_step,
+        finnhub_key=finnhub_key,
+        finnhub=finnhub_step,
     )
 
 

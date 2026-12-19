@@ -6,7 +6,11 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
+from agentic_investment_research.application.announcements_update import (
+    AnnouncementsUpdate,
+)
 from agentic_investment_research.application.clock import Clock
+from agentic_investment_research.application.feeds import FeedConfig
 from agentic_investment_research.application.filings import FilingsConfig
 from agentic_investment_research.application.filings_update import FilingsUpdate
 from agentic_investment_research.application.import_run import (
@@ -30,6 +34,7 @@ from agentic_investment_research.application.model_calls import (
     Sleep,
     TokenCheck,
 )
+from agentic_investment_research.application.news_update import NewsUpdate
 from agentic_investment_research.application.policy import (
     ValuationCandidateEvidenceReader,
 )
@@ -353,6 +358,121 @@ def make_filings_update(
         providers={
             name: FILINGS_ADAPTERS[name].create(getattr(providers, name))
             for name in set(chosen.values())
+        },
+        observer=LoggingRequestObserver(),
+        on_wait=on_wait,
+    )
+
+
+def _feed_problems(settings: Settings) -> list[str]:
+    """What stops the feeds from being built, each naming its setting: a region or the
+    news provider with no adapter, and an enabled name with no adapter."""
+    from agentic_investment_research.infrastructure.feeds.registry import (
+        ANNOUNCEMENT_ADAPTERS,
+        NEWS_ADAPTERS,
+    )
+
+    providers = settings.providers
+    problems = [
+        f"providers.announcements.{region}: no adapter"
+        for region, name in providers.announcements
+        if name not in ANNOUNCEMENT_ADAPTERS
+    ]
+    if providers.news not in NEWS_ADAPTERS:
+        problems.append("providers.news: no adapter")
+    problems += [
+        f"evidence.enabled_providers: {name} has no adapter"
+        for name in settings.evidence.enabled_providers
+        if name not in ANNOUNCEMENT_ADAPTERS and name not in NEWS_ADAPTERS
+    ]
+    return problems
+
+
+def make_announcements_update(
+    settings: Settings,
+    clock: Clock,
+    transport: ProviderTransport | None = None,
+    sleeper: Sleeper | None = None,
+    on_wait: Callable[[str, int], None] | None = None,
+) -> AnnouncementsUpdate:
+    """The announcements update (spec 025). A region or an enabled name with no adapter
+    is refused with the setting's name, before anything is built."""
+    from agentic_investment_research.infrastructure.database.evidence import (
+        PostgresFeedStore,
+    )
+    from agentic_investment_research.infrastructure.database.market_data import (
+        PostgresRequestBudget,
+    )
+    from agentic_investment_research.infrastructure.feeds.registry import (
+        ANNOUNCEMENT_ADAPTERS,
+    )
+    from agentic_investment_research.infrastructure.market_data.http import (
+        HttpProviderTransport,
+    )
+    from agentic_investment_research.infrastructure.market_data.observer import (
+        LoggingRequestObserver,
+        SystemSleeper,
+    )
+
+    problems = _feed_problems(settings)
+    if problems:
+        raise SettingsError(problems)
+    providers = settings.providers
+    return AnnouncementsUpdate(
+        store=PostgresFeedStore(settings.database),
+        transport=transport or HttpProviderTransport(providers),
+        budget=PostgresRequestBudget(settings.database),
+        sleeper=sleeper or SystemSleeper(),
+        clock=clock,
+        config=FeedConfig.from_settings(settings),
+        providers={
+            name: ANNOUNCEMENT_ADAPTERS[name].create(getattr(providers, name))
+            for _, name in providers.announcements
+        },
+        observer=LoggingRequestObserver(),
+        on_wait=on_wait,
+    )
+
+
+def make_news_update(
+    settings: Settings,
+    clock: Clock,
+    transport: ProviderTransport | None = None,
+    sleeper: Sleeper | None = None,
+    on_wait: Callable[[str, int], None] | None = None,
+) -> NewsUpdate:
+    """The news update (spec 025). A news provider or an enabled name with no adapter is
+    refused with the setting's name, before anything is built."""
+    from agentic_investment_research.infrastructure.database.evidence import (
+        PostgresFeedStore,
+    )
+    from agentic_investment_research.infrastructure.database.market_data import (
+        PostgresRequestBudget,
+    )
+    from agentic_investment_research.infrastructure.feeds.registry import NEWS_ADAPTERS
+    from agentic_investment_research.infrastructure.market_data.http import (
+        HttpProviderTransport,
+    )
+    from agentic_investment_research.infrastructure.market_data.observer import (
+        LoggingRequestObserver,
+        SystemSleeper,
+    )
+
+    problems = _feed_problems(settings)
+    if problems:
+        raise SettingsError(problems)
+    providers = settings.providers
+    return NewsUpdate(
+        store=PostgresFeedStore(settings.database),
+        transport=transport or HttpProviderTransport(providers),
+        budget=PostgresRequestBudget(settings.database),
+        sleeper=sleeper or SystemSleeper(),
+        clock=clock,
+        config=FeedConfig.from_settings(settings),
+        providers={
+            providers.news: NEWS_ADAPTERS[providers.news].create(
+                getattr(providers, providers.news)
+            )
         },
         observer=LoggingRequestObserver(),
         on_wait=on_wait,

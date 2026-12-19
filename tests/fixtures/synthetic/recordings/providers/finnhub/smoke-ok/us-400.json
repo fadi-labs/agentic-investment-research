@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A US listing, 400 days",
+  "request": {
+    "provider": "finnhub",
+    "method": "GET",
+    "path": "/company-news",
+    "parameters": {
+      "symbol": "KO",
+      "from": "2025-11-13",
+      "to": "2026-12-18"
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "json": [
+        {
+          "category": "company",
+          "datetime": 1770000000,
+          "headline": "Made-up headline three",
+          "id": 3,
+          "image": "",
+          "related": "KO",
+          "source": "Made-up wire",
+          "summary": "A made-up summary.",
+          "url": "https://news.example.test/article/3"
+        },
+        {
+          "category": "company",
+          "datetime": 1797501600,
+          "headline": "Made-up headline one",
+          "id": 1,
+          "image": "",
+          "related": "KO",
+          "source": "Made-up wire",
+          "summary": "A made-up summary.",
+          "url": "https://news.example.test/article/1"
+        }
+      ]
+    }
+  ]
+}

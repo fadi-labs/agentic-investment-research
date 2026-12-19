@@ -23,6 +23,9 @@ class ProviderRequest:
     # Which of a provider's addresses answers it, for a provider that has more than one.
     # Not part of the request: paths already differ, so recordings never match on it
     area: str | None = field(default=None, compare=False)
+    # The most bytes of the answer to read, or none for all of it. Not part of the
+    # request: recordings never match on it
+    max_bytes: int | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -45,6 +48,9 @@ class Response:
     # change bytes (an invalid sequence, a byte order mark), so only the transport can
     # hash what was received. Replays have none. Not part of the response's identity
     raw_sha256: str | None = field(default=None, compare=False)
+    # The body was longer than the request's `max_bytes` and reading stopped. Not part of
+    # the response's identity
+    cut: bool = field(default=False, compare=False)
 
 
 class TransportTimeout(TimeoutError):

@@ -2,7 +2,7 @@
 provider (spec 012, research R7)."""
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from time import perf_counter
 from typing import Literal, Protocol
 
@@ -51,6 +51,10 @@ class SendResult:
     response: Response | None = None
     reason: Reason | None = None
     attempts: int = 0  # requests that were sent, each counted against the limit
+    # The last answer of a request that failed on its status. Phase 2 reads only the
+    # reason of it; an adapter that reads a status as more (a 403 as a plan that does not
+    # serve a market) reads it here. Never logged
+    failed: Response | None = field(default=None, compare=False)
 
 
 def _failure_of(status: int) -> tuple[Reason, bool]:
@@ -84,11 +88,13 @@ def send_with_retries(
     provider = request.provider
     attempts = 0
     retries = 0
+    failed: Response | None = None
     while True:
         if not budget.take(provider, limit, clock.now()):
             if not _wait_for_window(provider, budget, sleeper, clock, limit, on_wait):
                 return SendResult(reason=Reason.RATE_LIMIT, attempts=attempts)
         attempts += 1
+        failed = None
         started = perf_counter()
         reason: Reason
         try:
@@ -106,9 +112,10 @@ def send_with_retries(
                 _observe(observer, provider, attempts, Reason.RATE_LIMIT, started)
                 return SendResult(reason=Reason.RATE_LIMIT, attempts=attempts)
             reason, retry = _failure_of(response.status)
+            failed = response
         _observe(observer, provider, attempts, reason, started)
         if not retry or retries >= max_retries:
-            return SendResult(reason=reason, attempts=attempts)
+            return SendResult(reason=reason, attempts=attempts, failed=failed)
         sleeper.sleep(
             min(_FIRST_WAIT_SECONDS * _BACKOFF_BASE**retries, timeout_seconds)
         )  # not a setting: the doubling of the retry wait
