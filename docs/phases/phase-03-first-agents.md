@@ -40,6 +40,7 @@ Portfolio recommendation. This also leaves out:
 | 7 | Critic loop and research workflow | FR-042, FR-044, FR-048 (item outcome) | 6 | planned | |
 | 8 | Golden set and replay evaluations | FR-041, FR-042, FR-044, FR-047, FR-048 (checked on every case) | 7 | planned | |
 | 9 | Live evaluations and model comparison | FR-046, FR-047 (checked live), FR-098 (GitHub sign-in) | 1, 8 | planned | |
+| 10 (optional) | Danish annual reports and reported figures | FR-012 (filings, Danish) | 3, 4 | optional, not started | |
 
 Slices 1 and 2 can run beside slices 3 and 4, because they share no code. There are 9 slices rather than 8 because the three evidence adapters in one slice would pass 25 tasks: Phase 2 slice 4, also three adapters, needed 38.
 
@@ -268,6 +269,18 @@ Only slices 1, 2 and 9 need Azure. The maintainer runs every command that signs 
 ```text
 /speckit-specify Phase 3, slice 9 "Live evaluations and model comparison" from docs/phases/phase-03-first-agents.md. Add evals live, which runs the golden set or its smoke subset through the real workflow against Foundry, scores it with the configured Foundry evaluators, agent evaluators and a versioned rubric evaluator, stores and logs golden-set results only, and compares them with a baseline. Add calibration against 10 hand-labelled cases, cost and monthly run limits, a manual GitHub workflow in the protected live-evals environment with OpenID Connect sign-in, and the model comparison for docs/brd/06-model-selection.md. First check whether the evaluation SDK fits ADR-0014. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-046, FR-047, FR-098, NFR-006, NFR-017, NFR-019, NFR-052, NFR-053, ADR-0010, ADR-0012, ADR-0014, ADR-0015.
 ```
+
+## Slice 10 (optional): Danish annual reports and reported figures
+
+**Delivers:** for a Copenhagen instrument, annual reports and a short set of reported figures are fetched from a free official source and stored as evidence, in the same form as US filings. Not needed for Phase 3 to be done: without it, research on a Danish holding shows its figures as unavailable.
+
+**Refs:** FR-012, FR-013, FR-014, NFR-020, ADR-0006, ADR-0013, threat T11, brd/05 (Danish fundamentals gap)
+
+**Decide first:** the source. Candidates, none checked against its terms yet: the Danish Business Authority's public annual-report distribution (machine-readable XBRL reports from about 2012, found through the CVR number, with access to name search needing free CVR credentials), the Danish FSA's OAM and its successor under the EU single access point (ESAP, whose public access is planned for July 2027), and third-party paid readers (rejected by ADR-0006). Take the slice only if a free source allows private storage and use in its terms, and say so in brd/05.
+
+**Likely shape:** a second adapter behind the `FilingsProvider` port of slice 3, with `filings.dk` in `providers.yaml`, a match by CVR number or ISIN, the same append-only evidence store and the same fundamentals list. The port and tables are not changed.
+
+**Non-goals:** full report text search (E2), interim reports unless the source gives them in the same form, and any non-Danish market.
 
 ## Coverage
 
