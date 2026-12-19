@@ -17,7 +17,7 @@ What the codebase does today was read on 2026-12-19 (`application/market_request
 
 **`Retry-After`.** The spec (US5-4) says backoff "honours `Retry-After`". `send_with_retries` today ends a 429 as `rate_limit` after filling the window, and does not read `Retry-After`. Decision: leave it. A 429 is `failed`/`not_fetched` with `rate_limit`, the window is full, and the next command waits. This is the Phase 2 behaviour that REQ-017 requires, so the plan reads "honours `Retry-After`" as "never retries a 429 sooner than the window allows". **Decided by the maintainer 2026-12-19: keep as is.**
 
-## R2. Company list and the match **[confirm: `www.sec.gov` was refused]**
+## R2. Company list and the match (confirmed by the maintainer's live run, 2026-12-19)
 
 **Decision.** `GET https://www.sec.gov/files/company_tickers.json` returns an object of `{"0": {"cik_str": 320193, "ticker": "AAPL", "title": "Apple Inc."}, ...}`. The adapter parses each entry into `(ticker, company number, name)`, the company number as a ten-digit zero-padded text. Matching, in `infrastructure/filings/sec_edgar.py` as a pure function:
 
@@ -40,7 +40,7 @@ What the codebase does today was read on 2026-12-19 (`application/market_request
 - The filing URL is `https://www.sec.gov/Archives/edgar/data/<company number without zeros>/<accession without dashes>/<primaryDocument>`; the provider's filing id is the accession number with dashes.
 - The adapter returns the list for the period; the use case compares with what is stored (R7) and fetches the text only for filings not stored.
 
-## R4. Main document text **[confirm: `www.sec.gov` was refused]**
+## R4. Main document text (confirmed by the maintainer's live run, 2026-12-19)
 
 **Decision.** One request per new filing for its `primaryDocument` (HTML or text). The adapter's `parse_document` returns plain text, the original size in characters of the text as received, and the hash.
 
@@ -75,7 +75,7 @@ What the codebase does today was read on 2026-12-19 (`application/market_request
 - **Units.** A concept reported under a unit other than the expected one is `unavailable` with `unit_mismatch` (US4-6). Values are parsed from the JSON number text into `Decimal` with no float step (`parse_float=Decimal` on the JSON load, so `1.5` is `Decimal("1.5")`).
 - **Scope of periods fetched.** The facts answer holds all history in one request; the use case stores the periods that end within the look-back plus the filing history it fetched, not the whole history, so a first run is bounded by the look-back and a longer period by the caller. (Storage, not request count, is what this limits.) 
 
-## R6. Rate limit, headers and the SEC's rules **[confirm]**
+## R6. Rate limit, headers and the SEC's rules (recorded in brd/05, 2026-12-19; policy date still to confirm)
 
 The `data.sec.gov` reads were answered with only a generic client name as User-Agent; whether the SEC accepts that, and the exact form it wants, is the maintainer's reading.
 
