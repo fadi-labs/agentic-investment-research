@@ -250,6 +250,23 @@ def test_a_stored_match_with_no_recorded_ticker_is_made_again() -> None:
     assert stored is not None and stored.ticker == "NWND"
 
 
+def test_a_stored_match_with_no_ticker_is_not_reused_for_an_instrument_with_no_ticker() -> (
+    None
+):
+    store = FakeFilingsStore()
+    store.save_match(found_match(at=NOW - timedelta(days=1), ticker=None))
+    built = build(matching(), store=store)
+
+    results = built.update.run([instrument(ticker=None)])
+
+    for each in results:
+        assert each.state is FetchState.NOT_FETCHED
+        assert each.reason is FilingsReason.NO_TICKER
+    assert not [
+        r for r in built.transport.received if r.path.startswith("/submissions")
+    ]
+
+
 def test_a_found_match_keeps_the_ticker_it_was_made_with() -> None:
     built = build(matching())
 

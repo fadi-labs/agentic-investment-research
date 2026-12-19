@@ -285,7 +285,11 @@ class FilingsUpdate:
         stored = self._store.match(instrument.id, source)
         if stored is not None and stored.matched_at is not None:
             # A match made for another ticker is not the match of this instrument
-            if stored.ticker == instrument.ticker and run.now - stored.matched_at < ttl:
+            if (
+                stored.ticker is not None
+                and stored.ticker == instrument.ticker
+                and run.now - stored.matched_at < ttl
+            ):
                 return (
                     FilingsFetchResult(
                         instrument.id,
