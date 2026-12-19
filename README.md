@@ -138,6 +138,7 @@ The [roadmap](docs/roadmap.md) has the full scope, including optional extensions
 | --- | --- |
 | [Getting started](docs/guide/getting-started.md) | Set-up, `health`, the database, the Docker stack |
 | [Foundry setup](docs/guide/foundry-setup.md) | Creating the Azure side with one script: resource, models, guardrail, roles, budget |
+| [Model calls](docs/guide/model-calls.md) | The `health` sign-in line, call records, cost and the monthly cap, and the live check |
 | [Importing your portfolio](docs/guide/importing.md) | `import`, `status`, reconciliation, fixing instruments, broker mappings |
 | [Investment settings](docs/guide/investment-settings.md) | Every investment setting, with examples |
 | [Watchlist and benchmarks](docs/guide/watchlist-and-benchmarks.md) | Choosing them, and how a benchmark is matched to each market |

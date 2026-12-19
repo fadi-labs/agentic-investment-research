@@ -46,7 +46,7 @@ Facts about Agent Framework were read from the source of the published packages 
 
 ## R6. Credentials and the token check
 
-**Decision.** `models.auth.credential_chain` entries map to `azure-identity` credentials: `azure_cli` to `AzureCliCredential`, `environment` to a `ClientCertificateCredential` built from `models.client_id`, `models.tenant_id` and `models.certificate_path`, skipped when any is unset (ADR-0019). They are joined in the configured order in a `ChainedTokenCredential`, each wrapped so the code knows which one answered. The scope is `models.auth.token_scope`. `health` runs `get_token` in a worker thread with `models.token_check_timeout_seconds`.
+**Decision.** `models.auth.credential_chain` entries map to `azure-identity` credentials: `azure_cli` to `AzureCliCredential`, `environment` to a `CertificateCredential` built from `models.client_id`, `models.tenant_id` and `models.certificate_path`, skipped when any is unset (ADR-0019). They are joined in the configured order in a `ChainedTokenCredential`, each wrapped so the code knows which one answered. The scope is `models.auth.token_scope`. `health` runs `get_token` in a worker thread with `models.token_check_timeout_seconds`.
 
 **Causes.** A fixed list: `not_signed_in` (run `az login`), `cli_missing`, `login_expired`, `no_access` (the scope was refused for this tenant or account), `timeout`, `not_configured`. The mapping reads the credential's error text only to choose a cause, and the text is never printed. Text that matches none gives `unknown`, with the advice to run `az login`. The spike checks the messages of `AzureCliCredential` for the first three.
 
@@ -81,3 +81,48 @@ Facts about Agent Framework were read from the source of the published packages 
 **Decision.** Add `agent-framework-openai==1.19.1` and `azure-identity==1.27.1` to `pyproject.toml`, pinned like the others; `uv.lock` pins the rest by hash. They are imported only under `infrastructure/models/`, and lazily, because importing the framework is slow and `health` and the other commands should not pay for it.
 
 **Check.** `lint-imports` already forbids `agent_framework`, `azure`, `openai` and `httpx` in `domain` and `application`, and allows `infrastructure` only through `interfaces/composition.py`.
+
+## Spike results (T002)
+
+Run on 2026-12-18 with `agent-framework-openai` 1.19.1, `agent-framework-core` 1.29.0 and `openai` 3.67.0, against an HTTP mock transport. No request left the process.
+
+**Facts that change the plan** (none contradicts the spec; each is handled in the tasks):
+
+1. `openai` 3.67.0 is built on `httpx2`, not `httpx`. The `http_client` given to `AsyncOpenAI` must be an `httpx2.AsyncClient` with an `httpx2.AsyncBaseTransport`. `httpx2` comes with `openai`; it is imported only in `infrastructure/models/framework.py`. Our own `HttpModelTransport` stays on `httpx`.
+2. A `FunctionTool` is always sent with `strict: false` (hard-coded in the framework). A tool given as a plain dict (`{"type": "function", "name", "description", "parameters", "strict": true}`) is passed through unchanged. So the client declares tools as dicts with `strict: true`.
+3. With a tool the model calls, the framework's own function loop runs by default and sends more requests. Setting `client.function_invocation_configuration["enabled"] = False` makes one request, and the answer holds the `function_call` item with its name. That is the declaration-only behaviour this slice needs (slice 6 builds its own loop on the same guard).
+4. A 400 answer becomes `OpenAIContentFilterException` and a 429 becomes `ChatClientException`, both raised from the SDK's error. The client therefore takes the result from the guard and ignores the exception.
+
+**1. Top-level field names of the body** (always `model`, `stream`, `include`, `input`, `max_output_tokens`, `store`):
+
+| Call | Fields added to the always-present six |
+| --- | --- |
+| plain text | none |
+| declaration-only tools | `tools` |
+| strict schema | `text` |
+| reasoning effort and limit | `reasoning` |
+| tools and schema together | `reasoning`, `text`, `tools` |
+| instructions | `instructions` |
+
+`stream` is always `false`. `include` is always `["reasoning.encrypted_content"]` when no continuation id is sent (needed to carry reasoning in a stateless exchange, so it changes the answer and is not listed as harmless). `store` is `false` only because we pass `store=False`; the framework default is to store.
+
+**2. Framework-owned fields.** None. Every field above is either set by the app (`model`, `input`, `instructions`, `tools`, `text`, `reasoning`, `max_output_tokens`, `store`) or changes what the service returns (`include`, `stream`). `FRAMEWORK_OWNED_FIELDS` is therefore an empty tuple for this version, with the rule and its comment in place for the day a harmless field appears. The shape check pins the exact field names, so a new field fails there first.
+
+**3. Instructions.** An `instructions` option becomes the top-level `instructions` field. A system message in the input stays in `input` with `role: system`. The client uses the `instructions` option, so the instructions are one field the guard can hash.
+
+**4. Option names.** `store` (`store=False`), `max_output_tokens` (also accepted as `max_tokens`), `reasoning` (`{"effort": "low"}`), `response_format` (a mapping `{"type": "json_schema", "json_schema": {"name", "strict", "schema"}}` becomes `text.format` with `strict`), `tools` (list of dicts), `instructions`. `previous_response_id`, `conversation` and `continuation_token` are never set.
+
+**5. SDK retries.** `AsyncOpenAI(max_retries=0)` sent exactly one request for a 429. The `Authorization: Bearer <placeholder>` header and the SDK's `x-stainless-*` headers reach the transport; the adapter drops all of them.
+
+**6. Credential messages** (read from `azure-identity` 1.27.1 source; the live `az` call is not repeated, so no sign-in state was changed):
+
+| Case | Exception and text |
+| --- | --- |
+| CLI missing | `CredentialUnavailableError`: `Azure CLI not found on path` |
+| not signed in | `CredentialUnavailableError`: `Please run 'az login' to set up an account` |
+| login expired | `ClientAuthenticationError` carrying the CLI's own text, which holds `AADSTS70043` or `AADSTS700082` or the word `expired` |
+| no access | `ClientAuthenticationError` with `AADSTS65001`, `AADSTS50020`, `AADSTS500011` or `AuthorizationFailed` |
+
+`ChainedTokenCredential` joins every credential's message into one `ClientAuthenticationError`, so the mapping looks for these markers in the joined text and never prints it.
+
+**Note on the spike itself.** While checking the CLI message, the scratch script called `AzureCliCredential.get_token` once. The machine was signed in, so a token was obtained in memory and discarded without being printed or sent anywhere. It should have used a fake. Nothing in the repository holds it. The tests use fake credentials only.

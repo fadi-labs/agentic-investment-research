@@ -16,6 +16,9 @@ from agentic_investment_research.application.transport import (
     ModelRequest,
     ProviderRequest,
 )
+from agentic_investment_research.infrastructure.models.request_shape import (
+    without_framework_fields,
+)
 from agentic_investment_research.infrastructure.replay.errors import RecordingError
 
 type Kind = Literal["provider", "model"]
@@ -100,8 +103,15 @@ def provider_form(request: ProviderRequest) -> dict[str, JsonValue]:
 
 
 def model_form(request: ModelRequest) -> dict[str, JsonValue]:
-    """A model request as the JSON object it is matched by."""
-    return {"deployment": request.deployment, "json": dict(request.json)}
+    """A model request as the JSON object it is matched by.
+
+    The framework-owned fields are left out here and in a recording's request, so the
+    fingerprint of an error is the same after a harmless framework update.
+    """
+    return {
+        "deployment": request.deployment,
+        "json": without_framework_fields(request.json),
+    }
 
 
 def load(folder: Path, kind: Kind) -> dict[str, Recording]:
@@ -210,7 +220,7 @@ def _request(value: JsonValue, kind: Kind) -> dict[str, JsonValue]:
     _text(request["deployment"], "request.deployment")
     return {
         "deployment": request["deployment"],
-        "json": _object(request["json"], "request.json"),
+        "json": without_framework_fields(_object(request["json"], "request.json")),
     }
 
 

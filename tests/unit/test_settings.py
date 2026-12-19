@@ -181,7 +181,7 @@ def test_account_must_use_the_enabled_broker(documented: Values) -> None:
 
 def test_the_settings_version_counts_the_structure_settings() -> None:
     # Spec 022 added `models.deployment_capacity` and six environment-only values
-    assert SETTINGS_VERSION == 14
+    assert SETTINGS_VERSION == 15
 
 
 def test_the_shipped_logging_file_allows_the_valuation_counts() -> None:
@@ -1027,6 +1027,61 @@ def test_the_default_deployment_capacity_is_accepted(documented: Values) -> None
     assert Settings.model_validate(documented).models.deployment_capacity == 50
 
 
+def test_the_model_retry_settings_have_their_defaults(documented: Values) -> None:
+    # Spec 023, REQ-021
+    models = Settings.model_validate(documented).models
+
+    assert models.max_retries == 2
+    assert models.retry_backoff_seconds == Decimal(2)
+    assert models.token_check_timeout_seconds == Decimal(10)
+
+
+@pytest.mark.parametrize("value", [-1, 11, Decimal("1.5"), 1.5, True, None, "2"])
+def test_model_max_retries_is_refused_naming_the_setting(
+    documented: Values, value: object
+) -> None:
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(changed(documented, "models.max_retries", value))
+
+    (details,) = error.value.errors()
+    assert details["loc"][:2] == ("models", "max_retries")
+
+
+@pytest.mark.parametrize("value", [0, 10])
+def test_model_max_retries_accepts_the_ends_of_its_range(
+    documented: Values, value: int
+) -> None:
+    models = Settings.model_validate(
+        changed(documented, "models.max_retries", value)
+    ).models
+
+    assert models.max_retries == value
+
+
+@pytest.mark.parametrize(
+    "setting", ["models.retry_backoff_seconds", "models.token_check_timeout_seconds"]
+)
+@pytest.mark.parametrize("value", [0, -1, Decimal("-0.5"), True, None, "1"])
+def test_model_seconds_must_be_above_zero(
+    documented: Values, setting: str, value: object
+) -> None:
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(changed(documented, setting, value))
+
+    (details,) = error.value.errors()
+    assert ".".join(map(str, details["loc"])) == setting
+    assert details["msg"] == "must be a number above 0"
+
+
+@pytest.mark.parametrize(
+    "setting", ["models.retry_backoff_seconds", "models.token_check_timeout_seconds"]
+)
+def test_model_seconds_accept_a_fraction(documented: Values, setting: str) -> None:
+    settings = Settings.model_validate(changed(documented, setting, Decimal("0.5")))
+
+    assert getattr(settings.models, setting.split(".")[1]) == Decimal("0.5")
+
+
 def test_lists_may_reach_the_limit_of_a_rule(documented: Values) -> None:
     values = changed(documented, "watchlist.max_size", 1)
 
@@ -1066,7 +1121,7 @@ def test_every_setting_is_required(documented: Values) -> None:
         for key in documented[area]
         if f"{area}.{key}" not in SECRETS
     ]
-    assert len(missing) == 117
+    assert len(missing) == 120
 
 
 @pytest.mark.parametrize(

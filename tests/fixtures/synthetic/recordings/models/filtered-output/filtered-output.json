@@ -1,0 +1,81 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "model",
+  "description": "A made-up output cut by the guardrail",
+  "request": {
+    "deployment": "gpt-5-mini",
+    "json": {
+      "model": "gpt-5-mini",
+      "stream": false,
+      "include": [
+        "reasoning.encrypted_content"
+      ],
+      "input": [
+        {
+          "type": "message",
+          "role": "user",
+          "content": [
+            {
+              "type": "input_text",
+              "text": "Made-up prompt of the scenario filtered-output."
+            }
+          ]
+        }
+      ],
+      "max_output_tokens": 4000,
+      "reasoning": {
+        "effort": "medium"
+      },
+      "store": false
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "json": {
+        "id": "resp_synthetic",
+        "object": "response",
+        "status": "incomplete",
+        "incomplete_details": {
+          "reason": "content_filter"
+        },
+        "model": "gpt-5-mini",
+        "output": [
+          {
+            "type": "message",
+            "id": "msg_1",
+            "role": "assistant",
+            "status": "completed",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "MADE-UP PARTIAL TEXT THAT MUST NOT COME BACK",
+                "annotations": []
+              }
+            ]
+          }
+        ],
+        "usage": {
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        "content_filters": [
+          {
+            "blocked": true,
+            "source_type": "completion",
+            "content_filter_results": {
+              "hate": {
+                "filtered": true,
+                "severity": "high"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

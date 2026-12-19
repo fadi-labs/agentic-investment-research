@@ -46,6 +46,8 @@ Event = Literal[
     "positions_reconciled",
     # Spec 016: one per `status` run with an account, with counts only
     "portfolio_valued",
+    # Spec 023: the month's model spend reached the warn level, with no amount
+    "model_spend_warning",
 ]
 Command = Literal[
     "import",

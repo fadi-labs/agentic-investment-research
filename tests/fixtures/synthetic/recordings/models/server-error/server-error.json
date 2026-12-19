@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "model",
+  "description": "A made-up 503",
+  "request": {
+    "deployment": "gpt-5-mini",
+    "json": {
+      "model": "gpt-5-mini",
+      "stream": false,
+      "include": [
+        "reasoning.encrypted_content"
+      ],
+      "input": [
+        {
+          "type": "message",
+          "role": "user",
+          "content": [
+            {
+              "type": "input_text",
+              "text": "Made-up prompt of the scenario server-error."
+            }
+          ]
+        }
+      ],
+      "max_output_tokens": 4000,
+      "reasoning": {
+        "effort": "medium"
+      },
+      "store": false
+    }
+  },
+  "responses": [
+    {
+      "status": 503,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "json": {
+        "error": {
+          "code": "503",
+          "message": "Made-up: unavailable."
+        }
+      }
+    }
+  ]
+}

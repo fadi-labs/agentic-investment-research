@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Endpoint not set | `not configured` | `AIR_MODELS__ENDPOINT` (unchanged) |
 | Chain needs identity values that are missing | `not configured` | the variable names (unchanged) |
-| Profile uses recordings (`demo`) | `not needed` | `recorded responses, no sign-in` |
+| Profile uses recordings (`demo` and `test`) | `not needed` | `recorded responses, no sign-in` |
 | Token acquired | `ok` | `signed in through azure_cli` (the credential that answered) |
 | No token | `failed` | the cause, below |
 

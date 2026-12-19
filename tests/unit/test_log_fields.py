@@ -113,6 +113,8 @@ FITTING = {
         "positions_reconciled",
         # spec 016: one per status run with an account, with counts only
         "portfolio_valued",
+        # spec 023: the month's model spend reached the warn level, no amount
+        "model_spend_warning",
     ],
     "provider": ["twelvedata", "eodhd", "frankfurter", "holdings_export"],
     "reason": [

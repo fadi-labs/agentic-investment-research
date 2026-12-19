@@ -26,6 +26,9 @@ class ProviderRequest:
 class ModelRequest:
     deployment: str
     json: Mapping[str, JsonValue]
+    # The time this attempt may take. Not part of the request: recordings never match
+    # on it
+    timeout_seconds: float | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -44,6 +47,15 @@ class TransportTimeout(TimeoutError):
 class TransportFailed(Exception):
     """The service could not be reached, or the connection broke. The message names no
     address and holds no key."""
+
+
+class TransportRedirected(TransportFailed):
+    """The service answered with a redirect. It is never followed and never retried,
+    so a token is never sent to another address."""
+
+
+class TransportSignInFailed(TransportFailed):
+    """No token could be acquired for the request, so nothing was sent."""
 
 
 class ProviderTransport(Protocol):

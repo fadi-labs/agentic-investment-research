@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "model",
+  "description": "A made-up guardrail block of the prompt, naming jailbreak",
+  "request": {
+    "deployment": "gpt-5-mini",
+    "json": {
+      "model": "gpt-5-mini",
+      "stream": false,
+      "include": [
+        "reasoning.encrypted_content"
+      ],
+      "input": [
+        {
+          "type": "message",
+          "role": "user",
+          "content": [
+            {
+              "type": "input_text",
+              "text": "Made-up prompt of the scenario blocked-input."
+            }
+          ]
+        }
+      ],
+      "max_output_tokens": 4000,
+      "reasoning": {
+        "effort": "medium"
+      },
+      "store": false
+    }
+  },
+  "responses": [
+    {
+      "status": 400,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "json": {
+        "error": {
+          "code": "content_filter",
+          "message": "Made-up: the prompt was blocked.",
+          "param": "prompt",
+          "type": "invalid_request_error",
+          "innererror": {
+            "code": "ResponsibleAIPolicyViolation",
+            "content_filter_result": {
+              "jailbreak": {
+                "filtered": true,
+                "detected": true
+              },
+              "hate": {
+                "filtered": false,
+                "severity": "safe"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

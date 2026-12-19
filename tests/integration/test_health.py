@@ -90,14 +90,14 @@ def test_health_brings_the_database_to_the_latest_migration(
     events = [json.loads(line)["event"] for line in errors.splitlines()]
     assert events == ["command_started", "command_finished"]
     assert database_line(output) == expected
-    assert query(settings.name, "table alembic_version") == [("0006",)]
+    assert query(settings.name, "table alembic_version") == [("0007",)]
     tables = "select tablename from pg_tables order by 1"
     before = query(settings.name, tables)
 
     assert health(monkeypatch) == 0
 
     assert database_line(capsys.readouterr().out) == expected
-    assert query(settings.name, "table alembic_version") == [("0006",)]
+    assert query(settings.name, "table alembic_version") == [("0007",)]
     assert query(settings.name, tables) == before
 
 
@@ -135,10 +135,15 @@ def test_failed_sign_in_shows_no_secret(
     monkeypatch.setenv("AIR_LOGGING__LEVEL", "DEBUG")
     monkeypatch.setenv("AIR_LOGGING__TRACING", "{exporter: console}")
     code = f"import sys\nfrom {main.__module__} import main\nsys.exit(main())"
+    # The Azure CLI, where a runner has it, phones home to a host the guard blocks. The
+    # health check must not find it, so the child process gets a PATH with no programs.
+    no_programs = root / "no-programs"
+    no_programs.mkdir()
 
     result = subprocess.run(
         [sys.executable, "-c", code, "health"],
         cwd=root,
+        env={**os.environ, "PATH": str(no_programs)},
         capture_output=True,
         encoding="utf-8",
         timeout=60,

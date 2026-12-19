@@ -58,6 +58,7 @@ from agentic_investment_research.interfaces.composition import (
     CommandSpan,
     load_settings,
     make_clock,
+    make_token_check,
     prepare_database,
     prepare_telemetry,
     read_status,
@@ -262,7 +263,12 @@ def _execute(
     elif command == "status":
         outcome = _status(loaded, span, to_file=to_file)
     else:
-        report = check_health(loaded, prepare_database)
+        clock = make_clock()
+        report = check_health(
+            loaded,
+            prepare_database,
+            lambda: make_token_check(loaded, clock),
+        )
         for check in report.checks:
             print(check.line())
         outcome = "ok" if report.passed else "failed"

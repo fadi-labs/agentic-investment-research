@@ -49,6 +49,7 @@ from agentic_investment_research.application.instruments import (
     StatusFiles,
     UnresolvedGroup,
 )
+from agentic_investment_research.application.model_calls import TokenResult
 from agentic_investment_research.application.positions import (
     NOT_TAX,
     AccountReconciliation,
@@ -181,6 +182,15 @@ def database(monkeypatch: pytest.MonkeyPatch) -> DatabaseStep:
     return step
 
 
+@pytest.fixture(autouse=True)
+def no_sign_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`health` signs in to Foundry (spec 023). No test may: the step is left out, so the
+    Foundry line says `configured, not checked`, as before."""
+    monkeypatch.setattr(
+        f"{main.__module__}.make_token_check", lambda loaded, clock: None
+    )
+
+
 # 21:15 in Copenhagen
 NOW = datetime(2026, 12, 9, 20, 15, tzinfo=UTC)
 
@@ -253,7 +263,7 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> FrozenClock:
 
 # The output of `health` with the defaults, a ready database and nothing else set
 HEALTH = re.compile(
-    r"configuration: ok \(profile dev, settings version 14, settings hash "
+    r"configuration: ok \(profile dev, settings version 15, settings hash "
     r"[0-9a-f]{64}\)\n"
     r"database: ok \(research_dev is at the latest migration\)\n"
     r"twelvedata key: not needed \(no market is routed to twelvedata\)\n"
@@ -313,10 +323,10 @@ def test_health_shows_the_hash_of_config_show(
     first = capsys.readouterr().out.splitlines()[0]
     assert shown == [
         "# profile: prod",
-        "# settings version: 14",
+        "# settings version: 15",
         f"# settings hash: {first.split()[-1].rstrip(')')}",
     ]
-    assert first.startswith("configuration: ok (profile prod, settings version 14, ")
+    assert first.startswith("configuration: ok (profile prod, settings version 15, ")
 
 
 def test_health_with_keys_and_foundry_set(
@@ -517,7 +527,7 @@ def test_config_show_prints_valid_one_account_settings(
 
     output = capsys.readouterr().out
     header = (
-        "# profile: dev\n# settings version: 14\n# settings hash: [0-9a-f]{64}\n"
+        "# profile: dev\n# settings version: 15\n# settings hash: [0-9a-f]{64}\n"
         "# broker mapping: nordnet, version 3, config/brokers/nordnet[.]yaml\n"
     )
     assert re.match(header + re.escape(DEFAULTS), output)
@@ -549,7 +559,7 @@ def test_config_show_lists_the_instrument_overrides(
     assert run(monkeypatch, "config", "show") == 0
 
     output = capsys.readouterr().out
-    assert "\n# settings version: 14\n" in output
+    assert "\n# settings version: 15\n" in output
     assert "\ninstrument_overrides:\n  instruments: []\n" in output
 
 
@@ -1030,6 +1040,7 @@ def step(loaded):
     if {{failure!r}}:
         raise DatabaseError({{failure!r}}, "0002")
 cli.prepare_database = step
+cli.make_token_check = lambda loaded, clock: None
 """
 
 
@@ -3450,7 +3461,7 @@ def test_config_show_lists_the_fx_calendar_and_the_symbols_of_overrides(
     assert run(monkeypatch, "config", "show") == 0
 
     output = capsys.readouterr().out
-    assert "\n# settings version: 14\n" in output
+    assert "\n# settings version: 15\n" in output
     assert "\n  fx_calendar: ECB\n" in output
     assert "\n      eodhd: SYN.CO\n" in output
 
@@ -5984,3 +5995,50 @@ def test_status_report_has_a_market_structure_section(
     assert "Market structure\n  none yet\n" in capsys.readouterr().out
     written = (root / REPORT).read_text(encoding="utf-8")
     assert "## Market structure\n\nNone yet.\n" in written
+
+
+def test_health_shows_the_sign_in_of_the_foundry_step(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fake_secrets: dict[str, str],
+) -> None:
+    # Spec 023, US7-AS1: the line names the credential and nothing else
+    for name, value in fake_secrets.items():
+        monkeypatch.setenv(name, value)
+
+    class SignedIn:
+        def acquire(self) -> TokenResult:
+            return TokenResult(True, via="azure_cli")
+
+    monkeypatch.setattr(
+        f"{main.__module__}.make_token_check", lambda loaded, clock: SignedIn()
+    )
+
+    assert run(monkeypatch, "health") == 0
+
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        "foundry: ok (signed in through azure_cli)"
+    )
+
+
+def test_a_failed_sign_in_does_not_change_the_exit_code(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fake_secrets: dict[str, str],
+) -> None:
+    for name, value in fake_secrets.items():
+        monkeypatch.setenv(name, value)
+
+    class SignedOut:
+        def acquire(self) -> TokenResult:
+            return TokenResult(False, cause="not_signed_in")
+
+    monkeypatch.setattr(
+        f"{main.__module__}.make_token_check", lambda loaded, clock: SignedOut()
+    )
+
+    assert run(monkeypatch, "health") == 0
+
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        "foundry: failed. not signed in; run az login"
+    )

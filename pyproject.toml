@@ -6,9 +6,13 @@ requires-python = "==3.13.*"
 license = "MIT"
 license-files = ["LICENSE"]
 dependencies = [
+    "agent-framework-openai==1.19.1",
     "alembic==1.20.1",
+    "azure-identity==1.27.1",
     "exchange-calendars==4.13.4",
     "httpx==0.29.0",
+    "httpx2==2.18.1",
+    "openai==3.67.0",
     "opentelemetry-exporter-otlp-proto-common==1.46.1",
     "opentelemetry-sdk==1.46.1",
     "psycopg[binary]==3.3.9",

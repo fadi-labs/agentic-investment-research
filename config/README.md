@@ -177,6 +177,9 @@ remain fee-inclusive; `status` reports which basis matched.
 | `structured_output.strict` | Require strict structured outputs. | `true` |
 | `auth.disable_local_auth` | Disable API-key authentication. | `true` |
 | `auth.mode` | Authentication mode. | `entra` |
+| `max_retries` | Retries of a timeout, a lost connection, 429 or a 5xx answer. A call sends at most this plus one requests. Whole number, 0 to 10. | `2` |
+| `retry_backoff_seconds` | The first wait before a retry, in seconds. It doubles each retry, is cut to the time the call has left, and a longer `Retry-After` wins. A number above 0. | `2` |
+| `token_check_timeout_seconds` | How long `health` waits for a sign-in token, in seconds. A number above 0. | `10` |
 | `auth.credential_chain` | Credentials tried, in order. | `[environment, azure_cli]` |
 | `auth.token_scope` | Entra token scope. | `https://ai.azure.com/.default` (not configurable) |
 | `auth.role` | Required Foundry resource role. | `Cognitive Services User` (not configurable) |
