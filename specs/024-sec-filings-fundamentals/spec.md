@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-19
 
-**Status**: Draft <!-- set to Approved only when the maintainer approves -->
+**Status**: Approved <!-- set to Approved only when the maintainer approves -->
 
 **Source**: Phase 3, slice 3 in `docs/phases/phase-03-first-agents.md` | **BRD**: FR-031 (adapter), FR-012 (filings), FR-013, FR-014, NFR-020, NFR-055, threat T11 | **ADRs**: ADR-0006, ADR-0013
 
