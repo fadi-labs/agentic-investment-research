@@ -382,3 +382,226 @@ def test_the_area_is_not_part_of_the_request_identity() -> None:
     assert ProviderRequest("sec_edgar", "GET", "/x", area="data") == ProviderRequest(
         "sec_edgar", "GET", "/x", area="archives"
     )
+
+
+# Spec 025: feeds and news. A size cap, no cookie, no redirect, and Finnhub's key
+
+FINNHUB_KEY = "FakeFinnhubKeyQz7Xw9"
+
+
+@pytest.fixture
+def feed_providers(documented: dict[str, dict[str, Any]]) -> ProvidersSettings:
+    return ProvidersSettings.model_validate(
+        {**documented["providers"], "finnhub_api_key": FINNHUB_KEY}
+    )
+
+
+def test_the_nasdaq_feeds_are_reached_on_their_base_with_no_key(
+    providers: ProvidersSettings, server: Server
+) -> None:
+    transport(providers, server).send(
+        ProviderRequest("nasdaq_nordic_rss", "GET", "/news/rss/mainMarketNotices")
+    )
+
+    (sent,) = server.requests
+    assert (sent.url.scheme, sent.url.host, sent.url.path) == (
+        "https",
+        "api.news.eu.nasdaq.com",
+        "/news/rss/mainMarketNotices",
+    )
+    assert dict(sent.url.params) == {}
+
+
+def test_finnhub_gets_its_key_as_token_in_the_parameters_only(
+    feed_providers: ProvidersSettings, server: Server
+) -> None:
+    request = ProviderRequest(
+        "finnhub", "GET", "/company-news", {"symbol": "SYNT", "from": "2026-12-01"}
+    )
+
+    transport(feed_providers, server).send(request)
+
+    (sent,) = server.requests
+    assert (sent.url.host, sent.url.path) == ("finnhub.io", "/api/v1/company-news")
+    assert dict(sent.url.params) == {
+        "symbol": "SYNT",
+        "from": "2026-12-01",
+        "token": FINNHUB_KEY,
+    }
+    assert FINNHUB_KEY not in repr(request)
+    assert FINNHUB_KEY not in {*map(str, sent.headers.values())}
+
+
+def test_finnhub_without_a_key_sends_nothing(
+    providers: ProvidersSettings, server: Server
+) -> None:
+    with pytest.raises(TransportFailed) as raised:
+        transport(providers, server).send(
+            ProviderRequest("finnhub", "GET", "/company-news")
+        )
+
+    assert server.requests == []
+    assert str(raised.value) == "finnhub has no key"
+
+
+def test_the_key_is_in_no_exception_and_no_log_record(
+    feed_providers: ProvidersSettings,
+    server: Server,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    client = transport(feed_providers, server)
+    caplog.set_level(logging.DEBUG)
+    request = ProviderRequest("finnhub", "GET", f"/company-news/{PATH_SYMBOL}")
+    client.send(request)
+
+    for error in (
+        httpx.ReadTimeout("took too long"),
+        httpx.ConnectError("refused"),
+    ):
+        server.answer = error
+        with pytest.raises((TransportTimeout, TransportFailed)) as raised:
+            client.send(request)
+        for text in (str(raised.value), repr(raised.value)):
+            assert FINNHUB_KEY not in text
+            assert "finnhub.io" not in text
+        assert raised.value.__cause__ is None
+
+    for record in caplog.records:
+        assert FINNHUB_KEY not in record.getMessage()
+        assert PATH_SYMBOL not in record.getMessage()
+
+
+def test_a_body_over_max_bytes_is_cut_and_flagged(
+    providers: ProvidersSettings, server: Server
+) -> None:
+    server.answer = httpx.Response(200, content=b"x" * 1000)
+
+    response = transport(providers, server).send(
+        ProviderRequest("nasdaq_nordic_rss", "GET", "/news/rss/a", max_bytes=100)
+    )
+
+    assert response.cut is True
+    assert len(response.body) == 100
+
+
+def test_a_body_at_or_under_max_bytes_is_whole(
+    providers: ProvidersSettings, server: Server
+) -> None:
+    server.answer = httpx.Response(200, content=b"x" * 100)
+
+    at_the_limit = transport(providers, server).send(
+        ProviderRequest("nasdaq_nordic_rss", "GET", "/news/rss/a", max_bytes=100)
+    )
+    under = transport(providers, server).send(
+        ProviderRequest("nasdaq_nordic_rss", "GET", "/news/rss/a", max_bytes=101)
+    )
+
+    assert (at_the_limit.cut, len(at_the_limit.body)) == (False, 100)
+    assert (under.cut, len(under.body)) == (False, 100)
+
+
+@pytest.mark.parametrize("max_bytes", [None, 5000])
+def test_a_gzip_body_is_decompressed_once(
+    providers: ProvidersSettings, server: Server, max_bytes: int | None
+) -> None:
+    import gzip
+
+    text = "z" * 300
+    server.answer = httpx.Response(
+        200, content=gzip.compress(text.encode()), headers={"content-encoding": "gzip"}
+    )
+
+    response = transport(providers, server).send(
+        ProviderRequest("nasdaq_nordic_rss", "GET", "/news/rss/a", max_bytes=max_bytes)
+    )
+
+    assert response.body == text
+
+
+def test_a_request_with_no_cap_reads_the_whole_body(
+    providers: ProvidersSettings, server: Server
+) -> None:
+    server.answer = httpx.Response(200, content=b"y" * 5000)
+
+    response = transport(providers, server).send(
+        ProviderRequest("nasdaq_nordic_rss", "GET", "/news/rss/a")
+    )
+
+    assert response.cut is False
+    assert len(response.body) == 5000
+
+
+def test_the_cap_and_the_cut_are_not_part_of_the_identity() -> None:
+    from agentic_investment_research.application.transport import Response
+
+    plain = ProviderRequest("finnhub", "GET", "/company-news", {"symbol": "A"})
+    capped = ProviderRequest(
+        "finnhub", "GET", "/company-news", {"symbol": "A"}, max_bytes=5
+    )
+
+    assert plain == capped
+    assert Response(200, {}, "x") == Response(200, {}, "x", cut=True)
+
+
+def test_a_cut_answer_is_cut_on_a_character_boundary(
+    providers: ProvidersSettings, server: Server
+) -> None:
+    # Two bytes per character: a cap in the middle of one must not leave half of it
+    server.answer = httpx.Response(200, content=("\u00e6" * 50).encode("utf-8"))
+
+    response = transport(providers, server).send(
+        ProviderRequest("nasdaq_nordic_rss", "GET", "/news/rss/a", max_bytes=11)
+    )
+
+    assert response.cut is True
+    assert "\ufffd" not in response.body
+    assert set(response.body) == {"\u00e6"}
+
+
+def test_no_cookie_is_sent_and_a_set_cookie_answer_is_ignored(
+    providers: ProvidersSettings, server: Server
+) -> None:
+    client = transport(providers, server)
+    server.answer = httpx.Response(
+        200, headers={"Set-Cookie": "session=abc123; Path=/"}, text="<rss/>"
+    )
+
+    client.send(ProviderRequest("nasdaq_nordic_rss", "GET", "/news/rss/a"))
+    client.send(ProviderRequest("nasdaq_nordic_rss", "GET", "/news/rss/b"))
+    client.send(ProviderRequest("eodhd", "GET", "/eod/X"))
+
+    assert len(server.requests) == 3
+    for sent in server.requests:
+        assert "cookie" not in sent.headers
+
+
+def test_a_redirect_of_a_feed_is_not_followed(
+    providers: ProvidersSettings, server: Server
+) -> None:
+    server.answer = httpx.Response(301, headers={"Location": "https://elsewhere.test/"})
+
+    response = transport(providers, server).send(
+        ProviderRequest("nasdaq_nordic_rss", "GET", "/news/rss/a")
+    )
+
+    assert response.status == 301
+    assert [r.url.host for r in server.requests] == ["api.news.eu.nasdaq.com"]
+
+
+def test_an_answer_from_another_host_is_refused_by_name_only(
+    feed_providers: ProvidersSettings,
+    server: Server,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        httpx.Response, "url", property(lambda _: httpx.URL("https://elsewhere.test/"))
+    )
+
+    with pytest.raises(TransportFailed) as raised:
+        transport(feed_providers, server).send(
+            ProviderRequest("finnhub", "GET", "/company-news")
+        )
+
+    assert str(raised.value) == "finnhub answered from another address"
+    assert "elsewhere" not in repr(raised.value)
+    assert FINNHUB_KEY not in repr(raised.value)

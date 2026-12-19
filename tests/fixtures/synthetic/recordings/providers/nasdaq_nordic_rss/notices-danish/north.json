@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A Danish channel with the Danish letters",
+  "request": {
+    "provider": "nasdaq_nordic_rss",
+    "method": "GET",
+    "path": "/news/rss/firstNorthNotices"
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/rss+xml; charset=utf-8"
+      },
+      "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss version=\"2.0\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><channel><title>Synthetic notices</title><link>https://example.test/rss</link><description>Made-up notices</description><language>da</language></channel></rss>"
+    }
+  ]
+}

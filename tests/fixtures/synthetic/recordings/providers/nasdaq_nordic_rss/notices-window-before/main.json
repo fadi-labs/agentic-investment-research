@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A feed whose oldest item is after the period start",
+  "request": {
+    "provider": "nasdaq_nordic_rss",
+    "method": "GET",
+    "path": "/news/rss/mainMarketNotices"
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/rss+xml; charset=utf-8"
+      },
+      "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss version=\"2.0\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><channel><title>Synthetic notices</title><link>https://example.test/rss</link><description>Made-up notices</description><language>en</language><item><title>Notice of Synthetic Dairy A/S four</title><link>https://view.news.eu.nasdaq.com/view?id=4d&amp;lang=en&amp;src=rss</link><description>Notice</description><category domain=\"https://example.test/rss/market\">Main Market</category><category domain=\"https://example.test/rss/company\">Nasdaq Copenhagen A/S</category><category domain=\"https://example.test/rss/category\">Notices</category><pubDate>Wed, 16 Dec 2026 07:00:00 GMT</pubDate><guid isPermaLink=\"true\">https://view.news.eu.nasdaq.com/view?id=4d&amp;lang=en&amp;src=rss</guid></item><item><title>Notice of Synthetic Dairy A/S five</title><link>https://view.news.eu.nasdaq.com/view?id=5e&amp;lang=en&amp;src=rss</link><description>Notice</description><category domain=\"https://example.test/rss/market\">Main Market</category><category domain=\"https://example.test/rss/company\">Nasdaq Copenhagen A/S</category><category domain=\"https://example.test/rss/category\">Notices</category><pubDate>Thu, 17 Dec 2026 07:00:00 GMT</pubDate><guid isPermaLink=\"true\">https://view.news.eu.nasdaq.com/view?id=5e&amp;lang=en&amp;src=rss</guid></item></channel></rss>"
+    }
+  ]
+}

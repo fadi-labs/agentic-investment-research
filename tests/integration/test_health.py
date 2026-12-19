@@ -90,14 +90,14 @@ def test_health_brings_the_database_to_the_latest_migration(
     events = [json.loads(line)["event"] for line in errors.splitlines()]
     assert events == ["command_started", "command_finished"]
     assert database_line(output) == expected
-    assert query(settings.name, "table alembic_version") == [("0009",)]
+    assert query(settings.name, "table alembic_version") == [("0010",)]
     tables = "select tablename from pg_tables order by 1"
     before = query(settings.name, tables)
 
     assert health(monkeypatch) == 0
 
     assert database_line(capsys.readouterr().out) == expected
-    assert query(settings.name, "table alembic_version") == [("0009",)]
+    assert query(settings.name, "table alembic_version") == [("0010",)]
     assert query(settings.name, tables) == before
 
 

@@ -9,10 +9,12 @@ from typing import Literal, get_args
 
 from agentic_investment_research.application.settings import PROFILES
 from agentic_investment_research.application.settings_models import (
+    FeedProviderName,
     FilingsProviderName,
     LogFieldName,
     PriceProviderName,
 )
+from agentic_investment_research.domain.feeds import FeedReason
 from agentic_investment_research.domain.filings import FilingsReason
 from agentic_investment_research.domain.market_data import Reason
 
@@ -52,6 +54,9 @@ Event = Literal[
     "model_spend_warning",
     # Spec 024: one per filings update, with counts only
     "filings_update",
+    # Spec 025: one per announcements update and one per news update, with counts only
+    "announcements_update",
+    "news_update",
 ]
 Command = Literal[
     "import",
@@ -72,6 +77,7 @@ Provider = Literal[
     "frankfurter",  # not a setting: the names of the sources
     "holdings_export",  # not a setting: the names of the sources
     FilingsProviderName,
+    FeedProviderName,
 ]
 
 _UNKNOWN_EVENT: Event = "unknown_event"
@@ -86,6 +92,7 @@ _ACCEPTED: dict[LogFieldName, tuple[str, ...]] = {
     "reason": (
         *(reason.value for reason in Reason),
         *(reason.value for reason in FilingsReason),
+        *(reason.value for reason in FeedReason),
     ),
 }
 # The counts of one resolution run (`skipped` is 0 or 1), the ISIN gaps of an import,
@@ -124,6 +131,13 @@ COUNT_FIELDS: tuple[LogFieldName, ...] = (
     "companies_matched",
     "filings_stored",
     "filings_unchanged",
+    "stored",
+    "unmatched",
+    "ambiguous",
+    "other_market",
+    "malformed",
+    "changed_upstream",
+    "gaps",
     "duration_ms",
 )
 _MAX_COUNT = 1_000_000  # not a setting: the largest number that is taken for a count

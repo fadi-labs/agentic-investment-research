@@ -712,8 +712,8 @@ def test_every_removed_default_is_reported(
         }
         remove_each(area, whole, "")
         write(root, f"config/{area}.yaml", original)
-    # 116 top-level settings and 123 below them, and 17 of `technicals.structure`
-    assert removed == 261
+    # 119 top-level settings and 123 below them, and 17 of `technicals.structure`
+    assert removed == 264
 
 
 def test_empty_default_file_reports_each_setting(root: Path) -> None:
@@ -1634,7 +1634,7 @@ LOG_FIELDS = (
     "settings_hash, settings_version, duration_ms, outcome, instruments, "
     "instruments_new, instruments_completed, instruments_unresolved, links_changed, "
     "skipped, isin_gaps, provider, reason, attempt, requests, fetched, unchanged, "
-    "not_fetched, failed, backfilled, extended, pending, split_lists, splits_signalled, computed, unavailable, already_stored, accounts, transactions, not_applied, flagged, matched, holdings, stale, companies_matched, filings_stored, filings_unchanged, error_type"
+    "not_fetched, failed, backfilled, extended, pending, split_lists, splits_signalled, computed, unavailable, already_stored, accounts, transactions, not_applied, flagged, matched, holdings, stale, companies_matched, filings_stored, filings_unchanged, stored, unmatched, ambiguous, other_market, malformed, changed_upstream, gaps, error_type"
 )
 REQUIRED_LOG_FIELDS = [
     "timestamp",
@@ -2877,3 +2877,38 @@ def test_cost_allocations_count_in_the_loaded_settings_hash(root: Path) -> None:
     after = settings_hash(load(Settings, root, {}).settings)
 
     assert before != after
+
+
+def test_the_shipped_evidence_file_turns_both_feed_adapters_off(root: Path) -> None:
+    # Spec 025, REQ-020 and REQ-021: off until the terms check, and the two limits
+    evidence = load(Settings, root, {}).settings.evidence
+
+    assert evidence.enabled_providers == []
+    assert evidence.feed_max_response_bytes == 1048576
+    assert evidence.feed_title_limit_chars == 300
+
+
+@pytest.mark.parametrize(
+    ("written", "message"),
+    [
+        ("enabled_providers: [other]", "enabled_providers"),
+        ("enabled_providers: [finnhub, finnhub]", "enabled_providers"),
+        ("feed_max_response_bytes: 0", "feed_max_response_bytes"),
+        ("feed_title_limit_chars: -1", "feed_title_limit_chars"),
+    ],
+)
+def test_a_bad_evidence_feed_setting_is_refused_by_name(
+    root: Path, written: str, message: str
+) -> None:
+    path = root / "config/evidence.yaml"
+    key = written.split(":")[0]
+    lines = [
+        written if line.startswith(f"{key}:") else line
+        for line in path.read_text(encoding="utf-8").splitlines()
+    ]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    with pytest.raises(SettingsError) as error:
+        load(Settings, root, {})
+
+    assert f"evidence.{message}" in str(error.value) or message in str(error.value)

@@ -9,9 +9,14 @@ from types import ModuleType
 
 import pytest
 
+from agentic_investment_research.application.feeds import FeedLimits
 from agentic_investment_research.application.transport import (
     ProviderRequest,
     Response,
+)
+from agentic_investment_research.infrastructure.feeds.finnhub import FinnhubNews
+from agentic_investment_research.infrastructure.feeds.nasdaq_nordic_rss import (
+    NasdaqNordicRss,
 )
 from agentic_investment_research.infrastructure.market_data.eodhd import EodhdPrices
 from agentic_investment_research.infrastructure.market_data.twelvedata import (
@@ -423,7 +428,7 @@ def test_with_a_contact_it_matches_the_company_and_reports_counts_only() -> None
 
 
 def test_the_document_size_and_the_plain_text_length_are_two_different_values() -> None:
-    from agentic_investment_research.infrastructure.filings.plain_text import (
+    from agentic_investment_research.infrastructure.plain_text import (
         to_plain_text,
     )
 
@@ -492,3 +497,210 @@ def test_the_probe_runs_only_when_asked() -> None:
 
     assert "Rate probe" not in "\n".join(plain)
     assert "Rate probe: 3 answered, 0 refused" in "\n".join(probed)
+
+
+# Spec 025: the Nasdaq Nordic and Finnhub steps (T019, REQ-023)
+
+FEEDS_DAY = date(2026, 12, 18)
+FINNHUB_KEY = FAKE_SECRETS["AIR_PROVIDERS__FINNHUB_API_KEY"]
+LIMITS = FeedLimits(
+    text_limit_chars=200000, title_limit_chars=300, max_response_bytes=1048576
+)
+
+
+def feed_steps(
+    nasdaq_scenario: str = "notices-ok", finnhub_scenario: str = "smoke-ok"
+) -> tuple[ReplayProviderTransport, ReplayProviderTransport, object, object]:
+    from tests.market_data_contract import settings as provider_settings
+
+    nasdaq_transport = ReplayProviderTransport(
+        PROVIDERS / "nasdaq_nordic_rss" / nasdaq_scenario
+    )
+    finnhub_transport = ReplayProviderTransport(
+        PROVIDERS / "finnhub" / finnhub_scenario
+    )
+    clock = FrozenClock(NOW)
+    common = {
+        "limits": LIMITS,
+        "sleeper": RecordingSleeper(clock),
+        "clock": clock,
+        "max_retries": 3,
+        "timeout_seconds": 15,
+    }
+
+    def nasdaq(transport: object, day: date) -> str:
+        return smoke.nasdaq_markdown(
+            smoke.check_nasdaq(
+                NasdaqNordicRss(provider_settings()),
+                nasdaq_transport,  # type: ignore[arg-type]
+                day,
+                budget=FakeBudget(),
+                **common,
+            ),
+            day,
+        )
+
+    def finnhub(transport: object, day: date) -> str:
+        return smoke.finnhub_markdown(
+            smoke.check_finnhub(
+                FinnhubNews(provider_settings()),
+                finnhub_transport,  # type: ignore[arg-type]
+                day,
+                budget=FakeBudget(),
+                **common,
+            ),
+            day,
+        )
+
+    return nasdaq_transport, finnhub_transport, nasdaq, finnhub
+
+
+def run_feeds(
+    *argv: str, key: str = FINNHUB_KEY, nasdaq: bool = True
+) -> tuple[int, str, list[str], tuple[object, object]]:
+    out: list[str] = []
+    errors: list[str] = []
+    nasdaq_transport, finnhub_transport, nasdaq_step, finnhub_step = feed_steps()
+    code = smoke.run(
+        ["--live", *argv],
+        keys={"twelvedata": "", "eodhd": ""},
+        transport=ReplayProviderTransport(PROVIDERS / "sec_edgar" / "run-ok"),
+        adapters={},
+        today=FEEDS_DAY,
+        out=out.append,
+        err=errors.append,
+        nasdaq=nasdaq_step if nasdaq else None,  # type: ignore[arg-type]
+        finnhub_key=key,
+        finnhub=finnhub_step,  # type: ignore[arg-type]
+    )
+    return code, "\n".join(out), errors, (nasdaq_transport, finnhub_transport)
+
+
+def test_the_script_still_refuses_without_live_and_sends_nothing_to_the_feeds() -> None:
+    errors: list[str] = []
+    _, finnhub_transport, nasdaq_step, finnhub_step = feed_steps()
+
+    code = smoke.run(
+        [],
+        keys=KEYS,
+        transport=finnhub_transport,
+        adapters={},
+        err=errors.append,
+        nasdaq=nasdaq_step,
+        finnhub_key=FINNHUB_KEY,
+        finnhub=finnhub_step,
+    )
+
+    assert code == 2 and "--live" in errors[0]
+    assert finnhub_transport.received == ()
+
+
+def test_the_nasdaq_step_prints_counts_the_window_and_the_copenhagen_count_only() -> (
+    None
+):
+    code, text, _, (nasdaq_transport, _) = run_feeds()
+
+    assert code == 0
+    assert "#### nasdaq_nordic_rss (2026-12-18)" in text
+    assert "- mainMarketNotices: 5 items, 0 unusable" in text
+    assert (
+        "Window: 2026-12-15T09:00:00+00:00 to 2026-12-17T07:30:00+00:00, 2790 minutes"
+        in text
+    )
+    assert "Copenhagen entity: 3 items" in text
+    assert "DOCTYPE present: no" in text
+    assert "Response size: " in text
+    # Counts only: no instrument name, title, address or matching
+    for private in ("Synthetic", "view.news.eu.nasdaq.com", "https://", "unmatched"):
+        assert private not in text.split("#### nasdaq_nordic_rss")[1].split("####")[0]
+    assert [r.path for r in nasdaq_transport.received] == [  # type: ignore[attr-defined]
+        "/news/rss/mainMarketNotices",
+        "/news/rss/firstNorthNotices",
+    ]
+
+
+def test_without_a_finnhub_key_the_step_says_so_and_sends_nothing_to_finnhub() -> None:
+    code, text, errors, (_, finnhub_transport) = run_feeds(key="  ", nasdaq=True)
+
+    assert code == 2  # nothing at all is set: the script refuses and names the settings
+    assert text == "" and errors
+    assert finnhub_transport.received == ()  # type: ignore[attr-defined]
+
+
+def test_a_run_with_another_key_and_no_finnhub_key_prints_the_skip_note() -> None:
+    out: list[str] = []
+    _, finnhub_transport, nasdaq_step, finnhub_step = feed_steps()
+
+    code = smoke.run(
+        ["--live"],
+        keys={"twelvedata": "k1", "eodhd": ""},
+        transport=ReplayProviderTransport(PROVIDERS / "sec_edgar" / "run-ok"),
+        adapters={},
+        today=FEEDS_DAY,
+        out=out.append,
+        err=lambda text: None,
+        nasdaq=nasdaq_step,  # type: ignore[arg-type]
+        finnhub_key="",
+        finnhub=finnhub_step,  # type: ignore[arg-type]
+    )
+
+    assert code == 0
+    assert "Finnhub skipped: no key set" in "\n".join(out)
+    assert finnhub_transport.received == ()
+
+
+def test_the_finnhub_step_asks_for_three_periods_and_prints_status_counts_and_times() -> (
+    None
+):
+    code, text, _, (_, finnhub_transport) = run_feeds()
+
+    assert code == 0
+    block = text.split("#### finnhub")[1]
+    assert "- US listing, 30 days: status 200, 2 items" in block
+    assert (
+        "- Copenhagen listing, 30 days: status 403, plan_not_covered, 0 items" in block
+    )
+    assert "- US listing, 400 days: status 200, 2 items" in block
+    assert "Times: 2026-02-02T" in block  # how far back an answer goes
+    assert [dict(r.parameters)["from"] for r in finnhub_transport.received] == [  # type: ignore[attr-defined]
+        "2026-11-18",
+        "2026-11-18",
+        "2025-11-13",
+    ]
+    assert [dict(r.parameters)["symbol"] for r in finnhub_transport.received] == [  # type: ignore[attr-defined]
+        "KO",
+        "NOVO-B.CO",
+        "KO",
+    ]
+
+
+def test_no_printed_block_holds_the_key_an_address_a_headline_or_a_summary() -> None:
+    _, text, errors, (nasdaq_transport, finnhub_transport) = run_feeds()
+
+    assert_no_secret(text + "\n".join(errors), [FINNHUB_KEY])
+    for private in (
+        "news.example.test",
+        "Made-up headline",
+        "A made-up summary",
+        "https://",
+        "token",
+    ):
+        assert private not in text
+    for request in (*nasdaq_transport.received, *finnhub_transport.received):  # type: ignore[attr-defined]
+        assert FINNHUB_KEY not in repr(request)
+
+
+def test_the_listings_of_the_finnhub_step_are_fixed_public_ones_not_settings() -> None:
+    assert (smoke.FINNHUB_US.market, smoke.FINNHUB_US.ticker) == ("XNYS", "KO")
+    assert smoke.FINNHUB_COPENHAGEN.market == "XCSE"
+    assert smoke.FINNHUB_US.name is None and smoke.FINNHUB_COPENHAGEN.name is None
+    assert smoke.FINNHUB_KEY_SETTING == "AIR_PROVIDERS__FINNHUB_API_KEY"
+
+
+def test_pytest_never_runs_the_live_path() -> None:
+    source = SCRIPT.read_text(encoding="utf-8")
+
+    assert "def main()" in source
+    # The live transport is built only inside `main`, which no test calls
+    assert source.count("HttpProviderTransport(providers)") == 1
+    assert source.index("HttpProviderTransport(providers)") > source.index("def main()")

@@ -415,7 +415,7 @@ class MarketDataConfig:
                     (
                         name,
                         getattr(providers, name),
-                        _has_key(getattr(providers, f"{name}_api_key")),
+                        key_is_set(getattr(providers, f"{name}_api_key")),
                     )
                     for name in PRICE_PROVIDERS
                 ),
@@ -471,7 +471,7 @@ class MarketDataConfig:
         return self.routing.get(market, self.routing["fallback"])
 
 
-def _has_key(secret: object) -> bool:
+def key_is_set(secret: object) -> bool:
     value = getattr(secret, "get_secret_value", None)
     return value is not None and bool(value().strip())
 

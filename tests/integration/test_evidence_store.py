@@ -72,6 +72,7 @@ COLUMNS = {
         "text_reason",
         "truncated",
         "original_size",
+        "language",  # migration 0010
     },
     "fundamentals": {
         "id",
@@ -215,7 +216,7 @@ def test_migration_0008_applies_over_earlier_data(
 
     prepare_database(settings)
 
-    assert query(settings.name, "table alembic_version") == [("0009",)]
+    assert query(settings.name, "table alembic_version") == [("0010",)]
     tables = query(
         settings.name,
         "select tablename from pg_tables where schemaname = 'public' order by 1",
@@ -254,7 +255,7 @@ def test_a_second_run_of_the_migration_changes_nothing(
 ) -> None:
     prepare_database(migrated)
 
-    assert query(migrated.name, "table alembic_version") == [("0009",)]
+    assert query(migrated.name, "table alembic_version") == [("0010",)]
 
 
 @pytest.mark.parametrize("table", sorted(COLUMNS))

@@ -38,7 +38,7 @@ from agentic_investment_research.domain.filings import (
     in_period,
 )
 from agentic_investment_research.domain.market_data import Reason
-from agentic_investment_research.infrastructure.filings.plain_text import to_plain_text
+from agentic_investment_research.infrastructure.plain_text import to_plain_text
 
 NAME = "sec_edgar"
 NEEDS_CONTACT = True  # not a setting: the SEC wants a contact in every request

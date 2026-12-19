@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A Danish and an English version of one notice, with different ids and the same time",
+  "request": {
+    "provider": "nasdaq_nordic_rss",
+    "method": "GET",
+    "path": "/news/rss/mainMarketNotices"
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/rss+xml; charset=utf-8"
+      },
+      "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss version=\"2.0\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><channel><title>Synthetic notices</title><link>https://example.test/rss</link><description>Made-up notices</description><language>da</language><item><title>Meddelelse fra Synthetic Dairy A/S</title><link>https://view.news.eu.nasdaq.com/view?id=f1&amp;lang=en&amp;src=rss</link><description>Dansk tekst om udbytte på 2 kr.</description><category domain=\"https://example.test/rss/market\">Main Market</category><category domain=\"https://example.test/rss/company\">Nasdaq Copenhagen A/S</category><category domain=\"https://example.test/rss/category\">Notices</category><pubDate>Thu, 17 Dec 2026 07:30:00 GMT</pubDate><guid isPermaLink=\"true\">https://view.news.eu.nasdaq.com/view?id=f1&amp;lang=en&amp;src=rss</guid></item><item><title>Notice from Synthetic Dairy A/S</title><link>https://view.news.eu.nasdaq.com/view?id=f2&amp;lang=en&amp;src=rss</link><description>English text about a dividend of 2 DKK.</description><category domain=\"https://example.test/rss/market\">Main Market</category><category domain=\"https://example.test/rss/company\">Nasdaq Copenhagen A/S</category><category domain=\"https://example.test/rss/category\">Notices</category><pubDate>Thu, 17 Dec 2026 07:30:00 GMT</pubDate><guid isPermaLink=\"true\">https://view.news.eu.nasdaq.com/view?id=f2&amp;lang=en&amp;src=rss</guid></item></channel></rss>"
+    }
+  ]
+}

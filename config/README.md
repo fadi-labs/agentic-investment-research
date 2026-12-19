@@ -268,8 +268,11 @@ remain fee-inclusive; `status` reports which basis matched.
 
 | Setting | Description | Default |
 | --- | --- | --- |
-| `text_limit_chars` | Characters of plain text kept for each filing; the rest is cut and the filing is marked truncated. | `200000` |
+| `text_limit_chars` | Characters of plain text kept for each item; the rest is cut and the item is marked truncated. | `200000` |
 | `lookback_days` | Calendar days a filings update covers when the caller gives no period. | `400` |
+| `enabled_providers` | Announcement and news adapters that may send requests (`nasdaq_nordic_rss`, `finnhub`). An adapter not listed reports `disabled` and sends nothing. | `[]` |
+| `feed_max_response_bytes` | Largest answer read from a feed or news request; a larger one is cut and rejected. | `1048576` |
+| `feed_title_limit_chars` | Longest title or headline kept; a longer one makes the item malformed. | `300` |
 
 ### `reports.yaml`
 

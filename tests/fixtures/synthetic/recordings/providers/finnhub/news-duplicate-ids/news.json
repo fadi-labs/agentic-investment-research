@@ -1,0 +1,59 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "The same id twice in one answer",
+  "request": {
+    "provider": "finnhub",
+    "method": "GET",
+    "path": "/company-news",
+    "parameters": {
+      "symbol": "SYNU",
+      "from": "2026-12-04",
+      "to": "2026-12-18"
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "json": [
+        {
+          "category": "company",
+          "datetime": 1797501600,
+          "headline": "First text of the item",
+          "id": 200001,
+          "image": "https://example.test/image.png",
+          "related": "SYNU,OTHR",
+          "source": "Made-up wire",
+          "summary": "first",
+          "url": "https://news.example.test/article/200001"
+        },
+        {
+          "category": "company",
+          "datetime": 1797501600,
+          "headline": "Second text of the item",
+          "id": 200001,
+          "image": "https://example.test/image.png",
+          "related": "SYNU,OTHR",
+          "source": "Made-up wire",
+          "summary": "second",
+          "url": "https://news.example.test/article/200001"
+        },
+        {
+          "category": "company",
+          "datetime": 1797431400,
+          "headline": "Another item",
+          "id": 200002,
+          "image": "https://example.test/image.png",
+          "related": "SYNU,OTHR",
+          "source": "Made-up wire",
+          "summary": "A made-up summary.",
+          "url": "https://news.example.test/article/200002"
+        }
+      ]
+    }
+  ]
+}

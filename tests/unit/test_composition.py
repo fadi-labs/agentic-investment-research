@@ -272,3 +272,132 @@ def test_a_region_with_no_adapter_is_refused_with_the_setting_name(
 
     with pytest.raises(SettingsError, match=r"providers\.filings\.us"):
         make_filings_update(value.settings, FrozenClock(NOW))
+
+
+# The feeds (spec 025, T018)
+
+
+def test_both_feed_use_cases_are_built_from_the_default_settings(
+    documented: Values,
+) -> None:
+    from agentic_investment_research.application.feeds import FeedConfig
+    from agentic_investment_research.interfaces.composition import (
+        make_announcements_update,
+        make_news_update,
+    )
+
+    value = loaded(documented, "dev")
+
+    announcements = make_announcements_update(value.settings, FrozenClock(NOW))
+    news = make_news_update(value.settings, FrozenClock(NOW))
+
+    assert set(announcements._providers) == {"nasdaq_nordic_rss"}  # noqa: SLF001
+    assert set(news._providers) == {"finnhub"}  # noqa: SLF001
+    config = FeedConfig.from_settings(value.settings)
+    assert config.announcements == {"dk": "nasdaq_nordic_rss"}
+    assert config.news == "finnhub"
+    assert (
+        config.limits.title_limit_chars
+        == value.settings.evidence.feed_title_limit_chars
+    )
+    assert config.limits.text_limit_chars == value.settings.evidence.text_limit_chars
+    assert config.lookback_days == value.settings.rules.max_lookback_days
+    assert (
+        config.rules["finnhub"].max_retries
+        == value.settings.providers.finnhub.max_retries
+    )
+
+
+def test_the_default_enabled_providers_make_both_adapters_report_disabled(
+    documented: Values,
+) -> None:
+    from agentic_investment_research.application.feeds import FeedConfig
+
+    value = loaded(documented, "dev")
+
+    config = FeedConfig.from_settings(value.settings)
+
+    assert value.settings.evidence.enabled_providers == []
+    assert config.enabled == frozenset()
+    assert "nasdaq_nordic_rss" not in config.enabled
+    assert "finnhub" not in config.enabled
+
+
+def test_the_key_is_only_whether_it_is_set(documented: Values) -> None:
+    from agentic_investment_research.application.feeds import FeedConfig
+
+    value = loaded(documented, "dev")
+    assert FeedConfig.from_settings(value.settings).rules["finnhub"].has_key is False
+    providers = value.settings.providers.model_copy(
+        update={"finnhub_api_key": SecretStr("a-made-up-key")}
+    )
+    settings = value.settings.model_copy(update={"providers": providers})
+
+    config = FeedConfig.from_settings(settings)
+
+    assert config.rules["finnhub"].has_key is True
+    assert "a-made-up-key" not in repr(config)
+    assert config.rules["nasdaq_nordic_rss"].has_key is True  # it needs none
+
+
+def test_an_announcements_region_with_no_adapter_is_a_start_up_error_naming_the_setting(
+    documented: Values, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from agentic_investment_research.infrastructure.feeds import registry
+    from agentic_investment_research.interfaces.composition import (
+        make_announcements_update,
+    )
+
+    monkeypatch.setattr(registry, "ANNOUNCEMENT_ADAPTERS", {})
+    value = loaded(documented, "dev")
+
+    with pytest.raises(SettingsError, match=r"providers\.announcements\.dk"):
+        make_announcements_update(value.settings, FrozenClock(NOW))
+
+
+def test_a_news_provider_with_no_adapter_is_a_start_up_error_naming_the_setting(
+    documented: Values, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from agentic_investment_research.infrastructure.feeds import registry
+    from agentic_investment_research.interfaces.composition import make_news_update
+
+    monkeypatch.setattr(registry, "NEWS_ADAPTERS", {})
+    value = loaded(documented, "dev")
+
+    with pytest.raises(SettingsError, match=r"providers\.news"):
+        make_news_update(value.settings, FrozenClock(NOW))
+
+
+def test_an_enabled_name_with_no_adapter_is_a_start_up_error_naming_the_setting(
+    documented: Values, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from agentic_investment_research.infrastructure.feeds import registry
+    from agentic_investment_research.interfaces.composition import (
+        make_announcements_update,
+        make_news_update,
+    )
+
+    monkeypatch.setattr(registry, "NEWS_ADAPTERS", {})
+    monkeypatch.setattr(
+        registry, "ANNOUNCEMENT_ADAPTERS", dict(registry.ANNOUNCEMENT_ADAPTERS)
+    )
+    value = loaded(documented, "dev")
+    evidence = value.settings.evidence.model_copy(
+        update={"enabled_providers": ["finnhub"]}
+    )
+    settings = value.settings.model_copy(update={"evidence": evidence})
+
+    for make in (make_announcements_update, make_news_update):
+        with pytest.raises(SettingsError, match=r"evidence\.enabled_providers"):
+            make(settings, FrozenClock(NOW))
+
+
+def test_the_settings_refuse_an_unknown_name_in_the_enabled_providers(
+    documented: Values,
+) -> None:
+    from agentic_investment_research.application.settings_models import EvidenceSettings
+
+    with pytest.raises(ValueError, match="enabled_providers"):
+        EvidenceSettings.model_validate(
+            {**documented["evidence"], "enabled_providers": ["not_a_provider"]}
+        )

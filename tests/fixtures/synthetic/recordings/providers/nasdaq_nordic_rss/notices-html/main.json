@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "Markup, scripts, styles, comments and encoded markup in titles and descriptions",
+  "request": {
+    "provider": "nasdaq_nordic_rss",
+    "method": "GET",
+    "path": "/news/rss/mainMarketNotices"
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/rss+xml; charset=utf-8"
+      },
+      "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss version=\"2.0\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><channel><title>Synthetic notices</title><link>https://example.test/rss</link><description>Made-up notices</description><language>en</language><item><title>&lt;b&gt;Bold&lt;/b&gt; notice of Synthetic Dairy A/S</title><link>https://view.news.eu.nasdaq.com/view?id=b1&amp;lang=en&amp;src=rss</link><description>&lt;p&gt;Hello &lt;b&gt;world&lt;/b&gt;&lt;/p&gt;&lt;script&gt;alert(1)&lt;/script&gt;&lt;style&gt;body{color:red}&lt;/style&gt;&lt;!-- hidden comment --&gt;after</description><category domain=\"https://example.test/rss/market\">Main Market</category><category domain=\"https://example.test/rss/company\">Nasdaq Copenhagen A/S</category><category domain=\"https://example.test/rss/category\">Notices</category><pubDate>Thu, 17 Dec 2026 07:30:00 GMT</pubDate><guid isPermaLink=\"true\">https://view.news.eu.nasdaq.com/view?id=b1&amp;lang=en&amp;src=rss</guid></item><item><title>Second notice of Synthetic Dairy A/S</title><link>https://view.news.eu.nasdaq.com/view?id=b2&amp;lang=en&amp;src=rss</link><description>&amp;lt;i&amp;gt;encoded&amp;lt;/i&amp;gt; &amp;lt;script&amp;gt;evil()&amp;lt;/script&amp;gt;</description><category domain=\"https://example.test/rss/market\">Main Market</category><category domain=\"https://example.test/rss/company\">Nasdaq Copenhagen A/S</category><category domain=\"https://example.test/rss/category\">Notices</category><pubDate>Wed, 16 Dec 2026 07:30:00 GMT</pubDate><guid isPermaLink=\"true\">https://view.news.eu.nasdaq.com/view?id=b2&amp;lang=en&amp;src=rss</guid></item><item><title>Third notice of Synthetic Dairy A/S</title><link>https://view.news.eu.nasdaq.com/view?id=b3&amp;lang=en&amp;src=rss</link><description><![CDATA[<p>para one</p><script>x()</script><div>para <u>two</u></div>]]></description><category domain=\"https://example.test/rss/market\">Main Market</category><category domain=\"https://example.test/rss/company\">Nasdaq Copenhagen A/S</category><category domain=\"https://example.test/rss/category\">Notices</category><pubDate>Tue, 15 Dec 2026 07:30:00 GMT</pubDate><guid isPermaLink=\"true\">https://view.news.eu.nasdaq.com/view?id=b3&amp;lang=en&amp;src=rss</guid></item></channel></rss>"
+    }
+  ]
+}

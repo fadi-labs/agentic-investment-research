@@ -181,8 +181,9 @@ def test_account_must_use_the_enabled_broker(documented: Values) -> None:
 
 
 def test_the_settings_version_counts_the_structure_settings() -> None:
-    # Spec 024 added `evidence.*` and `providers.sec_edgar_contact`
-    assert SETTINGS_VERSION == 16
+    # Spec 024 added `evidence.*` and `providers.sec_edgar_contact`; spec 025 added
+    # `evidence.enabled_providers`, `feed_max_response_bytes` and `feed_title_limit_chars`
+    assert SETTINGS_VERSION == 17
 
 
 def test_the_shipped_logging_file_allows_the_valuation_counts() -> None:
@@ -324,6 +325,8 @@ POSITIVE = [
     "rules.max_lookback_days",
     "evidence.text_limit_chars",
     "evidence.lookback_days",
+    "evidence.feed_max_response_bytes",
+    "evidence.feed_title_limit_chars",
     "logging.tracing.otlp_timeout_seconds",
     "retention.reports_days",
     "retention.imports_days",
@@ -457,6 +460,7 @@ LISTS = {
 }
 LISTS_THAT_MAY_BE_EMPTY = {
     "markets.tracked_only_markets": [],
+    "evidence.enabled_providers": ["finnhub", "nasdaq_nordic_rss"],
     **{f"evaluation.agent_evaluators.{n}": ["task_adherence"] for n in AGENTS},
 }
 INSTRUMENT = {
@@ -1124,7 +1128,7 @@ def test_every_setting_is_required(documented: Values) -> None:
         for key in documented[area]
         if f"{area}.{key}" not in SECRETS
     ]
-    assert len(missing) == 122
+    assert len(missing) == 125
 
 
 @pytest.mark.parametrize(
