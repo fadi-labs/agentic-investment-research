@@ -35,7 +35,7 @@ Portfolio recommendation. This also leaves out:
 | 2 | Model client, cost and call records | FR-049, FR-098 (app part), FR-048 (detecting a block), FR-093 (token check) | 1 (live check only) | done | [023](../../specs/023-model-client-call-records/) |
 | 3 | SEC filings and fundamentals | FR-031 (adapter), FR-012 (filings) | Phase 2 | done | [024](../../specs/024-sec-filings-fundamentals/) |
 | 4 | Announcements and news | FR-032, FR-033 (adapters), FR-012 (announcements, news) | 3 | in progress | [025](../../specs/025-announcements-and-news/) |
-| 5 | Research tools and data allowlist | FR-027, FR-028 (research tools), FR-038, FR-047 | 3, 4 | planned | |
+| 5 | Research tools and data allowlist | FR-027, FR-028 (research tools), FR-038, FR-047 | 3, 4 | in progress | [026](../../specs/026-research-tools-allowlist/) |
 | 6 | Research agent | FR-041, FR-044, FR-049 (schemas) | 2, 5 | planned | |
 | 7 | Critic loop and research workflow | FR-042, FR-044, FR-048 (item outcome) | 6 | planned | |
 | 8 | Golden set and replay evaluations | FR-041, FR-042, FR-044, FR-047, FR-048 (checked on every case) | 7 | planned | |
