@@ -123,7 +123,7 @@ def test_the_migration_upgrades_a_database_that_holds_earlier_data(
 
     prepare_database(settings)  # a second run changes nothing and does not fail
 
-    assert query(settings.name, "table alembic_version") == [("0008",)]
+    assert query(settings.name, "table alembic_version") == [("0009",)]
     assert query(settings.name, "select count(*) from fx_rates") == [(1,)]
     assert query(settings.name, "select count(*) from research_runs") == [(0,)]
 
@@ -145,7 +145,7 @@ def test_the_migration_applies_over_a_database_at_the_earlier_revision(
 
     prepare_database(settings)
 
-    assert query(settings.name, "table alembic_version") == [("0008",)]
+    assert query(settings.name, "table alembic_version") == [("0009",)]
     assert query(settings.name, "select count(*) from fx_rates") == [(1,)]
     assert query(settings.name, "select count(*) from agent_calls") == [(0,)]
 

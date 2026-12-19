@@ -12,7 +12,9 @@ from tests.filings_fakes import FakeFilingsProvider
 
 PACKAGE = Path(__file__).parents[2] / "src/agentic_investment_research"
 # The provider's own words, which only an adapter may use
-PROVIDER_WORDS = re.compile(r"\b(sec|edgar|sec_edgar|10-K|10-Q|8-K|cik)\b", re.I)
+# `edgar` is matched inside other words and names (`sec_edgar_contact`), where a word
+# boundary would not see it, because `_` is a word character
+PROVIDER_WORDS = re.compile(r"edgar|\bsec\b|sec_|\b(10-K|10-Q|8-K|cik)\b", re.I)
 
 
 def test_the_regions_map_the_four_us_markets_to_us_and_nothing_else() -> None:
@@ -46,3 +48,30 @@ def test_a_fake_provider_fits_the_port() -> None:
 
     assert provider.descriptor.regions == {"us"}
     assert provider.descriptor.needs_contact
+
+
+def test_the_guard_sees_a_provider_name_inside_an_identifier() -> None:
+    for text in ("providers.sec_edgar_contact", "_SEC_NAME", "x = 'edgar'", "the SEC"):
+        assert PROVIDER_WORDS.findall(text), text
+    for text in ("section", "second", "security", "has_contact"):
+        assert PROVIDER_WORDS.findall(text) == [], text
+
+
+def test_each_adapter_registers_the_contact_need_that_its_descriptor_declares() -> None:
+    from agentic_investment_research.application.settings_models import (
+        ProviderSettings,
+        RateLimit,
+    )
+    from agentic_investment_research.infrastructure.filings.registry import (
+        FILINGS_ADAPTERS,
+    )
+
+    settings = ProviderSettings(
+        rate_limit=RateLimit(requests=1, per="second"),
+        timeout_seconds=1,
+        max_retries=0,
+    )
+    for name, adapter in FILINGS_ADAPTERS.items():
+        descriptor = adapter.create(settings).descriptor
+        assert descriptor.name == name
+        assert adapter.needs_contact is descriptor.needs_contact

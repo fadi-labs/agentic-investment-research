@@ -7,7 +7,7 @@ gain rows, and a row that is stored already is not stored again: the unique key 
 """
 
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import case, delete, select
@@ -25,8 +25,10 @@ from agentic_investment_research.domain.filings import (
     FilingsReason,
     Fundamental,
     FundamentalKey,
+    FundamentalValue,
     MatchBasis,
     PeriodType,
+    fundamental_value,
     fundamentals_as_of,
 )
 from agentic_investment_research.domain.market_data import FetchState
@@ -36,6 +38,7 @@ from agentic_investment_research.infrastructure.database.tables import (
     company_matches,
     evidence_items,
     fetch_attempts,
+    fundamental_gaps,
     fundamentals,
 )
 
@@ -111,6 +114,7 @@ class PostgresFilingsStore(Connected):
             company_name=row.company_name,
             basis=MatchBasis(row.basis),
             matched_at=_aware(row.matched_at),
+            ticker=row.ticker,
         )
 
     def save_match(self, match: CompanyMatch) -> None:
@@ -123,13 +127,20 @@ class PostgresFilingsStore(Connected):
             "company_name": match.company_name,
             "basis": None if match.basis is None else match.basis.value,
             "matched_at": match.matched_at,
+            "ticker": match.ticker,
         }
         statement = insert(company_matches).values(**values)
         statement = statement.on_conflict_do_update(
             index_elements=["instrument_id", "source"],
             set_={
                 name: getattr(statement.excluded, name)
-                for name in ("company_id", "company_name", "basis", "matched_at")
+                for name in (
+                    "company_id",
+                    "company_name",
+                    "basis",
+                    "matched_at",
+                    "ticker",
+                )
             },
         )
         with self._connect() as connection, connection.begin():
@@ -225,6 +236,66 @@ class PostgresFilingsStore(Connected):
         with self._connect() as connection:
             rows = [_fundamental(row) for row in connection.execute(query)]
         return fundamentals_as_of(rows, as_of)
+
+    def save_unavailable(
+        self,
+        instrument_id: int,
+        source: str,
+        reasons: Mapping[Concept, FilingsReason],
+        recorded_at: datetime,
+    ) -> None:
+        values = [
+            {
+                "instrument_id": instrument_id,
+                "source": source,
+                "concept": concept.value,
+                "reason": reason.value,
+                "recorded_at": recorded_at,
+            }
+            for concept, reason in reasons.items()
+        ]
+        with self._connect() as connection, connection.begin():
+            connection.execute(
+                delete(fundamental_gaps).where(
+                    fundamental_gaps.c.instrument_id == instrument_id,
+                    fundamental_gaps.c.source == source,
+                )
+            )
+            if values:
+                connection.execute(insert(fundamental_gaps).values(values))
+
+    def fundamental(
+        self,
+        instrument_id: int,
+        concept: Concept,
+        period_type: PeriodType,
+        period_end: date,
+        as_of: datetime,
+    ) -> FundamentalValue:
+        rows_query = select(fundamentals).where(
+            fundamentals.c.instrument_id == instrument_id,
+            fundamentals.c.concept == concept.value,
+        )
+        gap_query = (
+            select(fundamental_gaps.c.reason)
+            .where(
+                fundamental_gaps.c.instrument_id == instrument_id,
+                fundamental_gaps.c.concept == concept.value,
+            )
+            .order_by(fundamental_gaps.c.recorded_at.desc())
+            .limit(1)
+        )
+        with self._connect() as connection:
+            rows = [_fundamental(row) for row in connection.execute(rows_query)]
+            gap = connection.execute(gap_query).scalar()
+        return fundamental_value(
+            rows,
+            None if gap is None else FilingsReason(gap),
+            concept,
+            period_type,
+            period_end,
+            as_of,
+        )
 
     # Attempts
 

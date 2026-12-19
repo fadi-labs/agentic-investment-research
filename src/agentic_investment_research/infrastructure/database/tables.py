@@ -1,4 +1,4 @@
-"""The tables of migrations 0002 to 0008, for queries. The migrations own them."""
+"""The tables of migrations 0002 to 0009, for queries. The migrations own them."""
 
 from sqlalchemy import (
     CHAR,
@@ -428,4 +428,16 @@ company_matches = Table(
     Column("company_name", Text, nullable=False),
     Column("basis", Text, nullable=False),
     _time("matched_at"),
+    Column("ticker", Text),  # migration 0009
+)
+
+# Migration 0009: why a figure was not read, as the last fetch found it
+fundamental_gaps = Table(
+    "fundamental_gaps",
+    metadata,
+    Column("instrument_id", BigInteger, ForeignKey("instruments.id"), primary_key=True),
+    Column("source", Text, primary_key=True),
+    Column("concept", Text, primary_key=True),
+    Column("reason", Text, nullable=False),
+    _time("recorded_at"),
 )

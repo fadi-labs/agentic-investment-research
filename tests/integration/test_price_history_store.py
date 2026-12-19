@@ -185,7 +185,7 @@ def test_migration_0005_applies_on_slice_4_rows_and_sets_volume_adjusted(
 
     prepare_database(settings)
 
-    assert query(settings.name, "table alembic_version") == [("0008",)]
+    assert query(settings.name, "table alembic_version") == [("0009",)]
     assert query(
         settings.name,
         "select source, volume_adjusted, high, low, close, volume "

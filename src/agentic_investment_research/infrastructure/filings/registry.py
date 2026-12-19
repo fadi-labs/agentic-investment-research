@@ -10,7 +10,10 @@ from types import MappingProxyType
 
 from agentic_investment_research.application.filings import FilingsProvider
 from agentic_investment_research.application.settings_models import ProviderSettings
-from agentic_investment_research.infrastructure.filings.sec_edgar import SecEdgar
+from agentic_investment_research.infrastructure.filings.sec_edgar import (
+    NEEDS_CONTACT,
+    SecEdgar,
+)
 
 # The name that the providers that need a contact send in their User-Agent
 PRODUCT_NAME = "agentic-investment-research"  # not a setting: the app's name
@@ -20,6 +23,8 @@ PRODUCT_NAME = "agentic-investment-research"  # not a setting: the app's name
 class FilingsAdapter:
     bases: MappingProxyType[str, str]  # base address by area
     create: Callable[[ProviderSettings], FilingsProvider]
+    # Whether every request carries a contact, taken from the `<name>_contact` setting
+    needs_contact: bool = False
 
 
 # Provider facts, not settings
@@ -32,5 +37,6 @@ FILINGS_ADAPTERS: dict[str, FilingsAdapter] = {
             }
         ),
         SecEdgar,
+        needs_contact=NEEDS_CONTACT,
     ),
 }

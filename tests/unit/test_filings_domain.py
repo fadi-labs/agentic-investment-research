@@ -18,6 +18,7 @@ from agentic_investment_research.domain.filings import (
     change,
     clock_anomaly,
     cut_text,
+    fundamental_value,
     fundamentals_as_of,
     in_period,
     ratio,
@@ -225,6 +226,72 @@ def test_each_concept_and_period_is_read_on_its_own() -> None:
     found = fundamentals_as_of([revenue, income, other_year], FIRST_AT)
 
     assert set(found.values()) == {revenue, income, other_year}
+
+
+# fundamental_value: a figure, or why there is none (US4-AS2, US4-AS6, REQ-012)
+
+ANNUAL = PeriodType.ANNUAL
+YEAR_END = date(2025, 12, 31)
+
+
+def read(
+    rows: list[Fundamental],
+    recorded: FilingsReason | None = None,
+    *,
+    as_of: datetime = RESTATED_AT + timedelta(days=1),
+    concept: Concept = Concept.REVENUE,
+    end: date = YEAR_END,
+) -> Fundamental | Unavailable:
+    return fundamental_value(rows, recorded, concept, ANNUAL, end, as_of)
+
+
+def test_a_stored_figure_is_returned_as_the_row_of_the_as_of_read() -> None:
+    rows = restated_rows()
+
+    assert read(rows) == rows[1]
+    assert read(rows, as_of=RESTATED_AT - timedelta(seconds=1)) == rows[0]
+
+
+def test_a_figure_that_was_not_reported_reads_as_unavailable_with_the_recorded_reason() -> (
+    None
+):
+    assert read([], FilingsReason.NOT_REPORTED) == Unavailable(
+        FilingsReason.NOT_REPORTED
+    )
+    assert read([], FilingsReason.UNIT_MISMATCH) == Unavailable(
+        FilingsReason.UNIT_MISMATCH
+    )
+
+
+def test_the_stored_figure_wins_over_a_reason_recorded_by_a_later_fetch() -> None:
+    rows = restated_rows()
+
+    assert read(rows, FilingsReason.NOT_REPORTED) == rows[1]
+
+
+def test_a_figure_whose_filing_has_no_time_reads_as_no_acceptance_time() -> None:
+    unknown = fundamental("55", None, item="0000000001-26-000030")
+
+    assert read([unknown]) == Unavailable(FilingsReason.NO_ACCEPTANCE_TIME)
+    assert read([unknown], FilingsReason.NOT_REPORTED) == Unavailable(
+        FilingsReason.NO_ACCEPTANCE_TIME
+    )
+
+
+def test_a_period_with_no_figure_of_a_concept_that_has_others_is_not_reported() -> None:
+    other_year = fundamental("3", FIRST_AT, end=date(2024, 12, 31))
+
+    assert read([other_year]) == Unavailable(FilingsReason.NOT_REPORTED)
+
+
+def test_a_figure_published_after_the_time_is_not_reported_as_of_it() -> None:
+    assert read(restated_rows(), as_of=FIRST_AT - timedelta(days=1)) == Unavailable(
+        FilingsReason.NOT_REPORTED
+    )
+
+
+def test_a_concept_never_fetched_is_unavailable_with_no_reason_and_never_zero() -> None:
+    assert read([]) == Unavailable()
 
 
 # change and ratio (US4-AS4, REQ-014)

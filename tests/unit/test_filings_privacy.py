@@ -3,8 +3,17 @@
 
 import logging
 from datetime import date
+from typing import Any
 
+import httpx
 import pytest
+from opentelemetry import trace
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
+    InMemorySpanExporter,
+)
+from pydantic import SecretStr
 
 from agentic_investment_research.application.filings import FilingsConfig
 from agentic_investment_research.application.log_fields import (
@@ -12,7 +21,9 @@ from agentic_investment_research.application.log_fields import (
     Event,
     safe_fields,
 )
-from tests.filings_fakes import build
+from agentic_investment_research.application.settings_models import ProvidersSettings
+from agentic_investment_research.application.transport import TransportFailed
+from tests.filings_fakes import FakeFilingsStore, OverTheWire, build
 from tests.secrets import FAKE_SECRETS, assert_no_secret
 from tests.unit.test_filings_update import FIRST, LAST, US, replay
 
@@ -111,3 +122,126 @@ def test_an_error_names_no_private_value() -> None:
     assert_no_secret(str(failure.value), [CONTACT])
     for private in SEEN:
         assert private not in str(failure.value)
+
+
+# The contact, followed through a run on the real transport (T017, REQ-016, SC-006)
+
+
+@pytest.fixture
+def providers(documented: dict[str, dict[str, Any]]) -> ProvidersSettings:
+    return ProvidersSettings.model_validate(
+        {**documented["providers"], "sec_edgar_contact": CONTACT}
+    )
+
+
+@pytest.fixture
+def spans(monkeypatch: pytest.MonkeyPatch) -> InMemorySpanExporter:
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    monkeypatch.setattr(trace, "_TRACER_PROVIDER", provider)
+    return exporter
+
+
+def held(store: FakeFilingsStore) -> str:
+    """Every table row of the store, as text."""
+    return repr(vars(store))
+
+
+def shown(caplog: pytest.LogCaptureFixture, spans: InMemorySpanExporter) -> list[str]:
+    """Every log record and trace attribute that was captured, as text."""
+    found = []
+    for record in caplog.records:
+        found += [record.getMessage(), repr(vars(record))]
+    for span in spans.get_finished_spans():
+        found += [span.name, repr(dict(span.attributes or {}))]
+    return found
+
+
+def test_the_contact_goes_in_the_user_agent_of_every_request_and_in_nothing_else(
+    providers: ProvidersSettings,
+    caplog: pytest.LogCaptureFixture,
+    spans: InMemorySpanExporter,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    logging.getLogger().setLevel(logging.DEBUG)
+    wire = OverTheWire(replay("run-ok"), providers)
+    built = build(wire)
+
+    results = built.update.run([US], date(2026, 1, 1), LAST)
+
+    # The run is real: figures and filings were stored from the replay
+    assert len(built.store.items) == 6 and built.store.rows
+    # Where it must be: every request of the SEC carries it
+    assert len(wire.requests) > 6
+    for request in wire.requests:
+        assert CONTACT in request.headers["user-agent"]
+        assert CONTACT not in str(request.url)
+        assert request.content == b""
+    # Where it must not be
+    everything = [
+        repr(results),
+        held(built.store),
+        repr(built.update._config),  # noqa: SLF001 - what the use case holds
+        repr(wire.transport.__dict__.get("_client")),
+        *shown(caplog, spans),
+    ]
+    assert_no_secret("\n".join(everything), [CONTACT])
+
+
+def test_the_config_of_the_use_case_built_from_settings_holds_no_contact(
+    documented: dict[str, dict[str, Any]],
+) -> None:
+    from agentic_investment_research.application.filings import FilingsConfig
+    from tests.unit.test_composition import loaded
+
+    value = loaded(documented, "dev")
+    with_contact = value.settings.providers.model_copy(
+        update={"sec_edgar_contact": SecretStr(CONTACT)}
+    )
+    settings = value.settings.model_copy(update={"providers": with_contact})
+
+    config = FilingsConfig.from_settings(settings)
+
+    assert config.contacts == {"sec_edgar"}
+    assert_no_secret(repr(config), [CONTACT])
+    assert_no_secret(repr(with_contact), [CONTACT])  # masked wherever it is shown
+
+
+def test_a_failure_of_the_transport_names_no_contact_in_the_result_log_or_error(
+    providers: ProvidersSettings,
+    caplog: pytest.LogCaptureFixture,
+    spans: InMemorySpanExporter,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    logging.getLogger().setLevel(logging.DEBUG)
+
+    def broken(request: httpx.Request) -> httpx.Response:
+        # A library error whose text holds the headers, as some do
+        raise httpx.ConnectError(f"cannot reach {request.headers['user-agent']}")
+
+    wire = OverTheWire(replay("run-ok"), providers)
+    wire.transport._client = httpx.Client(  # noqa: SLF001 - swap the wire only
+        transport=httpx.MockTransport(broken), follow_redirects=False
+    )
+    built = build(wire)
+
+    results = built.update.run([US], date(2026, 1, 1), LAST)
+
+    assert all(r.state.value in {"failed", "not_fetched"} for r in results)
+    with pytest.raises(TransportFailed) as error:
+        wire.send(_any_request())
+    assert_no_secret(str(error.value) + repr(error.value), [CONTACT])
+    assert error.value.__cause__ is None
+    assert_no_secret(
+        "\n".join([repr(results), held(built.store), *shown(caplog, spans)]),
+        [CONTACT],
+    )
+
+
+def _any_request() -> Any:
+    from agentic_investment_research.application.transport import ProviderRequest
+
+    return ProviderRequest(
+        "sec_edgar", "GET", "/files/company_tickers.json", area="archives"
+    )

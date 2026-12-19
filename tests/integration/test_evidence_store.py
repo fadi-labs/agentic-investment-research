@@ -1,4 +1,4 @@
-"""Migration 0008 and the filings store on a real PostgreSQL (NFR-055, spec 024).
+"""Migrations 0008 and 0009 and the filings store on a real PostgreSQL (NFR-055, spec 024).
 
 Every company, ticker, accession number and figure is made up.
 """
@@ -26,6 +26,7 @@ from agentic_investment_research.domain.filings import (
     Fundamental,
     MatchBasis,
     PeriodType,
+    Unavailable,
 )
 from agentic_investment_research.domain.market_data import FetchState, Reason
 from agentic_investment_research.infrastructure.database.evidence import (
@@ -37,12 +38,22 @@ from agentic_investment_research.infrastructure.database.market_data import (
 from agentic_investment_research.infrastructure.database.startup import (
     prepare_database,
 )
+
+# Imported here, before the autouse fixture replaces the real HTTP transport
+from tests.filings_fakes import NOW as RUN_NOW
+from tests.filings_fakes import OverTheWire, build
 from tests.integration.test_instrument_store import add, instrument, refused
 from tests.integration.test_ledger import NOW, Query, connected, upgrade_to
 
 SOURCE = "sec_edgar"
 US_ISIN = "US0000000010"
-NEW_TABLES = ["company_directory", "company_matches", "evidence_items", "fundamentals"]
+NEW_TABLES = [
+    "company_directory",
+    "company_matches",
+    "evidence_items",
+    "fundamental_gaps",
+    "fundamentals",
+]
 COLUMNS = {
     "evidence_items": {
         "id",
@@ -94,6 +105,14 @@ COLUMNS = {
         "company_name",
         "basis",
         "matched_at",
+        "ticker",
+    },
+    "fundamental_gaps": {
+        "instrument_id",
+        "source",
+        "concept",
+        "reason",
+        "recorded_at",
     },
 }
 ACCEPTED = datetime(2026, 11, 3, 21, 30, tzinfo=UTC)
@@ -196,7 +215,7 @@ def test_migration_0008_applies_over_earlier_data(
 
     prepare_database(settings)
 
-    assert query(settings.name, "table alembic_version") == [("0008",)]
+    assert query(settings.name, "table alembic_version") == [("0009",)]
     tables = query(
         settings.name,
         "select tablename from pg_tables where schemaname = 'public' order by 1",
@@ -205,12 +224,37 @@ def test_migration_0008_applies_over_earlier_data(
     assert query(settings.name, "select count(*) from instruments") == [(1,)]
 
 
+def test_migration_0009_keeps_a_match_made_before_it_and_it_has_no_ticker(
+    settings: DatabaseSettings, query: Query
+) -> None:
+    query("postgres", f"create database {settings.name}")
+    upgrade_to(settings, "0008")
+    with connected(settings) as connection:
+        key = an_instrument(connection)
+        add(
+            connection,
+            "company_matches",
+            instrument_id=key,
+            source=SOURCE,
+            company_id="0000000001",
+            company_name="Alpha Corp",
+            basis="ticker",
+            matched_at=NOW,
+        )
+
+    prepare_database(settings)
+
+    found = PostgresFilingsStore(settings).match(key, SOURCE)
+    assert found is not None
+    assert (found.company_id, found.ticker) == ("0000000001", None)
+
+
 def test_a_second_run_of_the_migration_changes_nothing(
     migrated: DatabaseSettings, query: Query
 ) -> None:
     prepare_database(migrated)
 
-    assert query(migrated.name, "table alembic_version") == [("0008",)]
+    assert query(migrated.name, "table alembic_version") == [("0009",)]
 
 
 @pytest.mark.parametrize("table", sorted(COLUMNS))
@@ -584,6 +628,7 @@ def test_a_match_is_stored_and_replaced(
         company_name="Alpha Corp",
         basis=MatchBasis.TICKER,
         matched_at=NOW,
+        ticker="ALFA",
     )
     second = CompanyMatch(
         instrument_id=key,
@@ -592,6 +637,7 @@ def test_a_match_is_stored_and_replaced(
         company_name="Beta Corp",
         basis=MatchBasis.TICKER,
         matched_at=NOW + timedelta(days=9),
+        ticker="BETA",
     )
 
     assert store.match(key, SOURCE) is None
@@ -599,6 +645,99 @@ def test_a_match_is_stored_and_replaced(
     assert store.match(key, SOURCE) == first
     store.save_match(second)
     assert store.match(key, SOURCE) == second
+
+
+def test_the_reasons_of_the_last_fetch_are_stored_and_replaced_whole(
+    store: PostgresFilingsStore, migrated: DatabaseSettings
+) -> None:
+    with connected(migrated) as connection:
+        key = an_instrument(connection)
+    year = date(2025, 12, 31)
+
+    def read(concept: Concept) -> object:
+        return store.fundamental(key, concept, PeriodType.ANNUAL, year, NOW)
+
+    assert read(Concept.REVENUE) == Unavailable()  # never fetched: no reason known
+    store.save_unavailable(
+        key,
+        SOURCE,
+        {
+            Concept.REVENUE: FilingsReason.NOT_REPORTED,
+            Concept.TOTAL_ASSETS: FilingsReason.UNIT_MISMATCH,
+        },
+        NOW,
+    )
+
+    assert read(Concept.REVENUE) == Unavailable(FilingsReason.NOT_REPORTED)
+    assert read(Concept.TOTAL_ASSETS) == Unavailable(FilingsReason.UNIT_MISMATCH)
+    assert read(Concept.NET_INCOME) == Unavailable()
+
+    store.save_unavailable(
+        key, SOURCE, {Concept.REVENUE: FilingsReason.UNIT_MISMATCH}, NOW
+    )
+
+    assert read(Concept.REVENUE) == Unavailable(FilingsReason.UNIT_MISMATCH)
+    assert read(Concept.TOTAL_ASSETS) == Unavailable()  # the last fetch read it
+
+
+def test_a_stored_figure_reads_as_the_figure_and_a_missing_time_as_its_reason(
+    store: PostgresFilingsStore, migrated: DatabaseSettings
+) -> None:
+    with connected(migrated) as connection:
+        key = an_instrument(connection)
+    year = date(2025, 12, 31)
+    store.save_unavailable(
+        key, SOURCE, {Concept.REVENUE: FilingsReason.NOT_REPORTED}, NOW
+    )
+    store.add_fundamentals([fundamental(key)])
+
+    found = store.fundamental(key, Concept.REVENUE, PeriodType.ANNUAL, year, ACCEPTED)
+    before = store.fundamental(
+        key, Concept.REVENUE, PeriodType.ANNUAL, year, ACCEPTED - timedelta(days=1)
+    )
+
+    assert isinstance(found, Fundamental) and found.value == Decimal("1234.50")
+    assert before == Unavailable(FilingsReason.NOT_REPORTED)
+    store.add_fundamentals(
+        [
+            fundamental(
+                key,
+                concept=Concept.NET_INCOME,
+                provider_item_id="0000000001-26-000009",
+                published_at=None,
+                published_reason=FilingsReason.NO_ACCEPTANCE_TIME,
+            )
+        ]
+    )
+    unknown = store.fundamental(key, Concept.NET_INCOME, PeriodType.ANNUAL, year, NOW)
+    assert unknown == Unavailable(FilingsReason.NO_ACCEPTANCE_TIME)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"concept": "other"},
+        {"reason": "timeout"},  # a failure of a request is no reason for a figure
+        {"reason": None},
+        {"recorded_at": None},
+        {"source": None},
+    ],
+)
+def test_each_check_of_the_reasons_refuses_a_bad_row(
+    migrated: DatabaseSettings, bad: dict[str, Any]
+) -> None:
+    with connected(migrated) as connection:
+        key = an_instrument(connection)
+        row = {
+            "instrument_id": key,
+            "source": SOURCE,
+            "concept": "revenue",
+            "reason": "not_reported",
+            "recorded_at": NOW,
+            **bad,
+        }
+        with pytest.raises((errors.CheckViolation, errors.NotNullViolation)):
+            add(connection, "fundamental_gaps", **row)
 
 
 def test_attempts_of_sections_are_stored_and_kept_from_the_price_reader(
@@ -671,7 +810,6 @@ def test_a_run_stores_filings_and_figures_and_a_second_run_adds_nothing(
     from datetime import date as day
 
     from agentic_investment_research.application.filings import FilingsInstrument
-    from tests.filings_fakes import build
     from tests.unit.test_filings_update import replay
 
     with connected(migrated) as connection:
@@ -707,3 +845,108 @@ def test_a_run_stores_filings_and_figures_and_a_second_run_adds_nothing(
             " (select count(*) from fundamentals)"
         ).fetchone()
     assert after == (counts[0], counts[1])
+
+
+def test_a_run_records_why_a_figure_is_missing_and_a_read_gives_it_back(
+    migrated: DatabaseSettings,
+) -> None:
+    from datetime import date as day
+
+    from agentic_investment_research.application.filings import FilingsInstrument
+    from tests.unit.test_filings_update import replay
+
+    with connected(migrated) as connection:
+        key = an_instrument(connection)
+    listing = FilingsInstrument(id=key, isin=US_ISIN, market="XNAS", ticker="NWND")
+    store = PostgresFilingsStore(migrated)
+
+    build(replay("run-empty"), store=store).update.run(  # type: ignore[arg-type]
+        [listing], day(2026, 1, 1), day(2026, 6, 30)
+    )
+
+    for concept in Concept:
+        read = store.fundamental(
+            key, concept, PeriodType.ANNUAL, date(2025, 12, 31), NOW
+        )
+        assert read == Unavailable(FilingsReason.NOT_REPORTED), concept
+
+
+def test_a_changed_ticker_makes_the_match_again_on_the_real_store(
+    migrated: DatabaseSettings,
+) -> None:
+    from agentic_investment_research.application.filings import FilingsInstrument
+    from tests.unit.test_filings_update import matching
+
+    with connected(migrated) as connection:
+        key = an_instrument(connection)
+    store = PostgresFilingsStore(migrated)
+    store.replace_directory(
+        SOURCE,
+        [
+            DirectoryEntry("NWND", "0001234567", "Northwind Synthetic Corp"),
+            DirectoryEntry("ALFA", "0000000002", "Alfa Synthetic Corp"),
+        ],
+        RUN_NOW,
+    )
+    old = FilingsInstrument(id=key, isin=US_ISIN, market="XNAS", ticker="NWND")
+    new = FilingsInstrument(id=key, isin=US_ISIN, market="XNAS", ticker="ALFA")
+
+    build(matching(), store=store).update.run([old])  # type: ignore[arg-type]
+    first = store.match(key, SOURCE)
+    build(matching(), store=store).update.run([new])  # type: ignore[arg-type]
+    second = store.match(key, SOURCE)
+
+    assert first is not None and second is not None
+    assert (first.company_id, first.ticker) == ("0001234567", "NWND")
+    assert (second.company_id, second.ticker) == ("0000000002", "ALFA")
+
+
+def test_no_table_row_holds_the_contact_after_a_run_on_the_real_transport(
+    migrated: DatabaseSettings,
+) -> None:
+    from datetime import date as day
+
+    from pydantic import SecretStr
+
+    from agentic_investment_research.application.filings import FilingsInstrument
+    from agentic_investment_research.application.settings_models import (
+        ProviderSettings,
+        ProvidersSettings,
+        RateLimit,
+    )
+    from tests.secrets import FAKE_SECRETS, assert_no_secret
+    from tests.unit.test_filings_update import replay
+
+    contact = FAKE_SECRETS["AIR_PROVIDERS__SEC_EDGAR_CONTACT"]
+    providers = ProvidersSettings.model_construct(
+        sec_edgar=ProviderSettings(
+            rate_limit=RateLimit(requests=5, per="second"),
+            timeout_seconds=15,
+            max_retries=3,
+        ),
+        sec_edgar_contact=SecretStr(contact),
+    )
+    with connected(migrated) as connection:
+        key = an_instrument(connection)
+    listing = FilingsInstrument(id=key, isin=US_ISIN, market="XNAS", ticker="NWND")
+    wire = OverTheWire(replay("run-ok"), providers)
+
+    results = build(wire, store=PostgresFilingsStore(migrated)).update.run(  # type: ignore[arg-type]
+        [listing], day(2026, 1, 1), day(2026, 6, 30)
+    )
+
+    assert wire.requests, results
+    assert all(contact in r.headers["user-agent"] for r in wire.requests)
+    with connected(migrated) as connection:
+        tables = [
+            name
+            for (name,) in connection.execute(
+                "select tablename from pg_tables where schemaname = 'public'"
+            ).fetchall()
+        ]
+        rows = [
+            connection.execute(f"select t::text from {name} t").fetchall()  # noqa: S608
+            for name in tables
+        ]
+    assert any(rows)
+    assert_no_secret(repr(rows), [contact])

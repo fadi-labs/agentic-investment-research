@@ -675,6 +675,13 @@ class ProvidersSettings(SettingsModel):
     # Spec 024: the contact that the SEC requires in the User-Agent of every request
     sec_edgar_contact: EnvironmentOnly = None
 
+    def contact_of(self, provider: str) -> str | None:
+        """The contact of a provider that needs one, from its `<name>_contact` setting:
+        the text without surrounding space, or none if it is unset or blank."""
+        secret = getattr(self, f"{provider}_contact", None)
+        text = None if secret is None else secret.get_secret_value().strip()
+        return text or None
+
 
 class TokenPrices(SettingsModel):
     input: Money

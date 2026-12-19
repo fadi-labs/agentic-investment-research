@@ -32,8 +32,10 @@ from agentic_investment_research.domain.filings import (
     Concept,
     EvidenceItem,
     FilingsReason,
+    Fundamental,
     MatchBasis,
     PeriodType,
+    Unavailable,
 )
 from agentic_investment_research.domain.market_data import FetchState, Reason
 from agentic_investment_research.infrastructure.clock import FrozenClock
@@ -86,7 +88,9 @@ def match_of(
     return section(results, number, Section.MATCH)
 
 
-def found_match(number: int = 1, at: object = NOW) -> CompanyMatch:
+def found_match(
+    number: int = 1, at: object = NOW, ticker: str | None = "NWND"
+) -> CompanyMatch:
     return CompanyMatch(
         instrument_id=number,
         source=SOURCE,
@@ -94,6 +98,7 @@ def found_match(number: int = 1, at: object = NOW) -> CompanyMatch:
         company_name="Northwind Synthetic Corp",
         basis=MatchBasis.TICKER,
         matched_at=at,  # type: ignore[arg-type]
+        ticker=ticker,
     )
 
 
@@ -210,6 +215,48 @@ def test_a_stored_match_inside_the_ttl_is_used_and_nothing_is_requested() -> Non
     assert found.state is FetchState.UNCHANGED
     assert built.transport.directory_requests == 0
     assert built.store.directory(SOURCE) is None
+
+
+def test_a_stored_match_of_another_ticker_is_replaced_even_inside_the_ttl() -> None:
+    store = FakeFilingsStore()
+    store.save_match(found_match(at=NOW - timedelta(days=1), ticker="OLDT"))
+    store.replace_directory(
+        SOURCE,
+        [DirectoryEntry("NWND", "0009999999", "Renamed Synthetic Corp")],
+        NOW - timedelta(days=1),
+    )
+    built = build(matching(), store=store)
+
+    results = built.update.run([US])
+
+    assert match_of(results).state is FetchState.FETCHED
+    stored = built.store.match(1, SOURCE)
+    assert stored is not None
+    assert (stored.company_id, stored.ticker, stored.matched_at) == (
+        "0009999999",
+        "NWND",
+        NOW,
+    )
+
+
+def test_a_stored_match_with_no_recorded_ticker_is_made_again() -> None:
+    store = FakeFilingsStore()
+    store.save_match(found_match(at=NOW - timedelta(days=1), ticker=None))
+    built = build(matching(), store=store)
+
+    built.update.run([US])
+
+    stored = built.store.match(1, SOURCE)
+    assert stored is not None and stored.ticker == "NWND"
+
+
+def test_a_found_match_keeps_the_ticker_it_was_made_with() -> None:
+    built = build(matching())
+
+    built.update.run([US])
+
+    stored = built.store.match(1, SOURCE)
+    assert stored is not None and stored.ticker == "NWND"
 
 
 def test_a_stored_match_outside_the_ttl_is_made_again_from_the_stored_list() -> None:
@@ -785,6 +832,68 @@ def test_a_figure_that_is_not_reported_has_no_row_and_the_result_says_why() -> N
     assert clean.store.rows == {}
     assert result.state is FetchState.UNCHANGED
     assert result.unavailable == {c: FilingsReason.NOT_REPORTED for c in Concept}
+
+
+YEAR_END = date(2025, 12, 31)
+LATER = datetime(2026, 12, 12, tzinfo=UTC)
+
+
+def test_a_figure_that_is_not_reported_reads_as_unavailable_with_its_reason_after_a_run() -> (
+    None
+):
+    built = build(replay("run-empty"))
+    run_all(built)
+
+    for concept in Concept:
+        read = built.store.fundamental(1, concept, PeriodType.ANNUAL, YEAR_END, LATER)
+        assert read == Unavailable(FilingsReason.NOT_REPORTED), concept
+
+
+def test_a_figure_in_another_unit_reads_as_unit_mismatch_after_a_run() -> None:
+    path = "/api/xbrl/companyfacts/CIK0001234567.json"
+    wrong = recorded_body("facts-wrong-unit", "facts.json")
+    built = build(Flaky(replay("run-ok"), {path: [ok(wrong)]}))
+    run_all(built)
+
+    mismatched = [
+        c
+        for c in Concept
+        if built.store.fundamental(1, c, PeriodType.ANNUAL, YEAR_END, LATER)
+        == Unavailable(FilingsReason.UNIT_MISMATCH)
+    ]
+
+    assert set(mismatched) >= {Concept.TOTAL_ASSETS, Concept.DILUTED_EPS}
+    revenue = built.store.fundamental(
+        1, Concept.REVENUE, PeriodType.ANNUAL, YEAR_END, LATER
+    )
+    assert isinstance(revenue, Fundamental)  # a figure that was read is a figure
+
+
+def test_a_later_fetch_that_reads_the_figure_replaces_the_recorded_reason() -> None:
+    store = FakeFilingsStore()
+    run_all(build(replay("run-empty"), store=store))
+    run_all(build(replay("run-ok"), store=store))
+
+    read = store.fundamental(1, Concept.REVENUE, PeriodType.ANNUAL, YEAR_END, LATER)
+
+    assert isinstance(read, Fundamental)
+    assert store.unavailable_of(1, SOURCE).get(Concept.REVENUE) is None
+
+
+def test_a_failed_facts_section_keeps_the_reasons_of_the_last_fetch() -> None:
+    store = FakeFilingsStore()
+    run_all(build(replay("run-empty"), store=store))
+    path = "/api/xbrl/companyfacts/CIK0001234567.json"
+    run_all(build(Flaky(replay("run-empty"), {path: [status(500)] * 4}), store=store))
+
+    read = store.fundamental(1, Concept.REVENUE, PeriodType.ANNUAL, YEAR_END, LATER)
+
+    assert read == Unavailable(FilingsReason.NOT_REPORTED)
+
+
+def recorded_body(scenario: str, name: str) -> str:
+    recorded = json.loads((PROVIDERS / SOURCE / scenario / name).read_text("utf-8"))
+    return str(recorded["responses"][0]["body"])
 
 
 def test_a_ratio_or_change_is_in_no_stored_row() -> None:

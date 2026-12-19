@@ -6,8 +6,10 @@ They keep what they were asked. Nothing here sleeps or reads the network.
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
+
+import httpx
 
 from agentic_investment_research.application.filings import (
     CompanyDirectory,
@@ -27,20 +29,28 @@ from agentic_investment_research.application.filings_update import FilingsUpdate
 from agentic_investment_research.application.market_data import ProviderRules
 from agentic_investment_research.application.settings_models import (
     ProviderSettings,
+    ProvidersSettings,
     RateLimit,
 )
 from agentic_investment_research.application.transport import ProviderRequest, Response
 from agentic_investment_research.domain.filings import (
     CompanyMatch,
+    Concept,
     EvidenceItem,
     Filing,
     FilingsReason,
     Fundamental,
     FundamentalKey,
+    FundamentalValue,
+    PeriodType,
+    fundamental_value,
     fundamentals_as_of,
 )
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.filings.sec_edgar import SecEdgar
+from agentic_investment_research.infrastructure.market_data.http import (
+    HttpProviderTransport,
+)
 from agentic_investment_research.infrastructure.replay import ReplayProviderTransport
 from tests.market_data_contract import PROVIDERS
 from tests.market_data_fakes import FakeBudget, RecordingSleeper
@@ -56,6 +66,7 @@ class FakeFilingsStore:
         self.items: dict[tuple[int, str, str], EvidenceItem] = {}
         self.rows: dict[tuple[int, str, str, str, object, str], Fundamental] = {}
         self.attempts: list[SectionAttempt] = []
+        self.gaps: dict[tuple[int, str], dict[Concept, FilingsReason]] = {}
         self.fail_on_add_directory = False
 
     def directory(self, source: str) -> CompanyDirectory | None:
@@ -113,6 +124,45 @@ class FakeFilingsStore:
     ) -> dict[FundamentalKey, Fundamental]:
         mine = [r for r in self.rows.values() if r.instrument_id == instrument_id]
         return fundamentals_as_of(mine, as_of)
+
+    def save_unavailable(
+        self,
+        instrument_id: int,
+        source: str,
+        reasons: Mapping[Concept, FilingsReason],
+        recorded_at: datetime,
+    ) -> None:
+        self.gaps[(instrument_id, source)] = dict(reasons)
+
+    def unavailable_of(
+        self, instrument_id: int, source: str
+    ) -> dict[Concept, FilingsReason]:
+        return dict(self.gaps.get((instrument_id, source), {}))
+
+    def fundamental(
+        self,
+        instrument_id: int,
+        concept: Concept,
+        period_type: PeriodType,
+        period_end: date,
+        as_of: datetime,
+    ) -> FundamentalValue:
+        mine = [r for r in self.rows.values() if r.instrument_id == instrument_id]
+        recorded = {
+            reason
+            for (key, _), gaps in self.gaps.items()
+            if key == instrument_id
+            for found, reason in gaps.items()
+            if found is concept
+        }
+        return fundamental_value(
+            mine,
+            next(iter(recorded)) if recorded else None,
+            concept,
+            period_type,
+            period_end,
+            as_of,
+        )
 
     def save_attempt(self, attempt: SectionAttempt) -> None:
         self.attempts.append(attempt)
@@ -247,7 +297,7 @@ def config(
                 has_key=True,
             )
         },
-        has_contact=has_contact,
+        contacts=frozenset({provider}) if has_contact else frozenset(),
         text_limit_chars=text_limit_chars,
         lookback_days=lookback_days,
         reference_data_days=reference_data_days,
@@ -357,3 +407,35 @@ class MatchOnly:
     @property
     def directory_requests(self) -> int:
         return sum(r.path == "/files/company_tickers.json" for r in self.sent)
+
+
+class OverTheWire:
+    """The real `HttpProviderTransport` over an `httpx` mock that answers from a replay.
+
+    Each request is kept as the library saw it, with its headers, so that a test can
+    show where a contact is sent and that it is nowhere else. A path that the replay
+    does not hold, or any exception the replay gives, reaches the transport as it would
+    from a server."""
+
+    def __init__(self, replay: ReplayProviderTransport, providers: ProvidersSettings):
+        self.requests: list[httpx.Request] = []
+        self._replay = replay
+        self.transport = HttpProviderTransport(
+            providers, httpx.MockTransport(self._answer)
+        )
+
+    def _answer(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        answer = self._replay.send(
+            ProviderRequest("sec_edgar", "GET", request.url.path)
+        )
+        return httpx.Response(
+            answer.status, headers=dict(answer.headers), content=answer.body.encode()
+        )
+
+    def send(self, request: ProviderRequest) -> Response:
+        return self.transport.send(request)
+
+    @property
+    def received(self) -> tuple[ProviderRequest, ...]:
+        return self._replay.received

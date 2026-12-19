@@ -5,6 +5,7 @@ holds an address or a key, and the library's own loggers, which write the full a
 at INFO, are turned down (research R2).
 """
 
+import hashlib
 import logging
 
 import httpx
@@ -31,7 +32,9 @@ _BASES: dict[str, str] = {
 }
 # Providers with more than one address, and the ones that need a contact in every request
 _AREA_BASES = {name: adapter.bases for name, adapter in FILINGS_ADAPTERS.items()}
-_NEEDS_CONTACT = frozenset(FILINGS_ADAPTERS)
+_NEEDS_CONTACT = frozenset(
+    name for name, adapter in FILINGS_ADAPTERS.items() if adapter.needs_contact
+)
 _KEY_PARAMETERS: dict[str, str] = {
     name: adapter.key_parameter for name, adapter in PRICE_ADAPTERS.items()
 }
@@ -57,7 +60,7 @@ class HttpProviderTransport:
         base = self._base(request)
         headers: dict[str, str] = {}
         if name in _NEEDS_CONTACT:
-            contact = self._contact()
+            contact = self._providers.contact_of(name)
             if contact is None:
                 # Nothing is sent without it. The message names no contact
                 raise TransportFailed(f"{name} has no contact")
@@ -85,6 +88,7 @@ class HttpProviderTransport:
             status=response.status_code,
             headers={k.lower(): v for k, v in response.headers.items()},
             body=response.text,
+            raw_sha256=hashlib.sha256(response.content).hexdigest(),
         )
 
     def _base(self, request: ProviderRequest) -> str:
@@ -97,11 +101,6 @@ class HttpProviderTransport:
         if base is None:
             raise ValueError(f"no address for provider {name}")
         return base
-
-    def _contact(self) -> str | None:
-        secret = self._providers.sec_edgar_contact
-        text = None if secret is None else secret.get_secret_value().strip()
-        return text or None
 
     def _key(self, name: str) -> str | None:
         if name not in _KEY_PARAMETERS:

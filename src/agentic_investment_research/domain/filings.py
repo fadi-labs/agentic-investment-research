@@ -73,6 +73,9 @@ class CompanyMatch:
     basis: MatchBasis | None = None
     matched_at: datetime | None = None
     reason: FilingsReason | None = None
+    # The ticker the instrument had when it was matched, as the app held it. A match made
+    # for another ticker is made again; none (matches stored before this was kept) too
+    ticker: str | None = None
 
     def __post_init__(self) -> None:
         found = self.company_id is not None
@@ -227,6 +230,36 @@ def fundamentals_as_of(
         if best is None or _rank(row) > _rank(best):
             found[key] = row
     return found
+
+
+def fundamental_value(
+    rows: Iterable[Fundamental],
+    recorded: FilingsReason | None,
+    concept: Concept,
+    period_type: PeriodType,
+    period_end: date,
+    as_of: datetime,
+) -> FundamentalValue:
+    """One figure as a read gives it: the row of the as-of read, or `Unavailable` with
+    why (REQ-012). `rows` are every stored row of the concept of the company, whether
+    or not it can be read as of the time, and `recorded` is the reason the last fetch
+    gave for the concept, if it found no figure. Never a zero or an estimate."""
+    mine = [row for row in rows if row.concept is concept]
+    found = fundamentals_as_of(mine, as_of).get((concept, period_type, period_end))
+    if found is not None:
+        return found
+    if any(
+        row.period_type is period_type
+        and row.period_end == period_end
+        and row.published_at is None
+        for row in mine
+    ):
+        return Unavailable(FilingsReason.NO_ACCEPTANCE_TIME)
+    if recorded is not None:
+        return Unavailable(recorded)
+    if mine:
+        return Unavailable(FilingsReason.NOT_REPORTED)
+    return Unavailable()
 
 
 def _rank(row: Fundamental) -> tuple[datetime, datetime]:

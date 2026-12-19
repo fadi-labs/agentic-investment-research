@@ -399,10 +399,10 @@ def check_sec(
             if document is not None:
                 parsed = adapter.parse_document(document, text_limit)
                 result.document_parsed = parsed.text is not None
-                result.document_size = parsed.original_size
-                result.text_length = (
-                    len(parsed.text) if parsed.text is not None else None
-                )
+                # Two sizes: the document as the transport gave it, in characters, and
+                # its plain text before the limit cuts it. Never the same by design
+                result.document_size = len(document.body)
+                result.text_length = parsed.original_size
     answer = send(adapter.facts(company))
     if answer is not None:
         facts = adapter.parse_facts(answer, company, {}, types)
@@ -446,8 +446,16 @@ def sec_markdown(result: SecResult, day: date) -> str:
         f"- Filings of the last {SEC_WINDOW_DAYS} days: {result.filings}"
         + (f", oldest {result.oldest_filing}" if result.oldest_filing else ""),
         f"- Main document: {yes(result.document_parsed)}"
-        + (f", {result.document_size} characters" if result.document_size else "")
-        + (f", plain text {result.text_length}" if result.text_length else ""),
+        + (
+            f", document {result.document_size} characters as received"
+            if result.document_size is not None
+            else ""
+        )
+        + (
+            f", plain text {result.text_length} characters"
+            if result.text_length is not None
+            else ""
+        ),
         f"- Company facts: {yes(result.facts_parsed)}, {result.figures} figures"
         + (f", oldest {result.oldest_fact}" if result.oldest_fact else ""),
         f"- Request rate used: {result.rate}",

@@ -100,7 +100,7 @@ from agentic_investment_research.infrastructure.settings.yaml_values import pars
 from agentic_investment_research.infrastructure.telemetry import logs
 from agentic_investment_research.interfaces import composition
 from agentic_investment_research.interfaces.cli.main import main
-from tests.secrets import ENDPOINT, assert_no_secret
+from tests.secrets import ENDPOINT, FAKE_SECRETS, assert_no_secret
 from tests.unit.conftest import VALID_ACCOUNT_INLINE
 
 DEFAULTS = """\
@@ -552,6 +552,26 @@ def test_config_show_prints_valid_one_account_settings(
         "password",
     ):
         assert f"\n  {name}: null\n" in output
+
+
+def test_config_show_has_no_sec_contact_and_its_hash_does_not_change(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    contact = FAKE_SECRETS["AIR_PROVIDERS__SEC_EDGAR_CONTACT"]
+    assert run(monkeypatch, "config", "show") == 0
+    without = capsys.readouterr().out
+    monkeypatch.setenv("AIR_PROVIDERS__SEC_EDGAR_CONTACT", contact)
+
+    assert run(monkeypatch, "config", "show") == 0
+
+    shown = capsys.readouterr().out
+    assert_no_secret(shown, [contact])
+    assert "\n  sec_edgar_contact: '********'\n" in shown
+    # A contact is not a setting of the run, so it is not in the hash
+    hashed = "# settings hash: "
+    assert [x for x in shown.splitlines() if x.startswith(hashed)] == [
+        x for x in without.splitlines() if x.startswith(hashed)
+    ]
 
 
 def test_config_show_lists_the_instrument_overrides(

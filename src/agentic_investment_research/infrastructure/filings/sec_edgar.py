@@ -41,6 +41,7 @@ from agentic_investment_research.domain.market_data import Reason
 from agentic_investment_research.infrastructure.filings.plain_text import to_plain_text
 
 NAME = "sec_edgar"
+NEEDS_CONTACT = True  # not a setting: the SEC wants a contact in every request
 # The two hosts of the SEC: the real transport maps an area to a base address
 ARCHIVES = "archives"  # not a setting: www.sec.gov, the list of companies and documents
 DATA = "data"  # not a setting: data.sec.gov, the submissions and the company facts
@@ -126,7 +127,7 @@ class SecEdgar:
             name=NAME,
             regions=frozenset({"us"}),  # not a setting: the region it serves
             isin_prefixes=("US",),  # not a setting: the SEC lists US companies only
-            needs_contact=True,
+            needs_contact=NEEDS_CONTACT,
             rate_limit=settings.rate_limit,
             types_setting="rules.filing_types_us",
         )
@@ -337,8 +338,13 @@ class SecEdgar:
         )
 
     def parse_document(self, response: Response, limit: int) -> DocumentResult:
-        # The hash comes first and covers the body as received, whatever the limit
-        digest = hashlib.sha256(response.body.encode("utf-8")).hexdigest()
+        # The hash comes first and covers the body as received, whatever the limit. The
+        # transport hashes the bytes it received; a response without them (a replay)
+        # has only the decoded text, which is hashed as UTF-8
+        digest = (
+            response.raw_sha256
+            or hashlib.sha256(response.body.encode("utf-8")).hexdigest()
+        )
         kind = response.headers.get("content-type", "text/plain").lower()
         text = to_plain_text(response.body) if _is_text(kind) else ""
         if not text:
@@ -489,6 +495,7 @@ def _fact(
         or value is None
         or not isinstance(accession, str)
         or not _ACCESSION.fullmatch(accession)
+        or not isinstance(form, str)
         or form not in allowed
         or not isinstance(fp, str)
         or ("start" in entry and start is None)
@@ -512,7 +519,7 @@ def _fact(
         if isinstance(fiscal_year, int) and not isinstance(fiscal_year, bool)
         else None
     )
-    return _Fact(period, start, end, value, accession, year, fp, str(form), filed)
+    return _Fact(period, start, end, value, accession, year, fp, form, filed)
 
 
 def _period_of_filing(fp: str) -> PeriodType | None:

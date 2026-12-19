@@ -79,7 +79,19 @@ Pure functions (test-first):
 
 - **Unique**: `(instrument_id, concept, period_type, period_end, provider_item_id)`; a restatement carries a later `provider_item_id`, so it is a new row. An unchanged repeat of a value in a later filing is not stored (research R5).
 - **Append-only** like `evidence_items`. **Index**: `(instrument_id, concept, period_end, published_at)`.
-- A figure that is unavailable is **not stored**: `unavailable` is what a read returns for a concept and period that has no row, with the reason the last fetch recorded. The reason for a concept whose tag was reported in another unit is kept with the fetch result, not as a row (a row needs a value).
+- A figure that is unavailable is **not stored**: `unavailable` is what a read returns for a concept and period that has no row, with the reason the last fetch recorded. The reason for a concept that has no row (`not_reported`, or `unit_mismatch` for a tag reported in another unit) is kept in `fundamental_gaps` (below), because a row needs a value. `FilingsStore.fundamental(...)` returns the row of the as-of read, else `Unavailable` with `no_acceptance_time` (a row exists but its filing has no time), else the reason recorded in `fundamental_gaps`, else `not_reported` (the concept has rows, none for that period), else `Unavailable` with no reason (never fetched). One rule: `domain.filings.fundamental_value`.
+
+## `fundamental_gaps` (migration 0009)
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `instrument_id` | `bigint` references `instruments(id)` | Primary key with `source` and `concept` |
+| `source` | `text` | |
+| `concept` | `text` | One of the nine concepts |
+| `reason` | `text` not null | `not_reported` or `unit_mismatch` |
+| `recorded_at` | `timestamptz` not null | |
+
+The state of the last successful facts fetch of a company: replaced whole per `(instrument_id, source)` by the next one, so a concept that is read later loses its reason. A failed facts section changes nothing. Not evidence and not append-only, like `fetch_attempts`.
 
 ## `company_directory`
 
@@ -103,6 +115,7 @@ Replaced as a whole per source inside one transaction. Public data; no instrumen
 | `company_name` | `text` not null | |
 | `basis` | `text` not null | `ticker` |
 | `matched_at` | `timestamptz` not null | The TTL starts here |
+| `ticker` | `text` | The ticker the instrument had when matched (migration 0009), as the app held it. A stored match whose ticker differs from the instrument's, or has none (made before 0009), is made again |
 
 Upserted when the match is made again after the TTL or its ticker changes (the stored `basis` and company are replaced).
 

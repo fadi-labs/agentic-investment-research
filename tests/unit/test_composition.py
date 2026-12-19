@@ -234,13 +234,31 @@ def test_the_contact_is_only_whether_it_is_set(documented: Values) -> None:
     from agentic_investment_research.application.filings import FilingsConfig
 
     value = loaded(documented, "dev")
-    assert FilingsConfig.from_settings(value.settings).has_contact is False
+    assert FilingsConfig.from_settings(value.settings).contacts == frozenset()
     providers = value.settings.providers.model_copy(
         update={"sec_edgar_contact": SecretStr("someone@example.invalid")}
     )
     settings = value.settings.model_copy(update={"providers": providers})
 
-    assert FilingsConfig.from_settings(settings).has_contact is True
+    assert FilingsConfig.from_settings(settings).contacts == {"sec_edgar"}
+
+
+def test_a_blank_contact_is_no_contact_and_the_lookup_is_by_provider_name(
+    documented: Values,
+) -> None:
+    from agentic_investment_research.application.filings import FilingsConfig
+
+    value = loaded(documented, "dev")
+    providers = value.settings.providers.model_copy(
+        update={"sec_edgar_contact": SecretStr("   ")}
+    )
+    settings = value.settings.model_copy(update={"providers": providers})
+
+    assert providers.contact_of("sec_edgar") is None
+    assert providers.contact_of("finnhub") is None  # no such contact setting
+    assert FilingsConfig.from_settings(settings).contacts == frozenset()
+    padded = providers.model_copy(update={"sec_edgar_contact": SecretStr(" a@b.test ")})
+    assert padded.contact_of("sec_edgar") == "a@b.test"
 
 
 def test_a_region_with_no_adapter_is_refused_with_the_setting_name(

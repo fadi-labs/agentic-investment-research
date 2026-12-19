@@ -23,6 +23,7 @@ from agentic_investment_research.domain.filings import (
     FilingsReason,
     Fundamental,
     FundamentalKey,
+    FundamentalValue,
     MatchBasis,
     PeriodType,
 )
@@ -267,6 +268,30 @@ class FilingsStore(Protocol):
         `as_of` (ADR-0013)."""
         ...
 
+    def save_unavailable(
+        self,
+        instrument_id: int,
+        source: str,
+        reasons: Mapping[Concept, FilingsReason],
+        recorded_at: datetime,
+    ) -> None:
+        """Record why each concept had no figure in the last fetch of the company, in
+        place of what the earlier fetch recorded. A concept not in `reasons` had a
+        figure, so it has no reason."""
+        ...
+
+    def fundamental(
+        self,
+        instrument_id: int,
+        concept: Concept,
+        period_type: PeriodType,
+        period_end: date,
+        as_of: datetime,
+    ) -> FundamentalValue:
+        """One figure as of the time, or `Unavailable` with the reason the last fetch
+        recorded (REQ-012). Never a zero."""
+        ...
+
     def save_attempt(self, attempt: SectionAttempt) -> None: ...
 
 
@@ -277,7 +302,7 @@ class FilingsConfig:
     providers: Mapping[str, str]  # region to provider name
     types: Mapping[str, tuple[str, ...]]  # region to the filing types
     rules: Mapping[str, ProviderRules]  # provider name to its limit, timeout, retries
-    has_contact: bool
+    contacts: frozenset[str]  # the providers whose contact is set
     text_limit_chars: int
     lookback_days: int
     reference_data_days: int
@@ -302,7 +327,9 @@ class FilingsConfig:
                 for region in chosen
             },
             rules=rules,
-            has_contact=providers.sec_edgar_contact is not None,
+            contacts=frozenset(
+                name for name in chosen.values() if providers.contact_of(name)
+            ),
             text_limit_chars=settings.evidence.text_limit_chars,
             lookback_days=settings.evidence.lookback_days,
             reference_data_days=providers.cache_ttl.reference_data_days,

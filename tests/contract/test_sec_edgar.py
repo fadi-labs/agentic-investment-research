@@ -643,6 +643,23 @@ def test_the_hash_is_the_same_for_two_limits_and_covers_the_document_as_received
     assert small.text != large.text
 
 
+def test_the_hash_is_the_one_of_the_transport_when_it_gives_the_bytes_as_received() -> (
+    None
+):
+    received = hashlib.sha256(b"\xff bytes as sent \xfe").hexdigest()
+    response = Response(
+        200, {"content-type": "text/html"}, "<p>text</p>", raw_sha256=received
+    )
+
+    assert sec.parse_document(response, 100).content_hash == received
+
+
+def test_without_the_bytes_the_hash_is_of_the_text_as_received() -> None:
+    response = Response(200, {"content-type": "text/html"}, "<p>text</p>")
+
+    assert sec.parse_document(response, 100).content_hash == sha256("<p>text</p>")
+
+
 def recorded_body(scenario: str) -> str:
     transport = replay(ADAPTER, scenario)
     request = sec.document(COMPANY, FILING)
@@ -1188,6 +1205,169 @@ def test_an_entry_of_the_wrong_type_is_skipped_never_the_whole_answer() -> None:
 
     assert [f.value for f in result.facts] == [Decimal("3")]
     assert result.reason is None
+
+
+def _good_fact() -> dict[str, object]:
+    return {
+        "end": "2025-12-31",
+        "val": 3,
+        "accn": "0001234567-26-000010",
+        "fy": 2025,
+        "fp": "FY",
+        "form": "10-K",
+        "filed": "2026-02-20",
+    }
+
+
+_WRONG_TYPES: tuple[object, ...] = (["10-K"], {"a": 1}, 7, None, True, 1.5)
+
+
+def _facts_of(*entries: object) -> FactsResult:
+    body = {"facts": {"us-gaap": {"Liabilities": {"units": {"USD": list(entries)}}}}}
+    return sec.parse_facts(
+        Response(200, {}, json.dumps(body)), COMPANY, ACCEPTED, TYPES
+    )
+
+
+@pytest.mark.parametrize("field", ["form", "fp", "accn", "end", "filed", "start"])
+@pytest.mark.parametrize("wrong", _WRONG_TYPES, ids=repr)
+def test_a_field_of_the_wrong_type_skips_only_its_entry_and_never_raises(
+    field: str, wrong: object
+) -> None:
+    bad = {**_good_fact(), field: wrong, "accn": "0001234567-26-000011"}
+    if field == "accn":
+        bad["accn"] = wrong
+
+    result = _facts_of(bad, _good_fact())
+
+    assert result.reason is None
+    assert [f.provider_item_id for f in result.facts] == ["0001234567-26-000010"]
+
+
+@pytest.mark.parametrize("wrong", [["5"], {"a": 1}, None, True, "5"], ids=repr)
+def test_a_value_that_is_not_a_number_skips_only_its_entry(wrong: object) -> None:
+    bad = {**_good_fact(), "val": wrong, "accn": "0001234567-26-000011"}
+
+    result = _facts_of(bad, _good_fact())
+
+    assert [f.provider_item_id for f in result.facts] == ["0001234567-26-000010"]
+
+
+@pytest.mark.parametrize(
+    "wrong", ["2025", ["2025"], {"a": 1}, None, True, 1.5], ids=repr
+)
+def test_a_fiscal_year_of_the_wrong_type_is_unknown_and_never_raises(
+    wrong: object,
+) -> None:
+    result = _facts_of({**_good_fact(), "fy": wrong})
+
+    assert [f.fiscal_year for f in result.facts] == [None]
+
+
+@pytest.mark.parametrize("wrong", _WRONG_TYPES, ids=repr)
+def test_a_unit_list_or_tag_of_the_wrong_type_is_not_a_figure_and_never_raises(
+    wrong: object,
+) -> None:
+    body = {
+        "facts": {
+            "us-gaap": {
+                "Liabilities": {"units": {"USD": wrong}},
+                "Assets": {"units": wrong},
+                "NetIncomeLoss": {"units": {"USD": [_good_fact()]}},
+            }
+        }
+    }
+
+    result = sec.parse_facts(
+        Response(200, {}, json.dumps(body)), COMPANY, ACCEPTED, TYPES
+    )
+
+    assert result.reason is None
+    assert [f.concept for f in result.facts] == [Concept.NET_INCOME]
+
+
+@pytest.mark.parametrize("field", ["form", "acceptanceDateTime", "primaryDocument"])
+@pytest.mark.parametrize("wrong", _WRONG_TYPES, ids=repr)
+def test_a_list_entry_of_the_wrong_type_is_skipped_or_unread_and_never_raises(
+    field: str, wrong: object
+) -> None:
+    columns: dict[str, list[object]] = {
+        "accessionNumber": ["0001234567-26-000300", "0001234567-26-000301"],
+        "filingDate": ["2026-03-10", "2026-03-10"],
+        "acceptanceDateTime": ["2026-03-10T10:00:00.000Z"] * 2,
+        "form": ["8-K", "8-K"],
+        "primaryDocument": ["a.htm", "b.htm"],
+    }
+    columns[field][1] = wrong
+    body = {"name": "Wrong Synthetic Corp", "filings": {"recent": columns}}
+
+    result = sec.parse_filings(
+        Response(200, {}, json.dumps(body)), COMPANY, FIRST, LAST, TYPES
+    )
+
+    assert result.reason is None
+    assert result.filings[0].provider_item_id == "0001234567-26-000300"
+
+
+@pytest.mark.parametrize("wrong", _WRONG_TYPES, ids=repr)
+def test_a_filing_date_of_the_wrong_type_never_gives_a_time_or_raises(
+    wrong: object,
+) -> None:
+    columns: dict[str, list[object]] = {
+        "accessionNumber": ["0001234567-26-000300"],
+        "filingDate": [wrong],
+        "acceptanceDateTime": [wrong],
+        "form": ["8-K"],
+        "primaryDocument": ["a.htm"],
+    }
+    body = {"name": "Wrong Synthetic Corp", "filings": {"recent": columns}}
+
+    result = sec.parse_filings(
+        Response(200, {}, json.dumps(body)), COMPANY, FIRST, LAST, TYPES
+    )
+
+    assert result.reason is None
+    assert result.filings == ()
+
+
+@pytest.mark.parametrize("wrong", _WRONG_TYPES, ids=repr)
+def test_an_older_file_entry_of_the_wrong_type_is_ignored(wrong: object) -> None:
+    body = {
+        "name": "Wrong Synthetic Corp",
+        "filings": {
+            "recent": arrays_empty(),
+            "files": [
+                {"name": wrong, "filingFrom": "2020-01-01", "filingTo": "2020-12-31"},
+                {"name": "x.json", "filingFrom": wrong, "filingTo": "2020-12-31"},
+                wrong,
+            ],
+        },
+    }
+
+    result = sec.parse_filings(
+        Response(200, {}, json.dumps(body)), COMPANY, FIRST, LAST, TYPES
+    )
+
+    assert result.reason is None
+    assert result.older == ()
+
+
+@pytest.mark.parametrize("wrong", _WRONG_TYPES, ids=repr)
+def test_a_company_list_entry_with_a_field_of_the_wrong_type_is_skipped(
+    wrong: object,
+) -> None:
+    good = {"cik_str": 1234567, "ticker": "NWND", "title": "Northwind Synthetic Corp"}
+    body = {
+        "0": {**good, "ticker": wrong},
+        "1": {**good, "title": wrong},
+        "2": {**good, "cik_str": str(wrong)},
+        "3": good,
+    }
+
+    result = sec.parse_company_directory(Response(200, {}, json.dumps(body)))
+
+    assert result.reason is None
+    assert [e.ticker for e in result.entries] == ["NWND"]
 
 
 def test_not_a_number_and_infinity_are_refused() -> None:

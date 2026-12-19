@@ -3,6 +3,7 @@
 The key and the path are made up. They must never be in an error or a log record.
 """
 
+import hashlib
 import logging
 from typing import Any
 
@@ -256,6 +257,23 @@ def test_the_sec_hosts_are_reached_by_area(
         "/files/x.json",
     )
     assert (second.url.host, second.url.path) == ("data.sec.gov", "/submissions/x.json")
+
+
+def test_the_response_carries_the_hash_of_the_bytes_as_received(
+    sec_providers: ProvidersSettings, server: Server
+) -> None:
+    # Bytes that are not text: decoding replaces them, so the text cannot be hashed back
+    raw = b"<html>\xff\xfe caf\xc3\xa9 \r\n</html>"
+    server.answer = httpx.Response(200, content=raw)
+
+    response = transport(sec_providers, server).send(
+        ProviderRequest("sec_edgar", "GET", "/files/x.htm", area="archives")
+    )
+
+    assert response.raw_sha256 == hashlib.sha256(raw).hexdigest()
+    assert hashlib.sha256(response.body.encode("utf-8")).hexdigest() != (
+        response.raw_sha256
+    )
 
 
 def test_every_sec_request_carries_the_product_and_the_contact(

@@ -41,6 +41,10 @@ class Response:
     status: int
     headers: Mapping[str, str]
     body: str
+    # SHA-256 of the bytes as they came, when the transport saw them. Decoding to text can
+    # change bytes (an invalid sequence, a byte order mark), so only the transport can
+    # hash what was received. Replays have none. Not part of the response's identity
+    raw_sha256: str | None = field(default=None, compare=False)
 
 
 class TransportTimeout(TimeoutError):

@@ -176,7 +176,10 @@ class FilingsUpdate:
         if provider is None:
             self._skip(run, instrument, FilingsReason.NO_FILINGS_SOURCE)
             return
-        if provider.descriptor.needs_contact and not self._config.has_contact:
+        if (
+            provider.descriptor.needs_contact
+            and provider.descriptor.name not in self._config.contacts
+        ):
             # Nothing is requested or stored without it (threat T11)
             self._skip(run, instrument, FilingsReason.NO_CONTACT)
             return
@@ -281,7 +284,8 @@ class FilingsUpdate:
         ttl = timedelta(days=self._config.reference_data_days)
         stored = self._store.match(instrument.id, source)
         if stored is not None and stored.matched_at is not None:
-            if run.now - stored.matched_at < ttl:
+            # A match made for another ticker is not the match of this instrument
+            if stored.ticker == instrument.ticker and run.now - stored.matched_at < ttl:
                 return (
                     FilingsFetchResult(
                         instrument.id,
@@ -321,6 +325,7 @@ class FilingsUpdate:
             company_name=found.company_name,
             basis=found.basis,
             matched_at=run.now,
+            ticker=instrument.ticker,
         )
         self._store.save_match(match)
         self._record(run, instrument.id, Section.MATCH, source, FetchState.FETCHED)
@@ -572,6 +577,10 @@ class FilingsUpdate:
             if self._in_scope(run, each.period_end, each.filed)
         ]
         added = self._store.add_fundamentals(rows)
+        # Why a figure was not read, for the reads to give (REQ-012)
+        self._store.save_unavailable(
+            instrument.id, source, parsed.unavailable, self._clock.now()
+        )
         if failure is not None:
             state, reason = failure
         else:
