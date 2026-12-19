@@ -10,7 +10,7 @@ Researched 2026-12-04. **No provider is production-ready until its terms of use 
 | Copenhagen end-of-day prices | [EODHD](https://eodhd.com/help/plans) free | Marketstack free (100 requests/month) | 20 calls/day, 1 year of history; Copenhagen covered | Terms read 2026-12-11; live check 2026-12-11 (see below) |
 | Instruments listed outside the research markets (for example UCITS ETFs on Xetra) | Last price from the broker holdings export | EODHD | Only as fresh as the user's last export | Format inspected |
 | FX (DKK, EUR, USD) | [Frankfurter](https://frankfurter.dev/) (ECB and other central banks) | ECB data portal directly | No key, no published quota (abuse protection), no SLA; commercial use allowed | Terms read 2026-12-11 |
-| US filings and fundamentals | SEC EDGAR submissions and XBRL company facts APIs | None needed | Requires a descriptive User-Agent and polite request rate. Published limit 10 requests per second; the app uses 5 | Terms read 2026-12-19 (policy date to confirm); live check 2026-12-19 (see below) |
+| US filings and fundamentals | SEC EDGAR submissions and XBRL company facts APIs | None needed | Requires a descriptive User-Agent and polite request rate. Published limit 10 requests per second; the app uses 5 | Terms read 2026-12-19 (policy last updated 2026-11-20); live check 2026-12-19 (see below) |
 | Copenhagen company announcements | [Nasdaq Europe RSS feeds](https://subscribe.news.eu.nasdaq.com/rss) (Nordic news releases) | Company IR pages / GlobeNewswire per-company RSS | Poll no more often than every 30 seconds; company-level filtering not documented | Feed list verified; Copenhagen company coverage to test |
 | Company news (US) | [Finnhub](https://finnhub.io/pricing) free company news | Google News RSS per company | Free-plan limits and non-US coverage not confirmed | To verify |
 | Danish fundamentals | None free and reliable found | Annual reports (extension E2, RAG) | Gap | Open gap |
@@ -58,7 +58,7 @@ Findings for later slices:
 
 The maintainer read the SEC's fair-access guidance on 2026-12-19 for this use: a private, single-user research app that stores filing metadata, size-limited filing text and reported figures in its own database and shows them only to the person running it.
 
-- **Policy date: to confirm.** The two SEC pages read show different dates ("Last Reviewed or Updated: Nov. 20, 2026" and March 10, 2025). Confirm the date on the SEC page itself and record it here.
+- **Policy date.** The SEC fair-access page shows "Last Reviewed or Updated: Nov. 20, 2026" (confirmed by the maintainer on the page itself). Another SEC page read showed March 10, 2025; the fair-access page date is the one recorded.
 - **Rate.** The SEC's published limit is 10 requests per second. The app keeps 5 per second (`config/providers.yaml`, `sec_edgar.rate_limit`) on purpose. The spec allows a change only if this check differs, so nothing changed.
 - **User-Agent.** `agentic-investment-research <contact>`, with the contact set only in the environment. The SEC accepted it in the live run. The contact is in no log, record or output.
 - **Use.** Filings are stored append-only with a content hash and size-limited text; fundamentals are stored as reported figures. Both are displayed only to the maintainer.

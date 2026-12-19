@@ -75,7 +75,7 @@ What the codebase does today was read on 2026-12-19 (`application/market_request
 - **Units.** A concept reported under a unit other than the expected one is `unavailable` with `unit_mismatch` (US4-6). Values are parsed from the JSON number text into `Decimal` with no float step (`parse_float=Decimal` on the JSON load, so `1.5` is `Decimal("1.5")`).
 - **Scope of periods fetched.** The facts answer holds all history in one request; the use case stores the periods that end within the look-back plus the filing history it fetched, not the whole history, so a first run is bounded by the look-back and a longer period by the caller. (Storage, not request count, is what this limits.) 
 
-## R6. Rate limit, headers and the SEC's rules (recorded in brd/05, 2026-12-19; policy date still to confirm)
+## R6. Rate limit, headers and the SEC's rules (recorded in brd/05, 2026-12-19; policy last updated 2026-11-20)
 
 The `data.sec.gov` reads were answered with only a generic client name as User-Agent; whether the SEC accepts that, and the exact form it wants, is the maintainer's reading.
 
