@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "HTTP 403",
+  "request": {
+    "provider": "sec_edgar",
+    "method": "GET",
+    "path": "/submissions/CIK0001234567.json"
+  },
+  "responses": [
+    {
+      "status": 403,
+      "body": "Forbidden"
+    }
+  ]
+}

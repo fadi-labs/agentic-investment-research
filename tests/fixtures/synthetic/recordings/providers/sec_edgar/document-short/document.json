@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A short main document with markup, entities, a script, a style and a comment",
+  "request": {
+    "provider": "sec_edgar",
+    "method": "GET",
+    "path": "/Archives/edgar/data/1234567/000123456726000010/nwnd-20251231.htm"
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "text/html"
+      },
+      "body": "<html><head><title>Hidden title</title><style>p{color:red}</style><script>var secret = 1;</script></head><body><!-- a hidden comment --><h1>Annual &amp; Report</h1><p>Northwind   makes   synthetic goods.</p><div>Second&nbsp;line</div></body></html>"
+    }
+  ]
+}

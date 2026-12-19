@@ -127,7 +127,7 @@ def test_migration_0004_applies_on_the_instrument_migration(
     prepare_database(settings)
 
     # Slice 5 added 0005, which has its own tests; spec 023 added 0007
-    assert query(settings.name, "table alembic_version") == [("0007",)]
+    assert query(settings.name, "table alembic_version") == [("0009",)]
     tables = query(
         settings.name,
         "select tablename from pg_tables where schemaname = 'public' order by 1",

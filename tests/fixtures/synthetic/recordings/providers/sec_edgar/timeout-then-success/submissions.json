@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A timeout, then an answer",
+  "request": {
+    "provider": "sec_edgar",
+    "method": "GET",
+    "path": "/submissions/CIK0001234567.json"
+  },
+  "responses": [
+    {
+      "timeout": true
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"cik\":\"1234567\",\"name\":\"Northwind Synthetic Corp\",\"tickers\":[\"NWND\"],\"filings\":{\"recent\":{\"accessionNumber\":[],\"filingDate\":[],\"reportDate\":[],\"acceptanceDateTime\":[],\"form\":[],\"primaryDocument\":[]},\"files\":[]}}"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "HTTP 429 for the company list",
+  "request": {
+    "provider": "sec_edgar",
+    "method": "GET",
+    "path": "/files/company_tickers.json"
+  },
+  "responses": [
+    {
+      "status": 429,
+      "body": "Request Rate Threshold Exceeded",
+      "headers": {
+        "retry-after": "60"
+      }
+    }
+  ]
+}

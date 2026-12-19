@@ -109,7 +109,7 @@ def test_one_command_starts_the_database_and_runs_health(
     with psycopg.connect(
         host="127.0.0.1", port=port, user=USER, password=PASSWORD, dbname="research"
     ) as connection:
-        assert connection.execute("table alembic_version").fetchall() == [("0007",)]
+        assert connection.execute("table alembic_version").fetchall() == [("0009",)]
 
 
 def test_other_commands_run_in_the_same_image_and_settings(
@@ -131,7 +131,7 @@ def test_other_commands_run_in_the_same_image_and_settings(
     digest = health.removesuffix(")").rsplit(" ", 1)[1]
     assert header == [
         "# profile: prod",
-        "# settings version: 15",
+        "# settings version: 16",
         f"# settings hash: {digest}",
     ]
     assert "\n  max_single_stock_weight: 0.05\n" in shown.stdout

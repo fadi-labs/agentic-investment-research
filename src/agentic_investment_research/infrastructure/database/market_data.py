@@ -130,7 +130,14 @@ class PostgresMarketDataStore(Connected):
         with self._connect() as connection:
             return {
                 (row.subject, row.source): _attempt(row)
-                for row in connection.execute(select(fetch_attempts))
+                for row in connection.execute(
+                    # Not the attempts of other kinds of fetch (spec 024)
+                    select(fetch_attempts).where(
+                        fetch_attempts.c.subject.op("~")(
+                            "^(instrument|history|splits|fx):"
+                        )
+                    )
+                )
             }
 
     def holdings_export_price(self, instrument_id: int) -> HoldingsPrice | None:

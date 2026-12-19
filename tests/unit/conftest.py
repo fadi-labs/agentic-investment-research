@@ -202,6 +202,7 @@ def documented() -> dict[str, dict[str, Any]]:
             "twelvedata_api_key": None,
             "eodhd_api_key": None,
             "finnhub_api_key": None,
+            "sec_edgar_contact": None,
         },
         "models": {
             "deployment_type": "global_standard",
@@ -390,6 +391,7 @@ def documented() -> dict[str, dict[str, Any]]:
             "filing_types_us": ["8-K", "10-Q", "10-K"],
             "max_lookback_days": 14,
         },
+        "evidence": {"text_limit_chars": 200000, "lookback_days": 400},
         "reports": {
             "folder": "data/reports",
             "format": ["markdown", "html"],
@@ -444,6 +446,9 @@ def documented() -> dict[str, dict[str, Any]]:
                 "matched",
                 "holdings",
                 "stale",
+                "companies_matched",
+                "filings_stored",
+                "filings_unchanged",
                 "error_type",
                 "error_location",
             ],

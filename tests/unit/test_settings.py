@@ -31,6 +31,7 @@ SECRETS = [
     "providers.twelvedata_api_key",
     "providers.eodhd_api_key",
     "providers.finnhub_api_key",
+    "providers.sec_edgar_contact",
     "models.endpoint",
     "models.client_id",
     "models.tenant_id",
@@ -180,8 +181,8 @@ def test_account_must_use_the_enabled_broker(documented: Values) -> None:
 
 
 def test_the_settings_version_counts_the_structure_settings() -> None:
-    # Spec 022 added `models.deployment_capacity` and six environment-only values
-    assert SETTINGS_VERSION == 15
+    # Spec 024 added `evidence.*` and `providers.sec_edgar_contact`
+    assert SETTINGS_VERSION == 16
 
 
 def test_the_shipped_logging_file_allows_the_valuation_counts() -> None:
@@ -321,6 +322,8 @@ POSITIVE = [
     "track_record.min_cases",
     "track_record.confidence_interval.resamples",
     "rules.max_lookback_days",
+    "evidence.text_limit_chars",
+    "evidence.lookback_days",
     "logging.tracing.otlp_timeout_seconds",
     "retention.reports_days",
     "retention.imports_days",
@@ -1121,7 +1124,7 @@ def test_every_setting_is_required(documented: Values) -> None:
         for key in documented[area]
         if f"{area}.{key}" not in SECRETS
     ]
-    assert len(missing) == 120
+    assert len(missing) == 122
 
 
 @pytest.mark.parametrize(

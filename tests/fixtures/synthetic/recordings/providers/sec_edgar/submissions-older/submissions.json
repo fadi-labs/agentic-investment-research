@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A recent list with two older lists",
+  "request": {
+    "provider": "sec_edgar",
+    "method": "GET",
+    "path": "/submissions/CIK0001234567.json"
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"cik\":\"1234567\",\"name\":\"Northwind Synthetic Corp\",\"tickers\":[\"NWND\"],\"filings\":{\"recent\":{\"accessionNumber\":[\"0001234567-26-000130\"],\"filingDate\":[\"2026-03-01\"],\"reportDate\":[\"\"],\"acceptanceDateTime\":[\"2026-03-01T14:00:00.000Z\"],\"form\":[\"8-K\"],\"primaryDocument\":[\"nwnd-8k-new.htm\"]},\"files\":[{\"name\":\"CIK0001234567-submissions-001.json\",\"filingCount\":2,\"filingFrom\":\"2024-01-02\",\"filingTo\":\"2025-12-15\"},{\"name\":\"CIK0001234567-submissions-002.json\",\"filingCount\":2,\"filingFrom\":\"2015-01-05\",\"filingTo\":\"2023-12-29\"}]}}"
+    }
+  ]
+}

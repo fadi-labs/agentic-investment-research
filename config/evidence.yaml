@@ -1,0 +1,3 @@
+# Defaults. Put your own values in config/local/evidence.yaml.
+text_limit_chars: 200000 # characters of plain text kept per filing
+lookback_days: 400 # calendar days a filings update covers when the caller gives no period

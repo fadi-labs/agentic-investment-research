@@ -10,7 +10,7 @@ Researched 2026-12-04. **No provider is production-ready until its terms of use 
 | Copenhagen end-of-day prices | [EODHD](https://eodhd.com/help/plans) free | Marketstack free (100 requests/month) | 20 calls/day, 1 year of history; Copenhagen covered | Terms read 2026-12-11; live check 2026-12-11 (see below) |
 | Instruments listed outside the research markets (for example UCITS ETFs on Xetra) | Last price from the broker holdings export | EODHD | Only as fresh as the user's last export | Format inspected |
 | FX (DKK, EUR, USD) | [Frankfurter](https://frankfurter.dev/) (ECB and other central banks) | ECB data portal directly | No key, no published quota (abuse protection), no SLA; commercial use allowed | Terms read 2026-12-11 |
-| US filings and fundamentals | SEC EDGAR submissions and XBRL company facts APIs | None needed | Requires a descriptive User-Agent and polite request rate | Well-known public API; re-check fair-access policy |
+| US filings and fundamentals | SEC EDGAR submissions and XBRL company facts APIs | None needed | Requires a descriptive User-Agent and polite request rate. Published limit 10 requests per second; the app uses 5 | Terms read 2026-12-19 (policy last updated 2026-11-20); live check 2026-12-19 (see below) |
 | Copenhagen company announcements | [Nasdaq Europe RSS feeds](https://subscribe.news.eu.nasdaq.com/rss) (Nordic news releases) | Company IR pages / GlobeNewswire per-company RSS | Poll no more often than every 30 seconds; company-level filtering not documented | Feed list verified; Copenhagen company coverage to test |
 | Company news (US) | [Finnhub](https://finnhub.io/pricing) free company news | Google News RSS per company | Free-plan limits and non-US coverage not confirmed | To verify |
 | Danish fundamentals | None free and reliable found | Annual reports (extension E2, RAG) | Gap | Open gap |
@@ -54,6 +54,30 @@ Findings for later slices:
 - Most US ETFs trade on NYSE Arca (`ARCX`), and some are listed by the broker under NYSE American (`XASE`). Both are routed to EODHD, which files every US listing under one code (`US`), with the NYSE calendar (decided 2026-12-11). The Twelve Data adapter does not cover them.
 - Indicator history: EODHD's free year (about 249 sessions) is below the default `technicals.history_days` of 260, so such histories stay `limited` until they grow by one session a day; Twelve Data has far more for US listings.
 
+## SEC EDGAR terms and live check (2026-12-19)
+
+The maintainer read the SEC's fair-access guidance on 2026-12-19 for this use: a private, single-user research app that stores filing metadata, size-limited filing text and reported figures in its own database and shows them only to the person running it.
+
+- **Policy date.** The SEC fair-access page shows "Last Reviewed or Updated: Nov. 20, 2026" (confirmed by the maintainer on the page itself). Another SEC page read showed March 10, 2025; the fair-access page date is the one recorded.
+- **Rate.** The SEC's published limit is 10 requests per second. The app keeps 5 per second (`config/providers.yaml`, `sec_edgar.rate_limit`) on purpose. The spec allows a change only if this check differs, so nothing changed.
+- **User-Agent.** `agentic-investment-research <contact>`, with the contact set only in the environment. The SEC accepted it in the live run. The contact is in no log, record or output.
+- **Use.** Filings are stored append-only with a content hash and size-limited text; fundamentals are stored as reported figures. Both are displayed only to the maintainer.
+- **History depth.** Company facts reached back to 2007-12-31 for the company checked. Filings come from the submissions list with an acceptance time.
+
+Live check (`scripts/smoke_providers.py --live`, one fixed public company, not from any holding or watchlist):
+
+#### sec_edgar (2026-12-19)
+
+- User-Agent: `agentic-investment-research <contact>`
+- Company matched by ticker: yes
+- Filings of the last 30 days: 2, oldest 2026-11-23
+- Main document: parsed, 5920 characters, plain text 5920
+- Company facts: parsed, 545 figures, oldest 2007-12-31
+- History depth: the filings list reaches back to 1994-01-27 (the newest 1000-or-so filings start 2018-11-07; older ones sit in the submissions' extra files), and company facts reach back to 2007-12-31, both for the fixed test company (maintainer check 2026-12-19). The app asks only for the last `evidence.lookback_days` (400).
+- Request rate used: 5 per second
+
+The live run also covered the two items `research.md` marked **[confirm]** on `www.sec.gov` (the company list and the main document address): the match and the document read worked, so the recordings' shapes held.
+
 ## Price history for technical indicators
 
 - Indicators need end-of-day prices, highs, lows and volume for up to 260 trading days per instrument (setting `technicals.history_days`), adjusted for splits in code. EODHD gives raw open, high, low and close with a volume that it already adjusts for splits (its `adjusted_close` is ignored), and a split list on the free plan (`/splits`). The product stores the bars as the provider gave them and works out the split-adjusted series each time (ADR-0013). Twelve Data has no split list in this slice, so with `use_adjusted_prices: true` its indicators are `unavailable (splits_pending)`.
@@ -79,7 +103,7 @@ The maintainer ran `scripts/smoke_providers.py --live` with an EODHD key. Only E
 
 - The track record needs end-of-day prices for each market's benchmark index ETF (`markets.benchmark_per_market`); the Copenhagen benchmark adds one EODHD call per trading day.
 - Every provider adapter records the history depth it actually returns per market, and the Phase 2 coverage check writes it here. Backtests (E8) report it in their bias report.
-- Known now: EODHD free gives about 1 year of Copenhagen history; SEC EDGAR filings are available historically with filing timestamps; news history on free plans is limited and to be verified per provider.
+- Known now: EODHD free gives about 1 year of Copenhagen history; SEC EDGAR filings are available historically with filing timestamps, and the filings list reaches back to 1994-01-27 and company facts to 2007-12-31 for the fixed test company (check 2026-12-19); news history on free plans is limited and to be verified per provider.
 - Point-in-time: filings, announcements and news are stored with the time they became public (`published_at`), and prices with their market close date (FR-012, ADR-0013). History stored by the product itself becomes the main backtest source over time.
 
 ## Budget fit

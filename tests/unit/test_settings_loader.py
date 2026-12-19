@@ -649,6 +649,7 @@ ENVIRONMENT_ONLY = [
     "providers.twelvedata_api_key",
     "providers.eodhd_api_key",
     "providers.finnhub_api_key",
+    "providers.sec_edgar_contact",
     "models.endpoint",
     "models.client_id",
     "models.tenant_id",
@@ -711,8 +712,8 @@ def test_every_removed_default_is_reported(
         }
         remove_each(area, whole, "")
         write(root, f"config/{area}.yaml", original)
-    # 114 top-level settings and 123 below them, and 17 of `technicals.structure`
-    assert removed == 259
+    # 116 top-level settings and 123 below them, and 17 of `technicals.structure`
+    assert removed == 261
 
 
 def test_empty_default_file_reports_each_setting(root: Path) -> None:
@@ -1633,7 +1634,7 @@ LOG_FIELDS = (
     "settings_hash, settings_version, duration_ms, outcome, instruments, "
     "instruments_new, instruments_completed, instruments_unresolved, links_changed, "
     "skipped, isin_gaps, provider, reason, attempt, requests, fetched, unchanged, "
-    "not_fetched, failed, backfilled, extended, pending, split_lists, splits_signalled, computed, unavailable, already_stored, accounts, transactions, not_applied, flagged, matched, holdings, stale, error_type"
+    "not_fetched, failed, backfilled, extended, pending, split_lists, splits_signalled, computed, unavailable, already_stored, accounts, transactions, not_applied, flagged, matched, holdings, stale, companies_matched, filings_stored, filings_unchanged, error_type"
 )
 REQUIRED_LOG_FIELDS = [
     "timestamp",

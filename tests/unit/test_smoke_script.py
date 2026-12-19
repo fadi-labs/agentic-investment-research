@@ -1,6 +1,8 @@
 """The live smoke script, without any network (spec 012, US9-AS1, US9-AS2, REQ-028)."""
 
 import importlib.util
+import json
+import re
 from datetime import date
 from pathlib import Path
 from types import ModuleType
@@ -297,3 +299,196 @@ def test_the_window_request_asks_from_about_260_sessions_back() -> None:
     assert [r.path for r in splits] == ["/splits/AAPL.US"]
     # The whole split list, not the window's: AAPL's last split is older than a year
     assert [r.parameters["from"] for r in splits] == ["1990-01-01"]
+
+
+# -- The SEC step (spec 024, T018, US6) ---------------------------------------------
+
+from agentic_investment_research.application.market_data import (  # noqa: E402
+    ProviderRules,
+)
+from agentic_investment_research.application.settings_models import (  # noqa: E402
+    ProviderSettings,
+    RateLimit,
+)
+from agentic_investment_research.infrastructure.clock import FrozenClock  # noqa: E402
+from agentic_investment_research.infrastructure.filings.sec_edgar import (  # noqa: E402
+    SecEdgar,
+)
+from agentic_investment_research.infrastructure.replay import (  # noqa: E402
+    ReplayProviderTransport,
+)
+from tests.filings_fakes import NOW, RecordingSleeper  # noqa: E402
+from tests.market_data_contract import PROVIDERS  # noqa: E402
+from tests.market_data_fakes import FakeBudget  # noqa: E402
+from tests.secrets import FAKE_SECRETS, assert_no_secret  # noqa: E402
+
+CONTACT = FAKE_SECRETS["AIR_PROVIDERS__SEC_EDGAR_CONTACT"]
+_ = ProviderRules
+
+
+def sec_step(
+    transport: object, sleeper: RecordingSleeper | None = None, text_limit: int = 200000
+):  # type: ignore[no-untyped-def]
+    adapter = SecEdgar(
+        ProviderSettings(
+            rate_limit=RateLimit(requests=1000, per="day"),
+            timeout_seconds=15,
+            max_retries=3,
+        )
+    )
+    clock = FrozenClock(NOW)
+
+    def step(sent: object, day: date, probe_rate: int | None):  # type: ignore[no-untyped-def]
+        return smoke.check_sec(
+            adapter,
+            sent,  # type: ignore[arg-type]
+            day,
+            types=("10-K", "10-Q", "8-K"),
+            budget=FakeBudget(),
+            sleeper=sleeper or RecordingSleeper(clock),
+            clock=clock,
+            max_retries=3,
+            timeout_seconds=15,
+            probe_rate=probe_rate,
+            text_limit=text_limit,
+        )
+
+    return step
+
+
+@pytest.fixture(autouse=True)
+def made_up_company(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The recordings list a made-up company, not the public one of the script."""
+    monkeypatch.setattr(
+        smoke,
+        "SEC_LISTING",
+        smoke.FilingsInstrument(
+            id=0, isin="US0000000010", market="XNAS", ticker="NWND"
+        ),
+    )
+
+
+def run_sec(*argv: str, contact: str = CONTACT) -> tuple[int, list[str], list[str]]:
+    out: list[str] = []
+    errors: list[str] = []
+    transport = ReplayProviderTransport(PROVIDERS / "sec_edgar" / "run-ok")
+    code = smoke.run(
+        ["--live", *argv],
+        keys={"twelvedata": "", "eodhd": ""},
+        transport=transport,
+        adapters={},
+        today=date(2026, 6, 1),
+        out=out.append,
+        err=errors.append,
+        contact=contact,
+        sec=sec_step(transport),
+    )
+    return code, out, errors
+
+
+def test_without_a_contact_the_sec_step_is_skipped_and_sends_nothing() -> None:
+    errors: list[str] = []
+    out: list[str] = []
+    transport = FakeTransport([ok()])
+
+    code = smoke.run(
+        ["--live"],
+        keys={"twelvedata": "k1", "eodhd": ""},
+        transport=transport,
+        adapters={},
+        out=out.append,
+        err=errors.append,
+        contact="",
+        sec=sec_step(transport),
+    )
+
+    assert code == 0
+    assert "SEC EDGAR skipped: no contact set" in "\n".join(out)
+    assert transport.sent == []
+
+
+def test_with_a_contact_it_matches_the_company_and_reports_counts_only() -> None:
+    code, out, _ = run_sec()
+
+    text = "\n".join(out)
+    assert code == 0
+    assert "Company matched by ticker: yes" in text
+    assert "Main document: parsed" in text
+    assert "Company facts: parsed" in text
+    assert "agentic-investment-research <contact>" in text
+    assert "1000 per day" in text
+    assert_no_secret(text, [CONTACT])
+    for private in ("Synthetic filing", "sec.gov", "Northwind"):
+        assert private not in text
+
+
+def test_the_document_size_and_the_plain_text_length_are_two_different_values() -> None:
+    from agentic_investment_research.infrastructure.filings.plain_text import (
+        to_plain_text,
+    )
+
+    transport = ReplayProviderTransport(PROVIDERS / "sec_edgar" / "run-ok")
+    result = sec_step(transport)(transport, date(2026, 6, 1), None)
+
+    bodies = [
+        json.loads(path.read_text("utf-8"))["responses"][0]["body"]
+        for path in sorted((PROVIDERS / "sec_edgar" / "run-ok").glob("document-*.json"))
+    ]
+    expected = {(len(body), len(to_plain_text(body))) for body in bodies}
+    assert (result.document_size, result.text_length) in expected
+    assert result.document_size is not None and result.text_length is not None
+    assert result.document_size > result.text_length  # markup is not text
+
+
+def test_the_block_prints_both_sizes() -> None:
+    _, out, _ = run_sec()
+
+    text = "\n".join(out)
+    match = re.search(
+        r"document (\d+) characters as received, plain text (\d+) characters", text
+    )
+    assert match is not None
+    assert match[1] != match[2]
+
+
+def test_a_text_limit_cuts_the_text_but_not_the_reported_plain_text_length() -> None:
+    transport = ReplayProviderTransport(PROVIDERS / "sec_edgar" / "run-ok")
+    full = sec_step(transport)(transport, date(2026, 6, 1), None)
+    transport = ReplayProviderTransport(PROVIDERS / "sec_edgar" / "run-ok")
+    small = sec_step(transport, text_limit=5)(transport, date(2026, 6, 1), None)
+
+    assert (small.document_size, small.text_length) == (
+        full.document_size,
+        full.text_length,
+    )
+
+
+def test_the_company_is_written_in_the_script_not_read_from_anything() -> None:
+    source = SCRIPT.read_text()
+
+    assert 'ticker="KO"' in source
+    assert 'market="XNYS"' in source
+
+
+def test_a_run_with_no_keys_and_no_contact_still_refuses() -> None:
+    errors: list[str] = []
+
+    code = smoke.run(
+        ["--live"],
+        keys={"twelvedata": "", "eodhd": ""},
+        transport=FakeTransport([]),
+        adapters={},
+        err=errors.append,
+        contact=" ",
+    )
+
+    assert code == 2
+    assert errors
+
+
+def test_the_probe_runs_only_when_asked() -> None:
+    _, plain, _ = run_sec()
+    _, probed, _ = run_sec("--probe-rate", "3")
+
+    assert "Rate probe" not in "\n".join(plain)
+    assert "Rate probe: 3 answered, 0 refused" in "\n".join(probed)

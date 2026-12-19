@@ -49,6 +49,9 @@ TABLE = [
     "matched",
     "holdings",
     "stale",
+    "companies_matched",
+    "filings_stored",
+    "filings_unchanged",
     "error_type",
     "error_location",
 ]
@@ -86,6 +89,10 @@ COUNTS = [
     # spec 016, research R15: the counts of one portfolio valuation
     "holdings",
     "stale",
+    # spec 024: the counts of one filings update
+    "companies_matched",
+    "filings_stored",
+    "filings_unchanged",
     "duration_ms",
 ]
 FITTING = {
@@ -115,8 +122,10 @@ FITTING = {
         "portfolio_valued",
         # spec 023: the month's model spend reached the warn level, no amount
         "model_spend_warning",
+        # spec 024: one per filings update, with counts only
+        "filings_update",
     ],
-    "provider": ["twelvedata", "eodhd", "frankfurter", "holdings_export"],
+    "provider": ["twelvedata", "eodhd", "frankfurter", "holdings_export", "sec_edgar"],
     "reason": [
         "timeout",
         "http_error",
@@ -126,6 +135,8 @@ FITTING = {
         "invalid_response",
         "currency_mismatch",
         "no_api_key",
+        "no_contact",
+        "company_not_found",
         "no_source",
         "symbol_not_found",
         "ambiguous_symbol",

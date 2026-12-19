@@ -203,3 +203,72 @@ def test_the_other_profiles_check_the_token_with_the_settings_limit(
     check = make_token_check(loaded(documented, profile), FrozenClock(NOW))
 
     assert isinstance(check, EntraTokenCheck)
+
+
+# -- The filings update (spec 024, T006) ------------------------------------------
+
+
+def test_the_filings_update_is_built_from_the_settings(documented: Values) -> None:
+    from agentic_investment_research.application.filings import FilingsConfig
+    from agentic_investment_research.interfaces.composition import make_filings_update
+
+    value = loaded(documented, "dev")
+
+    update = make_filings_update(value.settings, FrozenClock(NOW))
+
+    assert set(update._providers) == {"sec_edgar"}  # noqa: SLF001 - what was built
+    config = FilingsConfig.from_settings(value.settings)
+    assert config.providers == {"us": "sec_edgar"}
+    assert config.types["us"] == tuple(value.settings.rules.filing_types_us)
+    assert config.text_limit_chars == value.settings.evidence.text_limit_chars
+    assert config.lookback_days == value.settings.evidence.lookback_days
+    assert config.reference_data_days == (
+        value.settings.providers.cache_ttl.reference_data_days
+    )
+    assert config.rules["sec_edgar"].max_retries == (
+        value.settings.providers.sec_edgar.max_retries
+    )
+
+
+def test_the_contact_is_only_whether_it_is_set(documented: Values) -> None:
+    from agentic_investment_research.application.filings import FilingsConfig
+
+    value = loaded(documented, "dev")
+    assert FilingsConfig.from_settings(value.settings).contacts == frozenset()
+    providers = value.settings.providers.model_copy(
+        update={"sec_edgar_contact": SecretStr("someone@example.invalid")}
+    )
+    settings = value.settings.model_copy(update={"providers": providers})
+
+    assert FilingsConfig.from_settings(settings).contacts == {"sec_edgar"}
+
+
+def test_a_blank_contact_is_no_contact_and_the_lookup_is_by_provider_name(
+    documented: Values,
+) -> None:
+    from agentic_investment_research.application.filings import FilingsConfig
+
+    value = loaded(documented, "dev")
+    providers = value.settings.providers.model_copy(
+        update={"sec_edgar_contact": SecretStr("   ")}
+    )
+    settings = value.settings.model_copy(update={"providers": providers})
+
+    assert providers.contact_of("sec_edgar") is None
+    assert providers.contact_of("finnhub") is None  # no such contact setting
+    assert FilingsConfig.from_settings(settings).contacts == frozenset()
+    padded = providers.model_copy(update={"sec_edgar_contact": SecretStr(" a@b.test ")})
+    assert padded.contact_of("sec_edgar") == "a@b.test"
+
+
+def test_a_region_with_no_adapter_is_refused_with_the_setting_name(
+    documented: Values, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from agentic_investment_research.infrastructure.filings import registry
+    from agentic_investment_research.interfaces.composition import make_filings_update
+
+    monkeypatch.setattr(registry, "FILINGS_ADAPTERS", {})
+    value = loaded(documented, "dev")
+
+    with pytest.raises(SettingsError, match=r"providers\.filings\.us"):
+        make_filings_update(value.settings, FrozenClock(NOW))

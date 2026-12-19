@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "Operating cash flow of a 10-Q is year to date, so no quarter can be read from it",
+  "request": {
+    "provider": "sec_edgar",
+    "method": "GET",
+    "path": "/api/xbrl/companyfacts/CIK0001234567.json"
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"cik\":1234567,\"entityName\":\"Northwind Synthetic Corp\",\"facts\":{\"us-gaap\":{\"NetCashProvidedByUsedInOperatingActivities\":{\"label\":\"NetCashProvidedByUsedInOperatingActivities\",\"units\":{\"USD\":[{\"start\":\"2026-01-01\",\"end\":\"2026-06-30\",\"val\":70000000,\"accn\":\"0001234567-26-000200\",\"fy\":2026,\"fp\":\"Q2\",\"form\":\"10-Q\",\"filed\":\"2026-08-07\"},{\"start\":\"2026-01-01\",\"end\":\"2026-09-30\",\"val\":105000000,\"accn\":\"0001234567-26-000300\",\"fy\":2026,\"fp\":\"Q3\",\"form\":\"10-Q\",\"filed\":\"2026-11-06\"}]}},\"Liabilities\":{\"label\":\"Liabilities\",\"units\":{\"USD\":[{\"end\":\"2025-12-31\",\"val\":3000000000,\"accn\":\"0001234567-26-000010\",\"fy\":2025,\"fp\":\"FY\",\"form\":\"10-K\",\"filed\":\"2026-02-20\"}]}}},\"dei\":{}}}"
+    }
+  ]
+}

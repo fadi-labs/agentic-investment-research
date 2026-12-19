@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "The older list that reaches into the period",
+  "request": {
+    "provider": "sec_edgar",
+    "method": "GET",
+    "path": "/submissions/CIK0001234567-submissions-001.json"
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"accessionNumber\":[\"0001234567-25-000140\",\"0001234567-25-000150\"],\"filingDate\":[\"2025-11-25\",\"2025-03-03\"],\"reportDate\":[\"2025-09-30\",\"\"],\"acceptanceDateTime\":[\"2025-11-25T21:00:00.000Z\",\"2025-03-03T09:00:00.000Z\"],\"form\":[\"10-Q\",\"8-K\"],\"primaryDocument\":[\"nwnd-20250930.htm\",\"nwnd-8k-2025.htm\"]}"
+    }
+  ]
+}

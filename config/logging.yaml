@@ -45,6 +45,9 @@ allowed_fields:
   - matched
   - holdings
   - stale
+  - companies_matched
+  - filings_stored
+  - filings_unchanged
   - error_type
   - error_location
 tracing:

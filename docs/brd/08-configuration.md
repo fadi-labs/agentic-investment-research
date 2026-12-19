@@ -27,6 +27,7 @@
 | `providers.twelvedata_api_key` | `AIR_PROVIDERS__TWELVEDATA_API_KEY` |
 | `providers.eodhd_api_key` | `AIR_PROVIDERS__EODHD_API_KEY` |
 | `providers.finnhub_api_key` | `AIR_PROVIDERS__FINNHUB_API_KEY` |
+| `providers.sec_edgar_contact` | `AIR_PROVIDERS__SEC_EDGAR_CONTACT`. The contact (an e-mail address) the SEC requires in the User-Agent of every request. With none, no SEC request is sent (spec 024) |
 | `models.endpoint` | `AIR_MODELS__ENDPOINT`, only `https://<resource>.openai.azure.com/openai/v1/` |
 | `models.client_id` | `AIR_MODELS__CLIENT_ID` |
 | `models.tenant_id` | `AIR_MODELS__TENANT_ID` |
@@ -43,7 +44,7 @@
 
 ## Settings catalogue (defaults)
 
-Accepted values and the rules between settings are in `specs/002-typed-settings/spec.md` and `specs/003-settings-catalogue/spec.md`, except where this page differs: ADR-0018 removed the `schedule` and `notifications` areas and changed a few settings (settings version 4). Slice 5 added `database.yaml` (settings version 5; `specs/005-database-migrations/spec.md`). Spec 008 added `brokers.account_hash_key` and the broker mapping files (settings version 6; `specs/008-broker-mapping-files/spec.md`). Spec 010 added `instrument_overrides.yaml`, the new watchlist and benchmark fields and the `markets` key of the broker mappings (settings version 7; `specs/010-instrument-resolution/contracts/settings.md`). Spec 011 added `brokers.lookup_links` and the log field `isin_gaps` (settings version 8; `specs/011-strict-isin-import/contracts/settings.md`). Spec 012 added `providers.fx_calendar`, the `symbols` key of override entries and the market data log fields (settings version 9; `specs/012-prices-fx/contracts/settings.md`). Spec 015 added `cost_allocations.yaml` and the reconciliation log fields (settings version 10; `specs/015-ledger-rebuild-cost-basis/contracts/settings.md`). Spec 016 added the valuation log fields (settings version 11; `specs/016-valuation-exposure-concentration/contracts/settings.md`). Fee-basis reconciliation in broker mappings is settings version 12. Spec 021 added `technicals.structure` (settings version 13; `specs/021-market-structure-levels/contracts/settings.md`). Spec 022 added `models.deployment_capacity` and six environment-only values for the Foundry setup (settings version 14; `specs/022-foundry-setup-as-code/contracts/settings.md`). Spec 023 added `models.max_retries`, `models.retry_backoff_seconds` and `models.token_check_timeout_seconds` (settings version 15; `specs/023-model-client-call-records/contracts/settings.md`).
+Accepted values and the rules between settings are in `specs/002-typed-settings/spec.md` and `specs/003-settings-catalogue/spec.md`, except where this page differs: ADR-0018 removed the `schedule` and `notifications` areas and changed a few settings (settings version 4). Slice 5 added `database.yaml` (settings version 5; `specs/005-database-migrations/spec.md`). Spec 008 added `brokers.account_hash_key` and the broker mapping files (settings version 6; `specs/008-broker-mapping-files/spec.md`). Spec 010 added `instrument_overrides.yaml`, the new watchlist and benchmark fields and the `markets` key of the broker mappings (settings version 7; `specs/010-instrument-resolution/contracts/settings.md`). Spec 011 added `brokers.lookup_links` and the log field `isin_gaps` (settings version 8; `specs/011-strict-isin-import/contracts/settings.md`). Spec 012 added `providers.fx_calendar`, the `symbols` key of override entries and the market data log fields (settings version 9; `specs/012-prices-fx/contracts/settings.md`). Spec 015 added `cost_allocations.yaml` and the reconciliation log fields (settings version 10; `specs/015-ledger-rebuild-cost-basis/contracts/settings.md`). Spec 016 added the valuation log fields (settings version 11; `specs/016-valuation-exposure-concentration/contracts/settings.md`). Fee-basis reconciliation in broker mappings is settings version 12. Spec 021 added `technicals.structure` (settings version 13; `specs/021-market-structure-levels/contracts/settings.md`). Spec 022 added `models.deployment_capacity` and six environment-only values for the Foundry setup (settings version 14; `specs/022-foundry-setup-as-code/contracts/settings.md`). Spec 023 added `models.max_retries`, `models.retry_backoff_seconds` and `models.token_check_timeout_seconds` (settings version 15; `specs/023-model-client-call-records/contracts/settings.md`). Spec 024 added `evidence.yaml`, `providers.sec_edgar_contact` and the filings log fields (settings version 16; `specs/024-sec-filings-fundamentals/contracts/settings.md`).
 
 ### `portfolio.yaml`
 
@@ -165,6 +166,7 @@ Every key not marked optional is required, and unknown keys are errors. Position
 | `<provider>.timeout_seconds` | 15 |
 | `<provider>.max_retries` | 3 |
 | `cache_ttl` | {prices_hours: 12, reference_data_days: 7} |
+| `sec_edgar_contact` | environment-only, null when not set |
 
 ### `models.yaml`
 
@@ -326,6 +328,13 @@ These settings can only narrow what is sent; fields outside the allowlist in brd
 | `migration_timeout_seconds` | 60 (whole number, 1 or more; everything after connecting, including waiting for another start-up step) |
 | `user`, `password` | environment-only, null when not set |
 
+### `evidence.yaml`
+
+| Setting | Default |
+| --- | --- |
+| `evidence.text_limit_chars` | 200000 (whole number, 1 or more; characters of plain text kept per filing) |
+| `evidence.lookback_days` | 400 (whole number, 1 or more; calendar days a filings update covers when the caller gives no period) |
+
 ### `reports.yaml`, `logging.yaml` and `retention.yaml`
 
 | Setting | Default |
@@ -334,7 +343,7 @@ These settings can only narrow what is sent; fields outside the allowlist in brd
 | `reports.format` | [markdown, html] |
 | `reports.disclaimer` | "Research and decision support only. This is not financial or tax advice, and results are not guaranteed. You make your own investment decisions." |
 | `logging.level` | INFO |
-| `logging.allowed_fields` | [timestamp, level, logger, event, run_id, correlation_id, command, profile, settings_hash, settings_version, duration_ms, outcome, instruments, instruments_new, instruments_completed, instruments_unresolved, links_changed, skipped, isin_gaps, accounts, transactions, not_applied, flagged, matched, holdings, stale, provider, reason, attempt, requests, fetched, unchanged, not_fetched, failed, backfilled, extended, pending, split_lists, splits_signalled, computed, unavailable, already_stored, error_type, error_location] (explicit allow-list; can only narrow the field table below) |
+| `logging.allowed_fields` | [timestamp, level, logger, event, run_id, correlation_id, command, profile, settings_hash, settings_version, duration_ms, outcome, instruments, instruments_new, instruments_completed, instruments_unresolved, links_changed, skipped, isin_gaps, accounts, transactions, not_applied, flagged, matched, holdings, stale, companies_matched, filings_stored, filings_unchanged, provider, reason, attempt, requests, fetched, unchanged, not_fetched, failed, backfilled, extended, pending, split_lists, splits_signalled, computed, unavailable, already_stored, error_type, error_location] (explicit allow-list; can only narrow the field table below) |
 | `logging.tracing.exporter` | none (or console, otlp) |
 | `logging.tracing.otlp_endpoint` | http://localhost:4318/v1/traces (http or https address without user name, password, query or fragment) |
 | `logging.tracing.otlp_timeout_seconds` | 5 (whole number, 1 or more) |
@@ -362,13 +371,14 @@ These settings can only narrow what is sent; fields outside the allowlist in brd
 | `isin_gaps` | Whole number, 0 to 1,000,000: the rows of a file held back by `import` for a missing, invalid or ambiguous ISIN (on `import_file_held`), and the total of the run (in the `import` span). Never a name, ticker, ISIN or file name | |
 | `accounts`, `transactions`, `not_applied`, `flagged`, `matched` | Whole numbers, 0 to 1,000,000: the counts of one `status` run's positions section (`positions_reconciled`): accounts, ledger rows, rows not fully applied, flagged holdings and matching holdings. Never an instrument, quantity, price, amount, cost, result or account number | |
 | `holdings`, `stale` | Whole numbers, 0 to 1,000,000: with `accounts` and `unavailable`, the counts of one `status` run's portfolio valuation (`portfolio_valued`, spec 016): accounts, holdings valued, figures that are unavailable and values that are stale. Never a reason, instrument, quantity, price, rate, value, weight or return | |
-| `provider` | `twelvedata`, `eodhd`, `frankfurter` or `holdings_export`: the source of a market data event | |
-| `reason` | The reason of a failed or skipped request, from a fixed list in code (`timeout`, `rate_limit`, `no_api_key` and so on) | |
+| `companies_matched`, `filings_stored`, `filings_unchanged` | Whole numbers, 0 to 1,000,000: the counts of one filings update (`filings_update`, spec 024), with `not_fetched` and `failed`. Never a ticker, company number, URL, contact or text | |
+| `provider` | `twelvedata`, `eodhd`, `frankfurter`, `holdings_export` or `sec_edgar`: the source of a market data or filings event | |
+| `reason` | The reason of a failed or skipped request, from a fixed list in code (`timeout`, `rate_limit`, `no_api_key`, `no_contact`, `company_not_found` and so on) | |
 | `attempt`, `requests`, `fetched`, `unchanged`, `not_fetched`, `failed` | Whole numbers, 0 to 1,000,000: the attempt number of a request (`market_data_request`, DEBUG) and the counts of one source in one update (`market_data_updated`). Never a symbol, ISIN, name, price or address | |
 | `backfilled`, `extended`, `pending`, `split_lists`, `splits_signalled`, `computed`, `unavailable`, `already_stored` | Whole numbers, 0 to 1,000,000: the counts of one provider's histories (`price_history_updated`), of the indicator values of one update (`indicators_computed`) and of one provider's structure results (`structure_computed`). Never a name, symbol, price, volume, split ratio or indicator value | |
 | `error_type` | Class name of a real exception | |
 | `error_location` | Module and line number of the last step in the app's own code | |
 
-Settings are at version 15: spec 016 added the `holdings` and `stale` log fields at version 11, fee-basis reconciliation added an optional broker-mapping rule at version 12, and spec 021 added `technicals.structure` at version 13, spec 022 added `models.deployment_capacity` and six environment-only values at version 14, and spec 023 added the three model retry and token-check settings at version 15. An older `logging.allowed_fields` list stays valid and simply leaves the two out.
+Settings are at version 16: spec 024 added `evidence.text_limit_chars`, `evidence.lookback_days`, `providers.sec_edgar_contact` and three filings log fields at version 16; spec 016 added the `holdings` and `stale` log fields at version 11, fee-basis reconciliation added an optional broker-mapping rule at version 12, and spec 021 added `technicals.structure` at version 13, spec 022 added `models.deployment_capacity` and six environment-only values at version 14, and spec 023 added the three model retry and token-check settings at version 15. An older `logging.allowed_fields` list stays valid and simply leaves the two out.
 
 Besides these fields, a trace has only its name, ids, start and end time, kind and status, a fixed service name, and the name, language and version of the tracing library.

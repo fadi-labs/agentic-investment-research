@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "The made-up company list",
+  "request": {
+    "provider": "sec_edgar",
+    "method": "GET",
+    "path": "/files/company_tickers.json"
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"0\":{\"cik_str\":1234567,\"ticker\":\"NWND\",\"title\":\"Northwind Synthetic Corp\"},\"1\":{\"cik_str\":2222222,\"ticker\":\"ALFA-A\",\"title\":\"Alfabet Synthetic Holdings\"},\"2\":{\"cik_str\":2222222,\"ticker\":\"ALFA-B\",\"title\":\"Alfabet Synthetic Holdings\"},\"3\":{\"cik_str\":3333333,\"ticker\":\"BERK-B\",\"title\":\"Berkwood Synthetic Inc\"},\"4\":{\"cik_str\":4444444,\"ticker\":\"DUAL\",\"title\":\"Dual One Synthetic Corp\"},\"5\":{\"cik_str\":5555555,\"ticker\":\"DUAL\",\"title\":\"Dual Two Synthetic Corp\"},\"6\":{\"cik_str\":6666666,\"ticker\":\"tide\",\"title\":\"Tidewater Synthetic Ltd\"},\"7\":{\"cik_str\":\"not a number\",\"ticker\":\"ODD\",\"title\":\"Odd Synthetic Corp\"}}"
+    }
+  ]
+}
