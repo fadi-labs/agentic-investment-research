@@ -1,4 +1,4 @@
-"""The tables of migrations 0002 to 0005, for queries. The migrations own them."""
+"""The tables of migrations 0002 to 0008, for queries. The migrations own them."""
 
 from sqlalchemy import (
     CHAR,
@@ -363,4 +363,69 @@ agent_calls = Table(
     Column("safety_outcome", Text, nullable=False),
     Column("safety_categories", ARRAY(Text), nullable=False),
     _time("started_at"),
+)
+
+# Migration 0008 (spec 024): evidence and fundamentals are append-only; the directory and
+# the matches are caches of public reference data
+evidence_items = Table(
+    "evidence_items",
+    metadata,
+    Column("id", BigInteger, primary_key=True),
+    Column("kind", Text, nullable=False),
+    Column("instrument_id", BigInteger, ForeignKey("instruments.id")),
+    Column("source", Text, nullable=False),
+    Column("provider_item_id", Text, nullable=False),
+    Column("url", Text, nullable=False),
+    Column("title", Text, nullable=False),
+    Column("published_at", DateTime(timezone=True)),
+    Column("published_reason", Text),
+    _time("retrieved_at"),
+    Column("content_hash", Text, nullable=False),
+    Column("filing_type", Text),
+    Column("text", Text),
+    Column("text_reason", Text),
+    Column("truncated", Boolean),
+    Column("original_size", Integer),
+)
+
+fundamentals = Table(
+    "fundamentals",
+    metadata,
+    Column("id", BigInteger, primary_key=True),
+    Column("instrument_id", BigInteger, ForeignKey("instruments.id"), nullable=False),
+    Column("source", Text, nullable=False),
+    Column("concept", Text, nullable=False),
+    Column("value", Numeric(asdecimal=True), nullable=False),
+    Column("unit", Text, nullable=False),
+    Column("source_tag", Text, nullable=False),
+    Column("period_start", Date),
+    Column("period_end", Date, nullable=False),
+    Column("period_type", Text, nullable=False),
+    Column("fiscal_year", Integer),
+    Column("fiscal_period", Text),
+    Column("provider_item_id", Text, nullable=False),
+    Column("published_at", DateTime(timezone=True)),
+    Column("published_reason", Text),
+    _time("retrieved_at"),
+)
+
+company_directory = Table(
+    "company_directory",
+    metadata,
+    Column("source", Text, primary_key=True),
+    Column("ticker", Text, primary_key=True),
+    Column("company_id", Text, primary_key=True),
+    Column("company_name", Text, nullable=False),
+    _time("fetched_at"),
+)
+
+company_matches = Table(
+    "company_matches",
+    metadata,
+    Column("instrument_id", BigInteger, ForeignKey("instruments.id"), primary_key=True),
+    Column("source", Text, primary_key=True),
+    Column("company_id", Text, nullable=False),
+    Column("company_name", Text, nullable=False),
+    Column("basis", Text, nullable=False),
+    _time("matched_at"),
 )

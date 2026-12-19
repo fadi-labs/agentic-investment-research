@@ -627,8 +627,11 @@ class PricesSettings(SettingsModel):
         return value
 
 
+FilingsProviderName = Literal["sec_edgar"]
+
+
 class FilingsSettings(SettingsModel):
-    us: Literal["sec_edgar"]
+    us: FilingsProviderName
 
 
 class AnnouncementsSettings(SettingsModel):
@@ -669,6 +672,8 @@ class ProvidersSettings(SettingsModel):
     twelvedata_api_key: EnvironmentOnly = None
     eodhd_api_key: EnvironmentOnly = None
     finnhub_api_key: EnvironmentOnly = None
+    # Spec 024: the contact that the SEC requires in the User-Agent of every request
+    sec_edgar_contact: EnvironmentOnly = None
 
 
 class TokenPrices(SettingsModel):
@@ -1133,6 +1138,13 @@ class RulesSettings(SettingsModel):
     max_lookback_days: Positive
 
 
+class EvidenceSettings(SettingsModel):
+    """Stored evidence: filings and their text (spec 024)."""
+
+    text_limit_chars: Positive  # plain text kept per filing
+    lookback_days: Positive  # the period fetched when the caller gives none
+
+
 class ReportsSettings(SettingsModel):
     folder: Text
     format: Unique[Literal["markdown", "html"]]
@@ -1184,6 +1196,9 @@ LogFieldName = Literal[
     "matched",
     "holdings",
     "stale",
+    "companies_matched",
+    "filings_stored",
+    "filings_unchanged",
     "error_type",
     "error_location",
 ]
@@ -1345,6 +1360,7 @@ class Settings(SettingsModel):
     analytics: AnalyticsSettings
     track_record: TrackRecordSettings
     rules: RulesSettings
+    evidence: EvidenceSettings
     reports: ReportsSettings
     logging: LoggingSettings
     retention: RetentionSettings

@@ -7,6 +7,8 @@ from dataclasses import replace
 from pathlib import Path
 
 from agentic_investment_research.application.clock import Clock
+from agentic_investment_research.application.filings import FilingsConfig
+from agentic_investment_research.application.filings_update import FilingsUpdate
 from agentic_investment_research.application.import_run import (
     run_import as import_and_update,
 )
@@ -303,6 +305,57 @@ def _update_market_data(
         observer=LoggingRequestObserver(),
         on_wait=on_wait,
         retry_failed=retry_failed,
+    )
+
+
+def make_filings_update(
+    settings: Settings,
+    clock: Clock,
+    transport: ProviderTransport | None = None,
+    sleeper: Sleeper | None = None,
+    on_wait: Callable[[str, int], None] | None = None,
+) -> FilingsUpdate:
+    """The filings and fundamentals update (spec 024). A region whose setting names no
+    adapter is refused with the setting's name, before anything is built."""
+    from agentic_investment_research.infrastructure.database.evidence import (
+        PostgresFilingsStore,
+    )
+    from agentic_investment_research.infrastructure.database.market_data import (
+        PostgresRequestBudget,
+    )
+    from agentic_investment_research.infrastructure.filings.registry import (
+        FILINGS_ADAPTERS,
+    )
+    from agentic_investment_research.infrastructure.market_data.http import (
+        HttpProviderTransport,
+    )
+    from agentic_investment_research.infrastructure.market_data.observer import (
+        LoggingRequestObserver,
+        SystemSleeper,
+    )
+
+    providers = settings.providers
+    chosen = dict(providers.filings)
+    problems = [
+        f"providers.filings.{region}: no adapter"
+        for region, name in chosen.items()
+        if name not in FILINGS_ADAPTERS
+    ]
+    if problems:
+        raise SettingsError(problems)
+    return FilingsUpdate(
+        store=PostgresFilingsStore(settings.database),
+        transport=transport or HttpProviderTransport(providers),
+        budget=PostgresRequestBudget(settings.database),
+        sleeper=sleeper or SystemSleeper(),
+        clock=clock,
+        config=FilingsConfig.from_settings(settings),
+        providers={
+            name: FILINGS_ADAPTERS[name].create(getattr(providers, name))
+            for name in set(chosen.values())
+        },
+        observer=LoggingRequestObserver(),
+        on_wait=on_wait,
     )
 
 

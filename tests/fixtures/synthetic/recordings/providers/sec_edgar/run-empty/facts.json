@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A company that reports no figure",
+  "request": {
+    "provider": "sec_edgar",
+    "method": "GET",
+    "path": "/api/xbrl/companyfacts/CIK0001234567.json"
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"facts\":{}}"
+    }
+  ]
+}

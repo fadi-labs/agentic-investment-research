@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "The main document of 0001234567-26-000030",
+  "request": {
+    "provider": "sec_edgar",
+    "method": "GET",
+    "path": "/Archives/edgar/data/1234567/000123456726000030/nwnd-8k.htm"
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/pdf"
+      },
+      "body": "%PDF-1.4 made-up binary content"
+    }
+  ]
+}

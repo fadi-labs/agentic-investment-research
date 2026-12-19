@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "Two timeouts, then an answer",
+  "request": {
+    "provider": "sec_edgar",
+    "method": "GET",
+    "path": "/api/xbrl/companyfacts/CIK0001234567.json"
+  },
+  "responses": [
+    {
+      "timeout": true
+    },
+    {
+      "timeout": true
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"facts\":{}}"
+    }
+  ]
+}

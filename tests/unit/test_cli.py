@@ -263,7 +263,7 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> FrozenClock:
 
 # The output of `health` with the defaults, a ready database and nothing else set
 HEALTH = re.compile(
-    r"configuration: ok \(profile dev, settings version 15, settings hash "
+    r"configuration: ok \(profile dev, settings version 16, settings hash "
     r"[0-9a-f]{64}\)\n"
     r"database: ok \(research_dev is at the latest migration\)\n"
     r"twelvedata key: not needed \(no market is routed to twelvedata\)\n"
@@ -323,10 +323,10 @@ def test_health_shows_the_hash_of_config_show(
     first = capsys.readouterr().out.splitlines()[0]
     assert shown == [
         "# profile: prod",
-        "# settings version: 15",
+        "# settings version: 16",
         f"# settings hash: {first.split()[-1].rstrip(')')}",
     ]
-    assert first.startswith("configuration: ok (profile prod, settings version 15, ")
+    assert first.startswith("configuration: ok (profile prod, settings version 16, ")
 
 
 def test_health_with_keys_and_foundry_set(
@@ -527,16 +527,17 @@ def test_config_show_prints_valid_one_account_settings(
 
     output = capsys.readouterr().out
     header = (
-        "# profile: dev\n# settings version: 15\n# settings hash: [0-9a-f]{64}\n"
+        "# profile: dev\n# settings version: 16\n# settings hash: [0-9a-f]{64}\n"
         "# broker mapping: nordnet, version 3, config/brokers/nordnet[.]yaml\n"
     )
     assert re.match(header + re.escape(DEFAULTS), output)
     assert parse_yaml(output) == documented
-    assert len(documented) == 21
+    assert len(documented) == 22
     for name in (
         "twelvedata_api_key",
         "eodhd_api_key",
         "finnhub_api_key",
+        "sec_edgar_contact",
         "endpoint",
         "client_id",
         "tenant_id",
@@ -559,7 +560,7 @@ def test_config_show_lists_the_instrument_overrides(
     assert run(monkeypatch, "config", "show") == 0
 
     output = capsys.readouterr().out
-    assert "\n# settings version: 15\n" in output
+    assert "\n# settings version: 16\n" in output
     assert "\ninstrument_overrides:\n  instruments: []\n" in output
 
 
@@ -3461,7 +3462,7 @@ def test_config_show_lists_the_fx_calendar_and_the_symbols_of_overrides(
     assert run(monkeypatch, "config", "show") == 0
 
     output = capsys.readouterr().out
-    assert "\n# settings version: 15\n" in output
+    assert "\n# settings version: 16\n" in output
     assert "\n  fx_calendar: ECB\n" in output
     assert "\n      eodhd: SYN.CO\n" in output
 

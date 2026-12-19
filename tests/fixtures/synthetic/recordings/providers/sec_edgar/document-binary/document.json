@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A main document that is not text",
+  "request": {
+    "provider": "sec_edgar",
+    "method": "GET",
+    "path": "/Archives/edgar/data/1234567/000123456726000010/nwnd-20251231.htm"
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/pdf"
+      },
+      "body": "%PDF-1.4 made-up binary content \u0001\u0002 endobj"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A longer main document: 40 paragraphs of 29 characters",
+  "request": {
+    "provider": "sec_edgar",
+    "method": "GET",
+    "path": "/Archives/edgar/data/1234567/000123456726000010/nwnd-20251231.htm"
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "text/html"
+      },
+      "body": "<html><body><p>Paragraph 01: synthetic text.</p><p>Paragraph 02: synthetic text.</p><p>Paragraph 03: synthetic text.</p><p>Paragraph 04: synthetic text.</p><p>Paragraph 05: synthetic text.</p><p>Paragraph 06: synthetic text.</p><p>Paragraph 07: synthetic text.</p><p>Paragraph 08: synthetic text.</p><p>Paragraph 09: synthetic text.</p><p>Paragraph 10: synthetic text.</p><p>Paragraph 11: synthetic text.</p><p>Paragraph 12: synthetic text.</p><p>Paragraph 13: synthetic text.</p><p>Paragraph 14: synthetic text.</p><p>Paragraph 15: synthetic text.</p><p>Paragraph 16: synthetic text.</p><p>Paragraph 17: synthetic text.</p><p>Paragraph 18: synthetic text.</p><p>Paragraph 19: synthetic text.</p><p>Paragraph 20: synthetic text.</p><p>Paragraph 21: synthetic text.</p><p>Paragraph 22: synthetic text.</p><p>Paragraph 23: synthetic text.</p><p>Paragraph 24: synthetic text.</p><p>Paragraph 25: synthetic text.</p><p>Paragraph 26: synthetic text.</p><p>Paragraph 27: synthetic text.</p><p>Paragraph 28: synthetic text.</p><p>Paragraph 29: synthetic text.</p><p>Paragraph 30: synthetic text.</p><p>Paragraph 31: synthetic text.</p><p>Paragraph 32: synthetic text.</p><p>Paragraph 33: synthetic text.</p><p>Paragraph 34: synthetic text.</p><p>Paragraph 35: synthetic text.</p><p>Paragraph 36: synthetic text.</p><p>Paragraph 37: synthetic text.</p><p>Paragraph 38: synthetic text.</p><p>Paragraph 39: synthetic text.</p><p>Paragraph 40: synthetic text.</p></body></html>"
+    }
+  ]
+}

@@ -20,6 +20,9 @@ class ProviderRequest:
     path: str
     parameters: Mapping[str, str] = field(default_factory=dict)
     body: str | None = None
+    # Which of a provider's addresses answers it, for a provider that has more than one.
+    # Not part of the request: paths already differ, so recordings never match on it
+    area: str | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)

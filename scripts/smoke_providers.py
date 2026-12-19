@@ -10,6 +10,10 @@ them. A provider whose key is not set is skipped, with a note.
 It asks each price provider for a fixed list of public, well-known listings through the
 real transport and the adapters' own parsers, then prints a Markdown block for
 docs/brd/05. No holding, watchlist entry or setting decides what is asked.
+
+Spec 024 adds the SEC EDGAR step. It runs when AIR_PROVIDERS__SEC_EDGAR_CONTACT is set
+and says it is skipped when not; `--probe-rate N` sends N quick requests once, to see
+where the SEC pushes back. Without it no request goes faster than the configured rate.
 """
 
 import argparse
@@ -18,10 +22,21 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
+from agentic_investment_research.application.clock import Clock
+from agentic_investment_research.application.filings import (
+    FilingsInstrument,
+    FilingsProvider,
+)
 from agentic_investment_research.application.market_data import (
     InstrumentRef,
     PriceProvider,
+    RequestBudget,
+    Sleeper,
+    window_end,
+    window_start,
 )
+from agentic_investment_research.application.market_requests import send_with_retries
+from agentic_investment_research.application.settings_models import RateLimit
 from agentic_investment_research.application.transport import (
     ProviderRequest,
     ProviderTransport,
@@ -44,6 +59,11 @@ LISTINGS: tuple[tuple[str, str, str, str, str, str], ...] = (
 # A public listing with a split in its past, for the split list check (spec 013, R13)
 SPLIT_LISTING = ("eodhd", "AAPL.US", "XNAS", "USD", "US0378331005")
 WINDOW_SESSIONS = 260  # not a setting: the default history window, for the probe
+# The public company of the SEC step, written here and never read from settings
+SEC_LISTING = FilingsInstrument(id=0, isin="US1912161007", market="XNYS", ticker="KO")
+SEC_CONTACT_SETTING = "AIR_PROVIDERS__SEC_EDGAR_CONTACT"
+SEC_SKIPPED = "SEC EDGAR skipped: no contact set"
+SEC_WINDOW_DAYS = 30  # not a setting: the filings of the last 30 days
 KEY_SETTINGS = {
     "twelvedata": "AIR_PROVIDERS__TWELVEDATA_API_KEY",
     "eodhd": "AIR_PROVIDERS__EODHD_API_KEY",
@@ -274,6 +294,174 @@ def history(name: str, transport: ProviderTransport, result: ProviderResult) -> 
             result.history_from = None
 
 
+SecStep = Callable[[ProviderTransport, date, "int | None"], "SecResult"]
+
+
+@dataclass
+class SecResult:
+    matched: bool = False
+    filings: int = 0
+    oldest_filing: date | None = None
+    document_parsed: bool = False
+    document_size: int | None = None
+    text_length: int | None = None
+    facts_parsed: bool = False
+    figures: int = 0
+    oldest_fact: date | None = None
+    rate: str = ""
+    probe: tuple[int, int] | None = None  # answered, refused (429)
+    notes: list[str] = field(default_factory=list)
+
+
+class MemoryBudget:
+    """A `RequestBudget` for one run of the script: nothing is stored."""
+
+    def __init__(self) -> None:
+        self._counts: dict[tuple[str, datetime], int] = {}
+
+    def take(self, provider: str, limit: RateLimit, now: datetime) -> bool:
+        key = (provider, window_start(limit, now))
+        if self._counts.get(key, 0) >= limit.requests:
+            return False
+        self._counts[key] = self._counts.get(key, 0) + 1
+        return True
+
+    def exhaust(self, provider: str, limit: RateLimit, now: datetime) -> None:
+        self._counts[(provider, window_start(limit, now))] = limit.requests
+
+    def next_window(self, limit: RateLimit, now: datetime) -> datetime:
+        return window_end(limit, now)
+
+    def prune(self, now: datetime) -> None:
+        self._counts.clear()
+
+
+def check_sec(
+    adapter: FilingsProvider,
+    transport: ProviderTransport,
+    day: date,
+    *,
+    types: Sequence[str],
+    budget: RequestBudget,
+    sleeper: Sleeper,
+    clock: Clock,
+    max_retries: int,
+    timeout_seconds: int,
+    probe_rate: int | None = None,
+    text_limit: int,
+) -> SecResult:
+    """One fixed public company through the real transport and the adapter's parsers.
+    Only counts, dates and sizes are kept: never the contact, an address or any text."""
+    limit = adapter.descriptor.rate_limit
+    result = SecResult(rate=f"{limit.requests} per {limit.per}")
+
+    def send(request: ProviderRequest | None) -> Response | None:
+        if request is None:
+            return None
+        sent = send_with_retries(
+            transport=transport,
+            request=request,
+            budget=budget,
+            sleeper=sleeper,
+            clock=clock,
+            limit=limit,
+            max_retries=max_retries,
+            timeout_seconds=timeout_seconds,
+        )
+        if sent.response is None:
+            result.notes.append(sent.reason.value if sent.reason else "failed")
+        return sent.response
+
+    listed = send(adapter.company_directory())
+    if listed is None:
+        return result
+    directory = adapter.parse_company_directory(listed)
+    matched = adapter.match(SEC_LISTING, directory.entries)
+    if matched.company_id is None:
+        result.notes.append(matched.reason.value if matched.reason else "no match")
+        return result
+    result.matched = True
+    company = matched.company_id
+    first = day - timedelta(days=SEC_WINDOW_DAYS)
+    answer = send(adapter.filings(company, first, day))
+    if answer is not None:
+        found = adapter.parse_filings(answer, company, first, day, types)
+        result.filings = len(found.filings)
+        dates = [each.filing_date for each in found.filings if each.filing_date]
+        result.oldest_filing = min(dates) if dates else None
+        newest = max(
+            found.filings,
+            key=lambda each: each.published_at or datetime.min.replace(tzinfo=UTC),
+            default=None,
+        )
+        if newest is not None:
+            document = send(adapter.document(company, newest))
+            if document is not None:
+                parsed = adapter.parse_document(document, text_limit)
+                result.document_parsed = parsed.text is not None
+                result.document_size = parsed.original_size
+                result.text_length = (
+                    len(parsed.text) if parsed.text is not None else None
+                )
+    answer = send(adapter.facts(company))
+    if answer is not None:
+        facts = adapter.parse_facts(answer, company, {}, types)
+        result.facts_parsed = facts.reason is None
+        result.figures = len(facts.facts)
+        periods = [each.period_end for each in facts.facts]
+        result.oldest_fact = min(periods) if periods else None
+    if probe_rate:
+        result.probe = probe(adapter.facts(company), transport, probe_rate)
+    return result
+
+
+def probe(
+    request: ProviderRequest, transport: ProviderTransport, count: int
+) -> tuple[int, int]:
+    """`count` requests at once, outside the budget, on the maintainer's word. Returns
+    how many were answered and how many were refused for rate."""
+    answered = refused = 0
+    for _ in range(count):
+        try:
+            status = transport.send(request).status
+        except (TransportFailed, TransportTimeout):
+            refused += 1
+            continue
+        if status == 429:  # not a setting: the status of a rate limit
+            refused += 1
+        else:
+            answered += 1
+    return answered, refused
+
+
+def sec_markdown(result: SecResult, day: date) -> str:
+    def yes(value: bool) -> str:
+        return "parsed" if value else "not parsed"
+
+    lines = [
+        f"#### sec_edgar ({day.isoformat()})",
+        "",
+        "- User-Agent: `agentic-investment-research <contact>`",
+        f"- Company matched by ticker: {'yes' if result.matched else 'no'}",
+        f"- Filings of the last {SEC_WINDOW_DAYS} days: {result.filings}"
+        + (f", oldest {result.oldest_filing}" if result.oldest_filing else ""),
+        f"- Main document: {yes(result.document_parsed)}"
+        + (f", {result.document_size} characters" if result.document_size else "")
+        + (f", plain text {result.text_length}" if result.text_length else ""),
+        f"- Company facts: {yes(result.facts_parsed)}, {result.figures} figures"
+        + (f", oldest {result.oldest_fact}" if result.oldest_fact else ""),
+        f"- Request rate used: {result.rate}",
+    ]
+    if result.probe is not None:
+        lines.append(
+            f"- Rate probe: {result.probe[0]} answered, {result.probe[1]} refused"
+        )
+    if result.notes:
+        lines.append(f"- Notes: {', '.join(result.notes)}")
+    lines.append("")
+    return "\n".join(lines)
+
+
 def run(
     argv: Sequence[str],
     *,
@@ -283,23 +471,32 @@ def run(
     today: date | None = None,
     out: Callable[[str], None] = print,
     err: Callable[[str], None] | None = None,
+    contact: str = "",
+    sec: SecStep | None = None,
 ) -> int:
     parser = argparse.ArgumentParser(prog="smoke_providers")
     parser.add_argument("--live", action="store_true")
+    parser.add_argument("--probe-rate", type=int, default=None)
     options = parser.parse_args(list(argv))
     say = err or (lambda text: print(text, file=sys.stderr))
     if not options.live:
         say("Refusing to run: pass --live to call the real providers.")
         return 2
     keyed = keyed_providers(keys)
-    if not keyed:
+    has_contact = bool(contact.strip())
+    if not keyed and not has_contact:
         say(f"Refusing to run: set {', '.join(missing_keys(keys))}.")
         return 2
     assert transport is not None and adapters is not None
+    day = today or datetime.now(UTC).date()
+    sec_text = (
+        sec_markdown(sec(transport, day, options.probe_rate), day)
+        if has_contact and sec is not None
+        else SEC_SKIPPED
+    )
     for name in KEY_SETTINGS:
         if name not in keyed:
             say(f"Skipping {name}: {KEY_SETTINGS[name]} is not set.")
-    day = today or datetime.now(UTC).date()
     results = []
     for name, adapter in adapters.items():
         if name not in keyed:
@@ -309,13 +506,16 @@ def run(
         if adapter.descriptor.has_split_list:
             window_and_splits(adapter, transport, day, result)
         results.append(result)
-    out(markdown(results, day))
+    out(markdown(results, day) + "\n" + sec_text)
     return 0
 
 
 def main() -> int:
     import os
+    import time
 
+    from agentic_investment_research.infrastructure.clock import SystemClock
+    from agentic_investment_research.infrastructure.filings.sec_edgar import SecEdgar
     from agentic_investment_research.infrastructure.market_data.eodhd import EodhdPrices
     from agentic_investment_research.infrastructure.market_data.http import (
         HttpProviderTransport,
@@ -325,13 +525,38 @@ def main() -> int:
     )
     from agentic_investment_research.interfaces.composition import load_settings
 
+    class Wait:
+        def sleep(self, seconds: float) -> None:
+            time.sleep(seconds)
+
     keys = {
         "twelvedata": os.environ.get(KEY_SETTINGS["twelvedata"], ""),
         "eodhd": os.environ.get(KEY_SETTINGS["eodhd"], ""),
     }
-    if "--live" not in sys.argv[1:] or not keyed_providers(keys):
+    contact = os.environ.get(SEC_CONTACT_SETTING, "")
+    if "--live" not in sys.argv[1:] or (not keyed_providers(keys) and not contact):
         return run(sys.argv[1:], keys=keys)
-    providers = load_settings().settings.providers
+    settings = load_settings().settings
+    providers = settings.providers
+    edgar = SecEdgar(providers.sec_edgar)
+
+    def sec_step(
+        transport: ProviderTransport, day: date, probe_rate: int | None
+    ) -> SecResult:
+        return check_sec(
+            edgar,
+            transport,
+            day,
+            types=settings.rules.filing_types_us,
+            budget=MemoryBudget(),
+            sleeper=Wait(),
+            clock=SystemClock(),
+            max_retries=providers.sec_edgar.max_retries,
+            timeout_seconds=providers.sec_edgar.timeout_seconds,
+            probe_rate=probe_rate,
+            text_limit=settings.evidence.text_limit_chars,
+        )
+
     return run(
         sys.argv[1:],
         keys=keys,
@@ -340,6 +565,8 @@ def main() -> int:
             "twelvedata": TwelveDataPrices(providers.twelvedata),
             "eodhd": EodhdPrices(providers.eodhd),
         },
+        contact=contact,
+        sec=sec_step,
     )
 
 

@@ -227,3 +227,140 @@ def test_an_unknown_provider_is_refused_by_name_only(
         transport(providers, server).send(ProviderRequest("nowhere", "GET", "/x"))
 
     assert server.requests == []
+
+
+# Spec 024: the SEC answers on two hosts and needs a contact in every request
+
+CONTACT = "FakeContactQz7Xw9@example.test"
+
+
+@pytest.fixture
+def sec_providers(documented: dict[str, dict[str, Any]]) -> ProvidersSettings:
+    return ProvidersSettings.model_validate(
+        {**documented["providers"], "sec_edgar_contact": CONTACT}
+    )
+
+
+def test_the_sec_hosts_are_reached_by_area(
+    sec_providers: ProvidersSettings, server: Server
+) -> None:
+    client = transport(sec_providers, server)
+
+    client.send(ProviderRequest("sec_edgar", "GET", "/files/x.json", area="archives"))
+    client.send(ProviderRequest("sec_edgar", "GET", "/submissions/x.json", area="data"))
+
+    first, second = server.requests
+    assert (first.url.scheme, first.url.host, first.url.path) == (
+        "https",
+        "www.sec.gov",
+        "/files/x.json",
+    )
+    assert (second.url.host, second.url.path) == ("data.sec.gov", "/submissions/x.json")
+
+
+def test_every_sec_request_carries_the_product_and_the_contact(
+    sec_providers: ProvidersSettings, server: Server
+) -> None:
+    transport(sec_providers, server).send(
+        ProviderRequest("sec_edgar", "GET", "/files/x.json", area="archives")
+    )
+
+    (sent,) = server.requests
+    assert sent.headers["user-agent"] == f"agentic-investment-research {CONTACT}"
+
+
+def test_other_providers_get_no_contact_and_no_user_agent_of_the_sec(
+    sec_providers: ProvidersSettings, server: Server
+) -> None:
+    transport(sec_providers, server).send(ProviderRequest("eodhd", "GET", "/eod/X"))
+
+    (sent,) = server.requests
+    assert CONTACT not in sent.headers["user-agent"]
+    assert "agentic-investment-research" not in sent.headers["user-agent"]
+
+
+@pytest.mark.parametrize("area", ["archives", "data"])
+def test_no_contact_means_no_request_is_sent(
+    providers: ProvidersSettings, server: Server, area: str
+) -> None:
+    request = ProviderRequest("sec_edgar", "GET", "/files/x.json", area=area)
+
+    with pytest.raises(TransportFailed) as raised:
+        transport(providers, server).send(request)
+
+    assert server.requests == []
+    assert str(raised.value) == "sec_edgar has no contact"
+
+
+def test_a_blank_contact_is_no_contact(
+    documented: dict[str, dict[str, Any]], server: Server
+) -> None:
+    blank = ProvidersSettings.model_validate(
+        {**documented["providers"], "sec_edgar_contact": "   "}
+    )
+
+    with pytest.raises(TransportFailed):
+        transport(blank, server).send(
+            ProviderRequest("sec_edgar", "GET", "/x", area="data")
+        )
+
+    assert server.requests == []
+
+
+def test_a_sec_request_needs_a_known_area(
+    sec_providers: ProvidersSettings, server: Server
+) -> None:
+    for area in (None, "elsewhere"):
+        with pytest.raises(ValueError, match="no address for provider sec_edgar"):
+            transport(sec_providers, server).send(
+                ProviderRequest("sec_edgar", "GET", "/x", area=area)
+            )
+
+    assert server.requests == []
+
+
+def test_a_sec_redirect_is_not_followed(
+    sec_providers: ProvidersSettings, server: Server
+) -> None:
+    server.answer = httpx.Response(
+        301, headers={"Location": "https://elsewhere.test/x"}
+    )
+
+    response = transport(sec_providers, server).send(
+        ProviderRequest("sec_edgar", "GET", "/files/x.json", area="archives")
+    )
+
+    assert response.status == 301
+    assert len(server.requests) == 1
+
+
+def test_the_contact_is_in_no_exception_log_record_or_repr(
+    sec_providers: ProvidersSettings,
+    server: Server,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    client = transport(sec_providers, server)
+    caplog.set_level(logging.DEBUG)
+    request = ProviderRequest("sec_edgar", "GET", "/x", area="data")
+
+    client.send(request)
+    server.answer = httpx.ConnectError("refused")
+    with pytest.raises(TransportFailed) as failed:
+        client.send(request)
+    server.answer = httpx.ReadTimeout("slow")
+    with pytest.raises(TransportTimeout) as timed_out:
+        client.send(request)
+
+    for error in (failed.value, timed_out.value):
+        assert CONTACT not in str(error) + repr(error)
+        assert error.__cause__ is None
+    assert CONTACT not in repr(client) + repr(request) + repr(sec_providers)
+    for record in caplog.records:
+        assert CONTACT not in record.getMessage()
+    assert "FakeContactQz7Xw9" not in str(vars(client).get("_providers"))
+
+
+def test_the_area_is_not_part_of_the_request_identity() -> None:
+    assert ProviderRequest("sec_edgar", "GET", "/x", area="data") == ProviderRequest(
+        "sec_edgar", "GET", "/x", area="archives"
+    )

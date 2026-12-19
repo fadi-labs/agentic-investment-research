@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "HTTP 500, four times: the first try and three retries",
+  "request": {
+    "provider": "sec_edgar",
+    "method": "GET",
+    "path": "/submissions/CIK0001234567.json"
+  },
+  "responses": [
+    {
+      "status": 500,
+      "body": "Internal Server Error"
+    },
+    {
+      "status": 500,
+      "body": "Internal Server Error"
+    },
+    {
+      "status": 500,
+      "body": "Internal Server Error"
+    },
+    {
+      "status": 500,
+      "body": "Internal Server Error"
+    }
+  ]
+}

@@ -90,6 +90,7 @@ under `cost_allocations:`. Profile and local lists replace the shipped one.
 | `<provider>.max_retries` | Maximum retries for each provider. | `3` |
 | `cache_ttl.prices_hours` | Price-cache lifetime. | `12` |
 | `cache_ttl.reference_data_days` | Reference-data cache lifetime. | `7` |
+| `sec_edgar_contact` | Contact (an e-mail address) that the SEC requires in the User-Agent of every request. Environment-only (`AIR_PROVIDERS__SEC_EDGAR_CONTACT`), masked, and never in a log or record. With none set, no SEC request is sent. | `null` |
 
 ### `brokers.yaml`
 
@@ -262,6 +263,13 @@ remain fee-inclusive; `status` reports which basis matched.
 | `data_monthly_cap` | Monthly data-cost cap. | `50` |
 | `live_eval_monthly_runs` | Maximum live evaluation runs per month. | `3` |
 | `on_cap_reached` | Behavior when a budget cap is reached. | `rules_only_report` |
+
+### `evidence.yaml`
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| `text_limit_chars` | Characters of plain text kept for each filing; the rest is cut and the filing is marked truncated. | `200000` |
+| `lookback_days` | Calendar days a filings update covers when the caller gives no period. | `400` |
 
 ### `reports.yaml`
 

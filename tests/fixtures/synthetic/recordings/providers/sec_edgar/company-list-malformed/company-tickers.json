@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A company list that is not JSON",
+  "request": {
+    "provider": "sec_edgar",
+    "method": "GET",
+    "path": "/files/company_tickers.json"
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "this is not json {"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "The main document of 0001234567-26-000050",
+  "request": {
+    "provider": "sec_edgar",
+    "method": "GET",
+    "path": "/Archives/edgar/data/1234567/000123456726000050/nwnd-20251231a1.htm"
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "text/html"
+      },
+      "body": "<html><body><p>Synthetic filing 0001234567-26-000050 text.</p></body></html>"
+    }
+  ]
+}
