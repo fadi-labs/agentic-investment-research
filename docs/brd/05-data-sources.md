@@ -111,6 +111,17 @@ Findings:
 - **Finnhub plan.** The free plan does not cover Copenhagen (403 mapped to `plan_not_covered`).
 - **Finnhub depth is not confirmed.** The 30-day and 400-day requests returned the same 249 items from 2026-12-02, so an answer looks capped at about 250 of the newest items. The depth of history cannot be read from it, and a busy ticker's window may be shorter than asked. The adapter therefore treats an answer of 249 items or more as cut (`MAX_ITEMS`, still to confirm) and reports the days before its oldest item as a gap.
 
+## Massive free plan live check (2026-12-19)
+
+Candidate second US price provider (Phase 3 slice 11). The maintainer read its terms on 2026-12-19 and accepted them for private storage and display. The terms version is recorded when the adapter is specified. Checked by hand with the maintainer's own key on public tickers only; no holding or watchlist name was used.
+
+- **Limit:** 5 calls a minute (pricing page and knowledge base). Rate probe: six quick calls gave five 200s and then a 429 on the sixth, as the limit says.
+- **US coverage:** AAPL and SPY (NYSE Arca) both return daily bars. SPY's last bar was 2026-12-18, the last close before the check, so there was no lag.
+- **History depth:** 501 daily bars for AAPL from 2024-12-01, so about two years, above the 260 sessions the indicators need.
+- **Copenhagen:** not covered. A search for Novo Nordisk found only a US-listed ETF (NVOH, NYSE Arca), no Copenhagen listing. Copenhagen stays on EODHD only.
+- **Observed in the bars:** volumes carry fractions, and the bar timestamps move from 05:00 UTC to 02:00 UTC inside one window. The adapter must map a bar to its session date by a documented rule and not read the raw timestamp as a date.
+- **Not yet checked:** search by ISIN (needed to match instruments).
+
 ## Price history for technical indicators
 
 - Indicators need end-of-day prices, highs, lows and volume for up to 260 trading days per instrument (setting `technicals.history_days`), adjusted for splits in code. EODHD gives raw open, high, low and close with a volume that it already adjusts for splits (its `adjusted_close` is ignored), and a split list on the free plan (`/splits`). The product stores the bars as the provider gave them and works out the split-adjusted series each time (ADR-0013). Twelve Data has no split list in this slice, so with `use_adjusted_prices: true` its indicators are `unavailable (splits_pending)`.

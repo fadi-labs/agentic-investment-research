@@ -41,6 +41,7 @@ Portfolio recommendation. This also leaves out:
 | 8 | Golden set and replay evaluations | FR-041, FR-042, FR-044, FR-047, FR-048 (checked on every case) | 7 | planned | |
 | 9 | Live evaluations and model comparison | FR-046, FR-047 (checked live), FR-098 (GitHub sign-in) | 1, 8 | planned | |
 | 10 (optional) | Danish annual reports and reported figures | FR-012 (filings, Danish) | 3, 4 | optional, not started | |
+| 11 (optional) | Price provider fallback chain | FR-014, FR-026, FR-085 (rate-limit order) | Phase 2 | optional, terms read 2026-12-19, live coverage check pending | |
 
 Slices 1 and 2 can run beside slices 3 and 4, because they share no code. There are 9 slices rather than 8 because the three evidence adapters in one slice would pass 25 tasks: Phase 2 slice 4, also three adapters, needed 38.
 
@@ -281,6 +282,28 @@ Only slices 1, 2 and 9 need Azure. The maintainer runs every command that signs 
 **Likely shape:** a second adapter behind the `FilingsProvider` port of slice 3, with `filings.dk` in `providers.yaml`, a match by CVR number or ISIN, the same append-only evidence store and the same fundamentals list. The port and tables are not changed.
 
 **Non-goals:** full report text search (E2), interim reports unless the source gives them in the same form, and any non-Danish market.
+
+## Slice 11 (optional): Price provider fallback chain
+
+**Delivers:** a price request for a market tries its providers in a configured order, so US instruments are priced by Massive and Copenhagen keeps EODHD's 20 daily calls. A run may take several minutes while a per-minute limit is waited out. Not needed for Phase 3 to be done: without it, EODHD's 20 calls a day cap the fresh prices.
+
+**Refs:** FR-014, FR-026, FR-085 (order when a limit binds), NFR-020, ADR-0006, threat T11, brd/05
+
+**Decide first (maintainer):** the terms are read and accepted for private storage and display (2026-12-19). The spec records the terms version in brd/05 as for the other providers. Still open: a live check with the maintainer's own key on a few US listings and one Copenhagen listing, for coverage, history depth, symbol lookup and the 5 calls a minute limit. The spec's coverage and routing defaults depend on it.
+
+**Likely shape:**
+
+1. A Massive adapter behind the existing `PriceProvider` port, with its coverage, freshness and rate limit declared, and recorded-response contract tests.
+2. `providers.prices.routing` takes an ordered list per market instead of one name. Intended default: `XCSE: [eodhd]`; the US markets `[massive, eodhd]`, so EODHD's 20 calls stay for Copenhagen unless Massive fails. The provider names are listed once and the rest derived from them.
+3. One function decides the next provider for an instrument, given each provider's remaining budget. Holdings first, then benchmarks, then the watchlist, within each provider's budget (FR-085).
+4. A per-minute limit is waited out inside the run, up to a time set in the settings. What is left after that is reported as `not fetched (rate limit)`, and the price shows as stale as it does now.
+5. brd/05, brd/08 and the `docs/guide/` pages are updated for the new routing, and for the 2-year history where Massive supplies it.
+
+**Non-goals:** a provider for Copenhagen beyond EODHD (Marketstack stays a recorded fallback, not built here), real-time prices, the shared update step (Phase 4), any paid plan.
+
+```text
+/speckit-specify Phase 3, slice 11 "Price provider fallback chain" from docs/phases/phase-03-first-agents.md. Add a Massive price adapter behind the existing PriceProvider port, and change providers.prices.routing to an ordered provider list per market, with one function that picks the next provider from each provider's remaining budget (holdings, then benchmarks, then watchlist). Wait out a per-minute limit inside a run up to a configured time, and report the rest as not fetched (rate limit). Default routing: Copenhagen on EODHD only, US markets on Massive then EODHD. Record the terms and the live coverage check in docs/brd/05-data-sources.md and update brd/08 and the guide pages. Contract tests use recorded synthetic responses. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-014, FR-026, FR-085, NFR-020, ADR-0006.
+```
 
 ## Coverage
 
