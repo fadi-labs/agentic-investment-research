@@ -386,13 +386,13 @@ def test_the_area_is_not_part_of_the_request_identity() -> None:
 
 # Spec 025: feeds and news. A size cap, no cookie, no redirect, and Finnhub's key
 
-FINNHUB_KEY = "FakeFinnhubKeyQz7Xw9"
+NEWS_KEY = "FakeFinnhubKeyQz7Xw9"
 
 
 @pytest.fixture
 def feed_providers(documented: dict[str, dict[str, Any]]) -> ProvidersSettings:
     return ProvidersSettings.model_validate(
-        {**documented["providers"], "finnhub_api_key": FINNHUB_KEY}
+        {**documented["providers"], "finnhub_api_key": NEWS_KEY}
     )
 
 
@@ -426,10 +426,10 @@ def test_finnhub_gets_its_key_as_token_in_the_parameters_only(
     assert dict(sent.url.params) == {
         "symbol": "SYNT",
         "from": "2026-12-01",
-        "token": FINNHUB_KEY,
+        "token": NEWS_KEY,
     }
-    assert FINNHUB_KEY not in repr(request)
-    assert FINNHUB_KEY not in {*map(str, sent.headers.values())}
+    assert NEWS_KEY not in repr(request)
+    assert NEWS_KEY not in {*map(str, sent.headers.values())}
 
 
 def test_finnhub_without_a_key_sends_nothing(
@@ -462,12 +462,12 @@ def test_the_key_is_in_no_exception_and_no_log_record(
         with pytest.raises((TransportTimeout, TransportFailed)) as raised:
             client.send(request)
         for text in (str(raised.value), repr(raised.value)):
-            assert FINNHUB_KEY not in text
+            assert NEWS_KEY not in text
             assert "finnhub.io" not in text
         assert raised.value.__cause__ is None
 
     for record in caplog.records:
-        assert FINNHUB_KEY not in record.getMessage()
+        assert NEWS_KEY not in record.getMessage()
         assert PATH_SYMBOL not in record.getMessage()
 
 
@@ -604,4 +604,4 @@ def test_an_answer_from_another_host_is_refused_by_name_only(
 
     assert str(raised.value) == "finnhub answered from another address"
     assert "elsewhere" not in repr(raised.value)
-    assert FINNHUB_KEY not in repr(raised.value)
+    assert NEWS_KEY not in repr(raised.value)
