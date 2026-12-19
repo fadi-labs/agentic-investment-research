@@ -73,6 +73,7 @@ Live check (`scripts/smoke_providers.py --live`, one fixed public company, not f
 - Filings of the last 30 days: 2, oldest 2026-11-23
 - Main document: parsed, 5920 characters, plain text 5920
 - Company facts: parsed, 545 figures, oldest 2007-12-31
+- History depth: the filings list reaches back to 1994-01-27 (the newest 1000-or-so filings start 2018-11-07; older ones sit in the submissions' extra files), and company facts reach back to 2007-12-31, both for the fixed test company (maintainer check 2026-12-19). The app asks only for the last `evidence.lookback_days` (400).
 - Request rate used: 5 per second
 
 The live run also covered the two items `research.md` marked **[confirm]** on `www.sec.gov` (the company list and the main document address): the match and the document read worked, so the recordings' shapes held.
@@ -102,7 +103,7 @@ The maintainer ran `scripts/smoke_providers.py --live` with an EODHD key. Only E
 
 - The track record needs end-of-day prices for each market's benchmark index ETF (`markets.benchmark_per_market`); the Copenhagen benchmark adds one EODHD call per trading day.
 - Every provider adapter records the history depth it actually returns per market, and the Phase 2 coverage check writes it here. Backtests (E8) report it in their bias report.
-- Known now: EODHD free gives about 1 year of Copenhagen history; SEC EDGAR filings are available historically with filing timestamps; news history on free plans is limited and to be verified per provider.
+- Known now: EODHD free gives about 1 year of Copenhagen history; SEC EDGAR filings are available historically with filing timestamps, and the filings list reaches back to 1994-01-27 and company facts to 2007-12-31 for the fixed test company (check 2026-12-19); news history on free plans is limited and to be verified per provider.
 - Point-in-time: filings, announcements and news are stored with the time they became public (`published_at`), and prices with their market close date (FR-012, ADR-0013). History stored by the product itself becomes the main backtest source over time.
 
 ## Budget fit
