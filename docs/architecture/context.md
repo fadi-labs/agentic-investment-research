@@ -54,11 +54,11 @@ agentic-investment-research/
 ├── docs/                          # this documentation
 ├── specs/                         # spec, plan and tasks per slice
 ├── src/agentic_investment_research/
-│   ├── domain/                    # pure Python: instruments, portfolio, policy, recommendations; allowlist.py (what a prompt or tool result may contain, brd/09) and documents.py (marked, escaped documents), spec 026
-│   ├── application/               # use cases: update, import, allocate_cash, sell_check, report, analytics, score_track_record; research_tools.py (the six read-only tools and their one entry), research_reader.py (their read port), spec 026
+│   ├── domain/                    # pure Python: instruments, portfolio, policy, recommendations; allowlist.py (what a prompt or tool result may contain, brd/09) and documents.py (marked, escaped documents), spec 026; research.py (trigger, reasons, the three ends), research_checks.py (the checks and `end_state`) and written_figures.py (numbers, dates and units as written), spec 027
+│   ├── application/               # use cases: update, import, allocate_cash, sell_check, report, analytics, score_track_record; research_tools.py (the six read-only tools and their one entry), research_reader.py (their read port), spec 026; research_trigger.py (trigger and prompt payload) and research_tool_evidence.py (the evidence of one call), spec 027
 │   ├── agents/
 │   │   ├── triage/                # agent.py, instructions.md, schema.py (CLAUDE.md only where needed, from Phase 3)
-│   │   ├── research/
+│   │   ├── research/              # agent.py, instructions.md, instructions.py, schema.py (spec 027); schema_contract.py beside it makes any agent schema strict
 │   │   ├── critic/
 │   │   └── portfolio_assessor/
 │   ├── orchestration/research_run/

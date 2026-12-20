@@ -11,7 +11,7 @@ import hashlib
 import json
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Literal, Protocol
@@ -20,6 +20,7 @@ from zoneinfo import ZoneInfo
 from agentic_investment_research.application.clock import Clock
 from agentic_investment_research.application.model_responses import (
     Classified,
+    ToolRequest,
     classify,
 )
 from agentic_investment_research.application.settings_models import (
@@ -78,6 +79,26 @@ class ChatMessage:
 
 
 @dataclass(frozen=True)
+class ToolCallItem:
+    """An earlier tool request of the model, sent back as input with its result."""
+
+    call_id: str
+    name: str
+    arguments: str = field(repr=False)
+
+
+@dataclass(frozen=True)
+class ToolResultItem:
+    """The answer to a tool request: the JSON text of a tool result."""
+
+    call_id: str
+    output: str = field(repr=False)
+
+
+InputItem = ChatMessage | ToolCallItem | ToolResultItem
+
+
+@dataclass(frozen=True)
 class OutputSchema:
     """A strict JSON schema the answer must follow."""
 
@@ -90,7 +111,7 @@ class ModelCallRequest:
     """What the framework needs and nothing else."""
 
     agent: str  # a key of `models.agents`
-    input: Sequence[ChatMessage]
+    input: Sequence[InputItem]
     instructions: str | None = None
     # Declarations only: name, description and a JSON schema of the parameters
     tools: Sequence[Mapping[str, JsonValue]] = ()
@@ -107,6 +128,9 @@ class CallResult:
     # returned and never stored or logged, so it is left out of the `repr`
     text: str | None = None
     tool_calls: tuple[str, ...] = ()
+    # What the model asked for, with the arguments, for the caller that runs the tools
+    # (spec 027). Never stored, logged or shown in a `repr`
+    requests: tuple[ToolRequest, ...] = field(default=(), repr=False)
     usage: TokenUsage | None = None
     cost: CallCost | None = None
     attempts: int = 0
@@ -556,6 +580,7 @@ class ModelGuard:
             failure_reason=classified.failure_reason,
             text=classified.text,
             tool_calls=classified.tool_calls,
+            requests=classified.requests,
             usage=usage,
             cost=cost,
             attempts=attempts,

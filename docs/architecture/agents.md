@@ -1,6 +1,6 @@
 # Architecture: the 4-agent pipeline
 
-Sequential pipeline built with Microsoft Agent Framework workflows. Agents never compute money or weights; they call read-only tools backed by deterministic application services. All outputs are Pydantic models with a `schema_version`, returned as strict structured outputs through the Responses API and validated before the next step (ADR-0014).
+Sequential pipeline of agents that are the application's own bounded loops over the Microsoft Agent Framework model client ([ADR-0021](../decisions/ADR-0021-agents-are-own-loops-over-framework-client.md)). Agents never compute money or weights; they call read-only tools backed by deterministic application services. All outputs are Pydantic models with a `schema_version`, returned as strict structured outputs through the Responses API and validated before the next step (ADR-0014).
 
 ```mermaid
 flowchart LR
@@ -34,11 +34,23 @@ flowchart LR
 
 ## 2. Research
 
-- **Model:** setting `agents.research.model` (default gpt-5-mini).
+- **Model:** setting `models.agents.research.model` (default gpt-5-mini).
 - **Input:** selected trigger + instrument profile.
 - **Tools:** `get_price_history`, `get_technicals`, `get_fundamentals_summary`, `get_recent_filings`, `get_announcements`, `get_news`. Code: `application/research_tools.py` (spec 026). Every result passes the allowlist of `domain/allowlist.py`, and retrieved text comes as marked, escaped documents from `domain/documents.py`.
 - **Technicals:** may describe trend, momentum, volatility, relative strength, market structure (including higher highs and lows and range or bias labels) and support/resistance context using typed values from `get_technicals` only. It never derives its own labels or price zones from raw prices; no price predictions; never the sole basis for a bull or bear point.
-- **Output `ResearchResult`:** `summary`, `what_happened`, `why_it_matters`, `bull_points[]`, `bear_points[]`, `key_metrics[]` (from tools only), `unknowns[]`, `claims[] {text, source_ref, as_of, basis}`, `confidence: low|medium|high`, `horizon_relevance: core|opportunity|both`.
+- **Output `ResearchResult`** (`agents/research/schema.py`, spec 027): `schema_version` (the constant `"1"`), `summary`, `what_happened` and `why_it_matters` (each a `Point {text, claim_indexes[]}`), `bull_points[]` and `bear_points[]` (`Point`), `key_metrics[]` (`KeyMetric {name, value, unit, source_ref, as_of}`, from tools only, `value` a decimal string), `unknowns[]`, `claims[] {text, source_ref, as_of, basis}` (a `source_ref` with its `as_of`, or a `basis` of `inference` or `unknown`, never both), `confidence: low|medium|high`, `horizon_relevance: core|opportunity|both`. A fact `Point` names the claims that carry it by index.
+- **Ends:** one of `Researched` (every check passed), `InsufficientEvidence` (item id, reason codes with the path of the field, the gaps the tools reported, call metadata, never model text) or `Blocked` (the service blocked the prompt, no retry). `domain/research_checks.py` `end_state` decides. Reasons: `refused`, `output_truncated`, `safety_filter`, `model_failed`, `budget_reached`, `tool_limit`, `timeout`, `schema_invalid`, `unsourced_claim`, `as_of_mismatch`, `bad_claim_shape`, `unmatched_number`, `unmatched_label`, `unmatched_zone`, `technical_only_basis`, `price_prediction`, `stale_or_missing_stated`, `invalid_trigger`, `check_failed`. There is no repair and no retry.
+- **Validation rules (code, no model):** one line per group; the detail is in [`contracts/checks.md`](../../specs/027-research-agent/contracts/checks.md).
+  - Sources and as-of: each claim cites a reference a tool returned in this call, with its as-of compared at the precision written (a date matches the date of a timestamp), or a basis of `inference` or `unknown`.
+  - Figures: every number, date, label and zone must match a tool value, unit-aware, rounded half up to the decimals written, with its sign and currency; hyphen forms outside a closed list are figures, and text that cannot be told from a figure fails closed.
+  - Labels and zones: a structure label or price zone must be one a tool returned for a day the text is about; mixed bounds of two zones fail.
+  - No price predictions: forward-looking wording fails.
+  - Technical-only basis: a bull or bear point resting only on `get_technicals` fails.
+  - Stale, missing or unavailable data: stating it as current fails unless the reference is in `unknowns[]` (itself, or the price history it is a bar of: `prices:X` covers `prices:X:<date>`) or the basis is `unknown`.
+  - Limits and end states: tool calls and the deadline come from settings, and one function decides the end state.
+  - Nothing stored or logged: no prompt, answer, tool result or document text, only hashes, counts, names and reason codes.
+- **Checks (code, no model):** the answer parses as the schema; each claim cites a reference that a tool returned in this call with its as-of at the precision written; every number, date, structure label and price zone in every text matches a tool value (rounded half up to the decimals written, same unit); no bull or bear point rests on technicals alone; no price prediction; nothing a tool marked stale, missing or unavailable is stated as current. Evidence comes only from the structured fields of tool results, never from document text.
+- **Limits:** `models.agents.research.max_tool_calls` and `timeout_seconds` from settings; a caller cannot raise them. The instructions are `agents/research/instructions.md`, versioned and hashed (`INSTRUCTIONS_VERSION`, `instructions_hash()`), and the version, hash and `schema_version` are recorded with each call.
 
 ## 3. Critic
 

@@ -181,7 +181,7 @@ FITTING = {
         "config show",
     ],
     "profile": ["dev", "test", "demo", "prod"],
-    "outcome": ["ok", "failed", "not_implemented"],
+    "outcome": ["ok", "failed", "not_implemented", "blocked"],
 }
 
 

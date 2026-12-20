@@ -21,6 +21,7 @@ from agentic_investment_research.domain.model_calls import (
 
 _CATEGORY = re.compile(r"[A-Za-z0-9_]{1,64}")
 _TOOL_NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
+_UNKNOWN_TOOL = "unknown"  # not a setting: the name of a tool call that cannot be read
 UNKNOWN_CATEGORY = (
     "unknown"  # not a setting: the name stored for an unreadable category
 )
@@ -35,6 +36,19 @@ _CLIENT_ERRORS = range(400, 500)  # not a setting: the HTTP 4xx range
 
 
 @dataclass(frozen=True)
+class ToolRequest:
+    """A tool the model asked for, returned to the caller that must answer it (spec 027).
+
+    The arguments are the model's own text. They go to the caller and nowhere else: never
+    a record, a log, a trace, an error or a `repr`.
+    """
+
+    call_id: str
+    name: str  # a plain name, or `unknown`
+    arguments: str = field(repr=False)
+
+
+@dataclass(frozen=True)
 class Classified:
     """What one raw answer means, before its cost is worked out."""
 
@@ -44,6 +58,7 @@ class Classified:
     failure_reason: FailureReason | None = None
     usage: TokenUsage | None = None
     tool_calls: tuple[str, ...] = ()
+    requests: tuple[ToolRequest, ...] = field(default=(), repr=False)
     # The answer, for `completed`, and for `incomplete` when it is partial. Never shown
     # in a `repr`, so a log or an error that prints this object holds no content
     text: str | None = field(default=None, repr=False)
@@ -100,6 +115,7 @@ def _answer(body: str) -> Classified:
     status = data.get("status")
     usage = _usage(data.get("usage"))
     tools = _tool_calls(data.get("output"))
+    asked = _requests(data.get("output"))
     results = _filter_results(data)
     blocked = _filtered_names(results)
     noted = bool(results) and any(_is_noted(entry) for entry in results.values())
@@ -124,6 +140,7 @@ def _answer(body: str) -> Classified:
             _safety(noted),
             usage=usage,
             tool_calls=tools,
+            requests=asked,
             text=_text(data.get("output")),
         )
     if status != "completed":
@@ -137,6 +154,7 @@ def _answer(body: str) -> Classified:
         _safety(noted),
         usage=usage,
         tool_calls=tools,
+        requests=asked,
         text=_text(data.get("output")),
     )
 
@@ -228,6 +246,34 @@ def _tool_calls(output: JsonValue) -> tuple[str, ...]:
         if _object(item).get("type") == "function_call"
         and (name := _object(item).get("name")) is not None
     )
+
+
+def _requests(output: JsonValue) -> tuple[ToolRequest, ...]:
+    """The tools the model asked for, with their arguments, for the caller to answer.
+
+    A name or a call id that is not plain makes the request `unknown` with an id made
+    here, so the caller can still answer it with an error (spec 027, R1).
+    """
+    found: list[ToolRequest] = []
+    for item in _list(output):
+        entry = _object(item)
+        if entry.get("type") != "function_call":
+            continue
+        name, call_id = entry.get("name"), entry.get("call_id")
+        arguments = entry.get("arguments")
+        text = arguments if isinstance(arguments, str) else ""
+        if (
+            isinstance(name, str)
+            and _TOOL_NAME.fullmatch(name)
+            and isinstance(call_id, str)
+            and _TOOL_NAME.fullmatch(call_id)
+        ):
+            found.append(ToolRequest(call_id, name, text))
+        else:
+            found.append(
+                ToolRequest(f"call_unknown_{len(found) + 1}", _UNKNOWN_TOOL, text)
+            )
+    return tuple(found)
 
 
 def _count(value: JsonValue) -> int | None:

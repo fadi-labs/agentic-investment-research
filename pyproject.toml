@@ -110,6 +110,20 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "Only the framework client imports the Agent Framework (ADR-0021)"
+type = "forbidden"
+source_modules = [
+    "agentic_investment_research.agents",
+    "agentic_investment_research.orchestration",
+    "agentic_investment_research.interfaces",
+    "agentic_investment_research.infrastructure",
+]
+forbidden_modules = ["agent_framework"]
+ignore_imports = [
+    "agentic_investment_research.infrastructure.models.framework -> agent_framework",
+]
+
+[[tool.importlinter.contracts]]
 name = "Domain does not use Pydantic"
 type = "forbidden"
 source_modules = ["agentic_investment_research.domain"]
@@ -148,6 +162,28 @@ forbidden_modules = [
     "yaml",
     "sqlalchemy",
     "httpx",
+]
+
+[[tool.importlinter.contracts]]
+name = "The research checks use the standard library and the domain only"
+type = "forbidden"
+source_modules = [
+    "agentic_investment_research.domain.research",
+    "agentic_investment_research.domain.research_checks",
+    "agentic_investment_research.domain.written_figures",
+]
+forbidden_modules = [
+    "agentic_investment_research.application",
+    "agentic_investment_research.infrastructure",
+    "agentic_investment_research.interfaces",
+    "agentic_investment_research.orchestration",
+    "agentic_investment_research.agents",
+    "pydantic",
+    "yaml",
+    "sqlalchemy",
+    "httpx",
+    "openai",
+    "agent_framework",
 ]
 
 [[tool.importlinter.contracts]]
