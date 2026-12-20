@@ -19,7 +19,7 @@ Stop and report back, without coding, if a required file is missing, `spec.md` o
 ## For each task, in order
 
 1. Write the code and its tests, in either order. Take expected values from the spec, never from what the code returns.
-2. Run only the related tests, such as one file or `-k`, until they pass. Tidy up. Never run the full suite or the whole of `tests/integration` here. Run the Docker tests (`test_stack.py`, `test_image.py`, `test_compose.py`) only if the task changes the Dockerfile, Compose or packaging; otherwise leave them to the final run.
+2. Run only the related tests, such as one file or `-k`, until they pass. Tidy up. Never run the full suite or the whole of `tests/integration`. If the task changes code that an integration test file covers, run that one file by path. Never run the Docker tests (`test_stack.py`, `test_image.py`, `test_compose.py`) unless the task changes the Dockerfile, Compose or packaging; CI runs them otherwise.
 3. Mark the task `[X]` in `tasks.md`.
 
 **Test-first**: for tasks marked `TEST-FIRST`, for anything else on the list in the constitution, principle II, and for reviewer findings that are bugs, write the test first and run it. It must fail because the behaviour is missing or wrong, not because of a typo or a broken fixture. Then write the code. If the test passes straight away, find out why before continuing.
@@ -40,7 +40,7 @@ Pure configuration and documentation need no test; run the verification the task
 
 ## Finish
 
-Run every check listed in `CLAUDE.md`. This is the only full test run, and it also covers any task that asks for one. Save its output to a file outside the repository and read that instead of running again. If it fails, fix the problem, rerun only the failing tests until they pass, then run the full suite once more. Then report:
+Run the checks listed in `CLAUDE.md` once, which are the fast set without `tests/integration`. Save the output to a file outside the repository and read that instead of running again. If it fails, fix the problem, rerun only the failing tests until they pass, then run the fast set once more. Do not run integration tests here: CI runs them on push. Then report:
 
 - tasks done and not done
 - for each task: its tests and their result, plus the failure seen first where it was test-first
