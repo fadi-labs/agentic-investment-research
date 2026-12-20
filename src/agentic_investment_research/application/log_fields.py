@@ -19,6 +19,7 @@ from agentic_investment_research.application.settings_models import (
 from agentic_investment_research.domain.feeds import FeedReason
 from agentic_investment_research.domain.filings import FilingsReason
 from agentic_investment_research.domain.market_data import Reason
+from agentic_investment_research.domain.research import Reason as ResearchReason
 
 Event = Literal[
     "command_started",
@@ -61,6 +62,9 @@ Event = Literal[
     "news_update",
     # Spec 026: one per research tool call, with the tool and counts only
     "research_tool_call",
+    # Spec 027: one per research item, or one per reason of an item that ends as
+    # "Insufficient evidence", with its outcome, reason and a count
+    "research_item",
 ]
 Command = Literal[
     "import",
@@ -74,7 +78,8 @@ Command = Literal[
     "config show",
 ]
 COMMANDS: tuple[Command, ...] = get_args(Command)
-Outcome = Literal["ok", "failed", "not_implemented"]
+# "blocked" is spec 027: an item whose input a content filter stopped
+Outcome = Literal["ok", "failed", "not_implemented", "blocked"]
 # The sources of market data, which are the names of providers and one more
 Provider = Literal[
     PriceProviderName,
@@ -98,6 +103,7 @@ _ACCEPTED: dict[LogFieldName, tuple[str, ...]] = {
         *(reason.value for reason in Reason),
         *(reason.value for reason in FilingsReason),
         *(reason.value for reason in FeedReason),
+        *(reason.value for reason in ResearchReason),
     ),
 }
 # The counts of one resolution run (`skipped` is 0 or 1), the ISIN gaps of an import,
