@@ -80,6 +80,19 @@ Use a chat agent to explore an investment idea. Use this project to evaluate it 
 
 Cost and return figures are for your own review, not a tax calculation. [How it works](docs/guide/how-it-works.md) explains where each figure comes from.
 
+## Security and safety decisions
+
+The AI research agent reads outside text and talks to a language model, so it is the riskiest part of the project. These rules are enforced in code, and tests check each one.
+
+| When | What happens |
+| --- | --- |
+| **Before the model** | Only approved fields go to the model: no amounts, quantities, cash, account numbers or names, and positions as %. An item starts only from a policy result; one with no instrument or value produces no item. Models run only in your own Azure deployment, with responses not stored. |
+| **While the agent runs** | The model can call six tools, and code runs each call. Collecting evidence records the source, date and number from fixed fields of each result, and ignores notes and article text. News and filings are data, never instructions. Each run has a limit on tool calls and a deadline. |
+| **Checking the answer** | Every claim cites a source from this run with the same date, or is marked "inference" or "unknown". Numbers, dates and labels in the text must match a tool value under one rounding rule, and text that cannot be told from a figure fails the check. Price targets and predictions fail it too. Unavailable, stale or missing values cannot be stated as current. A failed check is never repaired. |
+| **If the run fails or stops** | Refusals, cut-off output, filters, errors, budget or timeout end as "Insufficient evidence", with no retries. Blocked input ends as "Blocked". Logs keep approved fields only, and prompts are stored as hashes. |
+
+Full rules: [Model data rules](docs/brd/09-data-sent-to-models.md) and [Security and privacy](docs/guide/security-and-privacy.md).
+
 ## Quick start
 
 You need git, [Docker](https://docs.docker.com/get-started/get-docker/) with Docker Compose 2.24 or later, and [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.13.10 or later.

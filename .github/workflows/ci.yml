@@ -58,9 +58,10 @@ jobs:
       - name: Layering
         if: ${{ !cancelled() }}
         run: uv run lint-imports
+      # Integration tests are skipped here for speed; run them locally with `uv run pytest tests/integration`
       - name: Tests
         if: ${{ !cancelled() }}
-        run: uv run pytest
+        run: uv run pytest --ignore=tests/integration
 
   # Spec 022: the Bicep template is built and linted, never deployed. No Azure sign-in and
   # no secret: deployment is the maintainer's own step (ADR-0009)

@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
+from agentic_investment_research.agents.research.agent import ResearchAgent
 from agentic_investment_research.application.announcements_update import (
     AnnouncementsUpdate,
 )
@@ -42,6 +43,9 @@ from agentic_investment_research.application.policy import (
     simulate_purchase as _simulate_policy_purchase,
 )
 from agentic_investment_research.application.research_context import ResearchLimits
+from agentic_investment_research.application.research_tool_evidence import (
+    ResearchToolsPort,
+)
 from agentic_investment_research.application.research_tools import ResearchTools
 from agentic_investment_research.application.settings import (
     RECORDED_PROFILES,
@@ -93,6 +97,7 @@ __all__ = [
     "make_call_store",
     "make_clock",
     "make_model_client",
+    "make_research_agent",
     "make_research_tools",
     "make_token_check",
     "prepare_database",
@@ -518,6 +523,18 @@ def make_research_tools(settings: Settings, clock: Clock) -> ResearchTools:
         clock=clock,
         narrowing=Narrowing(**dict(settings.privacy.share_with_models)),
     )
+
+
+def make_research_agent(
+    settings: Settings,
+    client: ModelClient,
+    tools: ResearchToolsPort,
+    clock: Clock,
+) -> ResearchAgent:
+    """The research agent (spec 027). The model, the output limit, the reasoning effort,
+    the time limit and the tool-call limit are `models.agents.research`; nothing is set
+    here. Objects only: nothing connects."""
+    return ResearchAgent(client, tools, settings.models.agents.research, clock)
 
 
 def read_status(loaded: LoadedSettings[Settings], clock: Clock) -> StatusReport:
