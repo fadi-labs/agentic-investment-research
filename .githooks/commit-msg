@@ -1,0 +1,6 @@
+#!/bin/sh
+# Refuse a commit whose message or branch breaks .claude/rules/git-policy.md. The rules
+# are in scripts/check_git_policy.py. Installed with the pre-commit hook:
+# git config core.hooksPath .githooks
+exec uv run --no-project python scripts/check_git_policy.py commit-msg "$1" \
+  --branch "$(git rev-parse --abbrev-ref HEAD)"

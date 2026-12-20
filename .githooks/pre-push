@@ -1,0 +1,17 @@
+#!/bin/sh
+# Refuse a push to main, or of a branch whose name breaks .claude/rules/git-policy.md.
+# Git gives one line per pushed ref on stdin: local ref, local sha, remote ref, remote sha.
+# Installed with the pre-commit hook: git config core.hooksPath .githooks
+status=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" = "refs/heads/main" ]; then
+    echo "git-policy: never push main. Push a feature branch and open a pull request." >&2
+    status=1
+  fi
+  case "$local_ref" in
+    refs/heads/*)
+      uv run --no-project python scripts/check_git_policy.py branch "${local_ref#refs/heads/}" || status=1
+      ;;
+  esac
+done
+exit $status
