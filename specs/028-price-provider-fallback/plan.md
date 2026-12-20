@@ -94,7 +94,7 @@ ADR-0006 (free, replaceable data) is followed: one adapter and one settings entr
 
 1. **US 1, scenario 7, and REQ-013**: a `currency_mismatch` also moves to the next provider, since another listing may be right. Nothing is stored from the mismatching answer; the target is `failed` with that reason only when no later provider serves it.
 2. **US 1, scenario 10, edge case, and brd/05**: the session date is the UTC date of the bar's time, which is the New York date for every time seen (04:00 to 05:00 UTC); a time at or after 12:00 UTC is refused as `invalid_response` (research R5).
-3. **Edge case on volume**: unadjusted volume is whole; a fractional volume is left out as spec 012 already does, never rounded.
+3. **Edge case on volume**: Massive volumes carry fractions (observed live 2026-12-20: every bar of KO and SPY lost its volume under the whole-number rule), so the Massive adapter rounds a volume half up to a whole number; a missing volume is left out. EODHD and Twelve Data keep spec 012's rule (a fractional volume is left out).
 4. **US 2, scenario 7**: the rule that `holdings_export` must be last is enforced for every list; a list holding only `holdings_export` is valid.
 
 ## Tests (every scenario has one; test-first marked TF)

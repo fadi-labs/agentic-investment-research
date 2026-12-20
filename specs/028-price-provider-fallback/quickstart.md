@@ -9,7 +9,7 @@ Checks that prove the slice end to end. None touches the real data or database: 
 ## 1. The rules, no network
 
 ```text
-uv run pytest tests/unit/test_price_routing.py tests/unit/test_wait_allowance.py tests/unit/test_settings.py -q
+uv run pytest tests/unit/test_price_routing.py tests/unit/test_market_requests.py tests/unit/test_settings.py -q
 ```
 
 Expect: every budget combination of the next-provider rule, the wait cap, and every routing refusal pass.
@@ -17,7 +17,7 @@ Expect: every budget combination of the next-provider rule, the wait cap, and ev
 ## 2. The adapter on recordings
 
 ```text
-uv run pytest tests/contract/test_massive.py tests/unit/test_technicals_adjustment.py -q
+uv run pytest tests/contract/test_massive.py tests/unit/test_technicals.py -q
 ```
 
 Expect: the CUSIP lookup, raw bars with their dates, the refusals and the split adjustment of price and volume pass, with the network guard on.
@@ -25,7 +25,7 @@ Expect: the CUSIP lookup, raw bars with their dates, the refusals and the split 
 ## 3. The update across providers
 
 ```text
-uv run pytest tests/unit/test_market_update.py tests/unit/test_market_prices_routing.py -q
+uv run pytest tests/unit/test_market_data_use_case.py tests/unit/test_market_prices_routing.py -q
 ```
 
 Expect: US instruments from `massive`, Copenhagen from `eodhd`, holdings served before the watchlist when a budget binds, and `not fetched (rate limit)` for the rest.

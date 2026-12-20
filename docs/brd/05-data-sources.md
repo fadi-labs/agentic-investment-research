@@ -1,13 +1,13 @@
 # 05 Data sources (free tier, replaceable)
 
-Researched 2026-12-04. **No provider is production-ready until its terms of use have been read and its coverage tested.** The price and FX providers were checked on 2026-12-11 ([below](#terms-and-coverage-check-2026-12-11)); the filings, announcements and news feeds are still to verify in Phase 3. Every source sits behind an adapter interface in `infrastructure/`, so a paid provider replaces a free one by adding an adapter and changing `config/providers.yaml`. Rate limits and routing below are default settings.
+Researched 2026-12-04. **No provider is production-ready until its terms of use have been read and its coverage tested.** The price and FX providers were checked on 2026-12-11 ([below](#terms-and-coverage-check-2026-12-11)); the filings, announcements and news feeds are still to verify in Phase 3. Every source sits behind an adapter interface in `infrastructure/`, so a paid provider replaces a free one by adding an adapter and changing `config/providers.yaml`. Rate limits and routing below are default settings. Routing is an ordered list of providers per market (spec 028).
 
 ## Shortlist
 
 | Need | Primary (free) | Fallback | Known limits | Verified |
 | --- | --- | --- | --- | --- |
-| US end-of-day prices (NYSE, Nasdaq, NYSE Arca, NYSE American) | [EODHD](https://eodhd.com/help/plans) free, shared with Copenhagen | [Twelve Data](https://twelvedata.com/stocks) on a paid plan (Grow or above) | EODHD: 20 calls/day for all its markets. Twelve Data free: 8 requests/minute and 800/day, but "internal non-display usage": display needs the Grow plan | Terms read 2026-12-11; live check 2026-12-11 (see below) |
-| Copenhagen end-of-day prices | [EODHD](https://eodhd.com/help/plans) free | Marketstack free (100 requests/month) | 20 calls/day, 1 year of history; Copenhagen covered | Terms read 2026-12-11; live check 2026-12-11 (see below) |
+| US end-of-day prices (NYSE, Nasdaq, NYSE Arca, NYSE American) | [Massive](https://massive.com/pricing) free (spec 028) | [EODHD](https://eodhd.com/help/plans) free, which a user can add after Massive in `providers.prices.routing`; [Twelve Data](https://twelvedata.com/stocks) on a paid plan (Grow or above) | Massive: 5 calls/minute, about 2 years of history, raw bars and a split list; the app waits for the minute window up to `providers.prices.max_wait_seconds`. EODHD: 20 calls/day for all its markets. Twelve Data free: 8 requests/minute and 800/day, but "internal non-display usage": display needs the Grow plan | Massive terms read 2026-12-19 (last updated 2026-11-03); EODHD and Twelve Data terms read 2026-12-11; live check 2026-12-11; Massive smoke check 2026-12-20 (see below) |
+| Copenhagen end-of-day prices | [EODHD](https://eodhd.com/help/plans) free, Copenhagen only by default | Marketstack free (100 requests/month) | 20 calls/day, 1 year of history; Copenhagen covered | Terms read 2026-12-11; live check 2026-12-11 (see below) |
 | Instruments listed outside the research markets (for example UCITS ETFs on Xetra) | Last price from the broker holdings export | EODHD | Only as fresh as the user's last export | Format inspected |
 | FX (DKK, EUR, USD) | [Frankfurter](https://frankfurter.dev/) (ECB and other central banks) | ECB data portal directly | No key, no published quota (abuse protection), no SLA; commercial use allowed | Terms read 2026-12-11 |
 | US filings and fundamentals | SEC EDGAR submissions and XBRL company facts APIs | None needed | Requires a descriptive User-Agent and polite request rate. Published limit 10 requests per second; the app uses 5 | Terms read 2026-12-19 (policy last updated 2026-11-20); live check 2026-12-19 (see below) |
@@ -113,7 +113,7 @@ Findings:
 
 ## Massive free plan live check (2026-12-19)
 
-Candidate second US price provider (Phase 3 slice 11). The maintainer read its terms on 2026-12-19 and accepted them for private storage and display. The terms version is recorded when the adapter is specified. Checked by hand with the maintainer's own key on public tickers only; no holding or watchlist name was used.
+Candidate second US price provider (Phase 3 slice 11). The maintainer read its terms on 2026-12-19 and accepted them for private storage and display. Terms version: Massive terms of service, last updated 2026-11-03 (read 2026-12-19). Checked by hand with the maintainer's own key on public tickers only; no holding or watchlist name was used.
 
 - **Limit:** 5 calls a minute (pricing page and knowledge base). Rate probe: six quick calls gave five 200s and then a 429 on the sixth, as the limit says.
 - **US coverage:** AAPL and SPY (NYSE Arca) both return daily bars. SPY's last bar was 2026-12-18, the last close before the check, so there was no lag.
@@ -125,6 +125,20 @@ Candidate second US price provider (Phase 3 slice 11). The maintainer read its t
 - **Raw bars (check 2026-12-20):** the free plan serves unadjusted bars (`adjusted=false`) inside its two-year window; a range from 2020 is refused with 403 "plan doesn't include this data timeframe". Across a 60-to-1 reverse split (ATCH, 2025-01-02) raw closes were 0.1631 and 0.16 before and 10.05 after, and adjusted closes were 9.786 and 9.6 before.
 - **Volume:** raw volume is not split-adjusted (1,289,958 raw against 21,499.3 adjusted for the same day), unlike EODHD's. Split adjustment in code must adjust Massive volume as well.
 - **Bar timestamps:** `t` is midnight New York time (05:00 UTC in winter, one window earlier at 02:00 UTC); the session date is the UTC date of `t`, which is also the New York date for every time seen (04:00 to 05:00 UTC); a time at or after 12:00 UTC is refused, never read as another day.
+
+## Massive smoke check (2026-12-20)
+
+`scripts/smoke_providers.py --live --provider massive`, run by the maintainer with their own key on public tickers (spec 028):
+
+- KO CUSIP lookup: status 200, one listing
+- KO window: status 200, 10 rows, 2026-12-07 to 2026-12-18, high and low present, volume present
+- SPY CUSIP lookup: status 200, one listing
+- SPY window: status 200, 10 rows, 2026-12-07 to 2026-12-18, high and low present, volume present
+- AAPL split list: status 200, parsed, 5 events
+
+The first run the same day reported volume missing on both windows: Massive volumes carry fractions and the adapter then left out any that was not whole. The adapter now rounds a volume half up to a whole number (error under one share), and the second run shows volume present.
+
+The maintainer then ran `import` with 7 US names on the watchlist (2026-12-20). The first run fetched them from Massive and worked; the per-provider lines and waited time of that run were not kept. A second run the same day printed `massive 7 already current`, as expected: the price is current until the next session closes, so no request was sent. The stored bars of the first run have no volume, and the window is fetched again, with rounded volumes, at the next due price request (2026-12-21 after the close).
 
 ## Price history for technical indicators
 

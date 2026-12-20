@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-20
 
-**Status**: Draft <!-- set to Approved only when the maintainer approves -->
+**Status**: Approved <!-- set to Approved only when the maintainer approves -->
 
 **Source**: Phase 3, slice 11 in `docs/phases/phase-03-first-agents.md` | **BRD**: FR-014, FR-026, FR-085, NFR-020, threat T11 | **ADRs**: ADR-0006
 
@@ -110,9 +110,9 @@ The Massive terms version, the live coverage check and the new routing are recor
 - `MASSIVE` API key missing: Massive is skipped with reason `no_api_key` and the next provider is tried; the command names the missing key setting, never its value.
 - A provider answers a stored price's as-of date with a different close (a correction): handled as in spec 012, whichever provider gave it.
 - The same instrument priced by Massive yesterday and EODHD today: both price points are kept with their sources; the newest as-of date wins, and no value is averaged or converted between them.
-- Massive raw volume is not split-adjusted, unlike EODHD's (checked 2026-12-20: 1,289,958 raw against 21,499.3 adjusted across a 60-to-1 reverse split). Split adjustment in code MUST adjust Massive volume as well as prices, and a volume that is not a whole number is left out, never rounded (spec 012).
+- Massive raw volume is not split-adjusted, unlike EODHD's (checked 2026-12-20: 1,289,958 raw against 21,499.3 adjusted across a 60-to-1 reverse split). Split adjustment in code MUST adjust Massive volume as well as prices, and a Massive volume that is not a whole number is rounded half up to a whole number (checked live 2026-12-20: Massive volumes carry fractions, and leaving them out removed the volume of every bar). A missing volume is left out. EODHD and Twelve Data keep spec 012's rule.
 - Split list: the free plan has one (back to 1987 for AAPL). Fetching it costs one more request per instrument from the 5-a-minute budget, so a Massive-priced instrument's indicators are `unavailable (splits_pending)` until its split list is stored, as for EODHD.
-- A non-US ISIN has no CUSIP route: such an instrument is matched by the `symbols` override or a ticker search, and is `not matched` for Massive otherwise, so the next provider is tried.
+- A non-US ISIN has no CUSIP route: such an instrument is matched by the `symbols` override (the adapter sends the whole ISIN as the `cusip` filter and nothing matches; there is no ticker search), and is `not matched` for Massive otherwise, so the next provider is tried.
 - History depth: Massive gives about two years, above the 260 sessions the indicators need; the history is not marked `limited` for it.
 - A run in which every provider of every market is exhausted ends normally and reports the gaps; it is never an error exit.
 
@@ -125,7 +125,7 @@ The Massive terms version, the live coverage check and the new routing are recor
 - **REQ-003** (FR-014, NFR-020): The Massive adapter MUST use the timeout, bounded retries with backoff, rate limit and failure states of the other adapters, with reasons from the fixed list in code, and MUST never include the API key or an instrument in a log or error message.
 - **REQ-004** (FR-014): `providers.prices.routing` MUST be an ordered list of providers per market, with the same `fallback` entry and key rules as now; `holdings_export` MAY only be last in a list. The old single-name form MUST be refused at start-up with a message naming the setting and market.
 - **REQ-005** (FR-014): The default routing MUST be `XCSE: [eodhd]`, `XNYS`, `XNAS`, `ARCX` and `XASE`: `[massive]`, and `fallback: [holdings_export]`, so that EODHD serves Copenhagen only and every US market is served by Massive only. A user may add a later provider to a list in `config/local/providers.yaml`.
-- **REQ-006** (FR-085): One function MUST decide, for an instrument, its routing list and the providers' remaining budgets, which provider to ask next, or that none can be; the market data update, the history backfill and `status` MUST all call it, and no other code MAY repeat the rule.
+- **REQ-006** (FR-085): One function MUST decide, for an instrument, its routing list and the providers' remaining budgets, which provider to ask next, or that none can be; the market data update MUST call it, the history backfill MUST ask the provider that served the price, and `status` MUST read the routing through the same helpers; no other code MAY repeat the rule.
 - **REQ-007** (FR-085): When budgets bind, instruments MUST be served holdings first, then benchmarks, then the watchlist, and within a group the oldest or missing price first, across all providers' budgets.
 - **REQ-008** (FR-014, FR-085): The names of the price providers MUST be listed once in code, and the routing validator, the registry, the rate limit settings, the `symbols` override keys and the log field values MUST be derived from that list.
 - **REQ-009** (FR-014, NFR-020): When a provider's per-minute limit is reached, the run MUST wait until the window reopens, for at most `providers.prices.max_wait_seconds` in total, and MUST never send more requests in a window than the limit allows.

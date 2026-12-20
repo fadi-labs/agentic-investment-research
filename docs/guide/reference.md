@@ -112,7 +112,8 @@ API keys and passwords go only in `.env`. Any mistake stops every command with a
 | Source | Used for | API key | Free-plan limit | Status |
 | --- | --- | --- | --- | --- |
 | Your broker's exports | Holdings, transactions, and prices of instruments outside the routed markets (such as Xetra) | — | As fresh as your last export | Works (Nordnet mapping ships) |
-| [EODHD](https://eodhd.com/) | End-of-day prices and price history for the US exchanges and Copenhagen, split lists, symbol search | Yes | 20 requests a day, 1 year of history | Works |
+| [Massive](https://massive.com/) | End-of-day prices, about 2 years of history and split lists for the US exchanges, symbol lookup by CUSIP | Yes | 5 requests a minute | Works |
+| [EODHD](https://eodhd.com/) | End-of-day prices and price history for Copenhagen (and the US markets if you route them to it), split lists, symbol search | Yes | 20 requests a day, 1 year of history | Works |
 | [Frankfurter](https://frankfurter.dev/) | Daily ECB FX rates | No | No published quota | Works |
 | [Twelve Data](https://twelvedata.com/) | End-of-day prices for a market you route to it | Yes | Free plan forbids display, so nothing is routed to it by default | Optional |
 | SEC EDGAR | US filings | No | Polite request rate | Planned |
@@ -125,7 +126,7 @@ Market data is for your personal use only: don't share, publish or show others t
 
 The defaults are chosen to cost little or nothing: free data plans, and models in Microsoft Azure AI Foundry, within a budget of 50 DKK a month (`budget.model_monthly_cap`).
 
-**Data providers.** Every provider sits behind an adapter, and the setting `providers.prices.routing` chooses one per market.
+**Data providers.** Every provider sits behind an adapter, and the setting `providers.prices.routing` chooses an ordered list per market.
 
 | You want | What it takes |
 | --- | --- |
