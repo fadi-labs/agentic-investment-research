@@ -6,15 +6,24 @@ Goal: let a caller run a tool loop without breaking any rule of spec 023.
 
 ```python
 @dataclass(frozen=True)
-class ToolRequest:            # returned to the caller only
+class ToolRequest:  # returned to the caller only
     call_id: str
-    name: str                 # same sanitised form as today
+    name: str  # same sanitised form as today
     arguments: str = field(repr=False)
 
+
 @dataclass(frozen=True)
-class ToolCallItem:  call_id: str; name: str; arguments: str = field(repr=False)
+class ToolCallItem:
+    call_id: str
+    name: str
+    arguments: str = field(repr=False)
+
+
 @dataclass(frozen=True)
-class ToolResultItem: call_id: str; output: str = field(repr=False)
+class ToolResultItem:
+    call_id: str
+    output: str = field(repr=False)
+
 
 InputItem = ChatMessage | ToolCallItem | ToolResultItem
 ModelCallRequest.input: Sequence[InputItem]
@@ -31,3 +40,7 @@ CallResult.requests: tuple[ToolRequest, ...] = ()
 ## Tests
 
 `tests/unit/test_model_calls.py` (extended): arguments are returned and absent from `repr`, the record and every log line; a request with an odd name is `unknown`; all existing tests pass unchanged. `tests/unit/test_model_responses.py`: `classify` returns the requests from a recorded `function_call` item.
+
+## Checked
+
+The framework (1.29.0) serialises `Content.from_function_call` and `Content.from_function_result` as `function_call` and `function_call_output` items with the same `call_id` (research R1). The generated `id` field on the call item is a risk with `store` false (research R12).

@@ -17,12 +17,13 @@ No table and no migration. Everything here is a value type in `domain` or `agent
 | `Blocked` | `item_id`, `categories: tuple[str, ...]`, `call: CallMeta` | Categories from slice 2; no content |
 | `CallMeta` | agent, version, instructions hash, schema version, input hash, model calls, tool calls, outcome | |
 
-## Figures (`domain/figures.py`)
+## Figures (`domain/written_figures.py`)
 
 | Type | Fields |
 | --- | --- |
-| `Unit` | `percent`, `price:<ISO code>`, `count`, `plain` |
-| `Figure` | `value: Decimal`, `decimals: int`, `unit: Unit`, `position: int` (offset in the text, for the path only) |
+| `Unit` | `percent`, `price:<ISO code>`, `price:KR` (a written `kr` or krone word, which matches a price in DKK, SEK or NOK), `count`, `plain` |
+| `Figure` | `value: Decimal`, `decimals: int`, `unit: Unit`, `position: int` (offset of the first character, including a minus sign, for the path and the pair reading), `end: int` (offset after the number), `valid: bool` (False for a badly grouped number such as `1,23,456`: it never matches anything) |
+| `PeriodYear` | `year: int`, `position: int`: the year inside a period label (`Q3-2025`, `FY2025`, `FY25-26`), read by `parse_period_years`; it is exempt only when a returned date has that year (the rule of a plain year) |
 | `DateFigure` | `value: date or datetime`, `precision` |
 
 ## Checks (`domain/research_checks.py`)
@@ -30,7 +31,7 @@ No table and no migration. Everything here is a value type in `domain` or `agent
 | Type | Fields |
 | --- | --- |
 | `Evidenced` | one value a tool returned: `value: Decimal`, `unit`, `tool`, `source_ref`, `as_of` |
-| `ToolEvidence` | `references: Mapping[str, ReferenceInfo(tool, as_of)]`, `numbers: tuple[Evidenced, ...]`, `labels: Mapping[str, frozenset[str]]` (as-of to labels), `zones: tuple[ZoneEvidence(bottom, top, as_of)]`, `dates: frozenset[date]`, `marks: Mapping[path, mark]`, `gaps: tuple[Gap, ...]` |
+| `ToolEvidence` | `references: Mapping[str, ReferenceInfo(tool, as_of)]`, `numbers: tuple[Evidenced, ...]`, `labels: Mapping[str, frozenset[str]]` (as-of to labels), `zones: tuple[ZoneEvidence(bottom, top, unit, as_of, source_ref)]`, `dates: frozenset[date]`, `marks: Mapping[source reference, mark]`, `gaps: tuple[Gap, ...]` |
 | `ResultShape` | the checked view of a `ResearchResult`: texts by path, claims, points with claim indexes, key metrics |
 
 ## Agent (`agents/research/schema.py`), schema_version `"1"`

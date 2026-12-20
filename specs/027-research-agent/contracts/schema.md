@@ -7,8 +7,13 @@ Pydantic models of [data-model.md](../data-model.md). `strict_schema(model)` in 
 ## Contract test (`tests/agent_schema_contract.py`)
 
 ```python
-def assert_schema_contract(model: type[BaseModel], good: Sequence[Mapping], bad: Sequence[Mapping],
-                           expected_version: str, expected_fields_hash: str) -> None: ...
+def assert_schema_contract(
+    model: type[BaseModel],
+    good: Sequence[Mapping],
+    bad: Sequence[Mapping],
+    expected_version: str,
+    expected_fields_hash: str,
+) -> None: ...
 ```
 
 It checks, for any agent schema: (1) `check_strict_compatible(strict_schema(model))` finds no problem; (2) every `good` example validates and every `bad` example is rejected; (3) the hash of the sorted field names and types equals `expected_fields_hash`, and the `schema_version` equals `expected_version`, so a changed schema fails until both are raised on purpose. The research test passes its examples; the critic and assessor tests (later) call the same function.
