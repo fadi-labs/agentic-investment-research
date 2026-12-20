@@ -15,7 +15,7 @@ No table, column or migration. Values below are in-memory and become JSON in the
 - `ToolDefinition`: `name`, `description`, `parameters` (JSON schema, `strict`, all required, optional nullable, `additionalProperties` false).
 - `Sourced[T]`: `value`, `source_ref`, `as_of?`, `published_at?`, `freshness` (`current`, `stale`, `missing`).
 - `Unavailable`: `reason` (stored text), `needed?`, `available?`.
-- `ToolResult`: `tool`, `instrument`, `generated_at`, `data`, `notes`, `shortened` (`{left_out, limit}` or null).
+- `ToolResult`: `tool`, `instrument`, `generated_at`, `data`, `notes`, `shortened` (`{left_out, limit, unit}` or null).
 - `ToolError`: `code`, `message`, `argument?`.
 - `ResearchTools`: `definitions() -> tuple[ToolDefinition, ...]`, `call(name, arguments) -> ToolResult | ToolError`.
 

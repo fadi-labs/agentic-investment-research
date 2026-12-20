@@ -59,6 +59,9 @@ TABLE = [
     "malformed",
     "changed_upstream",
     "gaps",
+    "tool",
+    "shortened",
+    "refused_path",
     "error_type",
     "error_location",
 ]
@@ -107,6 +110,7 @@ COUNTS = [
     "malformed",
     "changed_upstream",
     "gaps",
+    "shortened",  # spec 026: how many items a research tool result left out
     "duration_ms",
 ]
 FITTING = {
@@ -138,6 +142,16 @@ FITTING = {
         "model_spend_warning",
         # spec 024: one per filings update, with counts only
         "filings_update",
+        # spec 026: one per research tool call, with the tool and counts only
+        "research_tool_call",
+    ],
+    "tool": [
+        "get_price_history",
+        "get_technicals",
+        "get_fundamentals_summary",
+        "get_recent_filings",
+        "get_announcements",
+        "get_news",
     ],
     "provider": ["twelvedata", "eodhd", "frankfurter", "holdings_export", "sec_edgar"],
     "reason": [
@@ -227,7 +241,7 @@ def test_caller_cannot_supply_other_fields(fake_values: dict[str, str]) -> None:
         "error_type": fake_values["token"],
         "error_location": "agentic_investment_research.interfaces.cli.main:1",
     }
-    assert values.keys() | FITTING.keys() | set(COUNTS) == set(TABLE)
+    assert values.keys() | FITTING.keys() | set(COUNTS) | {"refused_path"} == set(TABLE)
 
     assert safe_fields({**values, "outcome": "ok"}, TABLE) == {"outcome": "ok"}
 
@@ -314,3 +328,47 @@ def test_the_structure_event_and_its_counts_are_accepted() -> None:
     }
 
     assert safe_fields(fields, frozenset(LOG_FIELDS)) == fields
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["quantity", "instrument.account_number", "data.price_history.bars[].market_value"],
+)
+def test_a_path_of_field_names_is_kept(path: str) -> None:
+    # Spec 026: the path of a refused field, which names a field and never a value
+    assert safe_fields({"refused_path": path}, TABLE) == {"refused_path": path}
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "",
+        "Quantity",
+        "a b",
+        "a.b\n",
+        "a..b",
+        ".a",
+        "a.",
+        "a.1",
+        "SE-1234567",
+        "a" * 201,
+        "x[1]",
+        None,
+        5,
+        ["a"],
+    ],
+)
+def test_text_that_is_not_a_path_of_field_names_is_left_out(path: Any) -> None:
+    assert safe_fields({"refused_path": path}, TABLE) == {}
+
+
+def test_a_path_is_left_out_when_the_list_does_not_allow_it() -> None:
+    allowed = [name for name in TABLE if name != "refused_path"]
+
+    assert safe_fields({"refused_path": "quantity"}, allowed) == {}
+
+
+def test_the_research_tool_names_are_those_of_the_tools() -> None:
+    from agentic_investment_research.application.research_tool_names import TOOL_NAMES
+
+    assert tuple(FITTING["tool"]) == TOOL_NAMES

@@ -31,7 +31,7 @@
 
 ## R6. Size limits
 
-**Decision**: settings `research_tools.max_price_bars` (default 120, about six months of trading days; deliberately independent of `technicals.history_days`, because stored depth differs by market and provider, for example about 2 years for US instruments if the optional Massive adapter of slice 11 is added, and the limit is about result size, not history), `max_documents` (default 10), `max_document_chars` (default 4000), `max_period_days` (default 90). `days` arguments above the limit are a tool error naming the limit; a result over a limit is cut and says so.
+**Decision**: settings `research_tools.max_price_bars` (default 120, about six months of trading days; deliberately independent of `technicals.history_days`, because stored depth differs by market and provider, for example about 2 years for US instruments if the optional Massive adapter of slice 11 is added, and the limit is about result size, not history), `max_documents` (default 10), `max_fundamental_periods` (default 8, the newest periods per concept and period type, so two years of quarters), `max_document_chars` (default 4000), `max_period_days` (default 90). `days` arguments above the limit are a tool error naming the limit; a result over a limit is cut and says so.
 **Rationale**: AC 8. The values keep a tool result small, and `get_technicals` already carries the trend, structure and zones, so the agent does not need every bar; they are settings so the maintainer can change them. Defaults are a judgement, to be tuned against slice 8's golden set.
 
 ## R7. Freshness

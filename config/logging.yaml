@@ -55,6 +55,9 @@ allowed_fields:
   - malformed
   - changed_upstream
   - gaps
+  - tool
+  - shortened
+  - refused_path
   - error_type
   - error_location
 tracing:

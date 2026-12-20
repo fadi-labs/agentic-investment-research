@@ -41,6 +41,8 @@ from agentic_investment_research.application.policy import (
 from agentic_investment_research.application.policy import (
     simulate_purchase as _simulate_policy_purchase,
 )
+from agentic_investment_research.application.research_context import ResearchLimits
+from agentic_investment_research.application.research_tools import ResearchTools
 from agentic_investment_research.application.settings import (
     RECORDED_PROFILES,
     LoadedSettings,
@@ -60,6 +62,7 @@ from agentic_investment_research.application.transport import (
     ProviderTransport,
 )
 from agentic_investment_research.application.valuation import ValuationReader
+from agentic_investment_research.domain.allowlist import Narrowing
 from agentic_investment_research.domain.broker_export import Amount
 from agentic_investment_research.domain.instruments import Identity
 from agentic_investment_research.domain.investment_policy import (
@@ -90,6 +93,7 @@ __all__ = [
     "make_call_store",
     "make_clock",
     "make_model_client",
+    "make_research_tools",
     "make_token_check",
     "prepare_database",
     "prepare_telemetry",
@@ -476,6 +480,43 @@ def make_news_update(
         },
         observer=LoggingRequestObserver(),
         on_wait=on_wait,
+    )
+
+
+def make_research_tools(settings: Settings, clock: Clock) -> ResearchTools:
+    """The research tools over stored data (spec 026). Objects only: the narrowing is
+    the four values of `privacy.share_with_models`, and nothing here connects."""
+    from agentic_investment_research.infrastructure.database.evidence import (
+        PostgresFilingsStore,
+    )
+    from agentic_investment_research.infrastructure.database.market_data import (
+        PostgresMarketDataStore,
+    )
+    from agentic_investment_research.infrastructure.database.price_history import (
+        PostgresPriceHistoryStore,
+    )
+    from agentic_investment_research.infrastructure.database.research import (
+        PostgresResearchReader,
+    )
+    from agentic_investment_research.infrastructure.database.structure import (
+        PostgresStructureStore,
+    )
+    from agentic_investment_research.infrastructure.market_data.calendars import (
+        ExchangeCalendars,
+    )
+
+    database = settings.database
+    return ResearchTools(
+        reader=PostgresResearchReader(database, dict(settings.providers.announcements)),
+        bars=PostgresMarketDataStore(database),
+        indicators=PostgresPriceHistoryStore(database),
+        structure=PostgresStructureStore(database),
+        fundamentals=PostgresFilingsStore(database),
+        calendars=ExchangeCalendars(),
+        config=MarketDataConfig.from_settings(settings),
+        limits=ResearchLimits.from_settings(settings),
+        clock=clock,
+        narrowing=Narrowing(**dict(settings.privacy.share_with_models)),
     )
 
 
