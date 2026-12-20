@@ -53,6 +53,7 @@ DEMO_FILES = (
 def keys(monkeypatch: pytest.MonkeyPatch) -> None:
     """Made-up API keys: the replays check none, but a provider without one is skipped."""
     monkeypatch.setenv("AIR_PROVIDERS__EODHD_API_KEY", "made-up-eodhd-key")
+    monkeypatch.setenv("AIR_PROVIDERS__MASSIVE_API_KEY", "made-up-massive-key")
 
 
 def confirm(name: str, file_date: date) -> AsOfAnswer:
@@ -93,9 +94,11 @@ def test_import_fetches_the_demo_prices_and_rates_from_the_recordings(
     found = summary.market_data
     assert found is not None
     assert found.sources["frankfurter"].fetched == 2
-    # The Nordnet holdings and two candidates: nine provider-routed synthetic symbols.
-    # Nothing is routed to Twelve Data (US7-AS3).
-    assert found.sources["eodhd"].fetched == 9
+    # The Nordnet holdings and two candidates: nine provider-routed synthetic symbols,
+    # eight in Copenhagen (EODHD) and the US one at Massive (spec 028). Nothing is
+    # routed to Twelve Data (US7-AS3).
+    assert found.sources["eodhd"].fetched == 8
+    assert found.sources["massive"].fetched == 1
     assert "twelvedata" not in found.sources
     # The Xetra ETF has no provider by default, so its holdings price is used
     assert found.sources[HOLDINGS_EXPORT].fetched >= 1
@@ -126,6 +129,10 @@ def test_import_fetches_the_demo_prices_and_rates_from_the_recordings(
             "from",
             "base",
             "symbols",
+            "adjusted",  # Massive: raw bars
+            "sort",
+            "limit",
+            "ticker",
         }
 
 
@@ -248,11 +255,15 @@ def test_import_then_status_show_the_histories_and_the_indicators(
     found = summary.market_data
     assert found is not None
     assert summary.market_data_failed is False
-    assert found.history["eodhd"].backfilled == 9
-    assert found.history["eodhd"].split_lists == 9
+    assert found.history["eodhd"].backfilled == 8
+    assert found.history["eodhd"].split_lists == 8
+    assert found.history["massive"].backfilled == 1
+    assert found.history["massive"].split_lists == 1
     # 14 values for each of the 9 histories: one bar is too few for every one of them.
     assert found.indicators["eodhd"].computed == 0
-    assert found.indicators["eodhd"].unavailable == 126
+    assert found.indicators["eodhd"].unavailable == 112
+    assert found.indicators["massive"].computed == 0
+    assert found.indicators["massive"].unavailable == 14
     assert found.history_failed is False
     assert found.indicators_failed is False
 
@@ -263,7 +274,9 @@ def test_import_then_status_show_the_histories_and_the_indicators(
     for row in report.price_history.rows:
         rows[row.source].append(row)
     assert {row.state.value for row in rows["eodhd"]} == {"limited"}
-    assert sorted(row.sessions for row in rows["eodhd"]) == [1] * 5 + [4] * 4
+    assert sorted(row.sessions for row in rows["eodhd"]) == [1] * 4 + [4] * 4
+    assert {row.state.value for row in rows["massive"]} == {"limited"}
+    assert [row.sessions for row in rows["massive"]] == [1]
     assert {row.state.value for row in rows[HOLDINGS_EXPORT]} == {"no_source"}
     assert all(row.ok + row.unavailable == 14 for row in report.price_history.rows)
 
@@ -298,7 +311,8 @@ def test_a_failing_history_step_is_reported_and_does_not_fail_the_import(
     assert found is not None
     assert found.history_failed is True
     assert found.indicators_failed is True
-    assert found.sources["eodhd"].fetched == 9  # the prices were stored
+    assert found.sources["eodhd"].fetched == 8  # the prices were stored
+    assert found.sources["massive"].fetched == 1
     errors = [r for r in caplog.records if r.levelname == "ERROR"]
     assert len(errors) == 2
     assert all("5647382910" not in r.getMessage() for r in errors)

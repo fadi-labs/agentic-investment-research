@@ -39,6 +39,7 @@ CheckName = Literal[
     "database",
     "twelvedata key",  # not a setting: the name of a check
     "eodhd key",  # not a setting: the name of a check
+    "massive key",  # not a setting: the name of a check
     "finnhub key",  # not a setting: the name of a check
     "foundry",
 ]
@@ -161,7 +162,9 @@ def _key_check(settings: Settings, name: CheckName) -> Check:
     value: SecretStr | None = getattr(settings.providers, field)
     if value is not None:
         return Check(name, "set")
-    routed = set(settings.providers.prices.routing.values())
+    routed = {
+        name for names in settings.providers.prices.routing.values() for name in names
+    }
     if provider in PRICE_PROVIDERS and provider not in routed:
         return Check(name, "not needed", f"no market is routed to {provider}")
     return Check(name, "missing", variable_name("providers", field))

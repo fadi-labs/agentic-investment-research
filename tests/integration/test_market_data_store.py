@@ -1000,6 +1000,53 @@ def test_two_connections_taking_at_once_never_exceed_the_limit(
     assert count(migrated)[0][2] == 15
 
 
+def test_remaining_falls_with_each_take_and_is_zero_after_exhaust(
+    migrated: DatabaseSettings,
+) -> None:
+    budget = PostgresRequestBudget(migrated)
+
+    seen = [budget.remaining("massive", PER_DAY, NOW)]
+    for _ in range(3):
+        budget.take("massive", PER_DAY, NOW)
+        seen.append(budget.remaining("massive", PER_DAY, NOW))
+
+    assert seen == [3, 2, 1, 0]
+    assert budget.remaining("eodhd", PER_DAY, NOW) == 3  # its own count
+    budget.exhaust("twelvedata", PER_DAY, NOW)
+    assert budget.remaining("twelvedata", PER_DAY, NOW) == 0
+    # A refused take counts nothing, and a lowered limit never gives a negative number
+    assert budget.remaining("massive", RateLimit(requests=1, per="day"), NOW) == 0
+
+
+def test_remaining_is_full_again_in_the_next_window(migrated: DatabaseSettings) -> None:
+    budget = PostgresRequestBudget(migrated)
+    for _ in range(PER_MINUTE.requests):
+        budget.take("massive", PER_MINUTE, NOW)
+    assert budget.remaining("massive", PER_MINUTE, NOW) == 0
+
+    later = budget.next_window(PER_MINUTE, NOW)
+
+    assert budget.remaining("massive", PER_MINUTE, later) == PER_MINUTE.requests
+
+
+def test_two_sessions_that_take_at_once_never_take_more_than_the_limit(
+    migrated: DatabaseSettings,
+) -> None:
+    """US3-AS7, SC-002: two commands at once, 12 requests needed, 5 a minute."""
+    limit = RateLimit(requests=5, per="minute")
+
+    def run(_: int) -> int:
+        budget = PostgresRequestBudget(migrated)
+        return sum(budget.take("massive", limit, NOW) for _ in range(6))
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        taken = sum(pool.map(run, range(2)))
+
+    assert taken == 5
+    assert PostgresRequestBudget(migrated).remaining("massive", limit, NOW) == 0
+    assert count(migrated)[0][2] == 5
+
+
 def test_prune_removes_windows_older_than_two_days(migrated: DatabaseSettings) -> None:
     budget = PostgresRequestBudget(migrated)
     for days in (5, 3, 2, 1, 0):

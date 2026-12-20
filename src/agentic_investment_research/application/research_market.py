@@ -11,6 +11,7 @@ from dataclasses import asdict
 from datetime import timedelta
 from typing import Any
 
+from agentic_investment_research.application.market_data import HOLDINGS_EXPORT
 from agentic_investment_research.application.price_history import IndicatorRow
 from agentic_investment_research.application.research_context import (
     Json,
@@ -30,6 +31,7 @@ from agentic_investment_research.application.research_reader import InstrumentId
 from agentic_investment_research.application.structure import StructureRow
 from agentic_investment_research.domain.documents import escape_text
 from agentic_investment_research.domain.filings import Concept, FundamentalKey
+from agentic_investment_research.domain.price_routing import current_source
 from agentic_investment_research.domain.structure import (
     MarketState,
     PriceZone,
@@ -47,16 +49,25 @@ _SERIES_KEYS = ("provider", "adjustment", "first", "last", "retrieved_at")
 def price_history(
     ctx: ToolContext, identity: InstrumentIdentity, days: int | None
 ) -> Output:
-    """The stored bars of the routed source for the period, the newest
-    `research_tools.max_price_bars` at most."""
+    """The stored bars of the current source for the period, the newest
+    `research_tools.max_price_bars` at most. The current source is the provider of the
+    instrument's routing list with the newest stored price (spec 028)."""
     period = period_days(days, ctx.limits)
-    source = None if identity.exchange is None else ctx.config.route(identity.exchange)
-    if source is None:
+    if identity.exchange is None:
         return Output(
             {"price_history": {**missing("no_source"), "provider": None}},
             ["The instrument has no exchange, so no price source is routed to it."],
         )
-    stored = ctx.bars.bars(identity.instrument_id, source, None)
+    routes = ctx.config.routes(identity.exchange)
+    by_source = {
+        name: ctx.bars.bars(identity.instrument_id, name, None)
+        for name in routes
+        if name != HOLDINGS_EXPORT
+    }
+    source = current_source(
+        routes, {name: bars[-1].as_of for name, bars in by_source.items() if bars}
+    )
+    stored = by_source.get(source, ())
     if not stored:
         return Output(
             {"price_history": {**missing("no_stored_bars"), "provider": source}},

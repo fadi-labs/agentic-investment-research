@@ -43,6 +43,7 @@ class PriceRow:
     attempt_state: FetchState | None  # only a failed or not fetched last attempt
     attempt_reason: Reason | None
     retry_after: date | None = None  # the day a failure's wait ends, while it waits
+    attempt_provider: str | None = None  # the provider of that last attempt
 
 
 @dataclass(frozen=True)
@@ -70,6 +71,8 @@ class MarketDataStatus:
     benchmarks_not_chosen: tuple[str, ...]
     currencies_without_rate: tuple[tuple[str, int], ...]  # currency, instruments
     missing_keys: tuple[MissingKey, ...]
+    # The markets of the targets and their provider lists, in order (spec 028)
+    routing: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
     @property
     def empty(self) -> bool:
@@ -84,6 +87,22 @@ def _shown(attempt: FetchAttempt | None) -> tuple[FetchState | None, Reason | No
     if attempt is None or attempt.state not in _ATTEMPT_SHOWN:
         return None, None
     return attempt.state, attempt.reason
+
+
+def _last_attempt(
+    attempts: dict[tuple[str, str], FetchAttempt],
+    subject: str,
+    routes: tuple[str, ...],
+    source: str,
+) -> FetchAttempt | None:
+    """The latest attempt at any provider of the target's list, or at the provider that
+    holds its data. A provider tried later in the list is the later attempt."""
+    found = [
+        attempts[(subject, name)]
+        for name in (*routes, source)
+        if (subject, name) in attempts
+    ]
+    return max(found, key=lambda each: each.attempted_at, default=None)
 
 
 def _key_variable(provider: str) -> str:
@@ -109,14 +128,14 @@ def market_data_status(
         value = current.get(target.instrument_id)
         each = inputs[target.instrument_id]
         subject = subject_of_instrument(target.instrument_id)
-        last = attempts.get((subject, target.source))
+        last = _last_attempt(attempts, subject, target.routes, target.source)
         state, reason = _shown(last)
         ends = failure_wait_ends(
             last,
             now,
             config,
-            with_override=target.symbol_override is not None
-            or target.override_conflict,
+            with_override=target.override_for(target.source) is not None
+            or target.conflicts_for(target.source),
         )
         rows.append(
             PriceRow(
@@ -142,6 +161,7 @@ def market_data_status(
                 ),
                 attempt_state=state,
                 attempt_reason=reason,
+                attempt_provider=None if last is None or state is None else last.source,
                 retry_after=(
                     None
                     if ends is None
@@ -202,5 +222,9 @@ def market_data_status(
         missing_keys=tuple(
             MissingKey(_key_variable(name), count)
             for name, count in sorted(unkeyed.items())
+        ),
+        routing=tuple(
+            (market, config.routes(market))
+            for market in sorted({t.market for t in targets})
         ),
     )

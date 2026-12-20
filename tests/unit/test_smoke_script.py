@@ -704,3 +704,129 @@ def test_pytest_never_runs_the_live_path() -> None:
     # The live transport is built only inside `main`, which no test calls
     assert source.count("HttpProviderTransport(providers)") == 1
     assert source.index("HttpProviderTransport(providers)") > source.index("def main()")
+
+
+# Spec 028: the Massive check
+
+
+class Pauses:
+    def __init__(self) -> None:
+        self.seconds: list[float] = []
+
+    def sleep(self, seconds: float) -> None:
+        self.seconds.append(seconds)
+
+
+def massive_answers(request: ProviderRequest) -> Response:
+    if request.path == "/v3/reference/tickers":
+        market = "ARCX" if request.parameters["cusip"] == "78462F103" else "XNYS"
+        return ok(
+            '{"status":"OK","results":[{"ticker":"SYN","primary_exchange":"'
+            + market
+            + '","currency_name":"usd"}]}'
+        )
+    if request.path == "/v3/reference/splits":
+        return ok(
+            '{"status":"OK","results":[{"execution_date":"2020-08-31",'
+            '"split_from":1,"split_to":4}]}'
+        )
+    return ok(
+        '{"status":"OK","results":[{"t":1765929600000,"c":10.5,"h":11,"l":10,"v":100}]}'
+    )
+
+
+def test_massive_needs_live_and_a_key_and_sends_nothing() -> None:
+    errors: list[str] = []
+    transport = FakeTransport(massive_answers)
+
+    no_live = smoke.run(
+        ["--provider", "massive"], keys={}, transport=transport, err=errors.append
+    )
+    no_key = smoke.run(
+        ["--live", "--provider", "massive"],
+        keys={},
+        transport=transport,
+        err=errors.append,
+        massive_key=" ",
+    )
+
+    assert (no_live, no_key) == (2, 2)
+    assert "--live" in errors[0]
+    assert "AIR_PROVIDERS__MASSIVE_API_KEY" in errors[1]
+    assert transport.sent == []
+
+
+def test_massive_check_pauses_between_calls_and_prints_fields() -> None:
+    pauses = Pauses()
+    calls = smoke.check_massive(
+        smoke_massive(), FakeTransport(massive_answers), TODAY, pauses
+    )
+
+    assert len(calls) == 5
+    assert pauses.seconds == [12.0] * 4  # 5 calls a minute
+    assert all(each.ok for each in calls)
+    text = smoke.massive_markdown(calls, TODAY)
+    assert "KO CUSIP lookup: status 200, one listing" in text
+    assert "high and low present, volume present" in text
+    assert "split list: status 200, parsed, 1 events" in text
+
+
+def test_a_massive_parse_failure_exits_non_zero_and_prints_no_key() -> None:
+    out: list[str] = []
+    adapter = smoke_massive()
+
+    code = smoke.run(
+        ["--live", "--provider", "massive"],
+        keys={},
+        transport=FakeTransport([ok("{not json")] * 5),
+        today=TODAY,
+        out=out.append,
+        massive_key="secret-key",
+        massive=lambda transport, day: smoke.check_massive(
+            adapter, transport, day, Pauses()
+        ),
+    )
+
+    assert code == 1
+    assert "secret-key" not in out[0]
+
+
+def smoke_massive():  # type: ignore[no-untyped-def]
+    from agentic_investment_research.infrastructure.market_data.massive import (
+        MassivePrices,
+    )
+
+    return MassivePrices(settings())
+
+
+class Reached(Exception):
+    """Raised by the stand-in for `load_settings`: `main` got past its early return."""
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [["--provider", "massive"], ["--provider=massive"]],
+    ids=["two words", "with equals"],
+)
+def test_main_takes_the_massive_check_in_both_forms_of_the_option(
+    monkeypatch: pytest.MonkeyPatch, arguments: list[str]
+) -> None:
+    from agentic_investment_research.interfaces import composition
+
+    def stop() -> None:
+        raise Reached
+
+    monkeypatch.setenv(smoke.MASSIVE_KEY_SETTING, "synthetic-key")
+    monkeypatch.setattr("sys.argv", ["smoke_providers", "--live", *arguments])
+    monkeypatch.setattr(composition, "load_settings", stop)
+
+    with pytest.raises(Reached):
+        smoke.main()
+
+
+def test_the_settings_use_the_one_name_of_the_holdings_export() -> None:
+    from agentic_investment_research.application import settings_models
+    from agentic_investment_research.domain import price_routing
+
+    assert settings_models.HOLDINGS_EXPORT is price_routing.HOLDINGS_EXPORT
+    assert not hasattr(settings_models, "_HOLDINGS_EXPORT")

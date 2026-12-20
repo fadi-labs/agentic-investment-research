@@ -228,7 +228,7 @@ def history_pass(run: FetchRun, targets: Sequence[Target]) -> None:
         source = target.source
         calendar = run.config.calendars.get(target.market)
         latest = None if calendar is None else run.latest_session(calendar)
-        has_override = target.symbol_override is not None
+        has_override = target.override_for(source) is not None
         history = subject_of_history(target.instrument_id)
         splits = subject_of_splits(target.instrument_id)
         bars = stored[target.instrument_id]
@@ -239,7 +239,7 @@ def history_pass(run: FetchRun, targets: Sequence[Target]) -> None:
             if source in run.blocked:
                 run.not_sent(history, source, count=False)
                 continue
-            if not run.window_request(target, source, history, count=False):
+            if run.window_request(target, source, history, count=False) is not None:
                 continue
         if not _needs_splits(run, target) or not (
             bars or run.store.bars(target.instrument_id, source, None)
@@ -686,7 +686,7 @@ def price_history_status(
                 attempts.get((subject, target.source)),
                 now,
                 config,
-                with_override=target.symbol_override is not None,
+                with_override=target.override_for(target.source) is not None,
             )
             if wait is not None and (ends is None or wait > ends):
                 ends = wait

@@ -33,6 +33,7 @@ def providers(documented: dict[str, dict[str, Any]]) -> ProvidersSettings:
         **documented["providers"],
         "twelvedata_api_key": KEY + "T",
         "eodhd_api_key": KEY + "E",
+        "massive_api_key": KEY + "M",
     }
     return ProvidersSettings.model_validate(values)
 
@@ -94,6 +95,50 @@ def test_eodhd_gets_its_key_as_api_token_and_its_path_under_api(
     (sent,) = server.requests
     assert (sent.url.host, sent.url.path) == ("eodhd.com", "/api/eod/SYN.CO")
     assert dict(sent.url.params) == {"fmt": "json", "api_token": KEY + "E"}
+
+
+def test_massive_gets_its_key_as_api_key_and_its_address(
+    providers: ProvidersSettings, server: Server
+) -> None:
+    request = ProviderRequest(
+        "massive", "GET", "/v3/reference/splits", {"ticker": "SYN", "limit": "1000"}
+    )
+
+    transport(providers, server).send(request)
+
+    (sent,) = server.requests
+    assert (sent.url.host, sent.url.path) == ("api.massive.com", "/v3/reference/splits")
+    assert dict(sent.url.params) == {
+        "ticker": "SYN",
+        "limit": "1000",
+        "apiKey": KEY + "M",
+    }
+
+
+def test_massive_errors_and_logs_hold_no_key_or_address(
+    providers: ProvidersSettings,
+    server: Server,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    server.answer = httpx.ReadTimeout("took too long")
+    request = ProviderRequest("massive", "GET", f"/v2/aggs/ticker/{PATH_SYMBOL}")
+
+    with pytest.raises(TransportTimeout) as timed_out:
+        transport(providers, server).send(request)
+    server.answer = httpx.ConnectError("refused")
+    with pytest.raises(TransportFailed) as failed:
+        transport(providers, server).send(request)
+
+    for error in (timed_out.value, failed.value):
+        for text in (str(error), repr(error)):
+            for secret in (KEY, PATH_SYMBOL, "api.massive.com"):
+                assert secret not in text
+    assert str(timed_out.value) == "massive timed out"
+    assert str(failed.value) == "massive could not be reached"
+    for record in caplog.records:
+        assert KEY not in record.getMessage()
+        assert PATH_SYMBOL not in record.getMessage()
 
 
 def test_frankfurter_gets_no_key(providers: ProvidersSettings, server: Server) -> None:

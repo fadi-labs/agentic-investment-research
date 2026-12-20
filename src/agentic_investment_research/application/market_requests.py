@@ -44,6 +44,44 @@ class RequestObserver(Protocol):
     ) -> None: ...
 
 
+@dataclass
+class WaitAllowance:
+    """The seconds a run may still spend waiting for per-second and per-minute windows
+    (spec 028, REQ-009). One is shared by every request of an update."""
+
+    left: float
+    spent: float = 0.0
+    refused: bool = False  # a wait was not started because it did not fit
+    # While a price target is served, a wait that did not fit is held here, and counts as
+    # refused only if the target ends unfetched (`end_target`)
+    holding: bool = False
+    held: bool = False
+
+    def begin_target(self) -> None:
+        self.holding = True
+        self.held = False
+
+    def end_target(self, served: bool) -> None:
+        """Count the waits that did not fit since `begin_target` as refused, unless a
+        provider served the target."""
+        if self.held and not served:
+            self.refused = True
+        self.holding = False
+        self.held = False
+
+    def try_spend(self, seconds: float) -> bool:
+        """Spend the seconds of a wait, unless more than what is left."""
+        if seconds > self.left:
+            if self.holding:
+                self.held = True
+            else:
+                self.refused = True
+            return False
+        self.left -= seconds
+        self.spent += seconds
+        return True
+
+
 @dataclass(frozen=True)
 class SendResult:
     """The answer of a send, or why there is none."""
@@ -78,8 +116,13 @@ def send_with_retries(
     timeout_seconds: int,
     observer: RequestObserver | None = None,
     on_wait: Callable[[str, int], None] | None = None,
+    allowance: WaitAllowance | None = None,
 ) -> SendResult:
     """Send one request. Every attempt first takes a slot of the provider's budget.
+
+    With an `allowance`, a wait for the next window that is longer than what is left is
+    not started and the request ends as `rate_limit`. With none, one window is waited for
+    each time, with no total.
 
     A timeout, a connection failure and a 5xx are tried again, up to `max_retries`
     times, after 1, 2, 4 seconds and so on, each capped at `timeout_seconds`. A 429
@@ -91,7 +134,9 @@ def send_with_retries(
     failed: Response | None = None
     while True:
         if not budget.take(provider, limit, clock.now()):
-            if not _wait_for_window(provider, budget, sleeper, clock, limit, on_wait):
+            if not _wait_for_window(
+                provider, budget, sleeper, clock, limit, on_wait, allowance
+            ):
                 return SendResult(reason=Reason.RATE_LIMIT, attempts=attempts)
         attempts += 1
         failed = None
@@ -129,6 +174,7 @@ def _wait_for_window(
     clock: Clock,
     limit: RateLimit,
     on_wait: Callable[[str, int], None] | None,
+    allowance: WaitAllowance | None,
 ) -> bool:
     """Wait for the next second or minute window and take a slot in it. A day window is
     never waited out (REQ-018). Whether a slot was taken."""
@@ -136,6 +182,8 @@ def _wait_for_window(
         return False
     now = clock.now()
     seconds = max(0.0, (budget.next_window(limit, now) - now).total_seconds())
+    if allowance is not None and not allowance.try_spend(seconds):
+        return False
     if on_wait is not None:
         on_wait(provider, round(seconds))
     sleeper.sleep(seconds)

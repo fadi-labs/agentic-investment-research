@@ -295,6 +295,40 @@ def test_each_bar_says_whether_its_volume_was_adjusted_when_no_flag_is_given() -
     assert [b.volume for b in found] == [D(2000), D(4000), D(1000)]
 
 
+def test_raw_bars_across_a_four_to_one_split_adjust_prices_and_volume_by_the_ratio() -> (
+    None
+):
+    # A provider with raw prices and raw volume (spec 028, REQ-018, US1-AS9): each bar
+    # says its volume is not adjusted, and no flag is given for the series
+    points = [
+        point(0, "400", high="408", low="392", volume=1000),
+        point(1, "404", high="410", low="396", volume=1200),
+        point(2, "101", high="103", low="99", volume=4400),  # the ex-date
+        point(3, "102", high="104", low="100", volume=4000),
+    ]
+
+    found = split_adjust(points, [split(2, "4", "1")])
+
+    assert [b.close for b in found] == [D(100), D(101), D(101), D(102)]
+    assert [b.high for b in found] == [D(102), D("102.5"), D(103), D(104)]
+    assert [b.low for b in found] == [D(98), D(99), D(99), D(100)]
+    assert [b.volume for b in found] == [D(4000), D(4800), D(4400), D(4000)]
+
+
+def test_bars_whose_volume_is_adjusted_keep_their_volume_across_a_four_to_one_split() -> (
+    None
+):
+    points = [
+        point(0, "400", volume=4000, volume_adjusted=True),
+        point(1, "101", volume=4400, volume_adjusted=True),
+    ]
+
+    found = split_adjust(points, [split(1, "4", "1")])
+
+    assert [b.close for b in found] == [D(100), D(101)]
+    assert [b.volume for b in found] == [D(4000), D(4400)]
+
+
 def test_a_split_after_the_window_changes_every_bar_and_one_before_it_none() -> None:
     points = [point(5, "100"), point(6, "100")]
 

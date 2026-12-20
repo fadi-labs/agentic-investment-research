@@ -111,7 +111,7 @@ class ValuationCandidateEvidenceReader:
         stored = self.reader.stored_prices((info.id,), on)
         candidates = price_candidates(info.id, stored, ())
         chosen = choose_price(
-            candidates, on, identity.currency, config.route(identity.mic)
+            candidates, on, identity.currency, config.primary(identity.mic)
         )
         now = self.clock.now()
         price = price_used(chosen, identity.mic, self.calendars, config, now)
@@ -167,7 +167,7 @@ def recent_high_inputs(
         if not isinstance(price, PriceUsed):
             continue
         source = (
-            config.route(identity.mic)
+            config.primary(identity.mic)
             if price.source == HOLDINGS_EXPORT
             else price.source
         )

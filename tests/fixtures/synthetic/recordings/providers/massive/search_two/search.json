@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "Two listings on the instrument's own market",
+  "request": {
+    "provider": "massive",
+    "method": "GET",
+    "path": "/v3/reference/tickers",
+    "parameters": {
+      "cusip": "000000001",
+      "active": "true"
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"results\":[{\"ticker\":\"SYN\",\"name\":\"Synthetic Corp\",\"market\":\"stocks\",\"locale\":\"us\",\"primary_exchange\":\"XNYS\",\"type\":\"CS\",\"active\":true,\"currency_name\":\"usd\",\"cusip\":\"000000001\"},{\"ticker\":\"SYNB\",\"name\":\"Synthetic Corp\",\"market\":\"stocks\",\"locale\":\"us\",\"primary_exchange\":\"XNYS\",\"type\":\"CS\",\"active\":true,\"currency_name\":\"usd\",\"cusip\":\"000000001\"}],\"status\":\"OK\",\"request_id\":\"synthetic-3\",\"count\":2}"
+    }
+  ]
+}

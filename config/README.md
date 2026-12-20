@@ -79,7 +79,8 @@ under `cost_allocations:`. Profile and local lists replace the shipped one.
 
 | Setting | Description | Default |
 | --- | --- | --- |
-| `prices.routing` | Price provider by market and fallback. | `{XNYS: eodhd, XNAS: eodhd, ARCX: eodhd, XASE: eodhd, XCSE: eodhd, fallback: holdings_export}` |
+| `prices.routing` | The price providers of each market (and `fallback` for other markets), as a list asked in turn: the next one only when the one before cannot serve the instrument. Names: `twelvedata`, `eodhd`, `massive` and `holdings_export` (the stored price from your export, only as the last entry). A list has at least one entry and no name twice; `fallback` is required. A single name such as `XNYS: eodhd` is refused. | `{XCSE: [eodhd], XNYS: [massive], XNAS: [massive], ARCX: [massive], XASE: [massive], fallback: [holdings_export]}` |
+| `prices.max_wait_seconds` | The most a run waits in total, in seconds, for per-second and per-minute limits. What is not fetched in that time is reported as not fetched (rate limit). Per-day limits are never waited for. `0` never waits. | `300` |
 | `fx` | FX-rate provider. | `frankfurter` |
 | `fx_calendar` | Calendar that decides when a new FX rate is due: `ECB` or a market calendar name. | `ECB` |
 | `filings.us` | US filings provider. | `sec_edgar` |
@@ -90,6 +91,7 @@ under `cost_allocations:`. Profile and local lists replace the shipped one.
 | `<provider>.max_retries` | Maximum retries for each provider. | `3` |
 | `cache_ttl.prices_hours` | Price-cache lifetime. | `12` |
 | `cache_ttl.reference_data_days` | Reference-data cache lifetime. | `7` |
+| `massive_api_key` | Environment-only: `AIR_PROVIDERS__MASSIVE_API_KEY`, masked, and never in a log or record. Needed only when a routing list holds `massive`. | `null` |
 | `sec_edgar_contact` | Contact (an e-mail address) that the SEC requires in the User-Agent of every request. Environment-only (`AIR_PROVIDERS__SEC_EDGAR_CONTACT`), masked, and never in a log or record. With none set, no SEC request is sent. | `null` |
 
 ### `brokers.yaml`

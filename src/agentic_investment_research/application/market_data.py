@@ -33,11 +33,14 @@ from agentic_investment_research.domain.market_data import (
     Target,
     freshness,
 )
+from agentic_investment_research.domain.price_routing import (
+    HOLDINGS_EXPORT as HOLDINGS_EXPORT,  # the price source that makes no provider call
+)
+from agentic_investment_research.domain.price_routing import current_source
 from agentic_investment_research.domain.structure import StructureParameters
 from agentic_investment_research.domain.technicals import IndicatorSpec, SplitEvent
 
 SPLITS_FROM = date(1990, 1, 1)  # not a setting: the split list is asked for whole
-HOLDINGS_EXPORT = "holdings_export"  # the price source that makes no provider call  # not a setting: the name of a source that is not a provider
 
 
 @dataclass(frozen=True)
@@ -201,6 +204,10 @@ class RequestBudget(Protocol):
 
     def exhaust(self, provider: str, limit: RateLimit, now: datetime) -> None:
         """Fill the current window, after the provider said it is used up."""
+        ...
+
+    def remaining(self, provider: str, limit: RateLimit, now: datetime) -> int:
+        """Requests left in the current window. 0 when it is full."""
         ...
 
     def next_window(self, limit: RateLimit, now: datetime) -> datetime:
@@ -381,7 +388,9 @@ class SymbolOverride:
 
 @dataclass(frozen=True)
 class MarketDataConfig:
-    routing: Mapping[str, str]  # market or `fallback` to a price source
+    # Market or `fallback` to the price sources asked in turn (spec 028)
+    routing: Mapping[str, tuple[str, ...]]
+    max_wait_seconds: int  # providers.prices.max_wait_seconds
     base_currency: str
     currencies: tuple[str, ...]
     fx_source: str
@@ -430,7 +439,11 @@ class MarketDataConfig:
                 overrides.append(SymbolOverride(match_on, key, symbols))
         markets = settings.markets
         return cls(
-            routing=dict(providers.prices.routing),
+            routing={
+                market: tuple(names)
+                for market, names in providers.prices.routing.items()
+            },
+            max_wait_seconds=providers.prices.max_wait_seconds,
             base_currency=settings.portfolio.base_currency,
             currencies=tuple(settings.portfolio.currencies),
             fx_source=providers.fx,
@@ -466,9 +479,14 @@ class MarketDataConfig:
         )
         return hashlib.sha256(text.encode()).hexdigest()
 
-    def route(self, market: str) -> str:
-        """The price source of a market: its entry, else `fallback` (REQ-003)."""
+    def routes(self, market: str) -> tuple[str, ...]:
+        """The price sources of a market in the order they are asked: its entry, else
+        `fallback` (REQ-003)."""
         return self.routing.get(market, self.routing["fallback"])
+
+    def primary(self, market: str) -> str:
+        """The first source of a market, for the readers that only break a tie."""
+        return self.routes(market)[0]
 
 
 def key_is_set(secret: object) -> bool:
@@ -479,23 +497,29 @@ def key_is_set(secret: object) -> bool:
 # Targets
 
 
-def _symbol_override(
-    each: TargetInput, source: str, overrides: Sequence[SymbolOverride]
-) -> tuple[str | None, bool]:
-    """The symbol that the overrides give for the source, and whether they disagree."""
+def _symbol_overrides(
+    each: TargetInput, providers: Sequence[str], overrides: Sequence[SymbolOverride]
+) -> tuple[dict[str, str], frozenset[str]]:
+    """The symbol that the overrides give for each provider, and the providers for which
+    they disagree."""
     keys = {
         "isin": each.isin,
         "name": None if each.name is None else match_text(each.name),
         "ticker": None if each.ticker is None else match_text(each.ticker),
     }
-    found = {
-        o.symbols[source]
-        for o in overrides
-        if source in o.symbols and keys[o.match_on] == o.key
-    }
-    if len(found) > 1:
-        return None, True
-    return (found.pop() if found else None), False
+    symbols: dict[str, str] = {}
+    conflicts: set[str] = set()
+    for provider in providers:
+        found = {
+            o.symbols[provider]
+            for o in overrides
+            if provider in o.symbols and keys[o.match_on] == o.key
+        }
+        if len(found) > 1:
+            conflicts.add(provider)
+        elif found:
+            symbols[provider] = found.pop()
+    return symbols, frozenset(conflicts)
 
 
 def build_targets(
@@ -517,8 +541,8 @@ def build_targets(
         )
         if group is None:
             continue
-        source = config.route(each.mic)
-        symbol, conflict = _symbol_override(each, source, config.overrides)
+        routes = config.routes(each.mic)
+        symbols, conflicts = _symbol_overrides(each, routes, config.overrides)
         targets.append(
             Target(
                 instrument_id=each.instrument_id,
@@ -526,11 +550,12 @@ def build_targets(
                 group=group,
                 market=each.mic,
                 currency=each.currency,
-                source=source,
+                source=current_source(routes, each.as_of_by_source),
                 current_as_of=each.current_as_of,
-                routed_as_of=each.as_of_by_source.get(source),
-                symbol_override=symbol,
-                override_conflict=conflict,
+                routes=routes,
+                as_of_by_source=dict(each.as_of_by_source),
+                symbol_overrides=symbols,
+                override_conflicts=conflicts,
             )
         )
     return tuple(targets)
@@ -607,6 +632,11 @@ class MarketDataSummary:
     indicators_failed: bool = False
     structure: Mapping[str, StructureSummary] = field(default_factory=dict)
     structure_failed: bool = False
+    # Seconds that the run waited for per-second and per-minute windows (spec 028), the
+    # most it could, and whether a wait was refused because it did not fit
+    waited_seconds: int = 0
+    wait_cap_seconds: int = 0
+    wait_refused: bool = False
 
     @property
     def needs_attention(self) -> bool:

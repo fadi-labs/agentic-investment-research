@@ -23,6 +23,12 @@ from agentic_investment_research.domain.market_data import (
     Reason,
     Target,
 )
+from agentic_investment_research.domain.price_routing import (
+    FALLBACK_REASONS,
+    Availability,
+    Choice,
+    next_provider,
+)
 
 
 def fetch_rates(run: FetchRun, provider: FxProvider) -> None:
@@ -85,36 +91,134 @@ def _fetch_rate(
 
 
 def fetch_prices(run: FetchRun, targets: Sequence[Target]) -> None:
-    by_source: dict[str, list[Target]] = {}
+    """Serve each target once, in the fetch order (holdings, benchmarks, watchlist),
+    whichever provider ends up serving it, so that a limit that binds leaves the
+    watchlist without a price and never a holding (spec 028, REQ-007)."""
     for target in targets:  # already in the fetch order
-        by_source.setdefault(target.source, []).append(target)
-    for source in [*run.price_providers, HOLDINGS_EXPORT]:
-        for target in by_source.pop(source, []):
-            if source == HOLDINGS_EXPORT:
-                _holdings_export(run, target)
-            else:
-                _provider_price(run, target, source)
-    for source, rest in by_source.items():
-        # Routed to a source that no adapter serves
-        for target in rest:
-            run.record(
-                subject_of_instrument(target.instrument_id),
-                source,
-                FetchState.NOT_FETCHED,
-                Reason.NO_SOURCE,
-            )
+        _serve(run, target)
 
 
-def _holdings_export(run: FetchRun, target: Target) -> None:
+def _serve(run: FetchRun, target: Target) -> None:
+    """Ask the providers of the target's list in turn, as `next_provider` decides.
+
+    A failure that is one of `FALLBACK_REASONS` moves on to the next entry, and the
+    earlier provider's attempt keeps its own reason. The first answer, or the first
+    price that is current already, ends the target. A wait that did not fit counts as
+    refused only when the target stays unfetched (spec 028, REQ-009)."""
+    run.allowance.begin_target()
+    refused = _serve_in_turn(run, target)
+    served = target.instrument_id in run.served
+    run.allowance.end_target(served)
+    if refused and not served:
+        run.allowance.refused = True
+
+
+def _serve_in_turn(run: FetchRun, target: Target) -> bool:
+    """The turns of `_serve`. True when a wait did not fit for an entry passed over."""
+    tried: list[str] = []
+    noted: set[str] = set()
+    refused = False
+    while True:
+        providers = {
+            name: run.availability(name, target)
+            for name in target.routes
+            if name != HOLDINGS_EXPORT and name not in tried
+        }
+        choice = next_provider(
+            target.routes, providers, run.allowance.left, tried=tried
+        )
+        refused = refused or _wait_refused(run, target, providers, choice)
+        if choice.provider is None:
+            _nothing_left(run, target, choice, tried, noted)
+            return refused
+        _note_skips(run, target, choice, noted)
+        tried.append(choice.provider)
+        if choice.provider == HOLDINGS_EXPORT:
+            failure = _holdings_export(run, target)
+        else:
+            failure = _provider_price(run, target, choice.provider)
+        if failure is None:
+            run.served[target.instrument_id] = choice.provider
+            return refused
+        if failure not in FALLBACK_REASONS:
+            return refused
+
+
+def _note_skips(run: FetchRun, target: Target, choice: Choice, noted: set[str]) -> None:
+    """Record each entry passed over for a later one that serves, with its reason, and
+    count it under that entry (REQ-013). Each entry once per target."""
+    subject = subject_of_instrument(target.instrument_id)
+    for name, reason in choice.skipped:
+        if name in noted:
+            continue
+        noted.add(name)
+        if reason is Reason.RATE_LIMIT:
+            run.not_sent(subject, name)
+        else:
+            run.record(subject, name, FetchState.NOT_FETCHED, reason)
+
+
+def _wait_refused(
+    run: FetchRun,
+    target: Target,
+    providers: dict[str, Availability],
+    choice: Choice,
+) -> bool:
+    """Whether a wait did not fit for an entry before the chosen one: the report says
+    that the cap was used up, if the target then stays unfetched."""
+    for name in target.routes:
+        if name == choice.provider:
+            return False
+        each = providers.get(name)
+        if (
+            each is not None
+            and each.skip is None
+            and not each.cached
+            and each.remaining == 0
+            and each.wait_seconds is not None
+            and each.wait_seconds > run.allowance.left
+        ):
+            return True
+    return False
+
+
+def _nothing_left(
+    run: FetchRun,
+    target: Target,
+    choice: Choice,
+    tried: Sequence[str],
+    noted: set[str],
+) -> None:
+    """No entry can serve the target. With none tried it is `not fetched` with the
+    reason of the skips (REQ-013); after a failure it stays as that failure, unless a
+    limit stopped the next entry."""
+    reason = choice.reason or Reason.NO_SOURCE
+    if tried and reason is not Reason.RATE_LIMIT:
+        return
+    source = next(
+        (name for name, why in reversed(choice.skipped) if why is reason),
+        target.routes[-1],
+    )
+    if source in noted:
+        return
+    subject = subject_of_instrument(target.instrument_id)
+    if reason is Reason.RATE_LIMIT:
+        run.not_sent(subject, source)
+    else:
+        run.record(subject, source, FetchState.NOT_FETCHED, reason)
+
+
+def _holdings_export(run: FetchRun, target: Target) -> Reason | None:
+    """The stored price of the holdings export. None when it serves the target."""
     subject = subject_of_instrument(target.instrument_id)
     source = HOLDINGS_EXPORT
     found = run.store.holdings_export_price(target.instrument_id)
     if found is None:
         run.record(subject, source, FetchState.NOT_FETCHED, Reason.NO_SOURCE)
-        return
+        return Reason.NO_SOURCE
     if found.currency != target.currency:
         run.record(subject, source, FetchState.FAILED, Reason.CURRENCY_MISMATCH)
-        return
+        return Reason.CURRENCY_MISMATCH
     added = _store_price(
         run,
         target,
@@ -127,6 +231,7 @@ def _holdings_export(run: FetchRun, target: Target) -> None:
         retrieved_at=found.retrieved_at,
     )
     run.record(subject, source, FetchState.FETCHED if added else FetchState.UNCHANGED)
+    return None
 
 
 def _store_price(
@@ -161,32 +266,23 @@ def _store_price(
     )
 
 
-def _provider_price(run: FetchRun, target: Target, source: str) -> None:
-    provider = run.price_providers[source]
-    rules = run.config.providers[source]
+def _provider_price(run: FetchRun, target: Target, source: str) -> Reason | None:
+    """Ask one provider for the target, with its own attempt, backoff, cache rule and
+    symbol override. None when it served the target, else the reason that it did not."""
     subject = subject_of_instrument(target.instrument_id)
-    if not rules.has_key:
-        run.record(subject, source, FetchState.NOT_FETCHED, Reason.NO_API_KEY)
-        return
-    if target.market not in provider.descriptor.markets:
-        # A market that the provider cannot name: nothing to send, and no symbol
-        # override can help, so another route is needed (REQ-021)
-        run.record(subject, source, FetchState.NOT_FETCHED, Reason.NO_SOURCE)
-        return
-    has_override = target.symbol_override is not None or target.override_conflict
+    has_override = target.override_for(source) is not None or target.conflicts_for(
+        source
+    )
     attempt = run.attempts.get((subject, source))
     calendar = run.config.calendars.get(target.market)
     if run.is_backing_off(attempt, with_override=has_override):
         run.skip(source, FetchState.FAILED, None)
-        return
-    if run.answered_recently(attempt, calendar, target.routed_as_of):
+        return (attempt.reason if attempt else None) or Reason.INVALID_RESPONSE
+    if run.answered_recently(attempt, calendar, target.as_of_of(source)):
         run.skip(source, FetchState.UNCHANGED, None)
         run.price_current.add(target.instrument_id)
-        return
-    if target.override_conflict:
+        return None
+    if target.conflicts_for(source):
         run.record(subject, source, FetchState.FAILED, Reason.AMBIGUOUS_SYMBOL)
-        return
-    if source in run.blocked:
-        run.not_sent(subject, source)
-        return
-    run.window_request(target, source, subject, count=True)
+        return Reason.AMBIGUOUS_SYMBOL
+    return run.window_request(target, source, subject, count=True)

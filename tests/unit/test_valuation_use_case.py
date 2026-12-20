@@ -230,9 +230,11 @@ def test_the_config_reads_the_settings_as_values(
     assert (config.fx_source, config.fx_calendar) == ("frankfurter", "ECB")
     assert config.max_age == 1
     assert config.top_n == 5
-    assert config.route("XCSE") == "eodhd"
-    assert config.route("XETR") == "holdings_export"  # the fallback
-    assert config.route(None) == "holdings_export"
+    assert config.routing["XCSE"] == ("eodhd",)
+    assert config.primary("XCSE") == "eodhd"
+    assert config.primary("XNYS") == "massive"
+    assert config.primary("XETR") == "holdings_export"  # the fallback
+    assert config.primary(None) == "holdings_export"
     assert config.calendars["ARCX"] == "XNYS"
     assert str(config.zone) == "Europe/Copenhagen"
 
@@ -672,7 +674,7 @@ def test_us7_as5_a_missing_price_names_the_routed_source_of_its_market(
 
     assert fix_of(found) == [
         ("price_missing", "Synthetic A", "eodhd", p.identities["A"].isin),
-        ("price_missing", "Synthetic B", "eodhd", p.identities["B"].isin),
+        ("price_missing", "Synthetic B", "massive", p.identities["B"].isin),
     ]
 
 

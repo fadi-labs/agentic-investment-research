@@ -364,7 +364,7 @@ def test_a_missing_key_of_a_provider_nothing_is_routed_to_is_not_reported(
     documented: Documented,
 ) -> None:
     # US1-AS7: with the documented routing, no instrument needs a Twelve Data key
-    w = World(documented, inputs=[BANK, TECH], keys=("eodhd",))
+    w = World(documented, inputs=[BANK, TECH], keys=("eodhd", "massive"))
 
     found = status(w)
 
@@ -589,3 +589,59 @@ def test_value_freshness_without_a_known_calendar_is_stale(
     )
 
     assert found is Freshness.STALE
+
+
+# Spec 028: the routing and the provider of the last attempt (contracts/cli.md)
+
+
+def test_status_lists_the_routing_of_each_market_and_names_the_attempts_provider(
+    documented: Documented,
+) -> None:
+    held = instrument(TECH, ticker=None)
+    w = World(documented, inputs=[BANK, held])
+    w.store.stored_attempts[("instrument:2", "massive")] = attempt(
+        "instrument:2", "massive", FetchState.NOT_FETCHED, Reason.RATE_LIMIT
+    )
+
+    found = status(w)
+
+    assert dict(found.routing) == {"XCSE": ("eodhd",), "XNAS": ("massive",)}
+    one = row(found, 2)
+    assert (one.attempt_state, one.attempt_reason, one.attempt_provider) == (
+        FetchState.NOT_FETCHED,
+        Reason.RATE_LIMIT,
+        "massive",
+    )
+
+
+def test_the_latest_attempt_across_the_list_is_the_one_shown(
+    documented: Documented,
+) -> None:
+    held = instrument(TECH, ticker=None)
+    w = World(
+        documented,
+        inputs=[held],
+        providers__prices__routing={
+            "XCSE": ["eodhd"],
+            "XNAS": ["massive", "eodhd"],
+            "fallback": ["holdings_export"],
+        },
+    )
+    earlier = attempt("instrument:2", "massive", FetchState.FAILED, Reason.NOT_FOUND)
+    w.store.stored_attempts[("instrument:2", "massive")] = replace(
+        earlier, attempted_at=NOW - timedelta(minutes=1)
+    )
+    w.store.stored_attempts[("instrument:2", "eodhd")] = attempt(
+        "instrument:2", "eodhd", FetchState.NOT_FETCHED, Reason.RATE_LIMIT
+    )
+
+    one = row(status(w), 2)
+
+    assert (one.attempt_provider, one.attempt_reason) == ("eodhd", Reason.RATE_LIMIT)
+
+
+def test_a_price_that_answered_has_no_attempt_provider(documented: Documented) -> None:
+    w = World(documented, inputs=[BANK])
+    w.store.prices.append(point(BANK, THURSDAY))
+
+    assert row(status(w), 1).attempt_provider is None

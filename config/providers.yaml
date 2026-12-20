@@ -1,16 +1,23 @@
 # Defaults. Put your own values in config/local/providers.yaml.
 # API keys belong in .env, never here. See .env.example.
 prices:
-  # Market to twelvedata, eodhd or holdings_export. fallback covers other markets.
-  # US markets go to eodhd because Twelve Data's free plan does not allow displaying its
-  # data. Route a market to twelvedata here if you have a plan that does.
+  # Each market (and fallback, for other markets) has a list of providers, asked in turn:
+  # the next one only when the one before cannot serve the instrument (limit reached, no
+  # key, unknown symbol, timeout and so on). Names: twelvedata, eodhd, massive, and
+  # holdings_export (the stored price from your export; only as the last entry).
+  # US markets go to massive: EODHD's free plan has 20 calls a day, kept for Copenhagen.
+  # Twelve Data's free plan does not allow displaying its data. Put twelvedata in a list
+  # here if you have a plan that does.
   routing:
-    XNYS: eodhd
-    XNAS: eodhd
-    ARCX: eodhd
-    XASE: eodhd
-    XCSE: eodhd
-    fallback: holdings_export
+    XCSE: [eodhd]
+    XNYS: [massive]
+    XNAS: [massive]
+    ARCX: [massive]
+    XASE: [massive]
+    fallback: [holdings_export]
+  # The most a run waits in total, in seconds, for per-second and per-minute limits.
+  # What is not fetched in that time is reported as not fetched (rate limit). 0 never waits.
+  max_wait_seconds: 300
 fx: frankfurter
 # The calendar that decides when a new rate is due: ECB (TARGET working days, rates
 # published at 16:00 Frankfurt time) or any market calendar name
@@ -27,6 +34,10 @@ twelvedata:
   max_retries: 3
 eodhd:
   rate_limit: {requests: 20, per: day}
+  timeout_seconds: 15
+  max_retries: 3
+massive:
+  rate_limit: {requests: 5, per: minute}
   timeout_seconds: 15
   max_retries: 3
 frankfurter:
