@@ -11,11 +11,13 @@ uv run ruff check .
 uv run ruff format --check .
 uv run mypy src
 uv run lint-imports
-uv run pytest -n auto
+uv run pytest --ignore=tests/integration -n auto
 uv run python scripts/check_broker_signatures.py
 ```
 
 `-n auto` runs the tests in parallel. Leave it out when you run only a few.
+
+The integration tests take longer to run, so the checks above leave them out. CI runs them on every push. Run them yourself when you change database, Docker or Compose code: `uv run pytest tests/integration -n auto`, or one file by path.
 
 The last check fails if a tracked file outside `tests/fixtures/synthetic/` holds the header of a broker export, from any mapping in `config/brokers/` or `config/local/brokers/` (threat T5). It names the file, broker and kind, never the content. The git hook runs it on the staged files before each commit, after you install it with `git config core.hooksPath .githooks`; CI runs it on every tracked file.
 

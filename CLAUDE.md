@@ -6,7 +6,8 @@ Self-hosted, single-user research assistant. Research only, never trade executio
 
 - `uv sync`
 - `uv run agentic-investment-research health` (maintainer only: it uses the database, see `.claude/rules/data-access.md`)
-- Checks: `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy src`, `uv run lint-imports`, `uv run python scripts/check_broker_signatures.py`, `uv run pytest -n auto`. For a few tests, leave out `-n auto`.
+- Checks (fast, run by agents and commit skills): `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy src`, `uv run lint-imports`, `uv run python scripts/check_broker_signatures.py`, `uv run pytest --ignore=tests/integration -n auto`. For a few tests, leave out `-n auto`.
+- Integration tests (`tests/integration`, need Docker or PostgreSQL) take longer to run. CI runs them on every push. Agents and commit skills never run the folder; a single file by path is fine when the change touches what it covers.
 
 ## Rules
 

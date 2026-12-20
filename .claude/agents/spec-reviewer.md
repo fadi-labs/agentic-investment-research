@@ -31,7 +31,7 @@ First read `CLAUDE.md` and every file in `.claude/rules/`, unless they are alrea
 4. **Scope**: nothing from the spec's non-goals or later phases.
 5. **Correctness**: bugs you can describe with a concrete input and wrong result.
 
-Run every check listed in `CLAUDE.md` once and report the real output. Run the full suite only that once: save its output to a file outside the repository and read that instead of running again. For a review of fixes, run the related tests instead of the full suite. Apart from the full run, run the Docker tests (`test_stack.py`, `test_image.py`, `test_compose.py`) only if the changes under review touch the Dockerfile, Compose or packaging. Leave out style preferences that the linters do not enforce.
+Run the checks listed in `CLAUDE.md` once, which are the fast set without `tests/integration`, and report the real output. Save the pytest output to a file outside the repository and read that instead of running again. For a review of fixes, run only the related tests. Do not run `tests/integration` as a whole; CI runs it on push. To prove a behaviour that an integration test covers, run that one file by path, and never the Docker tests (`test_stack.py`, `test_image.py`, `test_compose.py`) unless the changes under review touch the Dockerfile, Compose or packaging. Leave out style preferences that the linters do not enforce.
 
 ## Report
 
