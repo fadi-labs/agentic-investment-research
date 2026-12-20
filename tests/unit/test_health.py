@@ -28,6 +28,7 @@ EXAMPLE = Path(__file__).parents[2] / ".env.example"
 KEYS = {
     "twelvedata": "AIR_PROVIDERS__TWELVEDATA_API_KEY",
     "eodhd": "AIR_PROVIDERS__EODHD_API_KEY",
+    "massive": "AIR_PROVIDERS__MASSIVE_API_KEY",
     "finnhub": "AIR_PROVIDERS__FINNHUB_API_KEY",
 }
 IDENTITY = {
@@ -81,7 +82,7 @@ def loaded_with(root: Path, **variables: str) -> LoadedSettings[Settings]:
     return load(Settings, root, variables)
 
 
-def test_all_six_checks_in_order(root: Path) -> None:
+def test_all_seven_checks_in_order(root: Path) -> None:
     loaded = loaded_with(
         root,
         AIR_PROFILE="prod",
@@ -96,10 +97,11 @@ def test_all_six_checks_in_order(root: Path) -> None:
     digest = settings_hash(loaded.settings)
     assert re.fullmatch("[0-9a-f]{64}", digest)
     assert lines(report) == [
-        f"configuration: ok (profile prod, settings version 18, settings hash {digest})",
+        f"configuration: ok (profile prod, settings version 19, settings hash {digest})",
         "database: ok (research is at the latest migration)",
         "twelvedata key: set",
         "eodhd key: missing, set AIR_PROVIDERS__EODHD_API_KEY",
+        "massive key: missing, set AIR_PROVIDERS__MASSIVE_API_KEY",
         "finnhub key: set",
         "foundry: configured, not checked",
     ]
@@ -108,6 +110,7 @@ def test_all_six_checks_in_order(root: Path) -> None:
         "database",
         "twelvedata key",
         "eodhd key",
+        "massive key",
         "finnhub key",
         "foundry",
     ]
@@ -122,7 +125,7 @@ def test_configuration_line_has_the_values_of_config_show(root: Path) -> None:
 
     assert configuration.status == "ok"
     assert configuration.detail == (
-        f"profile demo, settings version 18, settings hash "
+        f"profile demo, settings version 19, settings hash "
         f"{settings_hash(loaded.settings)}"
     )
 
@@ -131,9 +134,10 @@ def test_no_keys_are_missing_and_health_still_passes(root: Path) -> None:
     # By default no market is routed to Twelve Data, so its key is not needed
     report = check_health(loaded_with(root), Step())
 
-    assert lines(report)[2:5] == [
+    assert lines(report)[2:6] == [
         "twelvedata key: not needed (no market is routed to twelvedata)",
         f"eodhd key: missing, set {KEYS['eodhd']}",
+        f"massive key: missing, set {KEYS['massive']}",
         f"finnhub key: missing, set {KEYS['finnhub']}",
     ]
     assert report.passed
@@ -142,7 +146,7 @@ def test_no_keys_are_missing_and_health_still_passes(root: Path) -> None:
 def test_a_price_key_is_missing_once_a_market_is_routed_to_its_provider(
     root: Path,
 ) -> None:
-    loaded = loaded_with(root, AIR_PROVIDERS__PRICES="{routing: {XNYS: twelvedata}}")
+    loaded = loaded_with(root, AIR_PROVIDERS__PRICES="{routing: {XNYS: [twelvedata]}}")
 
     report = check_health(loaded, Step())
 
@@ -162,12 +166,38 @@ def test_a_key_set_for_a_provider_nothing_is_routed_to_is_still_set(
 def test_the_eodhd_key_is_not_needed_when_nothing_is_routed_to_eodhd(
     root: Path,
 ) -> None:
-    routing = "{routing: {XNYS: twelvedata, XNAS: twelvedata, ARCX: twelvedata, XASE: twelvedata, XCSE: holdings_export}}"
+    routing = "{routing: {XNYS: [twelvedata], XNAS: [twelvedata], ARCX: [twelvedata], XASE: [twelvedata], XCSE: [holdings_export]}}"
     loaded = loaded_with(root, AIR_PROVIDERS__PRICES=routing)
 
     report = check_health(loaded, Step())
 
     assert lines(report)[3] == "eodhd key: not needed (no market is routed to eodhd)"
+    assert (
+        lines(report)[4] == "massive key: not needed (no market is routed to massive)"
+    )
+
+
+def test_a_provider_in_any_list_needs_its_key_even_behind_another_one(
+    root: Path,
+) -> None:
+    loaded = loaded_with(
+        root, AIR_PROVIDERS__PRICES="{routing: {XNYS: [massive, twelvedata]}}"
+    )
+
+    report = check_health(loaded, Step())
+
+    assert lines(report)[2] == f"twelvedata key: missing, set {KEYS['twelvedata']}"
+    assert lines(report)[4] == f"massive key: missing, set {KEYS['massive']}"
+
+
+def test_the_massive_key_is_not_needed_when_no_list_holds_massive(root: Path) -> None:
+    routing = "{routing: {XNYS: [eodhd], XNAS: [eodhd], ARCX: [eodhd], XASE: [eodhd]}}"
+
+    report = check_health(loaded_with(root, AIR_PROVIDERS__PRICES=routing), Step())
+
+    assert (
+        lines(report)[4] == "massive key: not needed (no market is routed to massive)"
+    )
 
 
 @pytest.mark.parametrize("value", ["", "  ", " # a comment"])
@@ -196,6 +226,7 @@ def test_each_database_failure_fails_with_its_text(
         "database",
         "twelvedata key",
         "eodhd key",
+        "massive key",
         "finnhub key",
         "foundry",
     ]
@@ -270,7 +301,7 @@ for _mask in range(1, 8):
 def test_foundry_line(root: Path, variables: Mapping[str, str], expected: str) -> None:
     report = check_health(loaded_with(root, **variables), Step())
 
-    assert lines(report)[5] == f"foundry: {expected}"
+    assert lines(report)[6] == f"foundry: {expected}"
     assert report.passed
 
 
@@ -285,7 +316,7 @@ def test_every_variable_named_is_in_env_example(root: Path) -> None:
             "AIR_MODELS__AUTH": json.dumps({"credential_chain": ["environment"]}),
         },
         # The Twelve Data key is named only once a market is routed to it
-        {"AIR_PROVIDERS__PRICES": "{routing: {XNYS: twelvedata}}"},
+        {"AIR_PROVIDERS__PRICES": "{routing: {XNYS: [twelvedata]}}"},
     ):
         report = check_health(loaded_with(root, **variables), Step())
         for check in report.checks:

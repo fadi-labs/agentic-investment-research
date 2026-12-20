@@ -94,6 +94,11 @@ class FakeBudget:
         key = (provider, window_start(limit, now))
         self.counts[key] = max(self.counts[key], limit.requests)
 
+    def remaining(self, provider: str, limit: RateLimit, now: datetime) -> int:
+        return max(
+            0, limit.requests - self.counts[(provider, window_start(limit, now))]
+        )
+
     def next_window(self, limit: RateLimit, now: datetime) -> datetime:
         return window_end(limit, now)
 

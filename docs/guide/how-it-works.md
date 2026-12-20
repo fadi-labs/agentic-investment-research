@@ -16,7 +16,7 @@ Nothing runs in the background. Data is fetched only when you run `import`, and 
 | FX rates | Frankfurter (ECB reference rates) | `import` fetches one daily rate per currency in `portfolio.currencies` |
 | Provider symbols | EODHD symbol search, from the ISIN | Searched once per instrument and stored |
 
-Which provider prices which market is the setting `providers.prices.routing`. The research behind the choices is in [data sources](../brd/05-data-sources.md).
+Which providers price which market, and in which order, is the setting `providers.prices.routing`: a list per market, where a later provider is the fallback of an earlier one. The research behind the choices is in [data sources](../brd/05-data-sources.md).
 
 ## What is calculated, and where
 

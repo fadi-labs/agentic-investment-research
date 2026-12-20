@@ -13,6 +13,7 @@ from agentic_investment_research.application.settings_models import (
     ProviderSettings,
 )
 from agentic_investment_research.infrastructure.market_data.eodhd import EodhdPrices
+from agentic_investment_research.infrastructure.market_data.massive import MassivePrices
 from agentic_investment_research.infrastructure.market_data.twelvedata import (
     TwelveDataPrices,
 )
@@ -31,4 +32,5 @@ PRICE_ADAPTERS: dict[PriceProviderName, PriceAdapter] = {
         "https://api.twelvedata.com", "apikey", TwelveDataPrices
     ),
     "eodhd": PriceAdapter("https://eodhd.com/api", "api_token", EodhdPrices),
+    "massive": PriceAdapter("https://api.massive.com", "apiKey", MassivePrices),
 }

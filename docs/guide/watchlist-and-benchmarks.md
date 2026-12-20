@@ -28,7 +28,7 @@ So if you hold a Nasdaq stock and watch an ETF on NYSE Arca, set both `XNAS` and
 
 - **The same instrument can serve several markets.** For example, one broad US index ETF under all four US codes. It is one instrument, so it costs requests only once.
 - **The benchmark may trade on another exchange, or in another currency,** than the instruments it serves. Each return is computed in its own currency.
-- **The benchmark needs a price provider.** Its own `exchange` must be routed in `providers.prices.routing` (by default the US exchanges and Copenhagen). Otherwise it gets no history, and relative strength is `unavailable (benchmark_history)`.
+- **The benchmark needs a price provider.** Its own `exchange` must be routed in `providers.prices.routing` (by default the US exchanges, on Massive, and Copenhagen, on EODHD). Otherwise it gets no history, and relative strength is `unavailable (benchmark_history)`.
 - **It needs enough history:** at least the lookback (`technicals.indicators.relative_strength.lookback_days`, 63 sessions) plus one. A newly chosen benchmark is backfilled like any instrument, so relative strength may take a day or two to appear.
 - **A benchmark is not compared with itself:** its own relative strength is `unavailable (own_benchmark)`.
 - **Markets outside the research list,** such as Xetra (`markets.tracked_only_markets`), have no price history, so they need no benchmark.

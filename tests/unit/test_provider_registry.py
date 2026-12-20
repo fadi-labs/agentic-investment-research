@@ -23,3 +23,28 @@ def test_every_provider_can_be_logged_and_has_a_health_check() -> None:
     for name in PRICE_PROVIDERS:
         assert name in log_fields._ACCEPTED["provider"]
         assert f"{name} key" in get_args(health.CheckName)
+
+
+def test_every_setting_and_provider_of_spec_028_is_catalogued() -> None:
+    # specs/028-price-provider-fallback/contracts/settings.md: the settings of the
+    # catalogue are written in config/README.md and in brd/08, and every provider name
+    # in both
+    from pathlib import Path
+
+    root = Path(__file__).parents[2]
+    readme = (root / "config" / "README.md").read_text(encoding="utf-8")
+    brd = (root / "docs" / "brd" / "08-configuration.md").read_text(encoding="utf-8")
+    for text in (readme, brd):
+        for each in (
+            "prices.routing",
+            "prices.max_wait_seconds",
+            "massive_api_key",
+            "AIR_PROVIDERS__MASSIVE_API_KEY",
+        ):
+            assert each in text
+        for name in PRICE_PROVIDERS:
+            assert (
+                f"`{name}`" in text or f"{name}:" in text or f"{name}_api_key" in text
+            )
+    assert "massive: {requests: 5, per: minute}" in brd
+    assert "waited_ms" in brd

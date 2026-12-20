@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A plan that does not serve the request",
+  "request": {
+    "provider": "massive",
+    "method": "GET",
+    "path": "/v2/aggs/ticker/SYN/range/1/day/2025-12-18/2026-12-18",
+    "parameters": {
+      "adjusted": "false",
+      "sort": "asc",
+      "limit": "50000"
+    }
+  },
+  "responses": [
+    {
+      "status": 403,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"status\":\"NOT_AUTHORIZED\",\"request_id\":\"synthetic-7\",\"message\":\"Synthetic: not entitled.\"}"
+    }
+  ]
+}

@@ -41,7 +41,7 @@ Portfolio recommendation. This also leaves out:
 | 8 | Golden set and replay evaluations | FR-041, FR-042, FR-044, FR-047, FR-048 (checked on every case) | 7 | planned | |
 | 9 | Live evaluations and model comparison | FR-046, FR-047 (checked live), FR-098 (GitHub sign-in) | 1, 8 | planned | |
 | 10 (optional) | Danish annual reports and reported figures | FR-012 (filings, Danish) | 3, 4 | optional, not started | |
-| 11 (optional) | Price provider fallback chain | FR-014, FR-026, FR-085 (rate-limit order) | Phase 2 | optional, terms read 2026-12-19, live coverage check pending | |
+| 11 | Price provider fallback chain | FR-014, FR-026, FR-085 (rate-limit order) | Phase 2 | done | [028](../../specs/028-price-provider-fallback/) |
 
 Slices 1 and 2 can run beside slices 3 and 4, because they share no code. There are 9 slices rather than 8 because the three evidence adapters in one slice would pass 25 tasks: Phase 2 slice 4, also three adapters, needed 38.
 
@@ -285,7 +285,7 @@ Only slices 1, 2 and 9 need Azure. The maintainer runs every command that signs 
 
 **Non-goals:** full report text search (E2), interim reports unless the source gives them in the same form, and any non-Danish market.
 
-## Slice 11 (optional): Price provider fallback chain
+## Slice 11: Price provider fallback chain
 
 **Delivers:** a price request for a market tries its providers in a configured order, so US instruments are priced by Massive and Copenhagen keeps EODHD's 20 daily calls. A run may take several minutes while a per-minute limit is waited out. Not needed for Phase 3 to be done: without it, EODHD's 20 calls a day cap the fresh prices.
 
@@ -296,7 +296,7 @@ Only slices 1, 2 and 9 need Azure. The maintainer runs every command that signs 
 **Likely shape:**
 
 1. A Massive adapter behind the existing `PriceProvider` port, with its coverage, freshness and rate limit declared, and recorded-response contract tests.
-2. `providers.prices.routing` takes an ordered list per market instead of one name. Intended default: `XCSE: [eodhd]`; the US markets `[massive, eodhd]`, so EODHD's 20 calls stay for Copenhagen unless Massive fails. The provider names are listed once and the rest derived from them.
+2. `providers.prices.routing` takes an ordered list per market instead of one name. Intended default: `XCSE: [eodhd]`; the US markets `[massive]`, so EODHD's 20 calls are used for Copenhagen only. A user may add a fallback provider to a list. The provider names are listed once and the rest derived from them.
 3. One function decides the next provider for an instrument, given each provider's remaining budget. Holdings first, then benchmarks, then the watchlist, within each provider's budget (FR-085).
 4. A per-minute limit is waited out inside the run, up to a time set in the settings. What is left after that is reported as `not fetched (rate limit)`, and the price shows as stale as it does now.
 5. brd/05, brd/08 and the `docs/guide/` pages are updated for the new routing, and for the 2-year history where Massive supplies it.

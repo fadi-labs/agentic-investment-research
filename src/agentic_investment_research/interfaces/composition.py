@@ -21,9 +21,11 @@ from agentic_investment_research.application.importing import ConfirmAsOf, Impor
 from agentic_investment_research.application.instruments import StatusFiles
 from agentic_investment_research.application.log_fields import Command
 from agentic_investment_research.application.market_data import (
+    HOLDINGS_EXPORT,
     MarketCalendars,
     MarketDataConfig,
     MarketDataSummary,
+    PriceProvider,
     Sleeper,
 )
 from agentic_investment_research.application.market_update import update_market_data
@@ -296,9 +298,6 @@ def _update_market_data(
         LoggingRequestObserver,
         SystemSleeper,
     )
-    from agentic_investment_research.infrastructure.market_data.registry import (
-        PRICE_ADAPTERS,
-    )
 
     providers = settings.providers
     return update_market_data(
@@ -309,10 +308,7 @@ def _update_market_data(
         sleeper=sleeper or SystemSleeper(),
         clock=clock,
         config=MarketDataConfig.from_settings(settings),
-        price_providers={
-            name: adapter.create(getattr(providers, name))
-            for name, adapter in PRICE_ADAPTERS.items()
-        },
+        price_providers=make_price_providers(settings),
         fx_provider=FrankfurterRates(providers.frankfurter),
         history_store=PostgresPriceHistoryStore(settings.database),
         structure_store=PostgresStructureStore(settings.database),
@@ -320,6 +316,28 @@ def _update_market_data(
         on_wait=on_wait,
         retry_failed=retry_failed,
     )
+
+
+def make_price_providers(settings: Settings) -> dict[str, PriceProvider]:
+    """The price adapters, by name, from the one registry. A name in a routing list that
+    has no adapter is a start-up error that names the provider only."""
+    from agentic_investment_research.infrastructure.market_data.registry import (
+        PRICE_ADAPTERS,
+    )
+
+    built = {
+        name: adapter.create(getattr(settings.providers, name))
+        for name, adapter in PRICE_ADAPTERS.items()
+    }
+    routed = {
+        name
+        for names in settings.providers.prices.routing.values()
+        for name in names
+        if name != HOLDINGS_EXPORT
+    }
+    if missing := sorted(routed - built.keys()):
+        raise ValueError(f"no adapter for the price provider {', '.join(missing)}")
+    return {str(name): each for name, each in built.items()}
 
 
 def make_filings_update(

@@ -120,6 +120,7 @@ COUNT_FIELDS: tuple[LogFieldName, ...] = (
     "isin_gaps",
     "attempt",
     "requests",
+    "waited_ms",
     "fetched",
     "unchanged",
     "not_fetched",

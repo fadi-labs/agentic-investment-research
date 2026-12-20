@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "No listing for the CUSIP",
+  "request": {
+    "provider": "massive",
+    "method": "GET",
+    "path": "/v3/reference/tickers",
+    "parameters": {
+      "cusip": "000000001",
+      "active": "true"
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"results\":[],\"status\":\"OK\",\"request_id\":\"synthetic-2\",\"count\":0}"
+    }
+  ]
+}

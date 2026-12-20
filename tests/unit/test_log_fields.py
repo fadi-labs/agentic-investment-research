@@ -1,9 +1,10 @@
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 
-from agentic_investment_research.application.log_fields import safe_fields
+from agentic_investment_research.application.log_fields import Provider, safe_fields
 from agentic_investment_research.application.settings_models import LOG_FIELDS
+from agentic_investment_research.domain.price_routing import HOLDINGS_EXPORT
 
 # The field table in specs/004-cli-logging-tracing/spec.md
 TABLE = [
@@ -30,6 +31,7 @@ TABLE = [
     "reason",
     "attempt",
     "requests",
+    "waited_ms",
     "fetched",
     "unchanged",
     "not_fetched",
@@ -78,6 +80,7 @@ COUNTS = [
     # the attempt number of a request
     "attempt",
     "requests",
+    "waited_ms",
     "fetched",
     "unchanged",
     "not_fetched",
@@ -372,3 +375,8 @@ def test_the_research_tool_names_are_those_of_the_tools() -> None:
     from agentic_investment_research.application.research_tool_names import TOOL_NAMES
 
     assert tuple(FITTING["tool"]) == TOOL_NAMES
+
+
+def test_the_logged_provider_names_include_the_shared_holdings_export_name() -> None:
+    # A Literal cannot take the constant, so this keeps the two spellings together
+    assert HOLDINGS_EXPORT in get_args(Provider)

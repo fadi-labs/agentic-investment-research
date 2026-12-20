@@ -263,11 +263,12 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> FrozenClock:
 
 # The output of `health` with the defaults, a ready database and nothing else set
 HEALTH = re.compile(
-    r"configuration: ok \(profile dev, settings version 18, settings hash "
+    r"configuration: ok \(profile dev, settings version 19, settings hash "
     r"[0-9a-f]{64}\)\n"
     r"database: ok \(research_dev is at the latest migration\)\n"
     r"twelvedata key: not needed \(no market is routed to twelvedata\)\n"
     r"eodhd key: missing, set AIR_PROVIDERS__EODHD_API_KEY\n"
+    r"massive key: missing, set AIR_PROVIDERS__MASSIVE_API_KEY\n"
     r"finnhub key: missing, set AIR_PROVIDERS__FINNHUB_API_KEY\n"
     r"foundry: not configured, set AIR_MODELS__ENDPOINT\n"
 )
@@ -323,10 +324,10 @@ def test_health_shows_the_hash_of_config_show(
     first = capsys.readouterr().out.splitlines()[0]
     assert shown == [
         "# profile: prod",
-        "# settings version: 18",
+        "# settings version: 19",
         f"# settings hash: {first.split()[-1].rstrip(')')}",
     ]
-    assert first.startswith("configuration: ok (profile prod, settings version 18, ")
+    assert first.startswith("configuration: ok (profile prod, settings version 19, ")
 
 
 def test_health_with_keys_and_foundry_set(
@@ -342,6 +343,7 @@ def test_health_with_keys_and_foundry_set(
     assert capsys.readouterr().out.splitlines()[2:] == [
         "twelvedata key: set",
         "eodhd key: set",
+        "massive key: set",
         "finnhub key: set",
         "foundry: configured, not checked",
     ]
@@ -366,6 +368,7 @@ def test_health_fails_when_the_database_cannot_be_used(
     assert others == [
         "twelvedata key: not needed (no market is routed to twelvedata)",
         "eodhd key: missing, set AIR_PROVIDERS__EODHD_API_KEY",
+        "massive key: missing, set AIR_PROVIDERS__MASSIVE_API_KEY",
         "finnhub key: missing, set AIR_PROVIDERS__FINNHUB_API_KEY",
         "foundry: not configured, set AIR_MODELS__ENDPOINT",
     ]
@@ -472,7 +475,7 @@ def test_health_shows_no_secret(
         assert result.stderr.startswith("Invalid settings:\n")
         return
     assert result.returncode == (1 if failure else 0)
-    assert len(result.stdout.splitlines()) == 6
+    assert len(result.stdout.splitlines()) == 7
     started, span, finished = log_lines(result.stderr)
     assert span["name"] == "health"
     assert finished["outcome"] == ("failed" if failure else "ok")
@@ -527,7 +530,7 @@ def test_config_show_prints_valid_one_account_settings(
 
     output = capsys.readouterr().out
     header = (
-        "# profile: dev\n# settings version: 18\n# settings hash: [0-9a-f]{64}\n"
+        "# profile: dev\n# settings version: 19\n# settings hash: [0-9a-f]{64}\n"
         "# broker mapping: nordnet, version 3, config/brokers/nordnet[.]yaml\n"
     )
     assert re.match(header + re.escape(DEFAULTS), output)
@@ -580,7 +583,7 @@ def test_config_show_lists_the_instrument_overrides(
     assert run(monkeypatch, "config", "show") == 0
 
     output = capsys.readouterr().out
-    assert "\n# settings version: 18\n" in output
+    assert "\n# settings version: 19\n" in output
     assert "\ninstrument_overrides:\n  instruments: []\n" in output
 
 
@@ -3482,7 +3485,7 @@ def test_config_show_lists_the_fx_calendar_and_the_symbols_of_overrides(
     assert run(monkeypatch, "config", "show") == 0
 
     output = capsys.readouterr().out
-    assert "\n# settings version: 18\n" in output
+    assert "\n# settings version: 19\n" in output
     assert "\n  fx_calendar: ECB\n" in output
     assert "\n      eodhd: SYN.CO\n" in output
 
@@ -3835,8 +3838,8 @@ def test_a_market_its_provider_does_not_serve_asks_for_another_route(
     )
 
     assert (
-        "  no_source: twelvedata does not serve ARCX, route ARCX to another "
-        "provider in providers.prices.routing\n"
+        "  no_source: twelvedata does not serve ARCX, add a provider for ARCX "
+        "to providers.prices.routing\n"
     ) in shown
     assert "add to" not in shown
 
@@ -3967,6 +3970,73 @@ def test_each_source_has_a_line_with_its_counts_in_order(
     )
 
 
+def test_the_waited_time_is_said_only_after_a_wait_with_the_cap(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    found = MarketDataSummary(
+        {
+            "frankfurter": SourceSummary(fetched=2),
+            "massive": SourceSummary(fetched=12),
+            "eodhd": SourceSummary(fetched=4),
+        },
+        waited_seconds=250,
+        wait_cap_seconds=300,
+    )
+    summary = ImportSummary((), retention=RetentionResult(0, 0), market_data=found)
+
+    _, output = import_with_market_data(monkeypatch, capsys, importer, summary)
+
+    assert output.splitlines()[:5] == [
+        "Market data:",
+        "  frankfurter  2 fetched",
+        "  massive      12 fetched",
+        "  eodhd        4 fetched",
+        "  Waited 4 min 10 s for rate limits (cap 5 min).",
+    ]
+
+
+def test_a_cap_that_was_used_up_is_said_with_what_is_not_fetched(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    found = MarketDataSummary(
+        {"massive": SourceSummary(fetched=10, not_fetched={Reason.RATE_LIMIT: 2})},
+        waited_seconds=300,
+        wait_cap_seconds=300,
+        wait_refused=True,
+    )
+    summary = ImportSummary((), retention=RetentionResult(0, 0), market_data=found)
+
+    _, output = import_with_market_data(monkeypatch, capsys, importer, summary)
+
+    assert output.splitlines()[:3] == [
+        "Market data:",
+        "  massive  10 fetched, 2 not fetched (rate limit)",
+        "  Waited 5 min for rate limits (cap 5 min used up, the rest is not fetched)",
+    ]
+    assert "Run status for details." in output
+
+
+def test_no_waited_line_without_a_wait(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+) -> None:
+    found = MarketDataSummary(
+        {"massive": SourceSummary(fetched=5, not_fetched={Reason.RATE_LIMIT: 7})},
+        wait_cap_seconds=0,
+        wait_refused=True,
+    )
+    summary = ImportSummary((), retention=RetentionResult(0, 0), market_data=found)
+
+    _, output = import_with_market_data(monkeypatch, capsys, importer, summary)
+
+    assert "Waited" not in output
+
+
 def test_market_data_follows_the_instruments_line(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -4075,8 +4145,58 @@ def test_a_wait_for_a_minute_limit_is_said_while_it_lasts(
     importer.on_wait("frankfurter", 40)
 
     assert import_output(capsys)[0] == (
-        "  waiting for the frankfurter rate limit (about 40 s)\n"
+        "  frankfurter: rate limit reached, waiting 40 s before the next call\n"
     )
+
+
+@pytest.mark.parametrize(
+    ("seconds", "said"),
+    [
+        (0, "0 s"),
+        (1, "1 s"),
+        (59, "59 s"),
+        (60, "1 min"),
+        (80, "1 min 20 s"),
+        (300, "5 min"),
+        (310, "5 min 10 s"),
+    ],
+)
+def test_a_wait_is_said_in_seconds_under_a_minute_and_minutes_above(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    importer: ImportStep,
+    seconds: int,
+    said: str,
+) -> None:
+    importer.summary = ImportSummary((), retention=RetentionResult(0, 0))
+    run(monkeypatch, "import")
+    assert importer.on_wait is not None
+    capsys.readouterr()
+
+    importer.on_wait("massive", seconds)
+
+    assert import_output(capsys)[0] == (
+        f"  massive: rate limit reached, waiting {said} before the next call\n"
+    )
+
+
+def test_a_wait_is_flushed_before_the_pause(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from agentic_investment_research.interfaces.cli.render import import_summary
+
+    flushed: list[bool] = []
+    real_print = print
+
+    def spy(*args: object, **kwargs: Any) -> None:
+        flushed.append(bool(kwargs.get("flush")))
+        real_print(*args, **kwargs)
+
+    monkeypatch.setattr("builtins.print", spy)
+
+    import_summary.say_wait("massive", 60)
+
+    assert flushed == [True]
 
 
 def test_a_summary_without_market_data_prints_no_line_for_it(
@@ -4381,8 +4501,8 @@ def test_each_history_state_has_its_row_and_hint(
         "        the split list is due: the next import asks for it\n"
         '    "Synthetic Theme ETF"  XETR  no source  0/260  —  '
         "13 unavailable (no_history)\n"
-        "        XETR has no price provider: route it in providers.prices.routing "
-        "for history\n"
+        "        XETR has no price provider: add one to its list in "
+        "providers.prices.routing for history\n"
     )
 
 
@@ -6063,3 +6183,35 @@ def test_a_failed_sign_in_does_not_change_the_exit_code(
     assert capsys.readouterr().out.splitlines()[-1] == (
         "foundry: failed. not signed in; run az login"
     )
+
+
+def test_status_shows_each_markets_provider_list_and_the_attempts_provider(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status_step: StatusStep,
+) -> None:
+    # Spec 028, contracts/cli.md
+    row = price_row(
+        market="XNYS",
+        as_of=None,
+        source=None,
+        freshness=Freshness.MISSING,
+        attempt_state=FetchState.NOT_FETCHED,
+        attempt_reason=Reason.RATE_LIMIT,
+        attempt_provider="massive",
+    )
+
+    shown = show_market_data(
+        monkeypatch,
+        capsys,
+        status_step,
+        market_status(
+            prices=(row,),
+            routing=(("XCSE", ("eodhd",)), ("XNYS", ("massive", "eodhd"))),
+        ),
+    )
+
+    assert "  Price providers by market, in order:\n" in shown
+    assert "    XCSE  eodhd\n" in shown
+    assert "    XNYS  massive, eodhd\n" in shown
+    assert "not fetched: rate_limit (massive)" in shown

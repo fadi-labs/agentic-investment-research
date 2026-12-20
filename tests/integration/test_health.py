@@ -86,7 +86,7 @@ def test_health_brings_the_database_to_the_latest_migration(
     assert health(monkeypatch) == 0
 
     output, errors = capsys.readouterr()
-    assert len(output.splitlines()) == 6
+    assert len(output.splitlines()) == 7
     events = [json.loads(line)["event"] for line in errors.splitlines()]
     assert events == ["command_started", "command_finished"]
     assert database_line(output) == expected
@@ -117,7 +117,7 @@ def test_wrong_password_fails_in_time(
     assert time.monotonic() - started < settings.connect_timeout_seconds + 1
     output = capsys.readouterr().out
     assert database_line(output) == REFUSED
-    assert len(output.splitlines()) == 6
+    assert len(output.splitlines()) == 7
 
 
 def test_failed_sign_in_shows_no_secret(

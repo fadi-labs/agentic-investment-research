@@ -138,6 +138,9 @@ def _print_market_data_lines(found: MarketDataSummary) -> None:
     for name, each in found.sources.items():
         counts = _source_counts(name, each)
         say(f"  {names[name].ljust(width)}  {counts}".rstrip())
+    waited = _waited_line(found)
+    if waited is not None:
+        say(waited)
 
 
 def _history_counts(found: HistorySummary) -> str:
@@ -314,5 +317,24 @@ def print_summary(
 
 
 def say_wait(provider: str, seconds: int) -> None:
-    """Said while a per-minute limit is waited for, so a pause is not a hang."""
-    say(f"  waiting for the {fmt.text(provider)} rate limit (about {seconds} s)")
+    """Said before a per-minute limit is waited for, and flushed, so a pause is not a
+    hang. Every update that waits for a limit uses it (contracts/cli.md)."""
+    say(
+        f"  {fmt.text(provider)}: rate limit reached, waiting "
+        f"{fmt.duration_text(seconds)} before the next call\n",
+        end="",
+    )
+
+
+def _waited_line(found: MarketDataSummary) -> str | None:
+    """The total time waited for rate limits, only after a wait happened."""
+    if not found.waited_seconds:
+        return None
+    waited = fmt.duration_text(found.waited_seconds)
+    cap = fmt.duration_text(found.wait_cap_seconds)
+    if found.wait_refused:
+        return (
+            f"  Waited {waited} for rate limits "
+            f"(cap {cap} used up, the rest is not fetched)"
+        )
+    return f"  Waited {waited} for rate limits (cap {cap})."

@@ -40,6 +40,12 @@ ALLOWED_PARAMETERS = {
     "start_date",
     "base",
     "symbols",
+    "cusip",  # Massive: the 9 characters of a US ISIN
+    "active",
+    "adjusted",
+    "sort",
+    "limit",
+    "ticker",
 }
 FORBIDDEN_PARAMETERS = {
     "apikey",

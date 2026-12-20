@@ -394,6 +394,15 @@ class PostgresRequestBudget(Connected):
         with self._connect() as connection, connection.begin():
             connection.execute(statement)
 
+    def remaining(self, provider: str, limit: RateLimit, now: datetime) -> int:
+        query = select(request_windows.c.requests).where(
+            request_windows.c.provider == provider,
+            request_windows.c.window_start == window_start(limit, now),
+        )
+        with self._connect() as connection:
+            used = connection.execute(query).scalar()
+        return max(0, limit.requests - (used or 0))
+
     def next_window(self, limit: RateLimit, now: datetime) -> datetime:
         return window_end(limit, now)
 

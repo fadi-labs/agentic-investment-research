@@ -5,8 +5,8 @@ pass the session closes as values. A value is never computed from other values a
 moved to another date.
 """
 
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from decimal import Decimal
 from enum import IntEnum, StrEnum
@@ -133,18 +133,40 @@ class FxRate:
 
 @dataclass(frozen=True, kw_only=True)
 class Target:
-    """One instrument to price in one update. Never logged: it names an instrument."""
+    """One instrument to price in one update. Never logged: it names an instrument.
+
+    `routes` is the ordered list of the providers that may serve it (spec 028).
+    `source` is the provider that holds its current data: the one that served it in this
+    update, or else the one with the newest stored price (`current_source`)."""
 
     instrument_id: int
     isin: str
     group: Group
     market: str
     currency: str
-    source: str  # the routed price source
+    source: str
     current_as_of: date | None  # of the stored current value, None when missing
-    routed_as_of: date | None = None  # of the routed source's latest stored price
-    symbol_override: str | None = None  # for the routed provider
-    override_conflict: bool = False  # two overrides give different symbols
+    routes: tuple[str, ...] = ()
+    # The latest stored price date of each source
+    as_of_by_source: Mapping[str, date] = field(default_factory=dict)
+    # The symbol that the overrides give for each provider that has one
+    symbol_overrides: Mapping[str, str] = field(default_factory=dict)
+    # The providers for which two overrides give different symbols
+    override_conflicts: frozenset[str] = frozenset()
+
+    def as_of_of(self, source: str) -> date | None:
+        """The latest stored price date of a source."""
+        return self.as_of_by_source.get(source)
+
+    def override_for(self, provider: str) -> str | None:
+        return self.symbol_overrides.get(provider)
+
+    def conflicts_for(self, provider: str) -> bool:
+        return provider in self.override_conflicts
+
+    def served_by(self, source: str) -> "Target":
+        """The same target, once `source` has served it."""
+        return replace(self, source=source)
 
 
 def freshness(closes_after: Sequence[datetime], max_age: int) -> Freshness:

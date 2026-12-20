@@ -69,6 +69,7 @@ configuration: ok (profile dev, settings version 5, settings hash 9faa54...)
 database: ok (research_dev is at the latest migration)
 twelvedata key: set
 eodhd key: missing, set AIR_PROVIDERS__EODHD_API_KEY
+massive key: missing, set AIR_PROVIDERS__MASSIVE_API_KEY
 finnhub key: set
 foundry: not configured, set AIR_MODELS__ENDPOINT
 ```

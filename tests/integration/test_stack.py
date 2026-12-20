@@ -88,11 +88,12 @@ def test_one_command_starts_the_database_and_runs_health(
 
     assert started.returncode == 0, started.stderr
     lines = app_lines(started.stdout)
-    assert lines[:6] == [
+    assert lines[:7] == [
         configuration(lines),
         DATABASE_OK.format(name="research"),
         "twelvedata key: not needed (no market is routed to twelvedata)",
         "eodhd key: missing, set AIR_PROVIDERS__EODHD_API_KEY",
+        "massive key: missing, set AIR_PROVIDERS__MASSIVE_API_KEY",
         "finnhub key: missing, set AIR_PROVIDERS__FINNHUB_API_KEY",
         "foundry: not configured, set AIR_MODELS__ENDPOINT",
     ]
@@ -131,7 +132,7 @@ def test_other_commands_run_in_the_same_image_and_settings(
     digest = health.removesuffix(")").rsplit(" ", 1)[1]
     assert header == [
         "# profile: prod",
-        "# settings version: 18",
+        "# settings version: 19",
         f"# settings hash: {digest}",
     ]
     assert "\n  max_single_stock_weight: 0.05\n" in shown.stdout
@@ -186,7 +187,7 @@ def test_app_fails_when_the_database_cannot_be_reached(
 
     assert result.returncode == 1
     assert result.stdout.splitlines()[1] == UNREACHABLE
-    assert len(result.stdout.splitlines()) == 6
+    assert len(result.stdout.splitlines()) == 7
 
 
 def traced_run_ids(web_port: int) -> set[str]:
@@ -278,7 +279,7 @@ def test_dashboard_is_optional_local_and_receives_traces(
     run_ids = set()
     for result in (on_host, in_container):
         assert result.returncode == 0, result.stderr
-        assert len(result.stdout.splitlines()) == 6
+        assert len(result.stdout.splitlines()) == 7
         logs = logs_of(result.stderr)
         assert [line["event"] for line in logs] == [
             "command_started",
@@ -293,6 +294,6 @@ def test_dashboard_is_optional_local_and_receives_traces(
 
     for result in (on_host, in_container):
         assert result.returncode == 0, result.stderr
-        assert len(result.stdout.splitlines()) == 6
+        assert len(result.stdout.splitlines()) == 7
         events = [line["event"] for line in logs_of(result.stderr)]
         assert events == ["command_started", "trace_export_failed", "command_finished"]

@@ -155,13 +155,14 @@ def documented() -> dict[str, dict[str, Any]]:
         "providers": {
             "prices": {
                 "routing": {
-                    "XNYS": "eodhd",
-                    "XNAS": "eodhd",
-                    "ARCX": "eodhd",
-                    "XASE": "eodhd",
-                    "XCSE": "eodhd",
-                    "fallback": "holdings_export",
-                }
+                    "XCSE": ["eodhd"],
+                    "XNYS": ["massive"],
+                    "XNAS": ["massive"],
+                    "ARCX": ["massive"],
+                    "XASE": ["massive"],
+                    "fallback": ["holdings_export"],
+                },
+                "max_wait_seconds": 300,
             },
             "fx": "frankfurter",
             "fx_calendar": "ECB",
@@ -175,6 +176,11 @@ def documented() -> dict[str, dict[str, Any]]:
             },
             "eodhd": {
                 "rate_limit": {"requests": 20, "per": "day"},
+                "timeout_seconds": 15,
+                "max_retries": 3,
+            },
+            "massive": {
+                "rate_limit": {"requests": 5, "per": "minute"},
                 "timeout_seconds": 15,
                 "max_retries": 3,
             },
@@ -201,6 +207,7 @@ def documented() -> dict[str, dict[str, Any]]:
             "cache_ttl": {"prices_hours": 12, "reference_data_days": 7},
             "twelvedata_api_key": None,
             "eodhd_api_key": None,
+            "massive_api_key": None,
             "finnhub_api_key": None,
             "sec_edgar_contact": None,
         },
@@ -441,6 +448,7 @@ def documented() -> dict[str, dict[str, Any]]:
                 "reason",
                 "attempt",
                 "requests",
+                "waited_ms",
                 "fetched",
                 "unchanged",
                 "not_fetched",

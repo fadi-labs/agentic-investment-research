@@ -23,7 +23,6 @@ from agentic_investment_research.application.positions import AccountRebuild
 from agentic_investment_research.application.settings_models import Settings
 from agentic_investment_research.domain.broker_export import Amount
 from agentic_investment_research.domain.conversion import (
-    HOLDINGS_EXPORT,
     PriceCandidate,
     RateBook,
     RateQuote,
@@ -40,6 +39,7 @@ from agentic_investment_research.domain.instruments import Identity, ReferenceFi
 from agentic_investment_research.domain.investment_policy import PolicyEvaluation
 from agentic_investment_research.domain.ledger import identity_key
 from agentic_investment_research.domain.market_data import FxRate, PricePoint
+from agentic_investment_research.domain.price_routing import HOLDINGS_EXPORT
 from agentic_investment_research.domain.valuation import (
     AccountPosition,
     CashInput,
@@ -107,7 +107,7 @@ class ValuationConfig:
     fx_source: str
     fx_calendar: str
     calendars: Mapping[str, str]  # market to calendar name
-    routing: Mapping[str, str]  # market or `fallback` to a price source
+    routing: Mapping[str, tuple[str, ...]]  # market or `fallback` to the price sources
     max_age: int
     top_n: int
     zone: ZoneInfo
@@ -121,15 +121,19 @@ class ValuationConfig:
             fx_source=providers.fx,
             fx_calendar=providers.fx_calendar,
             calendars=dict(settings.markets.exchange_calendars),
-            routing=dict(providers.prices.routing),
+            routing={
+                market: tuple(names)
+                for market, names in providers.prices.routing.items()
+            },
             max_age=settings.policy.max_data_age_trading_days,
             top_n=settings.analytics.concentration.top_n,
             zone=ZoneInfo(settings.markets.timezone),
         )
 
-    def route(self, market: str | None) -> str:
-        """The price source of a market: its entry, else `fallback`."""
-        return self.routing.get(market or "", self.routing["fallback"])
+    def primary(self, market: str | None) -> str:
+        """The first price source of a market: its entry, else `fallback`. It only
+        breaks a tie, so a newer price from a later source of the list still wins."""
+        return self.routing.get(market or "", self.routing["fallback"])[0]
 
 
 @dataclass(frozen=True)
@@ -231,7 +235,9 @@ def _fix_items(
         detail: str | None = None
         match reason:
             case ValuationReason.PRICE_MISSING:
-                detail = config.route(each.instrument.mic if each.instrument else None)
+                detail = config.primary(
+                    each.instrument.mic if each.instrument else None
+                )
             case ValuationReason.FX_RATE_MISSING:
                 detail = f"{each.currency}/{config.base}" if each.currency else None
             case ValuationReason.CURRENCY_NOT_CONFIGURED:
@@ -387,7 +393,7 @@ def valuation_status(
             None if info is None else info.id, stored, snapshots.get(identity, [])
         )
         chosen = choose_price(
-            candidates, on, identity.currency, config.route(identity.mic)
+            candidates, on, identity.currency, config.primary(identity.mic)
         )
         rate: RateUsed | Missing | None = (
             None

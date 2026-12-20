@@ -479,8 +479,8 @@ def test_a_holdings_snapshot_used_as_a_price_is_stored_once(
     options = {
         **symbols_for(1),
         "providers__prices__routing": {
-            "XCSE": HOLDINGS_EXPORT,
-            "fallback": HOLDINGS_EXPORT,
+            "XCSE": [HOLDINGS_EXPORT],
+            "fallback": [HOLDINGS_EXPORT],
         },
     }
     world(base, settings, now=FRIDAY.replace(hour=12), **options).run()

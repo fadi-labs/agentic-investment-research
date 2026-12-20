@@ -68,6 +68,17 @@ def age(days: int) -> str:
     return "today" if days == 0 else f"{plural(days, 'day')} ago"
 
 
+_SECONDS_PER_MINUTE = 60  # not a setting: seconds in a minute
+
+
+def duration_text(seconds: int) -> str:
+    """`40 s` under a minute, else `1 min` or `1 min 20 s`."""
+    minutes, rest = divmod(seconds, _SECONDS_PER_MINUTE)
+    if not minutes:
+        return f"{rest} s"
+    return f"{minutes} min" + (f" {rest} s" if rest else "")
+
+
 def text(value: str) -> str:
     """Broker text for the terminal, with control characters escaped."""
     return shown(value)
@@ -102,25 +113,32 @@ def source_text(source: str | None) -> str:
 
 
 def attempt_text(
-    state: FetchState | None, reason: Reason | None, freshness: Freshness
+    state: FetchState | None,
+    reason: Reason | None,
+    freshness: Freshness,
+    provider: str | None = None,
 ) -> str:
-    """Why the value is missing, or that the last attempt did not answer."""
+    """Why the value is missing, or that the last attempt did not answer, and at which
+    provider when there is one."""
     if state is None or reason is None:
         return ""
     label = "not fetched" if state is FetchState.NOT_FETCHED else state.value
+    by = "" if provider is None else f" ({text(provider)})"
     if freshness is Freshness.MISSING:
-        return f"{label}: {reason.value}"
-    return f"last attempt {label}: {reason.value}"
+        return f"{label}: {reason.value}{by}"
+    return f"last attempt {label}: {reason.value}{by}"
 
 
 def price_note(row: PriceRow) -> str:
-    note = attempt_text(row.attempt_state, row.attempt_reason, row.freshness)
+    note = attempt_text(
+        row.attempt_state, row.attempt_reason, row.freshness, row.attempt_provider
+    )
     if row.attempt_reason is Reason.NO_SOURCE:
         market = text(row.market)
         if row.routed_source != HOLDINGS_EXPORT:
             why = (
-                f"{text(row.routed_source)} does not serve {market}, route {market} "
-                "to another provider in providers.prices.routing"
+                f"{text(row.routed_source)} does not serve {market}, add a provider "
+                f"for {market} to providers.prices.routing"
             )
         elif row.group is Group.HOLDING:
             why = "the holdings export has no price"
@@ -177,7 +195,7 @@ def history_hint(row: PriceHistoryRow) -> str | None:
         case HistoryState.NO_SOURCE:
             market = text(row.market)
             return (
-                f"{market} has no price provider: route it in "
+                f"{market} has no price provider: add one to its list in "
                 "providers.prices.routing for history"
             )
         case HistoryState.PENDING if row.reason is Reason.NO_API_KEY:
