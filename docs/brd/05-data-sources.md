@@ -120,7 +120,11 @@ Candidate second US price provider (Phase 3 slice 11). The maintainer read its t
 - **History depth:** 501 daily bars for AAPL from 2024-12-01, so about two years, above the 260 sessions the indicators need.
 - **Copenhagen:** not covered. A search for Novo Nordisk found only a US-listed ETF (NVOH, NYSE Arca), no Copenhagen listing. Copenhagen stays on EODHD only.
 - **Observed in the bars:** volumes carry fractions, and the bar timestamps move from 05:00 UTC to 02:00 UTC inside one window. The adapter must map a bar to its session date by a documented rule and not read the raw timestamp as a date.
-- **Not yet checked:** search by ISIN (needed to match instruments).
+- **Matching by identifier (check 2026-12-20):** a free-text search by ISIN returned nothing, for AAPL and for SPY. The `isin` filter is ignored (it returned an unrelated alphabetical list). The `cusip` filter works: `cusip=037833100` returned AAPL. For a US ISIN the CUSIP is the 9 characters after `US`. A non-US ISIN has no route.
+- **Splits (check 2026-12-20):** the free plan has the split list (`/v3/reference/splits`), with execution date and ratio, back to 1987 for AAPL.
+- **Raw bars (check 2026-12-20):** the free plan serves unadjusted bars (`adjusted=false`) inside its two-year window; a range from 2020 is refused with 403 "plan doesn't include this data timeframe". Across a 60-to-1 reverse split (ATCH, 2025-01-02) raw closes were 0.1631 and 0.16 before and 10.05 after, and adjusted closes were 9.786 and 9.6 before.
+- **Volume:** raw volume is not split-adjusted (1,289,958 raw against 21,499.3 adjusted for the same day), unlike EODHD's. Split adjustment in code must adjust Massive volume as well.
+- **Bar timestamps:** `t` is midnight New York time (05:00 UTC in winter, one window earlier at 02:00 UTC); the session date is the UTC date of `t`, which is also the New York date for every time seen (04:00 to 05:00 UTC); a time at or after 12:00 UTC is refused, never read as another day.
 
 ## Price history for technical indicators
 
