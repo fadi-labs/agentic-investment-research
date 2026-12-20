@@ -138,13 +138,14 @@ def test_credentials_come_only_from_the_variables(compose: dict[str, Any]) -> No
 
 def test_ci_uses_the_same_image_for_its_test_server(compose: dict[str, Any]) -> None:
     text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-    checks = yaml.safe_load(text)["jobs"]["checks"]
+    # The integration job runs the integration tests against this server
+    integration = yaml.safe_load(text)["jobs"]["integration"]
 
-    service = checks["services"]["postgres"]
+    service = integration["services"]["postgres"]
     assert service["image"] == compose["services"]["postgres"]["image"]
     assert "--health-cmd" in service["options"]
     assert service["ports"] == ["5432:5432"]
-    assert checks["env"]["TEST_POSTGRES_PORT"] == "5432"
+    assert integration["env"]["TEST_POSTGRES_PORT"] == "5432"
 
 
 def test_every_base_image_of_the_app_is_pinned_by_version_and_digest() -> None:
