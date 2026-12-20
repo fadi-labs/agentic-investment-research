@@ -759,7 +759,9 @@ def test_nothing_sensitive_reaches_logs_spans_reports_or_other_columns(
     instrument = ["Synthetic Bank A/S", "DK0000000019"]
     markets = ["Synthetic Copenhagen", "Synthetic Nasdaq", "Synthetic Xetra"]
     secret = ["12345678", "Plantedname", HASH_KEY, *PLANTED, *instrument]
-    shown = [output.err]
+    # The log lines without generated fields: their timestamps, ids and durations are
+    # random digits and hex, so a short planted value can match them by chance
+    shown = [json.dumps(without_generated(line), sort_keys=True) for line in lines]
     shown += [
         path.read_text("utf-8") for path in (root / "data/imports/failed").glob("*.txt")
     ]
@@ -793,6 +795,37 @@ def test_nothing_sensitive_reaches_logs_spans_reports_or_other_columns(
     for (value,) in hashes:
         assert re.fullmatch(r"(nordnet:id:\d+)|[0-9a-f]{64}", str(value)), value
         assert value not in output.err
+
+
+# Fields the code generates on each run. They hold no names, accounts or ISINs
+GENERATED_FIELDS = frozenset(
+    {
+        "timestamp",
+        "run_id",
+        "correlation_id",
+        "trace_id",
+        "span_id",
+        "trace_state",
+        "start_time",
+        "end_time",
+        "settings_hash",
+        "duration_ms",
+        "waited_ms",
+    }
+)
+
+
+def without_generated(value: object) -> object:
+    """The log value with the generated fields removed, at every depth."""
+    if isinstance(value, dict):
+        return {
+            key: without_generated(item)
+            for key, item in value.items()
+            if key not in GENERATED_FIELDS
+        }
+    if isinstance(value, list):
+        return [without_generated(item) for item in value]
+    return value
 
 
 OUTSIDE_ROWS = {
