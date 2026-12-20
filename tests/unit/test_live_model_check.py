@@ -124,13 +124,51 @@ def test_the_call_has_a_bearer_token_and_the_key_request_has_no_token(
     code, _, _ = go(documented, service)
 
     assert code == 0
-    bearer, key = service.seen
+    bearer, loop, key = service.seen
+    assert loop.headers["authorization"] == f"Bearer {TOKEN}"
     assert bearer.headers["authorization"] == f"Bearer {TOKEN}"
     assert KEY_HEADER not in bearer.headers
     assert "authorization" not in key.headers
     assert key.headers[KEY_HEADER] == check.FAKE_KEY
     # The same body, so that only the way of signing in differs
     assert json.loads(key.content) == json.loads(bearer.content)
+
+
+def test_the_second_turn_of_a_tool_loop_sends_the_call_without_a_generated_id(
+    documented: dict[str, dict[str, Any]],
+) -> None:
+    service = Service(401)
+
+    code, out, _ = go(documented, service)
+
+    assert code == 0
+    assert "tool loop: completed" in out
+    _, loop, _ = service.seen
+    items = json.loads(loop.content)["input"]
+    (call,) = [each for each in items if each.get("type") == "function_call"]
+    (answer,) = [each for each in items if each.get("type") == "function_call_output"]
+    assert call["call_id"] == answer["call_id"] == check.LOOP_CALL_ID
+    assert call["name"] == check.LOOP_TOOL
+    # Research R12: the service issued no id for the call, so none is sent
+    assert "id" not in call
+
+
+def test_it_exits_1_when_the_second_turn_of_the_tool_loop_fails(
+    documented: dict[str, dict[str, Any]],
+) -> None:
+    def service(request: httpx.Request) -> httpx.Response:
+        if KEY_HEADER in request.headers:
+            return httpx.Response(401, json={})
+        if "function_call" in request.content.decode():
+            return httpx.Response(400, json={"error": {"message": "bad id"}})
+        return httpx.Response(200, json=completed_json())
+
+    code, out, _ = go(documented, service)
+
+    assert code == 1
+    assert out[0] == "outcome: completed"
+    assert any(line.startswith("tool loop: failed") for line in out)
+    assert out[-1] == "key access refused: yes"
 
 
 def test_it_exits_1_when_the_service_accepts_the_made_up_key(
