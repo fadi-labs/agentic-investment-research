@@ -1,0 +1,67 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./data/**)",
+      "Edit(./data/**)",
+      "Read(./.env)",
+      "Edit(./.env)",
+      "Bash(psql:*)",
+      "Bash(pg_dump:*)",
+      "Bash(docker exec:*)",
+      "Bash(docker compose exec:*)",
+      "Bash(docker compose down --volumes:*)",
+      "Bash(docker compose up:*)",
+      "Bash(docker volume rm:*)",
+      "Bash(uv run agentic-investment-research:*)",
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(git push --force-with-lease:*)",
+      "Bash(git commit --amend:*)",
+      "Bash(git commit --no-verify:*)",
+      "Bash(git push --no-verify:*)",
+      "Bash(git add -A)",
+      "Bash(git add --all)",
+      "Bash(git add .)",
+      "Bash(git add -A *)",
+      "Bash(git add --all *)",
+      "Bash(git add . *)",
+      "Bash(git push origin main:*)",
+      "Bash(gh pr merge:*)"
+    ],
+    "ask": [
+      "Bash(git commit:*)",
+      "Bash(git push:*)",
+      "Bash(git merge:*)",
+      "Bash(git tag:*)",
+      "Bash(gh pr create:*)",
+      "Bash(gh pr edit:*)",
+      "Bash(gh pr ready:*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Read|Edit|Write|NotebookEdit|Glob|Grep",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --no-project python -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/block_data_access.py\"",
+            "timeout": 15,
+            "statusMessage": "Checking data-access rules"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --no-project python -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/block_git_policy.py\"",
+            "timeout": 15,
+            "statusMessage": "Checking git-policy rules"
+          }
+        ]
+      }
+    ]
+  }
+}

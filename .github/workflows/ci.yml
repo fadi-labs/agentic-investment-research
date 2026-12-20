@@ -111,6 +111,39 @@ jobs:
       - name: Secret scan
         run: docker run --rm -v "${PWD}:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git /repo --redact --verbose --no-banner --log-opts="-m HEAD"
 
+  # git-policy.md: the PR title, branch, commits and description. Squash merges take the
+  # title and commits, so they must pass here before the PR can be merged
+  git-policy:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The commits between the base and the head are read from the history
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.10"
+      - name: Check the pull request against git-policy.md
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
+          uv run --no-project python scripts/check_git_policy.py pr \
+            --title "$PR_TITLE" \
+            --head "$PR_HEAD_REF" \
+            --body-file "$RUNNER_TEMP/pr-body.md" \
+            --base "$PR_BASE_SHA" \
+            --head-sha "$PR_HEAD_SHA"
+
   skillspector:
     runs-on: ubuntu-24.04
     continue-on-error: true
