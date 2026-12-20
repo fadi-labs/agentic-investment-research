@@ -648,6 +648,7 @@ def test_unknown_key_in_default_file(root: Path) -> None:
 ENVIRONMENT_ONLY = [
     "providers.twelvedata_api_key",
     "providers.eodhd_api_key",
+    "providers.massive_api_key",
     "providers.finnhub_api_key",
     "providers.sec_edgar_contact",
     "models.endpoint",
@@ -712,8 +713,8 @@ def test_every_removed_default_is_reported(
         }
         remove_each(area, whole, "")
         write(root, f"config/{area}.yaml", original)
-    # 119 top-level settings and 123 below them, and 17 of `technicals.structure`
-    assert removed == 264
+    # 121 top-level settings and 129 below them, and 17 of `technicals.structure`
+    assert removed == 277
 
 
 def test_empty_default_file_reports_each_setting(root: Path) -> None:
@@ -1380,7 +1381,7 @@ def test_invalid_market_is_not_named(root: Path, setting: str) -> None:
     value = "{private: null}" if key == "benchmark_per_market" else "{private: eodhd}"
     inside = ""
     if key == "prices":
-        value, inside = f"{{routing: {value}}}", ".routing"
+        value, inside = "{routing: {private: [eodhd]}}", ".routing"
     write(root, f"config/local/{area}.yaml", f"{key}: {value}")
 
     assert problems(root) == [
@@ -1534,7 +1535,7 @@ def test_default_file_with_only_a_secret_reports_the_missing_settings(
     first, *others = problems(root)
 
     assert first.startswith("config/providers.yaml: eodhd_api_key: must be set with")
-    assert len(others) == 13
+    assert len(others) == 14
     assert all(problem.endswith(": missing") for problem in others)
 
 
@@ -1633,8 +1634,8 @@ LOG_FIELDS = (
     "timestamp, level, logger, event, run_id, correlation_id, command, profile, "
     "settings_hash, settings_version, duration_ms, outcome, instruments, "
     "instruments_new, instruments_completed, instruments_unresolved, links_changed, "
-    "skipped, isin_gaps, provider, reason, attempt, requests, fetched, unchanged, "
-    "not_fetched, failed, backfilled, extended, pending, split_lists, splits_signalled, computed, unavailable, already_stored, accounts, transactions, not_applied, flagged, matched, holdings, stale, companies_matched, filings_stored, filings_unchanged, stored, unmatched, ambiguous, other_market, malformed, changed_upstream, gaps, error_type"
+    "skipped, isin_gaps, provider, reason, attempt, requests, waited_ms, fetched, unchanged, "
+    "not_fetched, failed, backfilled, extended, pending, split_lists, splits_signalled, computed, unavailable, already_stored, accounts, transactions, not_applied, flagged, matched, holdings, stale, companies_matched, filings_stored, filings_unchanged, stored, unmatched, ambiguous, other_market, malformed, changed_upstream, gaps, tool, shortened, refused_path, error_type"
 )
 REQUIRED_LOG_FIELDS = [
     "timestamp",
@@ -2737,17 +2738,65 @@ def test_symbols_alone_are_a_valid_override(root: Path) -> None:
     assert entry.symbols == {"eodhd": "SYN.CO"}
 
 
-def test_a_routing_value_for_an_unknown_provider_names_the_setting_and_the_market(
+def test_a_routing_list_with_an_unknown_provider_names_the_setting_and_the_market(
     root: Path,
 ) -> None:
-    write(root, "config/local/providers.yaml", "prices: {routing: {XCSE: private}}")
+    write(root, "config/local/providers.yaml", "prices: {routing: {XCSE: [private]}}")
 
     (problem,) = problems(root)
 
-    assert problem.startswith(
-        "config/local/providers.yaml: prices.routing: each XCSE must be"
+    assert problem == (
+        "config/local/providers.yaml: prices.routing: each XCSE must list only "
+        "twelvedata, eodhd, massive, holdings_export"
     )
     assert "private" not in problem
+
+
+@pytest.mark.parametrize(
+    ("value", "reason"),
+    [
+        ("eodhd", "must be a list such as [eodhd], not a single name"),
+        ("[]", "must have at least one entry"),
+        ("[massive, massive]", "must not repeat a provider"),
+        (
+            "[holdings_export, massive]",
+            "must have holdings_export only as its last entry",
+        ),
+    ],
+)
+def test_a_routing_list_that_breaks_a_rule_names_the_setting_and_the_market(
+    root: Path, value: str, reason: str
+) -> None:
+    write(
+        root, "config/local/providers.yaml", f"prices: {{routing: {{XNYS: {value}}}}}"
+    )
+
+    assert problems(root) == [
+        f"config/local/providers.yaml: prices.routing: each XNYS {reason}"
+    ]
+
+
+def test_the_old_routing_form_from_an_environment_variable_is_refused(
+    root: Path,
+) -> None:
+    environ = {"AIR_PROVIDERS__PRICES": "{routing: {XNYS: eodhd}}"}
+
+    (problem,) = problems(root, environ)
+
+    assert "routing: each XNYS must be a list such as [eodhd]" in problem
+
+
+def test_the_default_routing_sends_us_markets_to_massive_and_copenhagen_to_eodhd(
+    root: Path,
+) -> None:
+    prices = load(Settings, root, {}).settings.providers.prices
+
+    assert prices.routing["XCSE"] == ["eodhd"]
+    assert {prices.routing[m][0] for m in ("XNYS", "XNAS", "ARCX", "XASE")} == {
+        "massive"
+    }
+    assert prices.routing["fallback"] == ["holdings_export"]
+    assert prices.max_wait_seconds == 300
 
 
 def test_the_fx_calendar_comes_from_the_shipped_file(root: Path) -> None:
@@ -2912,3 +2961,44 @@ def test_a_bad_evidence_feed_setting_is_refused_by_name(
         load(Settings, root, {})
 
     assert f"evidence.{message}" in str(error.value) or message in str(error.value)
+
+
+def test_the_shipped_research_tools_file_holds_the_documented_limits(
+    root: Path,
+) -> None:
+    # Spec 026, contracts/settings.md
+    limits = load(Settings, root, {}).settings.research_tools
+
+    assert limits.max_price_bars == 120
+    assert limits.max_documents == 10
+    assert limits.max_fundamental_periods == 8
+    assert limits.max_document_chars == 4000
+    assert limits.default_period_days == 30
+    assert limits.max_period_days == 90
+
+
+@pytest.mark.parametrize(
+    ("key", "written"),
+    [
+        ("max_price_bars", "max_price_bars: 0"),
+        ("max_documents", "max_documents: -1"),
+        ("max_fundamental_periods", "max_fundamental_periods: 0"),
+        ("max_document_chars", "max_document_chars: 0"),
+        ("max_period_days", "max_period_days: 0"),
+        ("default_period_days", "default_period_days: 91"),
+    ],
+)
+def test_a_bad_research_tools_setting_is_refused_by_name(
+    root: Path, key: str, written: str
+) -> None:
+    path = root / "config/research_tools.yaml"
+    lines = [
+        written if line.startswith(f"{key}:") else line
+        for line in path.read_text(encoding="utf-8").splitlines()
+    ]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    with pytest.raises(SettingsError) as error:
+        load(Settings, root, {})
+
+    assert f"research_tools.{key}" in str(error.value) or key in str(error.value)

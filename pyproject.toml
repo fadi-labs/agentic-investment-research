@@ -110,10 +110,107 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "Only the framework client imports the Agent Framework (ADR-0021)"
+type = "forbidden"
+source_modules = [
+    "agentic_investment_research.agents",
+    "agentic_investment_research.orchestration",
+    "agentic_investment_research.interfaces",
+    "agentic_investment_research.infrastructure",
+]
+forbidden_modules = ["agent_framework"]
+ignore_imports = [
+    "agentic_investment_research.infrastructure.models.framework -> agent_framework",
+]
+
+[[tool.importlinter.contracts]]
 name = "Domain does not use Pydantic"
 type = "forbidden"
 source_modules = ["agentic_investment_research.domain"]
 forbidden_modules = ["pydantic"]
+
+[[tool.importlinter.contracts]]
+name = "The allowlist and the documents module use the standard library only"
+type = "forbidden"
+source_modules = [
+    "agentic_investment_research.domain.allowlist",
+    "agentic_investment_research.domain.documents",
+]
+forbidden_modules = [
+    "agentic_investment_research.application",
+    "agentic_investment_research.infrastructure",
+    "agentic_investment_research.interfaces",
+    "agentic_investment_research.orchestration",
+    "agentic_investment_research.agents",
+    "agentic_investment_research.domain.broker_export",
+    "agentic_investment_research.domain.conversion",
+    "agentic_investment_research.domain.feeds",
+    "agentic_investment_research.domain.figures",
+    "agentic_investment_research.domain.filings",
+    "agentic_investment_research.domain.income",
+    "agentic_investment_research.domain.instruments",
+    "agentic_investment_research.domain.investment_policy",
+    "agentic_investment_research.domain.ledger",
+    "agentic_investment_research.domain.market_data",
+    "agentic_investment_research.domain.model_calls",
+    "agentic_investment_research.domain.portfolio",
+    "agentic_investment_research.domain.reconciliation",
+    "agentic_investment_research.domain.structure",
+    "agentic_investment_research.domain.technicals",
+    "agentic_investment_research.domain.valuation",
+    "pydantic",
+    "yaml",
+    "sqlalchemy",
+    "httpx",
+]
+
+[[tool.importlinter.contracts]]
+name = "The research checks use the standard library and the domain only"
+type = "forbidden"
+source_modules = [
+    "agentic_investment_research.domain.research",
+    "agentic_investment_research.domain.research_checks",
+    "agentic_investment_research.domain.written_figures",
+]
+forbidden_modules = [
+    "agentic_investment_research.application",
+    "agentic_investment_research.infrastructure",
+    "agentic_investment_research.interfaces",
+    "agentic_investment_research.orchestration",
+    "agentic_investment_research.agents",
+    "pydantic",
+    "yaml",
+    "sqlalchemy",
+    "httpx",
+    "openai",
+    "agent_framework",
+]
+
+[[tool.importlinter.contracts]]
+name = "The research tools read stored data and have no way to write or fetch"
+type = "forbidden"
+# Their own imports are checked; the stores they read through import more
+allow_indirect_imports = true
+source_modules = [
+    "agentic_investment_research.application.research_tools",
+    "agentic_investment_research.application.research_context",
+    "agentic_investment_research.application.research_market",
+    "agentic_investment_research.application.research_evidence",
+    "agentic_investment_research.application.research_reader",
+]
+forbidden_modules = [
+    "sqlalchemy",
+    "psycopg",
+    "httpx",
+    "agentic_investment_research.infrastructure",
+    "agentic_investment_research.application.transport",
+    "agentic_investment_research.application.market_requests",
+    "agentic_investment_research.application.market_fetch",
+    "agentic_investment_research.application.market_update",
+    "agentic_investment_research.application.filings_update",
+    "agentic_investment_research.application.news_update",
+    "agentic_investment_research.application.announcements_update",
+]
 
 [tool.pytest]
 testpaths = ["tests"]

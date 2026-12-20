@@ -12,26 +12,7 @@ env:
 jobs:
   checks:
     runs-on: ubuntu-24.04
-    # The tests also build the app image and start the stack (no image is pushed)
     timeout-minutes: 20
-    # A throwaway PostgreSQL for the integration tests, with the image in docker-compose.yml
-    services:
-      postgres:
-        image: postgres:16.16-trixie@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
-        env:
-          POSTGRES_USER: test
-          POSTGRES_PASSWORD: test
-          POSTGRES_DB: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready --host=127.0.0.1 --username=test --dbname=postgres"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 30
-    env:
-      # The tests use this server instead of starting their own
-      TEST_POSTGRES_PORT: "5432"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,9 +39,45 @@ jobs:
       - name: Layering
         if: ${{ !cancelled() }}
         run: uv run lint-imports
+      # Integration tests run in their own job, so this one stays fast
       - name: Tests
         if: ${{ !cancelled() }}
-        run: uv run pytest
+        run: uv run pytest --ignore=tests/integration -n auto
+
+  # Integration tests: real PostgreSQL, and the app image and Compose stack (no image is
+  # pushed). Kept out of `checks` so the fast checks stay fast and agents never run them
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # A throwaway PostgreSQL, with the image in docker-compose.yml
+    services:
+      postgres:
+        image: postgres:16.16-trixie@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready --host=127.0.0.1 --username=test --dbname=postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      # The tests use this server instead of starting their own
+      TEST_POSTGRES_PORT: "5432"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.10"
+      - name: Install
+        run: uv sync
+      - name: Integration tests
+        run: uv run pytest tests/integration -n auto
 
   # Spec 022: the Bicep template is built and linted, never deployed. No Azure sign-in and
   # no secret: deployment is the maintainer's own step (ADR-0009)

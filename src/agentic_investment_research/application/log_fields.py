@@ -4,9 +4,11 @@ App code logs with `logging.getLogger(__name__)`, an event as the message, and o
 fields in `extra`. Only values listed here are ever written.
 """
 
+import re
 from collections.abc import Collection, Mapping
 from typing import Literal, get_args
 
+from agentic_investment_research.application.research_tool_names import TOOL_NAMES
 from agentic_investment_research.application.settings import PROFILES
 from agentic_investment_research.application.settings_models import (
     FeedProviderName,
@@ -17,6 +19,7 @@ from agentic_investment_research.application.settings_models import (
 from agentic_investment_research.domain.feeds import FeedReason
 from agentic_investment_research.domain.filings import FilingsReason
 from agentic_investment_research.domain.market_data import Reason
+from agentic_investment_research.domain.research import Reason as ResearchReason
 
 Event = Literal[
     "command_started",
@@ -57,6 +60,11 @@ Event = Literal[
     # Spec 025: one per announcements update and one per news update, with counts only
     "announcements_update",
     "news_update",
+    # Spec 026: one per research tool call, with the tool and counts only
+    "research_tool_call",
+    # Spec 027: one per research item, or one per reason of an item that ends as
+    # "Insufficient evidence", with its outcome, reason and a count
+    "research_item",
 ]
 Command = Literal[
     "import",
@@ -70,7 +78,8 @@ Command = Literal[
     "config show",
 ]
 COMMANDS: tuple[Command, ...] = get_args(Command)
-Outcome = Literal["ok", "failed", "not_implemented"]
+# "blocked" is spec 027: an item whose input a content filter stopped
+Outcome = Literal["ok", "failed", "not_implemented", "blocked"]
 # The sources of market data, which are the names of providers and one more
 Provider = Literal[
     PriceProviderName,
@@ -85,6 +94,7 @@ _UNKNOWN_EVENT: Event = "unknown_event"
 # means, so a new one needs a fixed list too.
 _ACCEPTED: dict[LogFieldName, tuple[str, ...]] = {
     "event": get_args(Event),
+    "tool": TOOL_NAMES,
     "command": COMMANDS,
     "profile": PROFILES,
     "outcome": get_args(Outcome),
@@ -93,6 +103,7 @@ _ACCEPTED: dict[LogFieldName, tuple[str, ...]] = {
         *(reason.value for reason in Reason),
         *(reason.value for reason in FilingsReason),
         *(reason.value for reason in FeedReason),
+        *(reason.value for reason in ResearchReason),
     ),
 }
 # The counts of one resolution run (`skipped` is 0 or 1), the ISIN gaps of an import,
@@ -109,6 +120,7 @@ COUNT_FIELDS: tuple[LogFieldName, ...] = (
     "isin_gaps",
     "attempt",
     "requests",
+    "waited_ms",
     "fetched",
     "unchanged",
     "not_fetched",
@@ -138,9 +150,14 @@ COUNT_FIELDS: tuple[LogFieldName, ...] = (
     "malformed",
     "changed_upstream",
     "gaps",
+    "shortened",
     "duration_ms",
 )
 _MAX_COUNT = 1_000_000  # not a setting: the largest number that is taken for a count
+# The path of a field that the allowlist refused (spec 026): names of fields in dots and
+# `[]` only. A name is code, never data, so a path that is not of this form is left out
+_PATH = re.compile(r"[a-z_]+(?:\.[a-z_]+|\[\])*")
+_MAX_PATH = 200  # not a setting: the longest path that is taken for one
 
 
 def safe_fields(
@@ -153,6 +170,10 @@ def safe_fields(
             value = values[name]
             if type(value) is int and 0 <= value <= _MAX_COUNT:
                 fields[name] = value
+    if "refused_path" in allowed and "refused_path" in values:
+        path = values["refused_path"]
+        if type(path) is str and len(path) <= _MAX_PATH and _PATH.fullmatch(path):
+            fields["refused_path"] = path
     for name, accepted in _ACCEPTED.items():
         if name not in allowed or name not in values:
             continue

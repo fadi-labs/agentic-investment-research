@@ -45,7 +45,7 @@ def names_in_config() -> set[str]:
         *markets["benchmark_per_market"],
         *(routing.keys() - {"fallback"}),
         markets["timezone"],
-        *routing.values(),
+        *(name for names in routing.values() for name in names),
         providers["fx"],
         *providers["filings"].values(),
         *providers["announcements"].values(),

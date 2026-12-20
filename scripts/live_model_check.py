@@ -5,9 +5,11 @@ Run by the maintainer, after `az login` and the Foundry setup, never by pytest o
     uv run --env-file .env python scripts/live_model_check.py --live
 
 It sends one made-up call through the real client path (framework, guard, real
-transport) with a store in memory, then the same body with a made-up `api-key` header,
-which the service must refuse. It never opens the database, and it prints no prompt,
-answer, token, header or address. Exit status: 0 when the call completed and the key
+transport) with a store in memory, then a second call that holds a made-up tool call and
+its result as input (the second turn of a tool loop, so that the function call item
+without an id issued by the service is shown to work, spec 027 research R12), then the
+body of the first call with a made-up `api-key` header, which the service must refuse. It never opens the database, and it prints no prompt,
+answer, token, header or address. Exit status: 0 when both calls completed and the key
 was refused, 1 otherwise, 2 when it refused to start.
 """
 
@@ -31,6 +33,8 @@ from agentic_investment_research.application.model_calls import (
     ModelCallRequest,
     ModelGuard,
     RunTotals,
+    ToolCallItem,
+    ToolResultItem,
 )
 from agentic_investment_research.application.settings import LoadedSettings
 from agentic_investment_research.application.settings_models import Settings
@@ -46,6 +50,29 @@ if TYPE_CHECKING:
 NO_REQUEST = "(no request was sent)"  # not a setting: the words of the output
 
 PROMPT = "Reply with the single word: ok."  # not a setting: a made-up one-line prompt
+# The made-up first turn of the tool loop (spec 027, research R12): the model is not
+# asked to call a tool, because a model may choose not to. The call and its result are
+# sent as input items, which is what the research agent sends on its second turn.
+LOOP_TOOL = "echo_word"  # not a setting: a made-up tool, never run
+LOOP_CALL_ID = "call_live_check_1"  # not a setting: a made-up call id
+LOOP_ARGUMENTS = '{"word": "ok"}'  # not a setting: a made-up argument text
+LOOP_RESULT = '{"word": "ok"}'  # not a setting: a made-up result text
+LOOP_PROMPT = (
+    "The tool returned the word. Reply with the single word: ok."  # not a setting
+)
+LOOP_TOOLS: tuple[Mapping[str, Any], ...] = (
+    {
+        "name": LOOP_TOOL,
+        "description": "Returns the word it was given.",
+        "parameters": {
+            "type": "object",
+            "properties": {"word": {"type": "string"}},
+            "required": ["word"],
+            "additionalProperties": False,
+        },
+        "strict": True,
+    },
+)
 FAKE_KEY = "live-check-made-up-key"  # not a secret: it must be refused
 REFUSED_STATUSES = (401, 403)  # not a setting: HTTP statuses of a refused key
 KEY_TIMEOUT_SECONDS = 30.0  # not a setting: the limit of the plain key request
@@ -235,6 +262,25 @@ def _check(
             CallContext(run_id, agent, "live-check", "0" * 64), request
         )
     )
+    key_body = capture.last
+    # The second turn of a tool loop: the call item the service did not issue an id for
+    loop = None
+    if result.outcome is ModelOutcome.COMPLETED:
+        loop = asyncio.run(
+            FrameworkModelClient(settings, guard, endpoint).call(
+                CallContext(run_id, agent, "live-check-loop", "0" * 64),
+                ModelCallRequest(
+                    agent,
+                    [
+                        ChatMessage("user", PROMPT),
+                        ToolCallItem(LOOP_CALL_ID, LOOP_TOOL, LOOP_ARGUMENTS),
+                        ToolResultItem(LOOP_CALL_ID, LOOP_RESULT),
+                        ChatMessage("user", LOOP_PROMPT),
+                    ],
+                    tools=LOOP_TOOLS,
+                ),
+            )
+        )
     store.close_run(run_id, clock.now())
 
     usage = result.usage
@@ -242,9 +288,9 @@ def _check(
     currency = settings.models.price_currency
     # Without a request that reached the transport, there is no body to send
     refused: bool | None = None
-    asked = capture.last is not None
-    if capture.last is not None:
-        refused = key_is_refused(endpoint, capture.last.json, http)
+    asked = key_body is not None
+    if key_body is not None:
+        refused = key_is_refused(endpoint, key_body.json, http)
     if refused is None:
         verdict = (
             "key access refused: not checked, the key request failed"
@@ -273,6 +319,15 @@ def _check(
         else f"rate needed: {currency} to {budget} (not looked up, the cost is in "
         f"{currency})"
     )
+    if loop is None:
+        loop_line = "tool loop: not checked, the first call did not complete"
+    elif loop.outcome is ModelOutcome.COMPLETED:
+        loop_line = "tool loop: completed"
+    else:
+        loop_line = f"tool loop: {loop.outcome.value}" + (
+            f" ({loop.failure_reason.value})" if loop.failure_reason else ""
+        )
+    loop_completed = loop is not None and loop.outcome is ModelOutcome.COMPLETED
     lines = [
         f"outcome: {result.outcome.value}",
         *([f"reason: {reason}"] if reason else []),
@@ -283,9 +338,10 @@ def _check(
         "cost: " + (f"{cost.amount} {currency}" if cost else "none"),
         "latency: " + ("none" if unsent else f"{result.latency_ms} ms"),
         rate,
+        loop_line,
         verdict,
     ]
-    ok = result.outcome is ModelOutcome.COMPLETED and refused
+    ok = result.outcome is ModelOutcome.COMPLETED and refused and loop_completed
     return Outcome(0 if ok else 1, tuple(lines))
 
 

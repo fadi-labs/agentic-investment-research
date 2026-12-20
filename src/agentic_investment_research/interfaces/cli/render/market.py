@@ -46,6 +46,12 @@ def print_market_data(found: MarketDataStatus, files: StatusFiles | None) -> Non
         say("  none yet")
         return
     say(f"Market data (fresh = at most {found.max_age_days} trading day old)")
+    if found.routing:
+        say("  Price providers by market, in order:")
+        width = max(len(fmt.text(market)) for market, _ in found.routing)
+        for market, names in found.routing:
+            listed = ", ".join(fmt.source_text(name) for name in names)
+            say(f"    {fmt.text(market).ljust(width)}  {listed}")
     if found.prices:
         _print_prices(found, files)
     if found.benchmarks_not_chosen:

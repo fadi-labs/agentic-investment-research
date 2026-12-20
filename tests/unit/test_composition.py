@@ -24,6 +24,9 @@ from agentic_investment_research.application.settings import (
 from agentic_investment_research.application.settings_models import Settings
 from agentic_investment_research.domain.model_calls import ModelOutcome
 from agentic_investment_research.infrastructure.clock import FrozenClock
+from agentic_investment_research.infrastructure.market_data import registry
+from agentic_investment_research.infrastructure.market_data.eodhd import EodhdPrices
+from agentic_investment_research.infrastructure.market_data.massive import MassivePrices
 from agentic_investment_research.infrastructure.models.credentials import (
     EntraTokenCheck,
 )
@@ -36,6 +39,7 @@ from agentic_investment_research.infrastructure.replay import (
 )
 from agentic_investment_research.interfaces.composition import (
     make_model_client,
+    make_price_providers,
     make_token_check,
 )
 from tests.unit.model_fakes import (
@@ -401,3 +405,55 @@ def test_the_settings_refuse_an_unknown_name_in_the_enabled_providers(
         EvidenceSettings.model_validate(
             {**documented["evidence"], "enabled_providers": ["not_a_provider"]}
         )
+
+
+def test_the_research_tools_are_built_from_the_settings_without_connecting(
+    documented: Values,
+) -> None:
+    # Spec 026: objects only; the narrowing is the four `privacy.share_with_models` values
+    from agentic_investment_research.application.research_tool_names import TOOL_NAMES
+    from agentic_investment_research.interfaces.composition import make_research_tools
+
+    documented["privacy"]["share_with_models"]["days_held"] = False
+    value = loaded(documented, "dev")
+
+    tools = make_research_tools(value.settings, FrozenClock(NOW))
+
+    assert tuple(each.name for each in tools.definitions()) == TOOL_NAMES
+    assert tools.narrowing.days_held is False
+    assert tools.narrowing.weights is True
+    maximum = value.settings.research_tools.max_period_days
+    days = tools.definitions()[0].parameters["properties"]["days"]
+    assert days["maximum"] == maximum
+
+
+# Spec 028: the price adapters come from the one registry
+
+
+def test_the_default_settings_build_the_massive_and_eodhd_adapters(
+    documented: Values,
+) -> None:
+    built = make_price_providers(settings_from(documented))
+
+    assert tuple(built) == tuple(registry.PRICE_ADAPTERS)
+    assert isinstance(built["massive"], MassivePrices)
+    assert isinstance(built["eodhd"], EodhdPrices)
+    assert built["massive"].descriptor.rate_limit.requests == 5
+    assert built["massive"].descriptor.rate_limit.per == "minute"
+
+
+def test_a_routed_provider_without_an_adapter_is_a_start_up_error_naming_it_only(
+    documented: Values, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    documented["providers"]["massive_api_key"] = SecretStr("made-up-secret-key-value")
+    settings = settings_from(documented)
+    without = {n: a for n, a in registry.PRICE_ADAPTERS.items() if n != "massive"}
+    monkeypatch.setattr(registry, "PRICE_ADAPTERS", without)
+
+    with pytest.raises(
+        ValueError, match="no adapter for the price provider massive"
+    ) as e:
+        make_price_providers(settings)
+
+    assert "made-up-secret-key-value" not in str(e.value)
+    assert "made-up-secret-key-value" not in repr(e.value)

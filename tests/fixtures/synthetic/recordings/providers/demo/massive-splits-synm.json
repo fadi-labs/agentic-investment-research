@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A made-up split list of SYNM with no split, for the demo portfolio",
+  "request": {
+    "provider": "massive",
+    "method": "GET",
+    "path": "/v3/reference/splits",
+    "parameters": {
+      "ticker": "SYNM",
+      "limit": "1000"
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"status\":\"OK\",\"results\":[]}"
+    }
+  ]
+}

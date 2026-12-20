@@ -86,6 +86,17 @@ FEED_WINDOW_DAYS = 30  # not a setting: the news of the last 30 days
 FEED_DEPTH_DAYS = (
     400  # not a setting: a period longer than any free plan, to find the depth
 )
+# Spec 028: the Massive check. Public listings written here, never read from settings:
+# a US large-cap stock and a NYSE Arca ETF (Massive names the exchange by MIC).
+MASSIVE_LISTINGS: tuple[tuple[str, str, str, str], ...] = (
+    # symbol, market, currency, ISIN
+    ("KO", "XNYS", "USD", "US1912161007"),
+    ("SPY", "ARCX", "USD", "US78462F1030"),
+)
+MASSIVE_KEY_SETTING = "AIR_PROVIDERS__MASSIVE_API_KEY"
+MASSIVE_SKIPPED = "Massive skipped: no key set"
+MASSIVE_CALLS_PER_MINUTE = 5  # not a setting: the free plan's limit
+MASSIVE_WINDOW_DAYS = 14  # not a setting: a short window is enough to check the parser
 KEY_SETTINGS = {
     "twelvedata": "AIR_PROVIDERS__TWELVEDATA_API_KEY",
     "eodhd": "AIR_PROVIDERS__EODHD_API_KEY",
@@ -316,7 +327,102 @@ def history(name: str, transport: ProviderTransport, result: ProviderResult) -> 
             result.history_from = None
 
 
+@dataclass
+class MassiveCall:
+    label: str
+    status: str = "not sent"
+    ok: bool = False
+    detail: str = ""
+
+
+def check_massive(
+    adapter: PriceProvider,
+    transport: ProviderTransport,
+    today: date,
+    sleeper: Sleeper,
+) -> list[MassiveCall]:
+    """The CUSIP lookup and one window of bars for each public listing, and one split
+    list. At most MASSIVE_CALLS_PER_MINUTE calls a minute, with a pause between. Never a
+    key and never a holding."""
+    pause = 60 / MASSIVE_CALLS_PER_MINUTE
+    calls: list[MassiveCall] = []
+
+    def send(call: MassiveCall, request: ProviderRequest) -> Response | None:
+        if calls[:-1]:
+            sleeper.sleep(pause)
+        try:
+            response = transport.send(request)
+        except (TransportFailed, TransportTimeout) as error:
+            call.status = type(error).__name__
+            return None
+        call.status = str(response.status)
+        return response
+
+    for symbol, market, currency, isin in MASSIVE_LISTINGS:
+        instrument = InstrumentRef(isin, market, currency)
+        lookup = MassiveCall(f"{symbol} CUSIP lookup")
+        calls.append(lookup)
+        response = send(lookup, adapter.search(isin))
+        if response is None:
+            continue
+        found = adapter.parse_search(response, instrument)
+        lookup.ok = found.reason is None and found.symbol is not None
+        lookup.detail = (
+            "one listing" if lookup.ok else str(found.reason and found.reason.value)
+        )
+        window = MassiveCall(f"{symbol} window")
+        calls.append(window)
+        response = send(
+            window,
+            adapter.latest(
+                found.symbol or symbol,
+                instrument,
+                today,
+                today - timedelta(days=MASSIVE_WINDOW_DAYS),
+            ),
+        )
+        if response is None:
+            continue
+        price = adapter.parse_latest(
+            response, instrument, currency, today - timedelta(days=1)
+        )
+        bars = price.bars
+        window.ok = price.reason is None and bool(bars)
+        if not window.ok:
+            window.detail = str(price.reason and price.reason.value or "no bars")
+            continue
+        window.detail = (
+            f"{len(bars)} rows, {bars[0].as_of} to {bars[-1].as_of}, "
+            f"high and low {_yes(all(b.high is not None and b.low is not None for b in bars))}, "
+            f"volume {_yes(all(b.volume is not None for b in bars))}"
+        )
+    splits = MassiveCall(f"{SPLIT_LISTING[1].split('.')[0]} split list")
+    calls.append(splits)
+    response = send(splits, adapter.splits("AAPL", FULL_HISTORY_FROM))
+    if response is not None:
+        listed = adapter.parse_splits(response)
+        splits.ok = listed.reason is None
+        splits.detail = (
+            f"parsed, {len(listed.events)} events"
+            if splits.ok
+            else str(listed.reason and listed.reason.value)
+        )
+    return calls
+
+
+def massive_markdown(calls: Sequence[MassiveCall], day: date) -> str:
+    lines = [f"#### massive ({day.isoformat()})", ""]
+    for each in calls:
+        lines.append(
+            f"- {each.label}: status {each.status}, "
+            f"{each.detail or ('ok' if each.ok else 'not parsed')}"
+        )
+    lines.append("")
+    return "\n".join(lines)
+
+
 SecStep = Callable[[ProviderTransport, date, "int | None"], "SecResult"]
+MassiveStep = Callable[[ProviderTransport, date], "list[MassiveCall]"]
 
 
 @dataclass
@@ -712,15 +818,26 @@ def run(
     nasdaq: FeedStep | None = None,
     finnhub_key: str = "",
     finnhub: FeedStep | None = None,
+    massive_key: str = "",
+    massive: MassiveStep | None = None,
 ) -> int:
     parser = argparse.ArgumentParser(prog="smoke_providers")
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--probe-rate", type=int, default=None)
+    parser.add_argument("--provider", choices=["massive"], default=None)
     options = parser.parse_args(list(argv))
     say = err or (lambda text: print(text, file=sys.stderr))
     if not options.live:
         say("Refusing to run: pass --live to call the real providers.")
         return 2
+    if options.provider == "massive":
+        if not massive_key.strip():
+            say(f"Refusing to run: set {MASSIVE_KEY_SETTING}.")
+            return 2
+        assert transport is not None and massive is not None
+        calls = massive(transport, today or datetime.now(UTC).date())
+        out(massive_markdown(calls, today or datetime.now(UTC).date()))
+        return 0 if all(each.ok for each in calls) else 1
     keyed = keyed_providers(keys)
     has_contact = bool(contact.strip())
     has_finnhub = bool(finnhub_key.strip())
@@ -764,6 +881,14 @@ def run(
     return 0
 
 
+def wants_massive(argv: Sequence[str]) -> bool:
+    """Whether `--provider massive` or `--provider=massive` is among the arguments."""
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("--provider", default=None)
+    known, _ = parser.parse_known_args(list(argv))
+    return bool(known.provider == "massive")
+
+
 def main() -> int:
     import os
     import time
@@ -777,6 +902,9 @@ def main() -> int:
     from agentic_investment_research.infrastructure.market_data.eodhd import EodhdPrices
     from agentic_investment_research.infrastructure.market_data.http import (
         HttpProviderTransport,
+    )
+    from agentic_investment_research.infrastructure.market_data.massive import (
+        MassivePrices,
     )
     from agentic_investment_research.infrastructure.market_data.twelvedata import (
         TwelveDataPrices,
@@ -792,13 +920,22 @@ def main() -> int:
         "eodhd": os.environ.get(KEY_SETTINGS["eodhd"], ""),
     }
     contact = os.environ.get(SEC_CONTACT_SETTING, "")
+    massive_key = os.environ.get(MASSIVE_KEY_SETTING, "")
     finnhub_key = os.environ.get(FINNHUB_KEY_SETTING, "")
     if "--live" not in sys.argv[1:] or (
-        not keyed_providers(keys) and not contact and not finnhub_key.strip()
+        not wants_massive(sys.argv[1:])
+        and not keyed_providers(keys)
+        and not contact
+        and not finnhub_key.strip()
     ):
         return run(sys.argv[1:], keys=keys)
     settings = load_settings().settings
     providers = settings.providers
+    prices = MassivePrices(providers.massive)
+
+    def massive_step(transport: ProviderTransport, day: date) -> list[MassiveCall]:
+        return check_massive(prices, transport, day, Wait())
+
     edgar = SecEdgar(providers.sec_edgar)
 
     def sec_step(
@@ -871,6 +1008,8 @@ def main() -> int:
         nasdaq=nasdaq_step,
         finnhub_key=finnhub_key,
         finnhub=finnhub_step,
+        massive_key=massive_key,
+        massive=massive_step,
     )
 
 

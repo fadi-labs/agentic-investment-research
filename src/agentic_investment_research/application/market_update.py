@@ -125,6 +125,14 @@ def update_market_data(
     }
     fetch_rates(run, fx_provider)
     fetch_prices(run, targets)
+    # From here on a target's source is the provider that holds its data: the one that
+    # served it in this run, else the one it had (spec 028, research R3)
+    targets = tuple(
+        each.served_by(run.served[each.instrument_id])
+        if each.instrument_id in run.served
+        else each
+        for each in targets
+    )
     history: Mapping[str, HistorySummary] = {}
     indicators: Mapping[str, IndicatorSummary] = {}
     history_failed = indicators_failed = False
@@ -159,6 +167,9 @@ def update_market_data(
         indicators_failed,
         structure_summary,
         structure_failed,
+        round(run.allowance.spent),
+        config.max_wait_seconds,
+        run.allowance.refused,
     )
     duration = round((perf_counter() - started) * MILLISECONDS)
     for source, found in summary.sources.items():
@@ -171,6 +182,7 @@ def update_market_data(
                 "not_fetched": sum(found.not_fetched.values()),
                 "failed": found.failed,
                 "requests": found.requests,
+                "waited_ms": round(run.allowance.spent * MILLISECONDS),
                 "duration_ms": duration,
             },
         )

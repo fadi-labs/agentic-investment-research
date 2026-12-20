@@ -33,6 +33,7 @@ from agentic_investment_research.application.market_data import (
 from agentic_investment_research.application.market_requests import (
     RequestObserver,
     SendResult,
+    WaitAllowance,
     send_with_retries,
 )
 from agentic_investment_research.application.transport import (
@@ -47,6 +48,7 @@ from agentic_investment_research.domain.market_data import (
     Target,
     newer_close_due,
 )
+from agentic_investment_research.domain.price_routing import Availability
 
 if TYPE_CHECKING:
     from agentic_investment_research.application.price_history import (
@@ -108,6 +110,12 @@ class FetchRun:
         self.attempts = store.attempts()
         self.counts: dict[str, _Counts] = {}
         self.blocked: set[str] = set()  # providers that said or showed a limit is hit
+        # The seconds this run may still spend waiting for windows (spec 028, REQ-009)
+        self.allowance = WaitAllowance(config.max_wait_seconds)
+        # The provider whose answer or cached price each target holds, by instrument id
+        self.served: dict[int, str] = {}
+        # The reason that the last failed or skipped attempt ended in
+        self._reason: Reason | None = None
         # Subject and source of the waiting failures that this run repeats
         self.kept: set[tuple[str, str]] = set()
         # Spec 013: the history of each target, as stored when the run began, and what
@@ -143,6 +151,8 @@ class FetchRun:
         """Count the outcome and save the attempt. A request that is not for a price
         (a history or a split list) is saved and not counted as one."""
         counts = self.counts_of(source)
+        if state in (FetchState.FAILED, FetchState.NOT_FETCHED):
+            self._reason = reason
         if not count:
             pass
         elif state is FetchState.FETCHED:
@@ -176,6 +186,8 @@ class FetchRun:
     ) -> None:
         """Count an outcome that leaves the stored attempt as it is."""
         counts = self.counts_of(source)
+        if state in (FetchState.FAILED, FetchState.NOT_FETCHED):
+            self._reason = reason
         if not count:
             pass
         elif state is FetchState.UNCHANGED:
@@ -199,6 +211,7 @@ class FetchRun:
             timeout_seconds=rules.timeout_seconds,
             observer=self.observer,
             on_wait=self.on_wait,
+            allowance=self.allowance,
         )
         self.counts_of(source).requests += sent.attempts
         if sent.reason is Reason.RATE_LIMIT:
@@ -218,10 +231,46 @@ class FetchRun:
             self._first_sessions[calendar] = found
         return found
 
-    def window_filled(self, target: Target, first: date) -> bool:
+    def availability(self, provider: str, target: Target) -> Availability:
+        """What a provider can do for a target now (spec 028, REQ-006): whether it has a
+        key and covers the market, whether its answer is current already, and how many
+        requests it has left or how long until its next window."""
+        adapter = self.price_providers.get(provider)
+        rules = self.config.providers.get(provider)
+        if adapter is None or rules is None:
+            return Availability(provider, skip=Reason.NO_SOURCE)
+        if not rules.has_key:
+            return Availability(provider, skip=Reason.NO_API_KEY)
+        if target.market not in adapter.descriptor.markets:
+            # A market that the provider cannot name: nothing to send, and no symbol
+            # override can help, so another route is needed (REQ-021)
+            return Availability(provider, skip=Reason.NO_SOURCE)
+        subject = subject_of_instrument(target.instrument_id)
+        attempt = self.attempts.get((subject, provider))
+        calendar = self.config.calendars.get(target.market)
+        has_override = target.override_for(
+            provider
+        ) is not None or target.conflicts_for(provider)
+        if not self.is_backing_off(
+            attempt, with_override=has_override
+        ) and self.answered_recently(attempt, calendar, target.as_of_of(provider)):
+            return Availability(provider, cached=True)
+        if provider in self.blocked:
+            return Availability(provider, skip=Reason.RATE_LIMIT)
+        now = self.clock.now()
+        remaining = self.budget.remaining(provider, rules.rate_limit, now)
+        if remaining > 0 or rules.rate_limit.per == "day":
+            return Availability(provider, remaining=remaining)
+        # A day window is never waited for (wait_seconds None)
+        wait = (self.budget.next_window(rules.rate_limit, now) - now).total_seconds()
+        return Availability(provider, remaining=0, wait_seconds=max(0.0, wait))
+
+    def window_filled(
+        self, target: Target, first: date, source: str | None = None
+    ) -> bool:
         """Whether a window answer that reaches the first session of today's window was
         stored: a `limited` history is filled too, and is never asked for again."""
-        stored = self.histories.get((target.instrument_id, target.source))
+        stored = self.histories.get((target.instrument_id, source or target.source))
         return (
             stored is not None
             and stored.asked_from is not None
@@ -307,18 +356,19 @@ class FetchRun:
 
     def window_request(
         self, target: Target, source: str, subject: str, *, count: bool
-    ) -> bool:
+    ) -> Reason | None:
         """Ask for the whole history window and store its bars. The price request of an
         instrument and the history-only request of one whose price is current are this
         one request; only the attempt's subject and what is counted differ (REQ-002).
-        True when the window was answered."""
+        None when the window was answered, else the reason that it was not."""
+        self._reason = None
         provider = self.price_providers[source]
         rules = self.config.providers[source]
         calendar = self.config.calendars.get(target.market)
         reference = InstrumentRef(target.isin, target.market, target.currency)
         symbol, listing = self._symbol(target, provider, source, rules, reference)
         if symbol is None:
-            return False
+            return self._failure()
         first = self.first_session(calendar)
         sent = self.send(
             provider.latest(
@@ -334,7 +384,7 @@ class FetchRun:
             self.count_history(source, "requests", sent.attempts)
         if sent.response is None:
             self.fail(subject, source, sent.reason, count=count)
-            return False
+            return self._failure()
         result = provider.parse_latest(
             sent.response, reference, listing, self.closed_day(calendar)
         )
@@ -347,11 +397,11 @@ class FetchRun:
             if result.reason is Reason.RATE_LIMIT:
                 self.budget.exhaust(source, rules.rate_limit, self.now)
             self.fail(subject, source, result.reason, count=count)
-            return False
+            return self._failure()
         points = self._bar_points(target, source, provider, result, first, calendar)
         if self._split_signalled(target, source, provider, points, first):
             self.signalled.add(target.instrument_id)
-        filled = self.window_filled(target, first)
+        filled = self.window_filled(target, first, source)
         added = self.store.add_bars(points)
         self.asked_from[target.instrument_id] = first
         if not filled:
@@ -364,7 +414,11 @@ class FetchRun:
             FetchState.FETCHED if added else FetchState.UNCHANGED,
             count=count,
         )
-        return True
+        return None
+
+    def _failure(self) -> Reason:
+        """The reason that the request just made ended in."""
+        return self._reason or Reason.INVALID_RESPONSE
 
     def split_request(self, target: Target, source: str, subject: str) -> bool:
         """Ask for the split list of an instrument and store it. True when answered."""
@@ -480,8 +534,9 @@ class FetchRun:
     ) -> tuple[str | None, str | None]:
         """The symbol and the currency of its listing, from an override, from the store
         or from a search. None when the target ended here, with its outcome recorded."""
-        if target.symbol_override is not None:
-            return target.symbol_override, None
+        override = target.override_for(source)
+        if override is not None:
+            return override, None
         subject = subject_of_instrument(target.instrument_id)
         stored = self.store.symbol(target.instrument_id, source)
         if stored is not None:

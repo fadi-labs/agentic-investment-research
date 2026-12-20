@@ -36,6 +36,9 @@ from agentic_investment_research.infrastructure.market_data.eodhd import EodhdPr
 from agentic_investment_research.infrastructure.market_data.frankfurter import (
     FrankfurterRates,
 )
+from agentic_investment_research.infrastructure.market_data.massive import (
+    MassivePrices,
+)
 from agentic_investment_research.infrastructure.market_data.twelvedata import (
     TwelveDataPrices,
 )
@@ -119,7 +122,7 @@ def instrument(base: TargetInput, **changes: Any) -> TargetInput:
 def settings_with(
     documented: Mapping[str, Mapping[str, Any]] | Settings,
     *,
-    keys: Sequence[str] = ("twelvedata", "eodhd"),
+    keys: Sequence[str] = ("twelvedata", "eodhd", "massive"),
     **edits: Any,
 ) -> Settings:
     """The documented defaults, with API keys and edits at dotted paths, such as
@@ -162,6 +165,27 @@ def eod_body(close: str = "160.10", *, day: str = "2026-12-10") -> str:
     return f'[{{"date":"{day}","close":{close},"volume":654300}}]'
 
 
+def massive_body(
+    close: str = "215.30", *, day: str = "2026-12-10", volume: int = 1234500
+) -> str:
+    """One raw bar, timed at 05:00 UTC of the session day as the provider gives it."""
+    year, month, number = map(int, day.split("-"))
+    time_ms = int(datetime(year, month, number, 5, tzinfo=UTC).timestamp()) * 1000
+    return (
+        f'{{"status":"OK","resultsCount":1,"results":[{{"t":{time_ms},'
+        f'"c":{close},"v":{volume}}}]}}'
+    )
+
+
+def massive_search_body(*listings: tuple[str, str, str]) -> str:
+    """Listings as (ticker, primary exchange, currency)."""
+    rows = [
+        {"ticker": ticker, "primary_exchange": exchange, "currency_name": currency}
+        for ticker, exchange, currency in listings
+    ]
+    return json.dumps({"status": "OK", "results": rows})
+
+
 def fx_body(base: str, rate: str, *, day: str = "2026-12-10") -> str:
     return f'{{"base":"{base}","date":"{day}","rates":{{"DKK":{rate}}}}}'
 
@@ -189,6 +213,10 @@ def answers_for_day(day: str) -> Callable[[ProviderRequest], Response]:
             return ok(eod_body(day=day))
         if request.provider == "eodhd" and request.path.startswith("/splits/"):
             return ok("[]")  # a split list with no split
+        if request.provider == "massive" and request.path.startswith("/v2/aggs/"):
+            return ok(massive_body(day=day))
+        if request.provider == "massive" and request.path == "/v3/reference/splits":
+            return ok('{"status":"OK","results":[]}')  # no split
         raise AssertionError(f"no answer for {request.provider} {request.path}")
 
     return answers
@@ -212,7 +240,7 @@ class World:
         budget: RequestBudget | None = None,
         transport: ProviderTransport | None = None,
         now: datetime = NOW,
-        keys: Sequence[str] = ("twelvedata", "eodhd"),
+        keys: Sequence[str] = ("twelvedata", "eodhd", "massive"),
         holidays: Mapping[str, Sequence[date]] | None = None,
         **edits: Any,
     ) -> None:
@@ -241,6 +269,7 @@ class World:
         self.price_providers: dict[str, PriceProvider] = {
             "twelvedata": TwelveDataPrices(providers.twelvedata),
             "eodhd": EodhdPrices(providers.eodhd),
+            "massive": MassivePrices(providers.massive),
         }
         self.fx = FrankfurterRates(providers.frankfurter)
         self.waited: list[tuple[str, int]] = []
@@ -280,18 +309,18 @@ def overrides(*entries: tuple[str, Mapping[str, str]]) -> dict[str, Any]:
 # Symbols for the made-up instruments, as an override gives them
 SYMBOLS = overrides(
     ("DK0000000019", {"eodhd": "SYN.CO"}),
-    ("US0000000010", {"twelvedata": "SYNT", "eodhd": "SYNT.US"}),
-    ("US0000000036", {"twelvedata": "SYNM", "eodhd": "SYNM.US"}),
+    ("US0000000010", {"twelvedata": "SYNT", "eodhd": "SYNT.US", "massive": "SYNT"}),
+    ("US0000000036", {"twelvedata": "SYNM", "eodhd": "SYNM.US", "massive": "SYNM"}),
 )
 
 
 # Routes the US markets to Twelve Data, as a user with a plan that allows display may
 TWELVEDATA_US: dict[str, Any] = {
     "providers__prices__routing": {
-        "XNYS": "twelvedata",
-        "XNAS": "twelvedata",
-        "XCSE": "eodhd",
-        "fallback": "holdings_export",
+        "XNYS": ["twelvedata"],
+        "XNAS": ["twelvedata"],
+        "XCSE": ["eodhd"],
+        "fallback": ["holdings_export"],
     }
 }
 
@@ -321,7 +350,11 @@ def with_searches(
     """Answers search requests from the given bodies by provider, and others as `base`."""
 
     def answers(request: ProviderRequest) -> Response:
-        if request.path.startswith("/search/") or request.path == "/symbol_search":
+        if (
+            request.path.startswith("/search/")
+            or request.path == "/symbol_search"
+            or request.path == "/v3/reference/tickers"
+        ):
             return ok(search_answers[request.provider])
         return base(request)
 

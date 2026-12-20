@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A list that has a next page",
+  "request": {
+    "provider": "massive",
+    "method": "GET",
+    "path": "/v3/reference/splits",
+    "parameters": {
+      "ticker": "SYN",
+      "limit": "1000"
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"status\":\"OK\",\"request_id\":\"synthetic-9\",\"next_url\":\"https://api.massive.com/v3/reference/splits?cursor=synthetic\",\"results\":[{\"id\":\"synthetic-split-1\",\"execution_date\":\"2024-06-10\",\"split_from\":1,\"split_to\":4,\"ticker\":\"SYN\"}]}"
+    }
+  ]
+}

@@ -90,7 +90,7 @@ def test_health_fails_without_a_database_on_a_read_only_file_system(
 
     assert result.returncode == 1
     lines = result.stdout.splitlines()
-    assert len(lines) == 6
+    assert len(lines) == 7
     assert lines[0].startswith("configuration: ok ")
     assert lines[1].startswith("database: failed. ")
     events = [json.loads(line)["event"] for line in result.stderr.splitlines()]

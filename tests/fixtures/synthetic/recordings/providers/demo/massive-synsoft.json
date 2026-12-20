@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A made-up daily close of SYNSOFT for the demo portfolio",
+  "request": {
+    "provider": "massive",
+    "method": "GET",
+    "path": "/v2/aggs/ticker/SYNSOFT/range/1/day/2025-09-19/2026-10-02",
+    "parameters": {
+      "adjusted": "false",
+      "sort": "asc",
+      "limit": "50000"
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"status\":\"OK\",\"resultsCount\":1,\"results\":[{\"t\":1790827200000,\"c\":145.00,\"v\":90000}]}"
+    }
+  ]
+}

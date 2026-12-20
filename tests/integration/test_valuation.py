@@ -55,6 +55,7 @@ TODAY = date(2026, 10, 5)  # the day `status` runs on
 def keys(monkeypatch: pytest.MonkeyPatch) -> None:
     """A made-up API key: the replays check none, but a provider without one is skipped."""
     monkeypatch.setenv("AIR_PROVIDERS__EODHD_API_KEY", "made-up-eodhd-key")
+    monkeypatch.setenv("AIR_PROVIDERS__MASSIVE_API_KEY", "made-up-massive-key")
 
 
 @pytest.fixture
@@ -160,7 +161,7 @@ def test_an_empty_database_says_nothing_to_value_and_succeeds(
     assert code == 0
     assert "  nothing to reconcile\n" + EMPTY in output
     policy = output.partition("Current investment policy\n")[2]
-    assert policy.startswith("  Valued 2026-10-05; settings version 17; hash ")
+    assert policy.startswith("  Valued 2026-10-05; settings version 19; hash ")
     assert policy.endswith("  nothing to check\n")
 
 
@@ -327,7 +328,7 @@ def test_a_provider_price_in_usd_is_converted_at_the_stored_rate(
 
     # 15 x 145.00 USD = 2,175.00 USD, and x 6.8123 = 14,816.7525 DKK, from the recordings
     assert (
-        '    "Synthetic Software Inc"  15  price 145.00 USD (eodhd, 2026-10-01, fresh)'
+        '    "Synthetic Software Inc"  15  price 145.00 USD (massive, 2026-10-01, fresh)'
         "  rate 6.8123 (frankfurter, 2026-10-01, fresh)\n"
         "      value 2,175.00 USD = 14,816.75 DKK  weight "
     ) in section

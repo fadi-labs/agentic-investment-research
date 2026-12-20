@@ -36,6 +36,7 @@ from agentic_investment_research.domain.instruments import (
     isin_is_valid,
     match_text,
 )
+from agentic_investment_research.domain.price_routing import HOLDINGS_EXPORT
 from agentic_investment_research.domain.structure import StructureParameters
 from agentic_investment_research.domain.technicals import IndicatorSpec, needs
 
@@ -206,7 +207,7 @@ ProviderSymbol = Annotated[
 ]
 # Every price provider by name. A new one is added here, as two fields of
 # `ProvidersSettings`, and in `infrastructure/market_data/registry.py`
-PriceProviderName = Literal["twelvedata", "eodhd"]
+PriceProviderName = Literal["twelvedata", "eodhd", "massive"]
 PRICE_PROVIDERS: tuple[PriceProviderName, ...] = get_args(PriceProviderName)
 Timezone = Annotated[str, AfterValidator(_timezone)]
 OnlyTrue = Annotated[bool, _only(True)]
@@ -616,12 +617,51 @@ class BrokersSettings(SettingsModel):
         return value
 
 
+def _routing_is_a_list(value: object) -> object:
+    """The old form was one name per market."""
+    if isinstance(value, str):
+        raise PydanticCustomError(
+            "routing_form", "must be a list such as [eodhd], not a single name"
+        )
+    return value
+
+
+def _routing_list(value: list[str]) -> list[str]:
+    known = (*PRICE_PROVIDERS, HOLDINGS_EXPORT)
+    if any(name not in known for name in value):
+        # No value in the message, and the market stays in the path
+        raise PydanticCustomError(
+            "routing_unknown",
+            "must list only {known}",
+            {"known": ", ".join(known)},
+        )
+    if not value:
+        raise PydanticCustomError("routing_empty", "must have at least one entry")
+    if len(set(value)) < len(value):
+        raise PydanticCustomError("routing_repeat", "must not repeat a provider")
+    if HOLDINGS_EXPORT in value[:-1]:
+        raise PydanticCustomError(
+            "routing_last", "must have holdings_export only as its last entry"
+        )
+    return value
+
+
+RoutingList = Annotated[
+    list[str],
+    BeforeValidator(_routing_is_a_list),
+    AfterValidator(_routing_list),
+]
+
+
 class PricesSettings(SettingsModel):
-    routing: dict[RoutingKey, Literal[PriceProviderName, "holdings_export"]]
+    # Market or `fallback` to the providers asked in turn for it
+    routing: dict[RoutingKey, RoutingList]
+    # The most a run waits in total for per-second and per-minute limits
+    max_wait_seconds: Count
 
     @field_validator("routing")
     @classmethod
-    def _has_fallback(cls, value: dict[str, str]) -> dict[str, str]:
+    def _has_fallback(cls, value: dict[str, list[str]]) -> dict[str, list[str]]:
         if "fallback" not in value:
             raise PydanticCustomError("no_fallback", "must have an entry for fallback")
         return value
@@ -672,6 +712,7 @@ class ProvidersSettings(SettingsModel):
     news: NewsProviderName
     twelvedata: ProviderSettings
     eodhd: ProviderSettings
+    massive: ProviderSettings
     frankfurter: ProviderSettings
     sec_edgar: ProviderSettings
     nasdaq_nordic_rss: ProviderSettings
@@ -679,6 +720,7 @@ class ProvidersSettings(SettingsModel):
     cache_ttl: CacheTtl
     twelvedata_api_key: EnvironmentOnly = None
     eodhd_api_key: EnvironmentOnly = None
+    massive_api_key: EnvironmentOnly = None
     finnhub_api_key: EnvironmentOnly = None
     # Spec 024: the contact that the SEC requires in the User-Agent of every request
     sec_edgar_contact: EnvironmentOnly = None
@@ -1166,6 +1208,31 @@ class EvidenceSettings(SettingsModel):
     feed_title_limit_chars: Positive  # the longest title or headline kept
 
 
+class ResearchToolsSettings(SettingsModel):
+    """Size limits of the research tools (spec 026)."""
+
+    max_price_bars: Positive  # most bars one get_price_history returns
+    max_documents: Positive  # most documents one evidence tool returns
+    max_fundamental_periods: Positive  # most periods per concept and period type
+    max_document_chars: Positive  # most characters of text per document
+    max_period_days: Positive  # the largest `days` accepted
+    default_period_days: Positive  # after `max_period_days`, which its check needs
+
+    @field_validator("default_period_days")
+    @classmethod
+    def _default_period_is_within_the_maximum(
+        cls, value: int, info: ValidationInfo
+    ) -> int:
+        # `max_period_days` is absent if it is invalid itself
+        if value > info.data.get("max_period_days", value):
+            raise _conflict(
+                ["default_period_days"],
+                "must not be above {other}",
+                "max_period_days",
+            )
+        return value
+
+
 class ReportsSettings(SettingsModel):
     folder: Text
     format: Unique[Literal["markdown", "html"]]
@@ -1198,6 +1265,7 @@ LogFieldName = Literal[
     "reason",
     "attempt",
     "requests",
+    "waited_ms",
     "fetched",
     "unchanged",
     "not_fetched",
@@ -1227,6 +1295,9 @@ LogFieldName = Literal[
     "malformed",
     "changed_upstream",
     "gaps",
+    "tool",
+    "shortened",
+    "refused_path",
     "error_type",
     "error_location",
 ]
@@ -1389,6 +1460,7 @@ class Settings(SettingsModel):
     track_record: TrackRecordSettings
     rules: RulesSettings
     evidence: EvidenceSettings
+    research_tools: ResearchToolsSettings
     reports: ReportsSettings
     logging: LoggingSettings
     retention: RetentionSettings

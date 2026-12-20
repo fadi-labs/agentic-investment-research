@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
+from agentic_investment_research.agents.research.agent import ResearchAgent
 from agentic_investment_research.application.announcements_update import (
     AnnouncementsUpdate,
 )
@@ -20,9 +21,11 @@ from agentic_investment_research.application.importing import ConfirmAsOf, Impor
 from agentic_investment_research.application.instruments import StatusFiles
 from agentic_investment_research.application.log_fields import Command
 from agentic_investment_research.application.market_data import (
+    HOLDINGS_EXPORT,
     MarketCalendars,
     MarketDataConfig,
     MarketDataSummary,
+    PriceProvider,
     Sleeper,
 )
 from agentic_investment_research.application.market_update import update_market_data
@@ -41,6 +44,11 @@ from agentic_investment_research.application.policy import (
 from agentic_investment_research.application.policy import (
     simulate_purchase as _simulate_policy_purchase,
 )
+from agentic_investment_research.application.research_context import ResearchLimits
+from agentic_investment_research.application.research_tool_evidence import (
+    ResearchToolsPort,
+)
+from agentic_investment_research.application.research_tools import ResearchTools
 from agentic_investment_research.application.settings import (
     RECORDED_PROFILES,
     LoadedSettings,
@@ -60,6 +68,7 @@ from agentic_investment_research.application.transport import (
     ProviderTransport,
 )
 from agentic_investment_research.application.valuation import ValuationReader
+from agentic_investment_research.domain.allowlist import Narrowing
 from agentic_investment_research.domain.broker_export import Amount
 from agentic_investment_research.domain.instruments import Identity
 from agentic_investment_research.domain.investment_policy import (
@@ -90,6 +99,8 @@ __all__ = [
     "make_call_store",
     "make_clock",
     "make_model_client",
+    "make_research_agent",
+    "make_research_tools",
     "make_token_check",
     "prepare_database",
     "prepare_telemetry",
@@ -287,9 +298,6 @@ def _update_market_data(
         LoggingRequestObserver,
         SystemSleeper,
     )
-    from agentic_investment_research.infrastructure.market_data.registry import (
-        PRICE_ADAPTERS,
-    )
 
     providers = settings.providers
     return update_market_data(
@@ -300,10 +308,7 @@ def _update_market_data(
         sleeper=sleeper or SystemSleeper(),
         clock=clock,
         config=MarketDataConfig.from_settings(settings),
-        price_providers={
-            name: adapter.create(getattr(providers, name))
-            for name, adapter in PRICE_ADAPTERS.items()
-        },
+        price_providers=make_price_providers(settings),
         fx_provider=FrankfurterRates(providers.frankfurter),
         history_store=PostgresPriceHistoryStore(settings.database),
         structure_store=PostgresStructureStore(settings.database),
@@ -311,6 +316,28 @@ def _update_market_data(
         on_wait=on_wait,
         retry_failed=retry_failed,
     )
+
+
+def make_price_providers(settings: Settings) -> dict[str, PriceProvider]:
+    """The price adapters, by name, from the one registry. A name in a routing list that
+    has no adapter is a start-up error that names the provider only."""
+    from agentic_investment_research.infrastructure.market_data.registry import (
+        PRICE_ADAPTERS,
+    )
+
+    built = {
+        name: adapter.create(getattr(settings.providers, name))
+        for name, adapter in PRICE_ADAPTERS.items()
+    }
+    routed = {
+        name
+        for names in settings.providers.prices.routing.values()
+        for name in names
+        if name != HOLDINGS_EXPORT
+    }
+    if missing := sorted(routed - built.keys()):
+        raise ValueError(f"no adapter for the price provider {', '.join(missing)}")
+    return {str(name): each for name, each in built.items()}
 
 
 def make_filings_update(
@@ -477,6 +504,55 @@ def make_news_update(
         observer=LoggingRequestObserver(),
         on_wait=on_wait,
     )
+
+
+def make_research_tools(settings: Settings, clock: Clock) -> ResearchTools:
+    """The research tools over stored data (spec 026). Objects only: the narrowing is
+    the four values of `privacy.share_with_models`, and nothing here connects."""
+    from agentic_investment_research.infrastructure.database.evidence import (
+        PostgresFilingsStore,
+    )
+    from agentic_investment_research.infrastructure.database.market_data import (
+        PostgresMarketDataStore,
+    )
+    from agentic_investment_research.infrastructure.database.price_history import (
+        PostgresPriceHistoryStore,
+    )
+    from agentic_investment_research.infrastructure.database.research import (
+        PostgresResearchReader,
+    )
+    from agentic_investment_research.infrastructure.database.structure import (
+        PostgresStructureStore,
+    )
+    from agentic_investment_research.infrastructure.market_data.calendars import (
+        ExchangeCalendars,
+    )
+
+    database = settings.database
+    return ResearchTools(
+        reader=PostgresResearchReader(database, dict(settings.providers.announcements)),
+        bars=PostgresMarketDataStore(database),
+        indicators=PostgresPriceHistoryStore(database),
+        structure=PostgresStructureStore(database),
+        fundamentals=PostgresFilingsStore(database),
+        calendars=ExchangeCalendars(),
+        config=MarketDataConfig.from_settings(settings),
+        limits=ResearchLimits.from_settings(settings),
+        clock=clock,
+        narrowing=Narrowing(**dict(settings.privacy.share_with_models)),
+    )
+
+
+def make_research_agent(
+    settings: Settings,
+    client: ModelClient,
+    tools: ResearchToolsPort,
+    clock: Clock,
+) -> ResearchAgent:
+    """The research agent (spec 027). The model, the output limit, the reasoning effort,
+    the time limit and the tool-call limit are `models.agents.research`; nothing is set
+    here. Objects only: nothing connects."""
+    return ResearchAgent(client, tools, settings.models.agents.research, clock)
 
 
 def read_status(loaded: LoadedSettings[Settings], clock: Clock) -> StatusReport:

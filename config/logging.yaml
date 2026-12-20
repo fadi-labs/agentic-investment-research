@@ -26,6 +26,7 @@ allowed_fields:
   - reason
   - attempt
   - requests
+  - waited_ms
   - fetched
   - unchanged
   - not_fetched
@@ -55,6 +56,9 @@ allowed_fields:
   - malformed
   - changed_upstream
   - gaps
+  - tool
+  - shortened
+  - refused_path
   - error_type
   - error_location
 tracing:

@@ -32,7 +32,7 @@ instrument_overrides:
   instruments:
     - {match: {isin: DK0000000118}, type: stock, symbols: {eodhd: SYNSHIP.CO}}
     - {match: {isin: DK0000000126}, type: etf, etf_kind: broad, symbols: {eodhd: SYNDKX.CO}}
-    - {match: {isin: US0000000119}, type: stock, symbols: {eodhd: SYNSOFT.US}}
+    - {match: {isin: US0000000119}, type: stock, symbols: {eodhd: SYNSOFT.US, massive: SYNSOFT}}
     - {match: {isin: IE0000000111}, type: etf, etf_kind: broad}
     - {match: {isin: DK0000000134}, type: etf, etf_kind: narrow, symbols: {eodhd: SYNSECTOR.CO}}
     - {match: {isin: DK0000000142}, type: stock, symbols: {eodhd: SYNFALL.CO}}
@@ -41,6 +41,6 @@ instrument_overrides:
     - {match: {isin: DK0000000175}, type: stock, symbols: {eodhd: SYNCCAND.CO}}
     - {match: {isin: DK0000000183}, type: stock, symbols: {eodhd: SYNOCAND.CO}}
     # Examplebroker-only entries begin here. The broker tests load them separately.
-    - {match: {isin: US0000000036}, type: stock, symbols: {eodhd: SYNM.US}}
+    - {match: {isin: US0000000036}, type: stock, symbols: {eodhd: SYNM.US, massive: SYNM}}
     - {match: {isin: LU0000000041}, type: etf, etf_kind: broad}
     - {match: {name: Synthetic Motors Inc}, isin: US0000000036, exchange: XNYS}

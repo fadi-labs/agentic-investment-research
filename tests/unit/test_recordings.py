@@ -446,10 +446,13 @@ def test_documented_examples_follow_the_one_format(tmp_path: Path) -> None:
 
 
 FIXTURES = ROOT / "tests/fixtures/synthetic/recordings"
-FOLDERS: dict[Kind, Path] = {
-    "provider": FIXTURES / "providers",
-    "model": FIXTURES / "models",
-}
+# Each root and the kind of client that loads it. The agents' recordings (spec 027) are
+# model recordings, one folder for each case
+FOLDERS: list[tuple[Kind, Path]] = [
+    ("provider", FIXTURES / "providers"),
+    ("model", FIXTURES / "models"),
+    ("model", FIXTURES / "agents/research"),
+]
 
 
 def fixture_files() -> list[Path]:
@@ -461,7 +464,7 @@ def loaded_groups(tmp_path: Path) -> list[tuple[Kind, Path, set[str]]]:
     (kind, folder, names of the files that loaded). Scenario folders have their own
     client, because they may answer the same request differently (research R15)."""
     found = []
-    for kind, root in FOLDERS.items():
+    for kind, root in FOLDERS:
         for folder in groups(root):
             copied = direct_copy(folder, tmp_path / kind)
             names = {load_file.file.name for load_file in load(copied, kind).values()}
@@ -475,7 +478,10 @@ def test_every_fixture_loads_with_its_folders_client(tmp_path: Path) -> None:
     )
 
     assert loaded == fixture_files()
-    assert {path.parent for path in fixture_files()} >= set(FOLDERS.values())
+    assert {path.parent for path in fixture_files()} >= {
+        FIXTURES / "providers",
+        FIXTURES / "models",
+    }
 
 
 def test_every_fixture_is_marked_synthetic() -> None:

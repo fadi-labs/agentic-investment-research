@@ -54,28 +54,37 @@ def world(documented: Documented, *inputs: Any, **kwargs: Any) -> World:
     return World(documented, inputs=inputs, **kwargs)
 
 
-def test_the_documented_routing_prices_every_us_market_at_eodhd(
+def test_the_documented_routing_prices_us_markets_at_massive_and_copenhagen_at_eodhd(
     documented: Documented,
 ) -> None:
-    # US1-AS1: EODHD prices Copenhagen and both US markets, so Twelve Data gets nothing
+    # Spec 028, US1-AS1: Massive prices both US markets and EODHD only Copenhagen, so
+    # Twelve Data gets nothing and EODHD receives no US request
     w = world(documented, BANK, TECH, MOTORS)
 
     summary = w.run()
 
-    assert [r.path for r in w.requests("eodhd")] == [
-        "/eod/SYN.CO",
-        "/eod/SYNT.US",
-        "/eod/SYNM.US",
+    assert [r.path for r in w.requests("eodhd")] == ["/eod/SYN.CO"]
+    assert [r.path.split("/range/")[0] for r in w.requests("massive")] == [
+        "/v2/aggs/ticker/SYNT",
+        "/v2/aggs/ticker/SYNM",
     ]
     assert w.requests("twelvedata") == []
-    assert summary.sources["eodhd"].fetched == 3
-    assert {p.source for p in w.store.prices} == {"eodhd"}
+    assert summary.sources["eodhd"].fetched == 1
+    assert summary.sources["massive"].fetched == 2
+    assert {(p.instrument_id, p.source) for p in w.store.prices} == {
+        (1, "eodhd"),
+        (2, "massive"),
+        (4, "massive"),
+    }
+    assert {p.close for p in w.store.prices if p.source == "massive"} == {
+        Decimal("215.30")
+    }
 
 
-def test_nyse_arca_and_american_are_priced_by_eodhd_on_the_nyse_calendar(
+def test_nyse_arca_and_american_are_priced_by_massive_on_the_nyse_calendar(
     documented: Documented,
 ) -> None:
-    # US1-AS7: the documented settings route both markets to eodhd and give them the
+    # US1-AS7: the documented settings route both markets to massive and give them the
     # NYSE calendar; its freshness is checked in test_market_data_status.py
     arca = instrument(MOTORS, instrument_id=5, mic="ARCX", isin="US0000000028")
     american = instrument(MOTORS, instrument_id=6, mic="XASE", isin="US0000000010")
@@ -84,22 +93,26 @@ def test_nyse_arca_and_american_are_priced_by_eodhd_on_the_nyse_calendar(
         arca,
         american,
         instrument_overrides__instruments=[
-            {"match": {"isin": "US0000000028"}, "symbols": {"eodhd": "SYNA.US"}},
-            {"match": {"isin": "US0000000010"}, "symbols": {"eodhd": "SYNB.US"}},
+            {"match": {"isin": "US0000000028"}, "symbols": {"massive": "SYNA"}},
+            {"match": {"isin": "US0000000010"}, "symbols": {"massive": "SYNB"}},
         ],
     )
 
     summary = w.run()
 
-    assert w.config.route("ARCX") == "eodhd"
-    assert w.config.route("XASE") == "eodhd"
+    assert w.config.routes("ARCX") == ("massive",)
+    assert w.config.routes("XASE") == ("massive",)
     assert w.config.calendars["ARCX"] == w.config.calendars["XASE"] == "XNYS"
-    assert [r.path for r in w.requests("eodhd")] == ["/eod/SYNA.US", "/eod/SYNB.US"]
+    assert [r.path.split("/range/")[0] for r in w.requests("massive")] == [
+        "/v2/aggs/ticker/SYNA",
+        "/v2/aggs/ticker/SYNB",
+    ]
     assert w.requests("twelvedata") == []
-    assert summary.sources["eodhd"].fetched == 2
+    assert w.requests("eodhd") == []
+    assert summary.sources["massive"].fetched == 2
     assert {(p.instrument_id, p.source) for p in w.store.prices} == {
-        (5, "eodhd"),
-        (6, "eodhd"),
+        (5, "massive"),
+        (6, "massive"),
     }
 
 
@@ -129,7 +142,8 @@ def test_a_market_not_in_the_routing_uses_fallback(documented: Documented) -> No
 
     summary = w.run()
 
-    assert w.config.route("XETR") == "holdings_export"
+    assert w.config.routes("XETR") == ("holdings_export",)
+    assert w.config.primary("XETR") == "holdings_export"
     assert [r for r in w.requests() if r.provider != "frankfurter"] == []
     assert summary.sources[HOLDINGS_EXPORT].fetched == 1
 
@@ -141,8 +155,8 @@ def test_a_changed_fallback_sends_the_unrouted_market_to_that_provider(
         documented,
         THEME,
         providers__prices__routing={
-            "XCSE": "eodhd",
-            "fallback": "eodhd",
+            "XCSE": ["eodhd"],
+            "fallback": ["eodhd"],
         },
         instrument_overrides__instruments=[
             {"match": {"isin": THEME.isin}, "symbols": {"eodhd": "SYNE.XETRA"}}
@@ -158,7 +172,10 @@ def test_the_holdings_export_source_makes_no_request(documented: Documented) -> 
     w = world(
         documented,
         BANK,
-        providers__prices__routing={"XCSE": HOLDINGS_EXPORT, "fallback": "twelvedata"},
+        providers__prices__routing={
+            "XCSE": [HOLDINGS_EXPORT],
+            "fallback": ["twelvedata"],
+        },
     )
     w.store.holdings_prices[1] = HoldingsPrice(
         Decimal("159.50"), "DKK", date(2026, 12, 9), NOW
@@ -182,7 +199,10 @@ def test_holdings_export_without_a_price_is_not_fetched_for_no_source(
     w = world(
         documented,
         BANK,
-        providers__prices__routing={"XCSE": HOLDINGS_EXPORT, "fallback": "twelvedata"},
+        providers__prices__routing={
+            "XCSE": [HOLDINGS_EXPORT],
+            "fallback": ["twelvedata"],
+        },
     )
 
     summary = w.run()
@@ -197,7 +217,10 @@ def test_holdings_export_in_another_currency_is_a_failure(
     w = world(
         documented,
         BANK,
-        providers__prices__routing={"XCSE": HOLDINGS_EXPORT, "fallback": "twelvedata"},
+        providers__prices__routing={
+            "XCSE": [HOLDINGS_EXPORT],
+            "fallback": ["twelvedata"],
+        },
     )
     w.store.holdings_prices[1] = HoldingsPrice(
         Decimal("21.4"), "EUR", date(2026, 12, 9), NOW
@@ -426,8 +449,9 @@ def test_conflicting_overrides_make_a_conflict_and_give_no_symbol(
 
     (target,) = build_targets([BANK], w.config)
 
-    assert target.override_conflict is True
-    assert target.symbol_override is None
+    assert target.override_conflicts == {"eodhd"}
+    assert target.override_for("eodhd") is None
+    assert target.symbol_overrides == {}
 
 
 def test_the_update_logs_counts_and_durations_only(
@@ -716,7 +740,8 @@ def test_retry_failed_with_no_failed_attempt_does_what_a_plain_run_does(
     assert [(r.provider, r.path) for r in retried.requests()] == [
         (r.provider, r.path) for r in plain.requests()
     ]
-    assert summary.sources["eodhd"].fetched == 2  # Copenhagen and the US instrument
+    assert summary.sources["eodhd"].fetched == 1  # Copenhagen
+    assert summary.sources["massive"].fetched == 1  # the US instrument
 
 
 def test_retry_failed_keeps_the_budget_the_order_and_the_symbols(
@@ -959,9 +984,9 @@ def test_a_market_the_routed_provider_does_not_serve_is_not_fetched_and_the_rest
         arca,
         BANK,
         providers__prices__routing={
-            "ARCX": "twelvedata",
-            "XCSE": "eodhd",
-            "fallback": "holdings_export",
+            "ARCX": ["twelvedata"],
+            "XCSE": ["eodhd"],
+            "fallback": ["holdings_export"],
         },
         instrument_overrides__instruments=[
             {"match": {"isin": "US0000000028"}, "symbols": {"twelvedata": "SYNA"}},
@@ -1237,7 +1262,7 @@ def without_xetr_calendar(documented: Documented) -> dict[str, Any]:
     return {
         "markets__exchange_calendars": calendars,
         "markets__tracked_only_markets": [],
-        "providers__prices__routing": {"XCSE": "eodhd", "fallback": "eodhd"},
+        "providers__prices__routing": {"XCSE": ["eodhd"], "fallback": ["eodhd"]},
         "instrument_overrides__instruments": [
             {"match": {"isin": THEME.isin}, "symbols": {"eodhd": "SYNE.XETRA"}}
         ],
@@ -1517,7 +1542,7 @@ def test_a_market_the_provider_cannot_name_has_no_source(
         documented,
         "history-full",
         THEME,
-        providers__prices__routing={"XCSE": "eodhd", "fallback": "twelvedata"},
+        providers__prices__routing={"XCSE": ["eodhd"], "fallback": ["twelvedata"]},
     )
 
     w.run()

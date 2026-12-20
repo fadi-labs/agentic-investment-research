@@ -7,8 +7,10 @@ the adapter reports `invalid_response`: nothing is repaired or guessed.
 
 import json
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
+
+from agentic_investment_research.application.market_data import ParsedBar
 
 _ISO_DATE_LENGTH = 10  # not a setting: the length of YYYY-MM-DD
 
@@ -58,6 +60,15 @@ def as_volume(value: object) -> int | None:
     return int(number)
 
 
+def as_rounded_volume(value: object) -> int | None:
+    """A non-negative number of shares rounded half up to a whole number, or None when it
+    is missing or odd. For a provider whose volumes carry fractions (Massive, spec 028)."""
+    number = as_decimal(value)
+    if number is None or number < 0:
+        return None
+    return int(number.to_integral_value(rounding=ROUND_HALF_UP))
+
+
 def as_date(value: object) -> date | None:
     """A date written exactly as YYYY-MM-DD."""
     if not isinstance(value, str) or len(value) != _ISO_DATE_LENGTH:
@@ -66,3 +77,38 @@ def as_date(value: object) -> date | None:
         return date.fromisoformat(value)
     except ValueError:
         return None
+
+
+def parsed_bar(
+    as_of: date,
+    close: object,
+    high: object,
+    low: object,
+    volume: object,
+    *,
+    round_volume: bool = False,
+) -> ParsedBar | None:
+    """The bar of one session, or None when it is invalid: a close, high or low that is
+    not a positive number, a high below the low, or a close outside them. A high, low or
+    volume that is missing (absent or null) is left out."""
+    closing = as_positive(close)
+    if closing is None:
+        return None
+    ends: dict[str, Decimal | None] = {}
+    for key, value in (("high", high), ("low", low)):
+        found = None if value is None else as_positive(value)
+        if value is not None and found is None:
+            return None  # present, but not a positive number
+        ends[key] = found
+    top, bottom = ends["high"], ends["low"]
+    if top is not None and (closing > top or (bottom is not None and top < bottom)):
+        return None
+    if bottom is not None and closing < bottom:
+        return None
+    return ParsedBar(
+        as_of=as_of,
+        close=closing,
+        high=top,
+        low=bottom,
+        volume=as_rounded_volume(volume) if round_volume else as_volume(volume),
+    )

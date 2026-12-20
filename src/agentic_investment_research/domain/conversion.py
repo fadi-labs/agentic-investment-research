@@ -20,9 +20,7 @@ from agentic_investment_research.domain.figures import (
 )
 from agentic_investment_research.domain.ledger import CONTEXT, EXACT
 from agentic_investment_research.domain.market_data import FxRate
-
-# The source of a price that is not a provider's (a snapshot's last price)
-HOLDINGS_EXPORT = "holdings_export"  # not a setting: the name of a source
+from agentic_investment_research.domain.price_routing import HOLDINGS_EXPORT
 
 
 @dataclass(frozen=True)

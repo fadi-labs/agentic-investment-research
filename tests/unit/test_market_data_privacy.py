@@ -45,6 +45,7 @@ ALLOWED = {
     "not_fetched",
     "failed",
     "requests",
+    "waited_ms",
     "duration_ms",
 }
 STANDARD = {

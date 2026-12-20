@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "Four raw bars across a 1-for-60 reverse split on 2026-12-17: prices rise 60 times, volume falls 60 times",
+  "request": {
+    "provider": "massive",
+    "method": "GET",
+    "path": "/v2/aggs/ticker/SYN/range/1/day/2025-12-18/2026-12-18",
+    "parameters": {
+      "adjusted": "false",
+      "sort": "asc",
+      "limit": "50000"
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"ticker\":\"SYN\",\"queryCount\":4,\"resultsCount\":4,\"adjusted\":false,\"status\":\"OK\",\"request_id\":\"synthetic-4\",\"results\":[{\"v\":60000000,\"vw\":0.12,\"o\":0.12,\"c\":0.12,\"h\":0.13,\"l\":0.11,\"t\":1797310800000,\"n\":100},{\"v\":54000000,\"vw\":0.115,\"o\":0.12,\"c\":0.115,\"h\":0.12,\"l\":0.11,\"t\":1797397200000,\"n\":100},{\"v\":1000000,\"vw\":6.9,\"o\":6.9,\"c\":6.9,\"h\":7.2,\"l\":6.6,\"t\":1797483600000,\"n\":100},{\"v\":1100000,\"vw\":7.2,\"o\":6.95,\"c\":7.2,\"h\":7.4,\"l\":6.9,\"t\":1797570000000,\"n\":100}]}"
+    }
+  ]
+}
