@@ -401,3 +401,23 @@ def test_the_settings_refuse_an_unknown_name_in_the_enabled_providers(
         EvidenceSettings.model_validate(
             {**documented["evidence"], "enabled_providers": ["not_a_provider"]}
         )
+
+
+def test_the_research_tools_are_built_from_the_settings_without_connecting(
+    documented: Values,
+) -> None:
+    # Spec 026: objects only; the narrowing is the four `privacy.share_with_models` values
+    from agentic_investment_research.application.research_tool_names import TOOL_NAMES
+    from agentic_investment_research.interfaces.composition import make_research_tools
+
+    documented["privacy"]["share_with_models"]["days_held"] = False
+    value = loaded(documented, "dev")
+
+    tools = make_research_tools(value.settings, FrozenClock(NOW))
+
+    assert tuple(each.name for each in tools.definitions()) == TOOL_NAMES
+    assert tools.narrowing.days_held is False
+    assert tools.narrowing.weights is True
+    maximum = value.settings.research_tools.max_period_days
+    days = tools.definitions()[0].parameters["properties"]["days"]
+    assert days["maximum"] == maximum

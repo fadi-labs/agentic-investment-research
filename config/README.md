@@ -274,6 +274,17 @@ remain fee-inclusive; `status` reports which basis matched.
 | `feed_max_response_bytes` | Largest answer read from a feed or news request; a larger one is cut and rejected. | `1048576` |
 | `feed_title_limit_chars` | Longest title or headline kept; a longer one makes the item malformed. | `300` |
 
+### `research_tools.yaml`
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| `max_price_bars` | Most bars one `get_price_history` call returns; more are cut and the result says how many. | `120` |
+| `max_documents` | Most documents one filings, announcements or news tool returns. | `10` |
+| `max_fundamental_periods` | Most periods per concept and period type (annual, quarterly) that `get_fundamentals_summary` returns, newest first; older ones are cut and the result says how many. | `8` |
+| `max_document_chars` | Most characters of text per document, counted before escaping. | `4000` |
+| `default_period_days` | Period in days when a tool's `days` argument is null; not above `max_period_days`. | `30` |
+| `max_period_days` | Largest `days` a tool accepts; a larger one is a tool error. | `90` |
+
 ### `reports.yaml`
 
 | Setting | Description | Default |

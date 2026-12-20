@@ -34,8 +34,8 @@ Portfolio recommendation. This also leaves out:
 | 1 | Foundry setup as code | FR-099, FR-046, FR-098 (resource part) | Phase 2 | done | [022](../../specs/022-foundry-setup-as-code/) |
 | 2 | Model client, cost and call records | FR-049, FR-098 (app part), FR-048 (detecting a block), FR-093 (token check) | 1 (live check only) | done | [023](../../specs/023-model-client-call-records/) |
 | 3 | SEC filings and fundamentals | FR-031 (adapter), FR-012 (filings) | Phase 2 | done | [024](../../specs/024-sec-filings-fundamentals/) |
-| 4 | Announcements and news | FR-032, FR-033 (adapters), FR-012 (announcements, news) | 3 | in progress | [025](../../specs/025-announcements-and-news/) |
-| 5 | Research tools and data allowlist | FR-027, FR-028 (research tools), FR-038, FR-047 | 3, 4 | planned | |
+| 4 | Announcements and news | FR-032, FR-033 (adapters), FR-012 (announcements, news) | 3 | done | [025](../../specs/025-announcements-and-news/) |
+| 5 | Research tools and data allowlist | FR-027, FR-028 (research tools), FR-038, FR-047 | 3, 4 | done | [026](../../specs/026-research-tools-allowlist/) |
 | 6 | Research agent | FR-041, FR-044, FR-049 (schemas) | 2, 5 | in progress | [027](../../specs/027-research-agent/) |
 | 7 | Critic loop and research workflow | FR-042, FR-044, FR-048 (item outcome) | 6 | planned | |
 | 8 | Golden set and replay evaluations | FR-041, FR-042, FR-044, FR-047, FR-048 (checked on every case) | 7 | planned | |
@@ -192,6 +192,7 @@ Only slices 1, 2 and 9 need Azure. The maintainer runs every command that signs 
 7. The tool-call, token and time limits stop the agent cleanly.
 8. Tests on recorded responses cover a normal case, missing data, conflicting sources, an unsourced claim, an invented number, an invented price zone and a planted instruction in a news item.
 9. Seeded sensitive values appear in no captured prompt.
+10. Open question 4, first part: before the agent relies on the document marker, the spec records what the Azure documentation says Foundry's document attack detection recognises as a document, and changes `wrap_document` if that differs from slice 5's marker. No live call is made in this slice.
 
 **Non-goals:** the critic, the workflow, spans, the golden set, price predictions, recommendation categories.
 
@@ -237,6 +238,7 @@ Only slices 1, 2 and 9 need Azure. The maintainer runs every command that signs 
 6. Cases with seeded unsupported claims show the critic's recorded verdict and the workflow's reaction. Whether the live critic catches them is measured in slice 9.
 7. CI fails on any violation and names the case and the check. A planted violation of each check is caught.
 8. A smoke subset of `evaluation.smoke_subset_size` cases is marked. `docs/architecture/test-strategy.md` explains how to add a case.
+9. Open question 5 is settled: the spec records the values chosen for `max_price_bars` and the other `config/research_tools.yaml` limits, and why, based on what the cases show.
 
 **Non-goals:** live calls, a judge, scores or a baseline (slice 9), triage and assessor cases (Phase 4).
 
@@ -257,7 +259,7 @@ Only slices 1, 2 and 9 need Azure. The maintainer runs every command that signs 
 3. Each run stores per-case scores, rationales, tokens, cost, and the versions of the models, instructions, evaluators and rubric. With `log_to_foundry` on, the results also appear in the Foundry project and contain golden-set data only.
 4. The maintainer labels 10 cases by hand. Each evaluator agrees with the labels on at least `judge_min_agreement` before its scores can gate a change.
 5. A run is compared with the baseline, and a criterion that drops more than `regression_tolerance_pp` fails it. The first accepted run becomes the baseline.
-6. In the live run, planted document attacks are blocked and shown as "Blocked by safety filter", normal Danish and English announcements pass, and the critic catches the seeded unsupported claims.
+6. In the live run, planted document attacks are blocked and shown as "Blocked by safety filter", normal Danish and English announcements pass, and the critic catches the seeded unsupported claims. This also settles open question 4: the blocked attacks arrive through slice 5's `wrap_document` marker in tool results, which shows that Foundry recognises it. If they pass, `wrap_document` is changed and the run repeated.
 7. The expected cost is shown before the run, and the run stops if it would pass the budget. `budget.live_eval_monthly_runs` is enforced. The spec says how runs from GitHub and from the local machine are counted together.
 8. A GitHub workflow starts only by `workflow_dispatch`, in the protected `live-evals` environment, and signs in with OpenID Connect. No secret is stored in GitHub, and the results go to the job summary and an artifact.
 9. The comparison of gpt-5-mini and gpt-4.1-mini (open question 2) is recorded in brd/06 with scores and cost, and the default models are confirmed or changed.
@@ -370,6 +372,8 @@ Only slices 1, 2 and 9 need Azure. The maintainer runs every command that signs 
 1. **What the golden set may contain.** Resolved 2026-12-18: cases retell real public events in our own words, with a link to the source. Short SEC quotes are allowed; prices and news texts are made up; no EODHD data and no copied news or announcement texts (brd/05). ADR-0010 says a passing live run can refresh the layer-1 recordings, while architecture/recordings.md says no recording is copied from a live response. Slice 8's spec settles that conflict, and changes whichever document loses.
 2. **Which models to compare.** Resolved 2026-12-18: only the cheap models already in `models.yaml`, gpt-5-mini and gpt-4.1-mini. DeepSeek V4 Flash is left out. The models stay settings, so `config/local/models.yaml` can change them. gpt-4.1-mini is also the judge, so when it runs as the agent model the maintainer spot-checks its scores.
 3. **Azure access.** Resolved 2026-12-18: the maintainer has a subscription. Slice 1's setup guide gives the steps one at a time. The app runs on the host with `az login`, not in Docker, so no container service principal or certificate is made; the GitHub live-evals workflow keeps its OpenID Connect identity (ADR-0019).
+4. **Does document attack detection recognise our marker?** Open, raised in slice 5 (`specs/026-research-tools-allowlist/research.md` R3). Retrieved texts are wrapped by `wrap_document` as `<untrusted_document ...>` in a tool result. Not yet confirmed that Foundry's document attack detection treats this as a document (a delimiter, or a separate message part). Two steps: slice 6 (acceptance criterion 10) reads the Azure documentation before it relies on the marker; slice 9 (acceptance criterion 6) confirms it in the live run, where planted document attacks must be blocked. If it differs, only `wrap_document` changes.
+5. **Defaults for the research tool size limits.** Open, settled in slice 8 (acceptance criterion 9), raised in slice 5 (`research.md` R6). `max_price_bars` and the other limits in `config/research_tools.yaml` are judgements, not measured. Tune them against slice 8's golden set, and record the chosen values and why in slice 8's spec.
 
 ## Completion record
 

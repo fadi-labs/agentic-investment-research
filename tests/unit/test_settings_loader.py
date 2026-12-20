@@ -712,8 +712,8 @@ def test_every_removed_default_is_reported(
         }
         remove_each(area, whole, "")
         write(root, f"config/{area}.yaml", original)
-    # 119 top-level settings and 123 below them, and 17 of `technicals.structure`
-    assert removed == 264
+    # 120 top-level settings and 123 below them, and 17 of `technicals.structure`
+    assert removed == 270
 
 
 def test_empty_default_file_reports_each_setting(root: Path) -> None:
@@ -1634,7 +1634,7 @@ LOG_FIELDS = (
     "settings_hash, settings_version, duration_ms, outcome, instruments, "
     "instruments_new, instruments_completed, instruments_unresolved, links_changed, "
     "skipped, isin_gaps, provider, reason, attempt, requests, fetched, unchanged, "
-    "not_fetched, failed, backfilled, extended, pending, split_lists, splits_signalled, computed, unavailable, already_stored, accounts, transactions, not_applied, flagged, matched, holdings, stale, companies_matched, filings_stored, filings_unchanged, stored, unmatched, ambiguous, other_market, malformed, changed_upstream, gaps, error_type"
+    "not_fetched, failed, backfilled, extended, pending, split_lists, splits_signalled, computed, unavailable, already_stored, accounts, transactions, not_applied, flagged, matched, holdings, stale, companies_matched, filings_stored, filings_unchanged, stored, unmatched, ambiguous, other_market, malformed, changed_upstream, gaps, tool, shortened, refused_path, error_type"
 )
 REQUIRED_LOG_FIELDS = [
     "timestamp",
@@ -2912,3 +2912,44 @@ def test_a_bad_evidence_feed_setting_is_refused_by_name(
         load(Settings, root, {})
 
     assert f"evidence.{message}" in str(error.value) or message in str(error.value)
+
+
+def test_the_shipped_research_tools_file_holds_the_documented_limits(
+    root: Path,
+) -> None:
+    # Spec 026, contracts/settings.md
+    limits = load(Settings, root, {}).settings.research_tools
+
+    assert limits.max_price_bars == 120
+    assert limits.max_documents == 10
+    assert limits.max_fundamental_periods == 8
+    assert limits.max_document_chars == 4000
+    assert limits.default_period_days == 30
+    assert limits.max_period_days == 90
+
+
+@pytest.mark.parametrize(
+    ("key", "written"),
+    [
+        ("max_price_bars", "max_price_bars: 0"),
+        ("max_documents", "max_documents: -1"),
+        ("max_fundamental_periods", "max_fundamental_periods: 0"),
+        ("max_document_chars", "max_document_chars: 0"),
+        ("max_period_days", "max_period_days: 0"),
+        ("default_period_days", "default_period_days: 91"),
+    ],
+)
+def test_a_bad_research_tools_setting_is_refused_by_name(
+    root: Path, key: str, written: str
+) -> None:
+    path = root / "config/research_tools.yaml"
+    lines = [
+        written if line.startswith(f"{key}:") else line
+        for line in path.read_text(encoding="utf-8").splitlines()
+    ]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    with pytest.raises(SettingsError) as error:
+        load(Settings, root, {})
+
+    assert f"research_tools.{key}" in str(error.value) or key in str(error.value)

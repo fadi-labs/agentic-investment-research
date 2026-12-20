@@ -54,8 +54,8 @@ agentic-investment-research/
 ├── docs/                          # this documentation
 ├── specs/                         # spec, plan and tasks per slice
 ├── src/agentic_investment_research/
-│   ├── domain/                    # pure Python: instruments, portfolio, policy, recommendations
-│   ├── application/               # use cases: update, import, allocate_cash, sell_check, report, analytics, score_track_record
+│   ├── domain/                    # pure Python: instruments, portfolio, policy, recommendations; allowlist.py (what a prompt or tool result may contain, brd/09) and documents.py (marked, escaped documents), spec 026
+│   ├── application/               # use cases: update, import, allocate_cash, sell_check, report, analytics, score_track_record; research_tools.py (the six read-only tools and their one entry), research_reader.py (their read port), spec 026
 │   ├── agents/
 │   │   ├── triage/                # agent.py, instructions.md, schema.py (CLAUDE.md only where needed, from Phase 3)
 │   │   ├── research/
