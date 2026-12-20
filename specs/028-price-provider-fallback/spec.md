@@ -80,7 +80,7 @@ A run may take several minutes: when a provider's per-minute limit is reached, t
 2. **Given** the same case with a cap of 60 seconds, **When** the update runs, **Then** it waits at most the cap in total, sends the requests it can, and reports the others as `not fetched (rate limit)`; the command says how many and for which provider.
 3. **Given** a per-day limit that is spent, **When** the update runs, **Then** it does not wait for it; the instruments go to the next provider or are reported `not fetched (rate limit)` at once.
 4. **Given** the wait cap set to 0, **When** the update runs, **Then** it never waits, as the update behaved before this slice.
-5. **Given** a run that waits, **When** a wait starts, **Then** the console says which provider's limit was reached, how long the wait is and how much of the wait cap is left; and **When** the run ends, **Then** its report shows the total time waited, so a long command is never a silent hang.
+5. **Given** a run that waits, **When** a wait starts, **Then** the console says which provider's limit was reached and how long the wait is; and **When** the run ends, **Then** its report shows the total time waited, and says when the cap was used up, so a long command is never a silent hang.
 6. **Given** a wait that is running, **When** the user interrupts the command, **Then** it stops without a partial or duplicate price point, and requests already sent stay counted against the limit.
 7. **Given** two commands that run the update at the same time, **When** both send requests, **Then** together they never exceed a provider's limit (spec 012).
 

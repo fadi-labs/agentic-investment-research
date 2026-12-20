@@ -15,8 +15,8 @@ Run status for details.
 
 - One line per source that had a target, as in spec 012: `fetched`, `already current`, `not fetched (<reason>)`, `failed`. A source that only received a fallback target appears with its count.
 - The `Waited` line appears only when a wait happened. It gives the total and the cap.
-- Before each wait, one line is printed and flushed, so a pause is never a silent hang: `  massive: rate limit reached, waiting 1 min before the next call (wait budget left: 4 min 10 s)`. The wait is shown as `40 s` under a minute and `1 min` or `1 min 20 s` above; the budget left is what remains of `providers.prices.max_wait_seconds` after this wait.
-- When the cap refuses a wait, one line says so once per provider: `  massive: rate limit reached, wait budget used up, the rest is not fetched (rate limit)`.
+- Before each wait, one line is printed and flushed, so a pause is never a silent hang: `  massive: rate limit reached, waiting 1 min before the next call`. The wait is shown as `40 s` under a minute and `1 min` or `1 min 20 s` above. The line comes from `say_wait`, which every update that waits for a limit uses (prices, filings, feeds); the callback keeps its `(provider, seconds)` signature.
+- When the cap refuses a wait, the targets are counted `not fetched (rate limit)` and the final line says the cap was used up: `Waited 5 min for rate limits (cap 5 min used up, the rest is not fetched)`.
 - A wait that the cap refuses is not announced; its targets are counted `not fetched (rate limit)`.
 
 ## `status`
