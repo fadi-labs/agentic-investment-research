@@ -1,0 +1,7 @@
+# Defaults. Put your own values in config/local/research_tools.yaml.
+max_price_bars: 120 # most bars one get_price_history returns
+max_documents: 10 # most documents one filings, announcements or news tool returns
+max_fundamental_periods: 8 # most periods per concept and period type in get_fundamentals_summary
+max_document_chars: 4000 # most characters of text per document, before escaping
+max_period_days: 90 # the largest `days` a tool accepts
+default_period_days: 30 # the period when a tool's `days` is null; not above the largest

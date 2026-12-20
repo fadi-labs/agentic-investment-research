@@ -27,7 +27,7 @@ Average purchase price per share is allowed because it can be derived from gain 
 
 ## How it is enforced
 
-- **Allowlist in code:** prompt builders and tool serializers emit only fields on the allowlist above. Any other field fails a unit test. The allowlist is a security control in code; the setting `privacy.share_with_models` can only narrow it (for example, turn off purchase price or days held), never widen it.
+- **Allowlist in code:** prompt builders and tool serializers emit only fields on the allowlist above. Any other field fails a unit test. The allowlist is a security control in code (`src/agentic_investment_research/domain/allowlist.py`, spec 026); the setting `privacy.share_with_models` can only narrow it (for example, turn off purchase price or days held), never widen it.
 - **Percentages, not amounts:** amounts in currency are converted to % of portfolio in code before any agent or tool result sees them (for example, `allocate 20000` becomes "about 6% of portfolio").
 - **Tests:** unit tests seed a fake account number, quantities and amounts and assert none appears in any prompt or tool result; the end-to-end workflow test inspects every captured prompt.
 - **Run records:** prompts are stored only as hashes in `AgentCall`; full prompts are kept only in local debug mode and never contain disallowed fields anyway.

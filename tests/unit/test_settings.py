@@ -182,8 +182,9 @@ def test_account_must_use_the_enabled_broker(documented: Values) -> None:
 
 def test_the_settings_version_counts_the_structure_settings() -> None:
     # Spec 024 added `evidence.*` and `providers.sec_edgar_contact`; spec 025 added
-    # `evidence.enabled_providers`, `feed_max_response_bytes` and `feed_title_limit_chars`
-    assert SETTINGS_VERSION == 17
+    # `evidence.enabled_providers`, `feed_max_response_bytes` and `feed_title_limit_chars`;
+    # spec 026 added the five `research_tools.*` limits
+    assert SETTINGS_VERSION == 18
 
 
 def test_the_shipped_logging_file_allows_the_valuation_counts() -> None:
@@ -288,6 +289,7 @@ ABOVE_ONE = Decimal("1.01")
         ("budget.currency", "dkk"),
         ("budget.currency", 123),
         ("budget.model_monthly_warn_at", Decimal("50.01")),
+        ("research_tools.default_period_days", 91),
         ("policy.max_narrow_etf_weight", None),
     ],
 )
@@ -301,6 +303,11 @@ def test_value_outside_the_accepted_ones_is_rejected(
     assert ".".join(map(str, error.value.errors()[0]["loc"])).startswith(setting)
 
 
+# Positive, and tied to each other: 30 by default and not above 90 (spec 026)
+POSITIVE_WITH_BOUND = [
+    "research_tools.max_period_days",
+    "research_tools.default_period_days",
+]
 POSITIVE = [
     "watchlist.max_size",
     "brokers.max_file_mb",
@@ -327,6 +334,10 @@ POSITIVE = [
     "evidence.lookback_days",
     "evidence.feed_max_response_bytes",
     "evidence.feed_title_limit_chars",
+    "research_tools.max_price_bars",
+    "research_tools.max_documents",
+    "research_tools.max_fundamental_periods",
+    "research_tools.max_document_chars",
     "logging.tracing.otlp_timeout_seconds",
     "retention.reports_days",
     "retention.imports_days",
@@ -527,6 +538,9 @@ def room_for(values: Values, setting: str) -> Values:
     ("setting", "value"),
     [
         *[(setting, value) for setting in POSITIVE for value in (1, 1000)],
+        ("research_tools.max_period_days", 1000),
+        ("research_tools.default_period_days", 1),
+        ("research_tools.default_period_days", 90),
         *[(setting, 0) for setting in COUNTS],
         *[(setting, value) for setting in BOOLEANS for value in (True, False)],
         *[(setting, "other") for setting in TEXTS],
@@ -601,7 +615,7 @@ def test_catalogue_accepts(documented: Values, setting: str, value: object) -> N
     [
         *[
             (setting, value)
-            for setting in POSITIVE
+            for setting in [*POSITIVE, *POSITIVE_WITH_BOUND]
             for value in (*NOT_NUMBERS, None, Decimal("1.0"), 0, -1)
         ],
         *[
@@ -1128,7 +1142,7 @@ def test_every_setting_is_required(documented: Values) -> None:
         for key in documented[area]
         if f"{area}.{key}" not in SECRETS
     ]
-    assert len(missing) == 125
+    assert len(missing) == 131
 
 
 @pytest.mark.parametrize(

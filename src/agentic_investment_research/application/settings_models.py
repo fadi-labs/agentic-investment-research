@@ -1166,6 +1166,31 @@ class EvidenceSettings(SettingsModel):
     feed_title_limit_chars: Positive  # the longest title or headline kept
 
 
+class ResearchToolsSettings(SettingsModel):
+    """Size limits of the research tools (spec 026)."""
+
+    max_price_bars: Positive  # most bars one get_price_history returns
+    max_documents: Positive  # most documents one evidence tool returns
+    max_fundamental_periods: Positive  # most periods per concept and period type
+    max_document_chars: Positive  # most characters of text per document
+    max_period_days: Positive  # the largest `days` accepted
+    default_period_days: Positive  # after `max_period_days`, which its check needs
+
+    @field_validator("default_period_days")
+    @classmethod
+    def _default_period_is_within_the_maximum(
+        cls, value: int, info: ValidationInfo
+    ) -> int:
+        # `max_period_days` is absent if it is invalid itself
+        if value > info.data.get("max_period_days", value):
+            raise _conflict(
+                ["default_period_days"],
+                "must not be above {other}",
+                "max_period_days",
+            )
+        return value
+
+
 class ReportsSettings(SettingsModel):
     folder: Text
     format: Unique[Literal["markdown", "html"]]
@@ -1227,6 +1252,9 @@ LogFieldName = Literal[
     "malformed",
     "changed_upstream",
     "gaps",
+    "tool",
+    "shortened",
+    "refused_path",
     "error_type",
     "error_location",
 ]
@@ -1389,6 +1417,7 @@ class Settings(SettingsModel):
     track_record: TrackRecordSettings
     rules: RulesSettings
     evidence: EvidenceSettings
+    research_tools: ResearchToolsSettings
     reports: ReportsSettings
     logging: LoggingSettings
     retention: RetentionSettings
