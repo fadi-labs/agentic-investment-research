@@ -1,6 +1,6 @@
 # Data model: Critic loop and research workflow
 
-Nothing is stored in a table. Every type below is a value in memory. Names follow `docs/architecture/domain-model.md` and spec 027's `data-model.md`. Domain types are plain Python with the standard library only; the agents' schemas are pydantic.
+Nothing is stored in a table. Every type below is a value in memory. Names follow `docs/architecture/domain-model.md` and spec 027's `data-model.md`. Domain types are plain Python with the standard library and the domain only; the agents' schemas are pydantic.
 
 ## Domain (`domain/critic_loop.py`, `domain/item_results.py`)
 

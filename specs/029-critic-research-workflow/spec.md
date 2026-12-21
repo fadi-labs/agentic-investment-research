@@ -116,7 +116,7 @@ A replayed research and critic run gives one trace. The command span is the root
 
 **Acceptance Scenarios**:
 
-1. **Given** a replayed run under a command span, **When** the spans are read, **Then** they form one tree: the command span, one workflow span, one span per item, one span per step (research, critic, send-back), one span per agent call under its step, and one span per tool call under its agent call.
+1. **Given** a replayed run under a command span, **When** the spans are read, **Then** they form one tree: the command span, one workflow span, one span per item, one span per step (research, critic, send-back), one span per agent call (one whole agent run, which can hold several model requests) under its step, and one span per tool call under its agent call.
 2. **Given** a send-back, **When** the spans are read, **Then** the second research run and the second critic review appear in order as their own steps, with the round number.
 3. **Given** the fields on any span or log line, **When** they are checked, **Then** each is in the fixed table of `docs/brd/08-configuration.md`, which gains the fields for agent, model, tokens, cost and the few names this slice needs (step, round, verdict, item result and reason), each with a fixed list or a numeric range and a rule that no free text is allowed.
 4. **Given** `logging.allowed_fields` that names a new field or leaves one out, **When** start-up checks it, **Then** the rules of the existing table hold: it can only narrow the table, and a name outside the table stops start-up.
@@ -130,7 +130,7 @@ A replayed research and critic run gives one trace. The command span is the root
 
 ### User Story 6 - First end-to-end test, from import to an accepted or rejected result (Priority: P1)
 
-One test takes the synthetic demo portfolio through import into PostgreSQL, applies the Phase 2 policy rules, builds a trigger from a policy result and runs research and critic on recorded providers and models with a frozen clock.
+One test takes the synthetic demo portfolio through import into PostgreSQL, applies the Phase 2 policy rules, builds a trigger from a policy result and runs research and critic over the real tools with scripted model answers through the real client and guard, and a frozen clock.
 
 **Why this priority**: NFR-054 and the phase file's Delivers. This is the first proof that the parts built in slices 1 to 6 and Phase 2 work together.
 
@@ -140,8 +140,8 @@ One test takes the synthetic demo portfolio through import into PostgreSQL, appl
 
 1. **Given** the synthetic demo portfolio and its fixtures, **When** the test imports it into a throwaway PostgreSQL database, **Then** the import ends as the importer's tests expect, with no real data.
 2. **Given** the imported portfolio and recorded prices, **When** the Phase 2 policy rules are applied with a frozen clock, **Then** at least one result (for example a review drop) becomes a trigger through slice 6's deterministic function, never through a model.
-3. **Given** that trigger and recorded provider data, **When** the workflow runs with recorded model responses, **Then** the item ends Accepted with the recorded research result and critique.
-4. **Given** a second recorded case on the same portfolio, **When** the workflow runs, **Then** the item ends Insufficient evidence with `critic_rejected`, and the result still holds the facts and links.
+3. **Given** that trigger and recorded provider data, **When** the workflow runs with scripted model answers through the real client and guard (recorded answers cannot match requests built from a fresh database), **Then** the item ends Accepted with the research result and critique.
+4. **Given** a second scripted case on the same portfolio, **When** the workflow runs, **Then** the item ends Insufficient evidence with `critic_rejected`, and the result still holds the facts and links.
 5. **Given** every captured prompt of the run (research, critic and revision), **When** it is searched for the seeded sensitive values and checked against the allowlist, **Then** none is found and nothing is outside the allowlist.
 6. **Given** every log line and span of the run, **When** it is searched, **Then** no sensitive value appears, and the fields are all in the allowed table.
 7. **Given** the whole test, **When** it runs in CI, **Then** it makes no network call, calls no live model, and fits the time limit of NFR-054 together with the other integration tests.
@@ -189,7 +189,7 @@ One test takes the synthetic demo portfolio through import into PostgreSQL, appl
 - **REQ-020** (NFR-010, NFR-040, T1): The field table in `docs/brd/08-configuration.md` MUST gain the fields for agent, model, tokens and cost, and the names this slice needs for step, round, verdict, item result and reason, each with a fixed list or numeric range and no free text. The table stays fixed in code; `logging.allowed_fields` can only narrow it; the settings version MUST be raised and the change documented there.
 - **REQ-021** (NFR-010, T1): Seeded sensitive values MUST NOT appear in any span, log line, captured prompt or result of the run. Tests MUST search all of them for the seeded values.
 - **REQ-022** (NFR-041): The workflow's result and span MUST hold the run's totals of duration, tokens, cost, model calls, tool calls and failures, taken from slice 2's call records. Persisting a run record is left to Phase 5.
-- **REQ-023** (NFR-054): A first end-to-end test MUST import the synthetic demo portfolio into a throwaway PostgreSQL database, apply the Phase 2 policy rules, build a trigger through slice 6's function, and run research and critic on recorded providers and models with a frozen clock, ending in an accepted result and, in a second case, a rejected one.
+- **REQ-023** (NFR-054): A first end-to-end test MUST import the synthetic demo portfolio into a throwaway PostgreSQL database, apply the Phase 2 policy rules, build a trigger through slice 6's function, and run research and critic over the real tools with scripted model answers through the real client and guard, and a frozen clock, ending in an accepted result and, in a second case, a rejected one.
 - **REQ-024** (ADR-0010 layer 1): Unit tests MUST run on recorded responses and the replay client, with no network, and MUST cover recorded verdicts for a seeded unsupported claim, overconfidence, a missing bear case and stale data, each send-back and limit case, a blocked input, a filtered output, a critic rejection and the budget cap. Recordings MUST contain no real data.
 - **REQ-025** (ADR-0010): The critic's schema MUST pass the generic contract test of spec 027 with no change to that test, and a field added without a `schema_version` change MUST fail it.
 - **REQ-026** (CLAUDE.md rule 4): `policy.max_critic_rounds` and `models.agents.critic` MUST be the only sources of the loop limit and the critic's model and limits. Any new setting MUST be documented in `docs/brd/08-configuration.md` and validated at start-up. No business value MAY be hard-coded.

@@ -1,6 +1,6 @@
 # ADR-0021: Agents are our own bounded loops over the Agent Framework model client
 
-- Status: Accepted (2026-12-20). Amends ADR-0004 and ADR-0016.
+- Status: Accepted (2026-12-20). Amends ADR-0004 and ADR-0016. Its last bullet (orchestration) is replaced by ADR-0022.
 - Context: ADR-0016 chose Microsoft Agent Framework "for agents", and ADR-0004 describes a sequential Agent Framework workflow. Slice 2 (spec 023) built the model client on the framework's Responses client with function invocation turned off, so that each call is one counted, recorded request. The research agent (spec 027) needs a tool loop with a hard `max_tool_calls`, a deadline checked before every model and tool call, no retry, and no tool arguments or results in any log, record or trace. Research R1 of spec 027 found that letting the framework's agent run the loop would hide the individual calls from our counting, recording and privacy rules.
 
 ## Decision

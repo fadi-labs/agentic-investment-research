@@ -8,7 +8,7 @@
 
 ```text
 <command>
-└─ workflow            items, item_results counts, tokens, cost, model_calls, tool_calls, failures, duration_ms, outcome
+└─ workflow            items, tokens, cost, model_calls, tool_calls, failures, duration_ms, outcome
    └─ item             round, item_result, reason (when not accepted), duration_ms, outcome
       ├─ research      outcome, reason
       │  └─ agent_call agent, model, input_tokens, output_tokens, cost_micro, duration_ms, outcome
@@ -28,8 +28,8 @@
 | --- | --- | --- |
 | `agent` | `research` or `critic`: the agent of a call, step or span | |
 | `model` | The deployment name of the agent's model, exactly as `models.agents.<agent>.model` (or the setting's name of it). Any other value is left out | |
-| `input_tokens`, `output_tokens` | Whole numbers, 0 to 2,147,483,647: the tokens of one call, or the sum for a workflow span | |
-| `cost_micro` | Whole number, 0 to 2,147,483,647: the cost of one call or a run in millionths of `budget.currency`. Never a price, an amount of the portfolio or a balance | |
+| `input_tokens`, `output_tokens` | Whole numbers, 0 to 2,147,483,647: the tokens of one model request, the sum over the requests of one agent run for an `agent_call` span, or the sum for a workflow span | |
+| `cost_micro` | Whole number, 0 to 2,147,483,647: the cost of one model request, an agent run or a workflow run in millionths of `budget.currency`. Never a price, an amount of the portfolio or a balance | |
 | `round` | Whole number, 1 to 100: the critic review (or the research run that follows a send-back) of an item | |
 | `verdict` | `accept`, `revise` or `reject` | |
 | `item_result` | `accepted`, `insufficient_evidence` or `blocked` | |

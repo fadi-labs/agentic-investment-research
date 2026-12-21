@@ -57,7 +57,11 @@ flowchart LR
 - **Model:** setting `agents.critic.model` (default gpt-5-mini; may use a different model family).
 - **Input:** `ResearchResult` + the evidence it cited.
 - **Output `CritiqueResult`:** `verdict: accept|revise|reject`, `issues[] {type: unsupported_claim|overconfidence|missing_bear_case|stale_data|other, detail}`.
-- **Rules:** at most `max_critic_rounds` (default 1) `revise` rounds; after that, `revise` becomes `reject` and the item ends as "Insufficient evidence".
+- **Rules:** at most `max_critic_rounds` (default 1) `revise` rounds; after that, `revise` becomes `reject` and the item ends as "Insufficient evidence". One function, `domain/critic_loop.next_step`, decides accept, send back or reject.
+- **Typed result (spec 029):** `agents/critic/schema.py` holds the strict `CritiqueResult` (`verdict`, `issues[]` of at most 12, `detail` of at most 500 characters, enforced by validators) and `Issue`. The instructions are `agents/critic/instructions.md`, versioned and hashed like the research ones. The critic sees the research result and only the slices of tool results that the result cited, enforced by the allowlist (`application/critic_input.py`). Issue details are model text: they stay in memory, are never logged, put in a span or stored, and appear in no repr.
+- **Review note:** on a send-back the research agent gets a second message, the critic's issues wrapped as a marked and escaped document of kind `critic_review` (`agents/research/review.py`). It is evidence, not an instruction.
+- **Item results:** an item ends as `ItemAccepted`, `ItemInsufficient` or `ItemBlocked` (`domain/item_results.py`). Each keeps `ItemFacts` (deterministic facts, source links and gaps, built once from the tools) and the reason codes: `critic_rejected`, `critique_invalid`, `workflow_failed` besides the research reasons. A block, a filtered output, a rejection, the budget cap and an unexpected error each end only their own item.
+- **Workflow (ADR-0022):** `orchestration/research_run/framework.py` is the only file that imports the Agent Framework workflow engine. It moves an item between the research, critic and decide steps. The behaviour is in `steps.py` and `run.py`, which need no framework.
 
 ## 4. Portfolio assessor
 

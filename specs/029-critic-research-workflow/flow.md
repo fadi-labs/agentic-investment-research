@@ -138,7 +138,7 @@ sequenceDiagram
     Run->>Step: research / critic / send_back
     Note over Step: span "research", "critic" or "send_back" (round)
     Step->>TC: call(context, request)
-    Note over TC: span "agent_call"
+    Note over TC: span "agent_call" (one per agent run; later requests add to it)
     TC->>Client: call(...)
     Client-->>TC: CallResult (outcome, tokens, cost)
     TC-->>TC: set agent, model, input_tokens, output_tokens, cost_micro, outcome
@@ -171,9 +171,9 @@ sequenceDiagram
     T->>Pol: apply rules with FrozenClock
     Pol-->>T: policy results (a rule fired)
     T->>Trg: build Trigger (percentages only)
-    T->>Run: run(items) with recording "e2e_accept"
+    T->>Run: run(items) with scripted answers "accept"
     Run-->>T: ItemAccepted + facts and links
-    T->>Run: run(items) with recording "e2e_reject"
+    T->>Run: run(items) with scripted answers "reject"
     Run-->>T: ItemInsufficient(critic_rejected) + facts and links
     T->>Chk: search every request body, log line and span
     Chk-->>T: no seeded sensitive value, no NEVER_SENT name

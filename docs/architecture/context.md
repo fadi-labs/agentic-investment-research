@@ -59,9 +59,9 @@ agentic-investment-research/
 │   ├── agents/
 │   │   ├── triage/                # agent.py, instructions.md, schema.py (CLAUDE.md only where needed, from Phase 3)
 │   │   ├── research/              # agent.py, instructions.md, instructions.py, schema.py (spec 027); schema_contract.py beside it makes any agent schema strict
-│   │   ├── critic/
+│   │   ├── critic/                # agent.py, instructions.md, instructions.py, schema.py (spec 029)
 │   │   └── portfolio_assessor/
-│   ├── orchestration/research_run/
+│   ├── orchestration/research_run/ # framework.py (the workflow engine, the only file that imports it, ADR-0022), steps.py (the steps and the end of an item) and run.py (`ResearchRun`), spec 029
 │   ├── infrastructure/
 │   │   ├── brokers/
 │   │   │   ├── mapping_importer/  # generic: reads any export through its mapping file
