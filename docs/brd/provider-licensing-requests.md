@@ -1,8 +1,40 @@
 # Provider licensing requests
 
-Drafts of the written questions to send to Finnhub and Nasdaq, so that each provider's answer can be saved with the assessment in [05-data-sources.md](05-data-sources.md#nasdaq-nordic-and-finnhub-terms-assessment-2026-12-21). Fill in the placeholders in square brackets before sending. These are questions, not a legal opinion, and no answer counts until it is saved in writing with its date, the agreement version and the plan.
+Drafts of written questions to send to Finnhub, Nasdaq and the Danish Business Authority (Erhvervsstyrelsen), so each provider's answer can be saved with the assessment in [05-data-sources.md](05-data-sources.md). Fill in the placeholders in square brackets before sending. These are questions, not a legal opinion, and no answer counts until it is saved in writing with its date, the agreement version and the plan.
 
-Both drafts use the same six questions, so that the answers are comparable. Do not send any real holdings, account details or API keys.
+The Finnhub and Nasdaq drafts use the same six questions, so that their answers are comparable. The Erhvervsstyrelsen draft asks about the specific annual-report distribution service. Do not send any real holdings, account details or API keys.
+
+## To the Danish Business Authority (Erhvervsstyrelsen)
+
+Subject: Terms for private use of the public annual-report distribution service
+
+Hello,
+
+I am a private individual and run a single-user investment research application on my own computer. I am considering using the public annual-report distribution service at:
+
+- `http://distribution.virk.dk/offentliggoerelser/_search`
+- `http://regnskaber.virk.dk/` (document URLs returned by the search service)
+
+The application would search for public annual and interim reports by CVR number, download report documents and XBRL files, store them in a local database, extract reported figures, calculate derived figures, and display the results only to me. It does not publish or redistribute reports or results. Report text and figures may also be sent to a third-party language-model service solely for inference in my private research workflow; the model provider does not train on them, and they are not shared or published. The application does not submit reports or access non-public company information.
+
+The endpoints I have identified use plain HTTP. I understand this can expose the queried CVR numbers to network observers and can allow report content to be altered in transit. I would not send credentials or personal account information in these requests.
+
+Could you please confirm in writing:
+
+1. Are these the official system-to-system endpoints for distributing public annual and interim reports, and which current terms, licence or other conditions govern this use? Please provide the document name, version and effective date.
+2. Is this private, single-user, non-redistributive use permitted at no charge?
+3. May I download and store the reports and XBRL files locally? Are there retention, deletion, caching or other storage conditions?
+4. May I extract and store reported figures, calculate derived figures from the reports, and display those figures privately?
+5. May report text or figures be sent to the third-party language-model service as described above, solely for inference, with no training or redistribution?
+6. Is attribution required? Are credentials, registration, a separate agreement or any fee required?
+7. What request-rate or fair-use limit applies to these endpoints? I found no published limit and would use a conservative rate unless you specify otherwise.
+8. Is plain HTTP the intended supported access method? Is there an official HTTPS endpoint or other recommended secure access method?
+
+If these questions should be directed to another team or service owner, please forward them or let me know the appropriate contact.
+
+Thank you,
+[Your name]
+[Contact address]
 
 ## To Finnhub
 

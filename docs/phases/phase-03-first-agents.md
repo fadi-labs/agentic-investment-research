@@ -279,7 +279,7 @@ Only slices 1, 2 and 9 need Azure. The maintainer runs every command that signs 
 
 **Refs:** FR-012, FR-013, FR-014, NFR-020, ADR-0006, ADR-0013, threat T11, brd/05 (Danish fundamentals gap)
 
-**Decide first:** the source. Candidates, none checked against its terms yet: the Danish Business Authority's public annual-report distribution (machine-readable XBRL reports from about 2012, found through the CVR number, with access to name search needing free CVR credentials), the Danish FSA's OAM and its successor under the EU single access point (ESAP, whose public access is planned for July 2027), and third-party paid readers (rejected by ADR-0006). Take the slice only if a free source allows private storage and use in its terms, and say so in brd/05.
+**Decide first:** the terms gate. Spec 030 selects the Danish Business Authority's public annual-report distribution through system-to-system access, with GLEIF used to match an ISIN to a CVR number. The terms have not yet been confirmed; do not build the adapters unless a free official source allows private storage and use. If the terms do not allow it, keep the gap open and drop the slice. CVR web-page collection is not used.
 
 **Likely shape:** a second adapter behind the `FilingsProvider` port of slice 3, with `filings.dk` in `providers.yaml`, a match by CVR number or ISIN, the same append-only evidence store and the same fundamentals list. The port and tables are not changed.
 
