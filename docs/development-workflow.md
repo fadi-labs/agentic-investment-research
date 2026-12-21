@@ -35,7 +35,8 @@ Start from an up-to-date `main`.
 | | `@agent-spec-reviewer review specs/001-...` | `PASS` or `CHANGES NEEDED`, with numbered findings |
 | | `@agent-implementer fix findings 1 and 3` | Fixes, with a test for each bug |
 | | `@agent-spec-reviewer review the fixes for findings 1 and 3` | Only the fixes are reviewed. Repeat until `PASS` |
-| Ship | `/git-commit-push-pr` | Commits, pushes and opens a draft PR |
+| Docs | The implementer updates the guides, design docs and diagrams its tasks make wrong; the reviewer checks them | See `.claude/rules/docs-sync.md` |
+| Ship | `/git-commit-push-pr` | First checks the documents for the whole branch, including the root README, then commits, pushes and opens a draft PR |
 | | `/git-commit-push-pr --ready` | PR marked ready. ✋ Review and squash-merge |
 
 ## Example: one slice from start to PR
@@ -78,7 +79,8 @@ Claude updates these as part of the loop. Only the maintainer's approval sets `A
 | Spec approved | `Status: Approved` in `spec.md`; slice `in progress` in the phase file, with a link to its spec folder in the Spec column |
 | Plan and tasks approved | `Status: Approved` in `tasks.md` |
 | An approved spec, plan or task list changes (other than ticking tasks) | Back to `Status: Draft` in the changed `spec.md`, and in `tasks.md`, until approved again |
-| Reviewer gives `PASS` for the whole slice, or for the fixes to its last findings | Slice `done` in the phase file, included in the slice's PR |
+| Reviewer gives `PASS` for the whole slice, or for the fixes to its last findings | Final documents sweep (root README, diagrams, decision log, phase file, index, completion record), then slice `done` in the phase file, included in the slice's PR |
+| Any PR, slice or not, before it is opened or marked ready | Documents check of the whole branch (`.claude/rules/docs-sync.md`) |
 
 The implementer does not start while `spec.md` or `tasks.md` is `Draft`.
 
