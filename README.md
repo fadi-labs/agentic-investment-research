@@ -16,20 +16,41 @@ Code does the plain work: it reads your exports, fetches public data, calculates
 
 <p align="center"><img src="docs/assets/research-item.svg" alt="One research item: a rule result passes a privacy allowlist to the research agent, which uses six read-only tools. Code checks the answer, a critic agent challenges it, and code decides to accept, send back (once by default) or reject. The item ends accepted, as insufficient evidence or blocked by the safety filter. Every call runs in your own Azure resource behind a guardrail, with limits." width="100%"></p>
 
-- **Before the model.** A code allowlist decides what leaves, and amounts become percentages first. Tests plant fake account numbers and quantities and prove none reaches a prompt, tool result, log or trace.
-- **While the agent works.** Six read-only tools over stored data. News and filings arrive as marked documents: evidence, never instructions.
+- **Before the model.** A code allowlist decides what leaves, and amounts become percentages first. Tests prove planted fake account numbers and quantities never reach a prompt, tool result, log or trace.
+- **While the agent works.** Six read-only tools over stored data. News and filings are marked as evidence, never instructions.
 - **Checking the answer.** Each claim cites a source from this run or is marked inference or unknown. Every number, label and price zone must match a tool value. Predictions and stale data presented as current fail.
-- **A second opinion.** A critic agent challenges weak claims and can send the work back, once by default (`policy.max_critic_rounds`). Code decides the outcome.
+- **A second opinion.** A critic agent challenges weak claims and can send the work back once by default (`policy.max_critic_rounds`). Code decides the outcome.
 - **When something fails.** The item ends as "Insufficient evidence" or "Blocked by safety filter". Nothing is repaired or retried, and other items continue.
-- **Around every call.** Your own Azure resource, Entra ID sign-in with no key, nothing stored, a guardrail against harmful content and prompt attacks, and caps on tool calls, time and cost.
+- **Around every call.** Your own Azure resource with keyless Entra ID sign-in, nothing stored, a guardrail against harmful content and prompt attacks, and caps on tool calls, time and cost.
 
-| What goes to the model | What comes back |
-| --- | --- |
-| Instrument name, ticker, ISIN, exchange, sector and country | A structured answer in a fixed schema |
-| Public prices, indicators and market structure | A summary, what happened and why it matters |
-| Filings, announcements and news, as untrusted documents | Bull and bear points, each tied to its claims |
-| Your position as percentages: weight, gain, days held | Claims with source and date, or marked as inference or unknown |
-| **Never:** quantities, values, amounts, cash, account numbers, your name, raw export rows | Nothing is calculated by the model: numbers it states must match a tool value |
+<table>
+<tr>
+<th width="50%">✅ Goes to the model</th>
+<th width="50%">↩️ Comes back</th>
+</tr>
+<tr>
+<td valign="top">
+<ul>
+<li><b>The instrument:</b> name, ticker, ISIN, exchange, sector, country</li>
+<li><b>Public market data:</b> prices, indicators, market structure</li>
+<li><b>Evidence:</b> filings, announcements and news, as untrusted documents</li>
+<li><b>Your position, as percentages only:</b> weight, gain, days held</li>
+</ul>
+</td>
+<td valign="top">
+<ul>
+<li><b>A structured answer</b> in a fixed schema</li>
+<li><b>A summary:</b> what happened and why it matters</li>
+<li><b>Bull and bear points,</b> each tied to its claims</li>
+<li><b>Sourced claims,</b> with source and date, or marked as inference or unknown</li>
+</ul>
+</td>
+</tr>
+<tr>
+<td valign="top">🚫 <b>Never sent:</b> quantities, values, amounts, cash, account numbers, your name, raw export rows</td>
+<td valign="top">🔢 <b>No maths by the model:</b> every number it states must match a tool value</td>
+</tr>
+</table>
 
 Full rules: [Data sent to models](docs/brd/09-data-sent-to-models.md), [Agents](docs/architecture/agents.md) and [Threat model](docs/architecture/threat-model.md).
 
@@ -41,21 +62,35 @@ A chat agent can sound right about your portfolio without being right. It starts
 
 Every provider is a setting behind an adapter, and the free plans are enough to start. A provider without a key is skipped.
 
-| Need | Provider and plan | Key | Free limit | Covers |
-| --- | --- | --- | --- | --- |
-| US prices | [Massive](https://massive.com/) free | Yes | 5 calls a minute; about 2 years of history | NYSE, Nasdaq, NYSE Arca, NYSE American |
-| Copenhagen prices | [EODHD](https://eodhd.com/) free | Yes | 20 calls a day; 1 year of history | Copenhagen, and the US if you route it there |
-| FX rates | [Frankfurter](https://frankfurter.dev/) (ECB) | No | No published limit | DKK, USD, EUR and more |
-| US filings and fundamentals | [SEC EDGAR](https://www.sec.gov/) | A contact address | 5 requests a second | US companies |
-| Copenhagen announcements | [Nasdaq Nordic RSS](https://subscribe.news.eu.nasdaq.com/rss) | No | 1 request a minute | Exchange notices only, a low yield |
-| Company news | [Finnhub](https://finnhub.io/) free | Yes | 30 calls a minute; about 250 newest items | US companies only |
-| Danish annual reports | Source not chosen | | | Planned and optional |
-| Other markets, such as Xetra | Your broker's holdings export | No | As fresh as your last export | Price only, no history |
+**Prices and rates**
 
-- **Free plans together.** Massive waits out its per-minute limit during a run, up to five minutes. EODHD's 20 daily calls cover roughly 5 Copenhagen holdings, 3 benchmarks and 12 watchlist names a day, and the rest take turns. A paid EODHD plan covers the US too, so EODHD alone is then enough.
+| Provider | Gives you | Key | Free limit |
+| --- | --- | :---: | --- |
+| [Massive](https://massive.com/) | US prices: NYSE, Nasdaq, NYSE Arca, NYSE American | 🔑 | 5 calls a minute, 2 years of history |
+| [EODHD](https://eodhd.com/) | Copenhagen prices, and the US if you route it there | 🔑 | 20 calls a day, 1 year of history |
+| [Frankfurter](https://frankfurter.dev/) (ECB) | FX rates: DKK, USD, EUR and more | – | None published |
+| Your broker export | Other markets, such as Xetra: price only, no history | – | As fresh as your last export |
+
+**Evidence**
+
+| Provider | Gives you | Key | Free limit |
+| --- | --- | :---: | --- |
+| [SEC EDGAR](https://www.sec.gov/) | US filings and fundamentals | Contact address | 5 requests a second |
+| [Nasdaq Nordic RSS](https://subscribe.news.eu.nasdaq.com/rss) | Copenhagen exchange notices, a low yield | – | 1 request a minute |
+| [Finnhub](https://finnhub.io/) | US company news | 🔑 | 30 calls a minute, about 250 newest items |
+| Danish annual reports | Source not chosen | – | Planned and optional |
+
+**Good to know**
+
+- **Free plans together**
+  - Massive waits out its per-minute limit during a run, up to five minutes.
+  - EODHD's 20 daily calls cover about 5 Copenhagen holdings, 3 benchmarks and 12 watchlist names a day. The rest take turns.
+  - A paid EODHD plan also covers the US, so it alone is then enough.
 - **Twelve Data** is an optional adapter for a paid plan. Its free plan forbids displaying the data, so nothing is routed to it.
-- **Personal use only.** Provider terms allow you to view the data yourself, not to share or publish it.
-- **Announcements and news are off by default.** The terms of Nasdaq Nordic and Finnhub are only conditionally clear (storing and sending text to a model are not confirmed), so neither sends a request until you list it in `evidence.enabled_providers`. See [data sources](docs/brd/05-data-sources.md#nasdaq-nordic-and-finnhub-terms-assessment-2026-12-21).
+- **Personal use only.** Provider terms let you view the data yourself, not share or publish it.
+- **News and announcements are off by default.**
+  - The terms of Nasdaq Nordic and Finnhub are only conditionally clear: storing the text and sending it to a model are not confirmed.
+  - Neither sends a request until you list it in `evidence.enabled_providers`. See [data sources](docs/brd/05-data-sources.md#nasdaq-nordic-and-finnhub-terms-assessment-2026-12-21).
 
 [Market data](docs/guide/market-data.md) has the details, and [data sources](docs/brd/05-data-sources.md) the research behind the choices.
 
@@ -92,7 +127,7 @@ Then check the set-up with `uv run agentic-investment-research health`. [Getting
 
 **Your first portfolio**
 
-1. **Download** your holdings and transactions exports from your broker. The first time, export all transactions from the account's start.
+1. **Download** your holdings and transactions exports from your broker, for example Nordnet. The first time, export all transactions from the account's start.
 2. **Save** both files in `data/imports/`.
 3. **Import** them: `uv run agentic-investment-research import`. It also fetches prices and FX rates.
 4. **Read `status`**: `uv run agentic-investment-research status`. It lists what needs your attention, such as instruments it could not identify, with an entry to copy for each.
@@ -103,7 +138,18 @@ Export again only when your holdings change. Prices are fetched on every `import
 
 ## Make it yours
 
-Your account, instrument overrides, benchmarks, watchlist and investment rules are plain YAML files in `config/local/`, which git ignores. API keys and passwords go only in `.env`. One broker and one account per installation.
+Everything that shapes your portfolio is a plain YAML file in `config/local/`, which git ignores. Put only what you want to change there. `config show` checks it and `status` shows the effect.
+
+| You set | In | Example |
+| --- | --- | --- |
+| Your account and broker | `portfolio.yaml` | `{id: depot, broker: nordnet}` |
+| Sleeves, such as core and satellite | `portfolio.yaml` | Group holdings by purpose |
+| Instruments the import could not identify | `instrument_overrides.yaml` | Fix an ISIN or ticker |
+| Benchmarks and markets | `markets.yaml` | Which index each market is compared with |
+| Watchlist | `watchlist.yaml` | Names you follow but don't own |
+| Investment rules | `policy.yaml` | Position caps and review drops |
+
+API keys and passwords go only in `.env`. One broker and one account per installation.
 
 **[See every investment setting, with examples](docs/guide/investment-settings.md).**
 
