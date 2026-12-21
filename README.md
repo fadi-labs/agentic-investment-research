@@ -8,11 +8,9 @@ Research and decision support, never trade execution. It is not investment advic
 
 ## How it fits together
 
-Code does the plain work: it reads your exports, fetches public data, calculates every figure and applies your rules. When a rule flags something, a short chain of agents takes over, and code checks their answer before anyone sees it.
+You run a command. Code imports your files, fetches public data and applies your rules. Through a privacy allowlist, AI agents then triage, research, critique and assess what a rule flagged. The result is a local report, and you decide.
 
 <p align="center"><img src="docs/assets/system-overview.svg" alt="System overview: you run a command; deterministic code imports your files, fetches public data and applies your rules; through a privacy allowlist, AI agents triage, research, critique and assess; the result is a local report, and you decide." width="100%"></p>
-
-Triage picks what is worth a look, research gathers evidence, a critic challenges it, and an assessor judges the fit with your portfolio. Each agent reads through read-only tools and returns a structured answer.
 
 ## Guarded at every layer
 
