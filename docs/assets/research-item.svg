@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 600" role="img" aria-labelledby="title desc">
+  <title id="title">How one research item is guarded</title>
+  <desc id="desc">A rule result triggers one research item. A privacy allowlist in code decides which fields may reach the model. The research agent answers using six read-only tools over stored data, and retrieved text arrives as marked, untrusted documents. Code checks that every claim has a source and every number, label and price zone matches a tool value. A critic agent challenges the result, and code decides to accept it, send it back (once by default, a setting) or reject it. An item ends as accepted, as insufficient evidence, or as blocked by the safety filter, always with its facts and source links. Every model call runs in your own Azure resource behind a guardrail, with limits on tool calls, time and monthly cost.</desc>
+
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path class="head" d="M0 0 10 5 0 10z"/>
+    </marker>
+    <marker id="arrow-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path class="head-accent" d="M0 0 10 5 0 10z"/>
+    </marker>
+  </defs>
+
+  <style>
+    text { font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Inter, Roboto, Helvetica, Arial, sans-serif; fill: #1f2328; }
+    .bg { fill: #ffffff; stroke: #d0d7de; }
+    .box { fill: #ffffff; stroke: #afb8c1; stroke-width: 1.2; }
+    .ai { fill: #ffffff; stroke: #0969da; stroke-width: 1.4; }
+    .out { fill: #ffffff; stroke: #57606a; stroke-width: 1.2; }
+    .t { font-size: 15.5px; font-weight: 600; }
+    .s { font-size: 13.5px; fill: #57606a; }
+    .cap { font-size: 12.5px; font-weight: 600; letter-spacing: .08em; fill: #57606a; }
+    .line { fill: none; stroke: #57606a; stroke-width: 1.4; }
+    .line-accent { fill: none; stroke: #0969da; stroke-width: 1.4; }
+    .head { fill: #57606a; }
+    .head-accent { fill: #0969da; }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #e6edf3; }
+      .bg { fill: #0d1117; stroke: #30363d; }
+      .box, .out { fill: #0d1117; stroke: #6e7681; }
+      .ai { fill: #0d1117; stroke: #4493f8; }
+      .s, .cap { fill: #9198a1; }
+      .line { stroke: #9198a1; }
+      .head { fill: #9198a1; }
+      .line-accent { stroke: #4493f8; }
+      .head-accent { fill: #4493f8; }
+    }
+  </style>
+
+  <rect class="bg" x=".5" y=".5" width="1279" height="599" rx="12"/>
+
+  <text class="cap" x="24" y="38">ONE RESEARCH ITEM · BLUE BOXES ARE AI, THE REST IS CODE</text>
+
+  <!-- send-back loop -->
+  <path class="line-accent" d="M1154 110V82H530V108" marker-end="url(#arrow-accent)"/>
+  <text class="s" x="842" y="74" text-anchor="middle">send back, up to a set limit (once by default); the critic's notes arrive as evidence</text>
+
+  <!-- main flow -->
+  <rect class="box" x="24" y="110" width="180" height="96" rx="8"/>
+  <text class="t" x="38" y="138">Trigger</text>
+  <text class="s" x="38" y="162">from your own rules,</text><text class="s" x="38" y="182">such as a price drop</text>
+
+  <rect class="box" x="232" y="110" width="180" height="96" rx="8"/>
+  <text class="t" x="246" y="138">Privacy allowlist</text>
+  <text class="s" x="246" y="162">only approved fields,</text><text class="s" x="246" y="182">positions as % only</text>
+
+  <rect class="ai" x="440" y="110" width="180" height="96" rx="8"/>
+  <text class="t" x="454" y="138">Research agent</text>
+  <text class="s" x="454" y="162">answers with claims,</text><text class="s" x="454" y="182">each with a source</text>
+
+  <rect class="box" x="648" y="110" width="180" height="96" rx="8"/>
+  <text class="t" x="662" y="138">Code checks</text>
+  <text class="s" x="662" y="162">sources, numbers and</text><text class="s" x="662" y="182">labels must match</text>
+
+  <rect class="ai" x="856" y="110" width="180" height="96" rx="8"/>
+  <text class="t" x="870" y="138">Critic agent</text>
+  <text class="s" x="870" y="162">challenges weak claims</text><text class="s" x="870" y="182">and stale data</text>
+
+  <rect class="box" x="1064" y="110" width="180" height="96" rx="8"/>
+  <text class="t" x="1078" y="138">Code decides</text>
+  <text class="s" x="1078" y="162">accept, send back</text><text class="s" x="1078" y="182">or reject</text>
+
+  <path class="line" d="M204 158H230" marker-end="url(#arrow)"/>
+  <path class="line" d="M412 158H438" marker-end="url(#arrow)"/>
+  <path class="line" d="M620 158H646" marker-end="url(#arrow)"/>
+  <path class="line" d="M828 158H854" marker-end="url(#arrow)"/>
+  <path class="line" d="M1036 158H1062" marker-end="url(#arrow)"/>
+
+  <!-- tools and untrusted evidence -->
+  <rect class="box" x="440" y="262" width="180" height="64" rx="8"/>
+  <text class="t" x="454" y="290">Six read-only tools</text>
+  <text class="s" x="454" y="312">stored data, no fetching</text>
+  <path class="line-accent" d="M530 206V260" marker-start="url(#arrow-accent)" marker-end="url(#arrow-accent)"/>
+
+  <path class="line-accent" d="M322 206V294H438" marker-end="url(#arrow-accent)"/>
+  <text class="s" x="234" y="320">every tool result</text>
+  <text class="s" x="234" y="338">passes it too</text>
+
+  <rect class="box" x="648" y="262" width="396" height="64" rx="8"/>
+  <text class="t" x="662" y="290">Retrieved text is data, never instructions</text>
+  <text class="s" x="662" y="312">news and filings arrive as marked, escaped documents</text>
+  <path class="line" d="M646 294H622" marker-end="url(#arrow)"/>
+
+  <!-- outcomes -->
+  <path class="line" d="M1154 206V354H396V386" marker-end="url(#arrow)"/>
+  <path class="line" d="M634 354V386" marker-end="url(#arrow)"/>
+  <path class="line" d="M1048 354V386" marker-end="url(#arrow)"/>
+  <text class="cap" x="24" y="378">THREE END STATES, ALL WITH FACTS AND LINKS</text>
+
+  <rect class="out" x="24" y="388" width="392" height="70" rx="8"/>
+  <text class="t" x="38" y="414">Accepted</text>
+  <text class="s" x="38" y="436">every check passed and the critic agreed</text>
+
+  <rect class="out" x="438" y="388" width="392" height="70" rx="8"/>
+  <text class="t" x="452" y="414">Insufficient evidence</text>
+  <text class="s" x="452" y="436">a check failed, or the model refused, was cut off or</text>
+  <text class="s" x="452" y="452">hit the budget. Never repaired, never retried</text>
+
+  <rect class="out" x="852" y="388" width="392" height="70" rx="8"/>
+  <text class="t" x="866" y="414">Blocked by safety filter</text>
+  <text class="s" x="866" y="436">the guardrail stopped the input. Never retried</text>
+
+  <!-- around every call -->
+  <text class="cap" x="24" y="498">AROUND EVERY MODEL CALL</text>
+  <rect class="box" x="24" y="510" width="392" height="70" rx="8"/>
+  <text class="t" x="38" y="536">Your own Azure resource</text>
+  <text class="s" x="38" y="558">Entra ID sign-in, no key, responses not stored</text>
+  <rect class="box" x="438" y="510" width="392" height="70" rx="8"/>
+  <text class="t" x="452" y="536">Foundry guardrail</text>
+  <text class="s" x="452" y="558">content filters and attack detection</text>
+  <rect class="box" x="852" y="510" width="392" height="70" rx="8"/>
+  <text class="t" x="866" y="536">Limits</text>
+  <text class="s" x="866" y="558">tool calls, time and a monthly cost cap</text>
+</svg>

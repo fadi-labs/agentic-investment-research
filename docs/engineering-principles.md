@@ -109,7 +109,7 @@ A phase is complete only when:
 - Relevant tests and evaluations exist and have been run, with results recorded.
 - Data provenance, errors, security, and cost implications have been addressed for the new capability.
 - Contracts and versioning are documented where components communicate.
-- Developer and operational documentation has been updated.
+- Developer and operational documentation has been updated with every slice and every pull request, not only at the end of the phase (`.claude/rules/docs-sync.md`).
 - Known limitations and deferred decisions are recorded.
 - The maintainer has approved and committed the work, and the phase completion note is available.
 

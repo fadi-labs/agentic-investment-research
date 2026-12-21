@@ -7,7 +7,7 @@ flowchart LR
   R[Rule triggers] --> T[Triage]
   T -->|selected items| RS[Research]
   RS --> C[Critic]
-  C -->|revise once| RS
+  C -->|revise, up to the limit| RS
   C -->|accepted or rejected| A[Portfolio assessor]
   A --> REP[Report]
 ```

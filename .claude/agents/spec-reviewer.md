@@ -30,6 +30,7 @@ First read `CLAUDE.md` and every file in `.claude/rules/`, unless they are alrea
 3. **Constitution and ADRs**: no violations, especially on financial arithmetic, privacy, layering and hard-coded values.
 4. **Scope**: nothing from the spec's non-goals or later phases.
 5. **Correctness**: bugs you can describe with a concrete input and wrong result.
+6. **Documents**: the guides, design docs, settings docs and diagrams that the slice makes wrong are updated (`.claude/rules/docs-sync.md`). Search for the old names, settings and statuses. A document that still says the opposite of the code is a major finding. Leave the final status, README and decision-log sweep to the maintainer's session.
 
 Run the checks listed in `CLAUDE.md` once, which are the fast set without `tests/integration`, and report the real output. Save the pytest output to a file outside the repository and read that instead of running again. For a review of fixes, run only the related tests. Do not run `tests/integration` as a whole; CI runs it on push. To prove a behaviour that an integration test covers, run that one file by path, and never the Docker tests (`test_stack.py`, `test_image.py`, `test_compose.py`) unless the changes under review touch the Dockerfile, Compose or packaging. Leave out style preferences that the linters do not enforce.
 

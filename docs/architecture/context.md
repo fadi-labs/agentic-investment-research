@@ -2,11 +2,11 @@
 
 ## Runtime
 
-Everything runs on the user's own host in Docker Compose except the models, which are Microsoft Foundry deployments on a resource in an EU region. By default, prompts may be processed outside the EU. See ADR-0002 and ADR-0017.
+Everything runs on the user's own host except the models, which are Microsoft Foundry deployments on a resource in an EU region. The app runs on the host and signs in to Foundry with `az login`; Docker Compose runs PostgreSQL, and an app image that has no Azure identity (ADR-0019). By default, prompts may be processed outside the EU. See ADR-0002, ADR-0017 and ADR-0019.
 
 ```mermaid
 flowchart LR
-  subgraph Local["User host, self-hosted (Docker Compose)"]
+  subgraph Local["User host, self-hosted (PostgreSQL in Docker Compose)"]
     CLI[CLI] --> APP[Application use cases]
     CLI --> ORCH[Orchestration: research workflow]
     APP --> DOM[Domain: portfolio, policy, recommendations]
@@ -37,7 +37,7 @@ The user starts every run; nothing runs in the background (ADR-0018). Steps 1 to
 3. **Validate freshness**: mark stale data and gaps; stale instruments cannot get "Consider buying".
 4. **Detect** (rules): price moves on every trading day since the last run, drops from basis, new filings/announcements, policy breaches.
 5. **Triage agent**: pick up to N items worth research.
-6. **Research agent** per item, then **critic agent** (at most one send-back).
+6. **Research agent** per item, then **critic agent** (at most `policy.max_critic_rounds` send-backs, one by default).
 7. **Portfolio assessor** per item, using deterministic policy tools.
 8. **Report**: update paper log and track record; write the full report; print a summary in the terminal.
 

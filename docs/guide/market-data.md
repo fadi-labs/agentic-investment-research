@@ -50,7 +50,7 @@ The indicators are those in `technicals.indicators`: SMA, EMA, MACD, RSI, ATR, d
 | `no_benchmark` | Relative strength needs a benchmark, and none is chosen for the instrument's exchange | Set it under that exchange's code in `markets.benchmark_per_market` ([how](watchlist-and-benchmarks.md)) |
 | `benchmark_history` | The benchmark has too little history, or none because its exchange has no price provider | Wait for the backfill, or choose a benchmark on a routed market |
 
-Only splits are adjusted for, not dividends. Once a history is stored, keeping it current costs no request beyond the daily price, unless the provider's answer shows a new split; then the split list is fetched again. The indicator values themselves are not shown yet: the research agents use them from Phase 3.
+Only splits are adjusted for, not dividends. Once a history is stored, keeping it current costs no request beyond the daily price, unless the provider's answer shows a new split; then the split list is fetched again. `status` does not show the indicator values themselves: the research tools read them.
 
 ## Market structure
 
@@ -81,13 +81,16 @@ These are descriptions of past prices, not predictions or advice.
 
 The market data is for personal use only: the person who runs the app, with their own API keys, views it on their own console or screen. Do not share, publish or show to others the prices, rates or anything derived from them, such as charts, reports or screenshots. Do not share your keys, and do not run the app for an employer or a business. Each provider's terms, as read on 2026-12-11, are summarised in [docs/brd/05-data-sources.md](../brd/05-data-sources.md#terms-and-coverage-check-2026-12-11):
 
-- **Twelve Data** (free Basic plan): internal non-display use only. Twelve Data says that displaying its data, even privately on your own screen, needs at least its paid Grow plan. No redistribution and no commercial use. For that reason the US markets go to EODHD by default.
+- **Massive** (free plan): terms read 2026-12-19 for private storage and display on your own screen. This is why the US markets go to Massive by default.
+- **Twelve Data** (free Basic plan): internal non-display use only. Twelve Data says that displaying its data, even privately on your own screen, needs at least its paid Grow plan. No redistribution and no commercial use. For that reason no market is routed to it by default.
 - **EODHD** (personal plan): store and analyse the data, and view it on your own devices; no redistribution, no publishing and no business use.
 - **Frankfurter**: ECB reference rates; free to use. Cite the ECB as the source if you ever reproduce them.
 
 ## How many instruments fit the free plans
 
-EODHD's free plan allows 20 requests a day. They are spent only on instruments whose market is routed to EODHD (by default the US exchanges and Copenhagen):
+**US exchanges.** Massive's free plan allows 5 requests a minute. A run waits out the minute window, up to `providers.prices.max_wait_seconds`, so a long watchlist makes `import` take a few minutes; what is not fetched in that time is fetched by the next import. Each instrument costs one price request (with about 2 years of history) and one split list.
+
+**Copenhagen.** EODHD's free plan allows 20 requests a day. They are spent only on instruments whose market is routed to EODHD (by default Copenhagen only; route the US there too and they share the 20):
 
 - one price a day for each such holding, benchmark and watchlist name, which also brings its price history;
 - one symbol search per instrument, the first time it is seen;
@@ -95,4 +98,4 @@ EODHD's free plan allows 20 requests a day. They are spent only on instruments w
 
 Holdings on other markets, such as Xetra, use the price in your broker's export and cost nothing. FX rates come from Frankfurter and cost nothing.
 
-The first days cost more: each new instrument also needs its symbol search and its split list, and those wait until every due price is fetched. 40 Copenhagen names take about 4 days to get a complete history. After that, with 5 such holdings and 3 benchmarks, about 12 watchlist names get a fresh close every day. The watchlist is for names you follow but do not hold; a holding on it too costs nothing extra. Above that, holdings go first, then benchmarks, then the watchlist names with the oldest price, so the rest rotate over the following days and show as `stale` in between. For more room, take a paid EODHD plan, or route the US to a paid Twelve Data plan (see [Data usage](#data-usage)).
+The first days cost more: each new instrument also needs its symbol search and its split list, and those wait until every due price is fetched. 40 Copenhagen names take about 4 days to get a complete history. After that, with 5 such holdings and 3 benchmarks, about 12 watchlist names get a fresh close every day. The watchlist is for names you follow but do not hold; a holding on it too costs nothing extra. Above that, holdings go first, then benchmarks, then the watchlist names with the oldest price, so the rest rotate over the following days and show as `stale` in between. For more room, take a paid EODHD plan: it covers the US too, so you can route every market to it and Massive becomes optional. A paid Massive plan raises the US limit, and a paid Twelve Data plan can be routed too (see [Data usage](#data-usage)). In each case, raise the provider's `rate_limit` in `config/local/providers.yaml`.

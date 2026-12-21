@@ -38,6 +38,10 @@ Pure configuration and documentation need no test; run the verification the task
 - Never commit, push or switch branches.
 - Tests use synthetic data and recorded responses, never live providers or models.
 
+## Documents
+
+Before you finish, update the guides, design docs, settings docs and diagrams that your tasks make wrong, following `.claude/rules/docs-sync.md`. Leave `spec.md`, `plan.md`, ADRs and the root README's wording about status alone; list what you think they need in your report.
+
 ## Finish
 
 Run the checks listed in `CLAUDE.md` once, which are the fast set without `tests/integration`. Save the output to a file outside the repository and read that instead of running again. If it fails, fix the problem, rerun only the failing tests until they pass, then run the fast set once more. Do not run integration tests here: CI runs them on push. Then report:
@@ -45,4 +49,5 @@ Run the checks listed in `CLAUDE.md` once, which are the fast set without `tests
 - tasks done and not done
 - for each task: its tests and their result, plus the failure seen first where it was test-first
 - check results, including anything that could not run
+- documents you updated, and documents you could not update
 - assumptions, deviations from the plan, and blockers

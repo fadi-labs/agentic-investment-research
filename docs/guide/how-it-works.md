@@ -1,6 +1,6 @@
 # How it works
 
-This page describes what works today: broker imports, instrument resolution, market data and history, positions, cost basis, valuation, and deterministic policy checks with purchase simulation (Phase 2, slices 1 to 9). AI research comes later; see the [roadmap](../roadmap.md).
+This page describes what you run today: broker imports, instrument resolution, market data and history, positions, cost basis, valuation, and deterministic policy checks with purchase simulation (Phase 2, slices 1 to 9). The research agents are built but no command runs them yet; their design is in [Agents](../architecture/agents.md) and the [roadmap](../roadmap.md).
 
 Nothing runs in the background. Data is fetched only when you run `import`, and `status` only reads what is stored.
 
@@ -10,11 +10,12 @@ Nothing runs in the background. Data is fetched only when you run `import`, and 
 | --- | --- | --- |
 | Holdings and transactions | Your broker's export files | You download them and save them in `data/imports/`; `import` reads them |
 | Instrument details (ISIN, exchange, currency, type) | The exports, plus your entries in `instrument_overrides` | `import` and `status` link each row to an instrument |
-| End-of-day prices and price history, US exchanges and Copenhagen | EODHD | `import` fetches the latest close; the same request brings up to 260 sessions of history |
-| Splits | EODHD split list | Fetched once per instrument, and again only after a split |
+| End-of-day prices and price history, US exchanges | Massive | `import` fetches the latest close; the same request brings about 2 years of history |
+| End-of-day prices and price history, Copenhagen | EODHD | `import` fetches the latest close; the same request brings up to 260 sessions of history |
+| Splits | The provider's split list | Fetched once per instrument, and again only after a split |
 | Prices on other markets, such as Xetra | The price in your last holdings export | Read with the export; no request, and no history |
 | FX rates | Frankfurter (ECB reference rates) | `import` fetches one daily rate per currency in `portfolio.currencies` |
-| Provider symbols | EODHD symbol search, from the ISIN | Searched once per instrument and stored |
+| Provider symbols | Massive lookup by CUSIP (from a US ISIN), EODHD symbol search from the ISIN | Searched once per instrument and stored |
 
 Which providers price which market, and in which order, is the setting `providers.prices.routing`: a list per market, where a later provider is the fallback of an earlier one. The research behind the choices is in [data sources](../brd/05-data-sources.md).
 
@@ -43,7 +44,8 @@ not place an order.
 
 | Limit | What it means for you |
 | --- | --- |
-| **EODHD free plan: 20 requests a day** | Shared by every instrument on the US exchanges and Copenhagen: one request per instrument per day, plus one symbol search the first time an instrument is seen. With 5 such holdings and 3 benchmarks, about 12 watchlist names get a fresh close each day |
+| **Massive free plan: 5 requests a minute** | Prices the US exchanges. A run waits for the next minute window, up to `providers.prices.max_wait_seconds` (300); what is left is fetched by the next import |
+| **EODHD free plan: 20 requests a day** | Prices Copenhagen: one request per instrument per day, plus one symbol search the first time an instrument is seen. With 5 holdings and 3 benchmarks, about 12 watchlist names get a fresh close each day |
 | **One year of history on EODHD** | The free plan gives about 249 sessions, below the default 260. Such histories show as `limited` and grow by one session a day. Until then, an indicator that needs more sessions than are stored is `unavailable (insufficient_history)` |
 | **No history outside the routed markets** | Instruments priced from the broker export, such as on Xetra, have no history, so no indicators |
 | **End-of-day only** | Prices are the close of the last finished session. An unfinished day is never used |
@@ -79,7 +81,7 @@ A market data failure never changes the exit code of `import`.
 
 - **Export from your broker** after your holdings change: a buy, a sell, or anything else that changes a quantity, such as a split or a transfer. Save the files in `data/imports/`. Between exports, prices are fetched by the app, so there is nothing to export ([When to export again](importing.md#when-to-export-again)).
 - **Give a date** for a Nordnet holdings export, which has none: answer the question, or pass `--as-of 2026-12-08` or `--yes`.
-- **Once:** add your account to `config/local/portfolio.yaml`, create the account hash key, and get an EODHD API key.
+- **Once:** add your account to `config/local/portfolio.yaml`, create the account hash key, and get a Massive API key (US) and an EODHD API key (Copenhagen).
 - **Fix what `status` reports:** copy its suggested entries into `config/local/instrument_overrides.yaml` and fill in the ISIN, exchange or symbol.
 - **Choose** your benchmarks (`markets.benchmark_per_market`), one for each exchange you hold or watch something on, and your watchlist (`watchlist.instruments`): [Watchlist and benchmarks](watchlist-and-benchmarks.md).
 - **For another broker,** write a mapping file once ([Broker mappings](importing.md#broker-mappings)) and use it instead of Nordnet.

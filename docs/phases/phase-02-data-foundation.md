@@ -1,6 +1,6 @@
 # Phase 2: Data foundation
 
-Source: the Phase 2 brief in [roadmap.md](../roadmap.md). Depends on Phase 1, which is not complete yet: slice 7 (replay clients and frozen clock) is in progress. Slices 1 to 3 below do not need it. Slice 4 needs it merged first, because its contract tests run on recorded provider responses and the network guard.
+Source: the Phase 2 brief in [roadmap.md](../roadmap.md). Depends on Phase 1, completed 2026-12-18. Its slice 7 (replay clients and frozen clock) is merged, and slice 4's contract tests use it for recorded provider responses and the network guard.
 
 ## Goal
 

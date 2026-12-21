@@ -4,7 +4,7 @@ Status, commands, limits, configuration, data sources, paid providers and securi
 
 ## Status
 
-The project is built in phases ([roadmap](../roadmap.md)). The foundation and most of the data layer work today. The AI research does not exist yet.
+The project is built in phases ([roadmap](../roadmap.md)). The foundation and the data layer work today. The research and critic agents are built and tested on recorded responses, but no command runs them yet.
 
 | Area | Status |
 | --- | --- |
@@ -12,7 +12,9 @@ The project is built in phases ([roadmap](../roadmap.md)). The foundation and mo
 | Broker import, instruments, end-of-day prices and FX rates, price history and technical indicators (Phase 2, slices 1 to 5) | Works |
 | Cost basis, reconciliation, valuation, exposure and concentration (Phase 2, slices 6 and 7) | Works |
 | Policy checks and purchase simulation (Phase 2, slice 9) | Works |
-| AI research, portfolio-aware assessment, `run` workflow, reports, track record (Phases 3 to 5) | Planned |
+| Foundry setup as code, model client with cost records, SEC, announcement and news adapters, research tools and allowlist, research agent, critic loop and research workflow, price provider fallback (Phase 3, slices 1 to 7 and 11) | Built; reached by tests, not by a command |
+| Recorded-response and live evaluations (Phase 3, slices 8 and 9) | Planned |
+| Portfolio-aware assessment, `run` workflow, reports, track record (Phases 4 and 5) | Planned |
 
 Instrument exposure, top-N concentration, effective holdings, and single-stock/ETF
 position caps count listings with the same non-null ISIN as one economic holding.
@@ -44,8 +46,9 @@ Run each one as `uv run agentic-investment-research <command>`. `run`, `allocate
 
 **Free data plans**
 
-- EODHD's free plan allows 20 requests a day across all US and Copenhagen instruments. That is enough for about 20 instruments a day; beyond that, watchlist names take turns and show as stale in between.
-- Its price history goes back one year (about 249 sessions), below the default window of 260. Such histories show as `limited`, and an indicator that needs more sessions stays `unavailable` until the history grows. A new instrument takes one extra request for its split list, so a large watchlist needs a few days to fill.
+- Massive's free plan, which prices the US markets by default, allows 5 requests a minute and about 2 years of history. A run waits for the next minute window, up to `providers.prices.max_wait_seconds`; what is left is fetched by the next import.
+- EODHD's free plan, which prices Copenhagen by default, allows 20 requests a day. That is enough for about 20 Copenhagen instruments a day; beyond that, watchlist names take turns and show as stale in between.
+- EODHD's price history goes back one year (about 249 sessions), below the default window of 260. Such histories show as `limited`, and an indicator that needs more sessions stays `unavailable` until the history grows. A new instrument takes one extra request for its split list, so a large watchlist needs a few days to fill.
 - The data is for your personal use only: no sharing, publishing or business use.
 
 **Broker exports**
@@ -59,9 +62,9 @@ Run each one as `uv run agentic-investment-research <command>`. `run`, `allocate
 
 - Purchase simulation is a read-only policy capability, not a CLI command or trade order. It does not simulate sales, check affordability, or estimate fees and taxes.
 - No time-weighted returns or risk measures yet (Phase 4).
-- The indicators are computed and stored, but not shown yet: the research agents use them from Phase 3.
-- No AI research, news, filings or recommendations yet (Phases 3 to 5).
-- Models will run only through Azure AI Foundry at first ([Paid providers and other models](#paid-providers-and-other-models)).
+- The indicators are computed and stored, but `status` does not show them: the research tools read them.
+- The research and critic agents exist, but no command runs them. `import` does not fetch filings, announcements or news yet, and there are no recommendations (Phases 4 and 5).
+- Models run only through Azure AI Foundry ([Paid providers and other models](#paid-providers-and-other-models)).
 
 **By design**
 
@@ -88,19 +91,21 @@ API keys and passwords go only in `.env`. Any mistake stops every command with a
 | `instrument_overrides` | Your fixes for instruments the exports leave incomplete: ISIN, exchange, type, provider symbols | none | Yes |
 | `markets` | Research markets, trading calendars, time zone, benchmark per exchange ([how](watchlist-and-benchmarks.md)) | Copenhagen and the US exchanges; no benchmarks | Yes |
 | `watchlist` | Instruments you follow but do not hold | empty, at most 40 | Yes |
-| `providers` | Price provider per market, FX provider, rate limits, timeouts, cache lifetimes | EODHD for the US and Copenhagen; Frankfurter for FX | Yes |
+| `providers` | Provider list per market, FX provider, rate limits, timeouts, cache lifetimes | Massive for the US, EODHD for Copenhagen; Frankfurter for FX | Yes |
 | `policy` | Position caps, opportunity sleeve cap, review basis/threshold, limit scope and data freshness | 7% per stock; no broad ETF cap; 15% narrow ETF and opportunity sleeve; data at most 1 trading day old | Yes |
 | `database` | PostgreSQL address, database name per profile, timeouts | `127.0.0.1:5432` | Yes |
 | `logging` | Log level, allowed log fields, tracing | `INFO`; tracing off | Yes |
 | `retention` | How long imported files, reports and backups are kept | Imported files and reports 365 days; backups 14 | Imported files |
 | `technicals` | Price history length and technical indicators | 260 trading days; SMA, EMA, MACD, RSI, ATR | History and indicators; triggers planned |
 | `analytics` | Cost-basis method, risk window, return periods | average cost; 252 days | Cost basis, reconciliation and concentration; risk and returns planned |
-| `rules` | Events that make a holding worth a look | 5% daily move | Planned |
-| `models` | Azure AI Foundry models per agent, limits, sign-in | `gpt-5-mini` for research | `health` only |
-| `privacy` | Which relative position data models may see (can only be narrowed) | all allowed fields | Planned |
-| `guardrails` | Content filters and prompt-attack protection | medium severity; attacks blocked | Planned |
-| `evaluation` | Quality checks of the AI output | groundedness, relevance, coherence | Planned |
-| `budget` | Monthly cost caps for models and data | 50 DKK each | Planned |
+| `rules` | Events that make a holding worth a look, and the filing types fetched | 5% daily move; 8-K, 10-Q, 10-K | Filing types; event triggers planned |
+| `evidence` | Limits for fetched filings, announcements and news, and which feed adapters may send requests | 200,000 characters per filing; announcement and news adapters off | Yes |
+| `research_tools` | Size limits of the six research tools | 120 price bars, 10 documents | Yes |
+| `models` | Azure AI Foundry models per agent, limits, sign-in, prices | `gpt-5-mini` for research | Model client, research and critic, `health`, Foundry setup |
+| `privacy` | Which relative position data models may see (can only be narrowed) | all allowed fields | Yes, in the allowlist |
+| `guardrails` | Content filters and prompt-attack protection | medium severity; attacks blocked | Foundry setup and model client |
+| `evaluation` | Quality checks of the AI output | groundedness, relevance, coherence | Foundry setup (judge model); evaluations planned |
+| `budget` | Monthly cost caps for models and data | 50 DKK each | Model cap and alert; data cap planned |
 | `track_record` | How past recommendations are scored | 5, 20 and 60 trading days | Planned |
 | `reports` | Report folder and formats | `data/reports`; Markdown and HTML | Planned |
 
@@ -116,9 +121,10 @@ API keys and passwords go only in `.env`. Any mistake stops every command with a
 | [EODHD](https://eodhd.com/) | End-of-day prices and price history for Copenhagen (and the US markets if you route them to it), split lists, symbol search | Yes | 20 requests a day, 1 year of history | Works |
 | [Frankfurter](https://frankfurter.dev/) | Daily ECB FX rates | No | No published quota | Works |
 | [Twelve Data](https://twelvedata.com/) | End-of-day prices for a market you route to it | Yes | Free plan forbids display, so nothing is routed to it by default | Optional |
-| SEC EDGAR | US filings | No | Polite request rate | Planned |
-| Nasdaq Nordic RSS | Copenhagen company announcements | No | — | Planned |
-| [Finnhub](https://finnhub.io/) | Company news | Yes | To verify | Planned |
+| SEC EDGAR | US filings and reported fundamentals | A contact address (`AIR_PROVIDERS__SEC_EDGAR_CONTACT`) | 5 requests a second | Adapter built; no command fetches it yet |
+| Nasdaq Nordic RSS | Copenhagen exchange announcements | No | 1 request a minute | Adapter built, off until listed in `evidence.enabled_providers` |
+| [Finnhub](https://finnhub.io/) | Company news, US companies only on the free plan | Yes | 30 requests a minute; about 250 newest items | Adapter built, off until listed in `evidence.enabled_providers` |
+| Danish annual reports | Reported figures for Copenhagen companies | | | Planned, optional (Phase 3, slice 10) |
 
 Market data is for your personal use only: don't share, publish or show others the prices or anything derived from them. [Market data](market-data.md) has each provider's terms, how many instruments fit the free plans, and how to fix symbols. The research behind the choices is in [data sources](../brd/05-data-sources.md).
 
@@ -130,7 +136,8 @@ The defaults are chosen to cost little or nothing: free data plans, and models i
 
 | You want | What it takes |
 | --- | --- |
-| A paid EODHD plan | Your key as today, and a higher `providers.eodhd.rate_limit` in `config/local/providers.yaml` |
+| A paid EODHD plan | Your key as today, and a higher `providers.eodhd.rate_limit` in `config/local/providers.yaml`. It covers the US too: route the US markets to `eodhd` in `providers.prices.routing`, and Massive becomes optional |
+| A paid Massive plan | Your key as today, and a higher `providers.massive.rate_limit` in `config/local/providers.yaml` |
 | A paid Twelve Data plan | Its key in `.env`, and the market routed to `twelvedata` in `providers.prices.routing`. Its adapter exists already |
 | Another provider | A new adapter in the code first, then the same routing setting |
 
@@ -141,7 +148,7 @@ The defaults are chosen to cost little or nothing: free data plans, and models i
 - **Local only.** The app, the database and your data stay on your machine. The database accepts connections only from it.
 - **No account numbers.** They are replaced by a keyed hash the moment an export is read, and are never stored, logged or shown.
 - **Logs are safe to share.** They hold no amounts, holdings, account numbers or error messages.
-- **Models see percentages, not money.** Once the AI part exists, a model will see your weights and gains in %, never quantities, values or account details.
+- **Models see percentages, not money.** A model sees your weights and gains in %, never quantities, values or account details.
 - **Secrets only in `.env`.** Commands never print one, and `config show` masks them.
 - **No real data in git.** `data/`, `config/local/` and `.env` are git-ignored, and a git hook and CI refuse any file that looks like a real broker export.
 
