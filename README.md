@@ -131,7 +131,11 @@ Then check the set-up with `uv run agentic-investment-research health`. [Getting
 2. **Save** both files in `data/imports/`.
 3. **Import** them: `uv run agentic-investment-research import`. It also fetches prices and FX rates.
 4. **Read `status`**: `uv run agentic-investment-research status`. It lists what needs your attention, such as instruments it could not identify, with an entry to copy for each.
-5. **Fix what it reports.** Copy the entries into `config/local/instrument_overrides.yaml` and fill in the blanks, following [Investment settings](docs/guide/investment-settings.md) and [Fixing unresolved instruments](docs/guide/importing.md#fixing-unresolved-instruments). You can also ask your AI assistant to do the editing. Give it only the entries `status` printed. Never give it amounts, quantities, account numbers or the `status --report` file, because those hold your real holdings.
+5. **Fix what it reports.** Copy the entries into `config/local/instrument_overrides.yaml` and fill in the blanks, following [Investment settings](docs/guide/investment-settings.md) and [Fixing unresolved instruments](docs/guide/importing.md#fixing-unresolved-instruments).
+
+   > [!NOTE]
+   > You can also ask your AI assistant to do the editing. Give it only the entries `status` printed. Never give it amounts, quantities, account numbers or the `status --report` file, because those hold your real holdings.
+
 6. **Run `import` again**, and repeat until nothing needs attention.
 
 Export again only when your holdings change. Prices are fetched on every `import`.
