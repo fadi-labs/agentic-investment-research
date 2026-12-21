@@ -53,7 +53,7 @@ Every provider is a setting behind an adapter, and the free plans are enough to 
 - **Free plans together.** Massive waits out its per-minute limit during a run, up to five minutes. EODHD's 20 daily calls cover roughly 5 Copenhagen holdings, 3 benchmarks and 12 watchlist names a day, and the rest take turns.
 - **Twelve Data** is an optional adapter for a paid plan. Its free plan forbids displaying the data, so nothing is routed to it.
 - **Personal use only.** Provider terms allow you to view the data yourself, not to share or publish it.
-- **Announcements and news are off by default.** The terms of Nasdaq Nordic and Finnhub are not recorded yet, so neither sends a request until you list it in `evidence.enabled_providers`.
+- **Announcements and news are off by default.** The terms of Nasdaq Nordic and Finnhub are only conditionally clear (storing and sending text to a model are not confirmed), so neither sends a request until you list it in `evidence.enabled_providers`. See [data sources](docs/brd/05-data-sources.md#nasdaq-nordic-and-finnhub-terms-assessment-2026-12-21).
 
 [Market data](docs/guide/market-data.md) has the details, and [data sources](docs/brd/05-data-sources.md) the research behind the choices.
 

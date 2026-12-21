@@ -11,8 +11,8 @@ Researched 2026-12-04. **No provider is production-ready until its terms of use 
 | Instruments listed outside the research markets (for example UCITS ETFs on Xetra) | Last price from the broker holdings export | EODHD | Only as fresh as the user's last export | Format inspected |
 | FX (DKK, EUR, USD) | [Frankfurter](https://frankfurter.dev/) (ECB and other central banks) | ECB data portal directly | No key, no published quota (abuse protection), no SLA; commercial use allowed | Terms read 2026-12-11 |
 | US filings and fundamentals | SEC EDGAR submissions and XBRL company facts APIs | None needed | Requires a descriptive User-Agent and polite request rate. Published limit 10 requests per second; the app uses 5 | Terms read 2026-12-19 (policy last updated 2026-11-20); live check 2026-12-19 (see below) |
-| Copenhagen company announcements | [Nasdaq Europe RSS feeds](https://subscribe.news.eu.nasdaq.com/rss) (Nordic news releases) | Company IR pages / GlobeNewswire per-company RSS | Exchange notices for Copenhagen, Stockholm, Helsinki and Iceland (`mainMarketNotices`, `firstNorthNotices`), not the issuers' own disclosures: suspensions, lifts, name changes, listings. No ISIN, ticker or issuer field, so the adapter matches the exact company name in the title (spec 025, research R1); expect a low yield. Poll no more often than every 30 seconds; about 20 items per feed (live check 2026-12-19: main market about a day, First North one batch within seconds). Terms not yet recorded by the maintainer | Live check 2026-12-19 (see below) |
-| Company news (US) | [Finnhub](https://finnhub.io/pricing) free company news | Google News RSS per company | The free plan serves US companies only (a Copenhagen listing answered 403, reported as `plan_not_covered`); the adapter takes the key as a query parameter (never stored or logged). One answer holds at most about 250 items, so its history depth is not known. Terms and rate not yet recorded by the maintainer | Live check 2026-12-19 (see below) |
+| Copenhagen company announcements | [Nasdaq Europe RSS feeds](https://subscribe.news.eu.nasdaq.com/rss) (Nordic news releases) | Company IR pages / GlobeNewswire per-company RSS | Exchange notices for Copenhagen, Stockholm, Helsinki and Iceland (`mainMarketNotices`, `firstNorthNotices`), not the issuers' own disclosures: suspensions, lifts, name changes, listings. No ISIN, ticker or issuer field, so the adapter matches the exact company name in the title (spec 025, research R1); expect a low yield. Poll no more often than every 30 seconds; about 20 items per feed (live check 2026-12-19: main market about a day, First North one batch within seconds). Terms conditional (assessment 2026-12-21), adapter off | Live check 2026-12-19 (see below) |
+| Company news (US) | [Finnhub](https://finnhub.io/pricing) free company news | Google News RSS per company | The free plan serves US companies only (a Copenhagen listing answered 403, reported as `plan_not_covered`); the adapter takes the key as a query parameter (never stored or logged). One answer holds at most about 250 items, so its history depth is not known. Terms conditional (assessment 2026-12-21), adapter off | Live check 2026-12-19 (see below) |
 | Danish fundamentals | None free and reliable found | Annual reports (extension E2, RAG) | Gap | Open gap |
 
 ## Terms and coverage check (2026-12-11)
@@ -78,9 +78,44 @@ Live check (`scripts/smoke_providers.py --live`, one fixed public company, not f
 
 The live run also covered the two items `research.md` marked **[confirm]** on `www.sec.gov` (the company list and the main document address): the match and the document read worked, so the recordings' shapes held.
 
+## Nasdaq Nordic and Finnhub: terms assessment (2026-12-21)
+
+Both providers are **`CONDITIONAL`**. This is an engineering record of the public documents the maintainer reviewed on 2026-12-21, not a legal opinion and not a permission from either provider. Both adapters are off in the checked-in default (`evidence.enabled_providers` is empty). The maintainer has enabled them locally for personal use, as the decision below records, while the open points are put to the providers. The requests to send are in [provider-licensing-requests.md](provider-licensing-requests.md).
+
+Intended use: a private, single-user research app that stores the data locally, shows it only to the person running it, computes derived figures, and may send selected text to an external model (Microsoft Foundry) for inference only, with no training and no redistribution.
+
+| Activity | Finnhub ([terms](https://finnhub.io/terms-of-service)) | Nasdaq Nordic ([European Data Policies, v2.0, September 2026](https://www.nasdaq.com/docs/data/Nasdaq_European_Data_Policies_September_2026)) |
+| --- | --- | --- |
+| Personal, single-user use | Generally consistent, subject to eligibility and plan | Potentially applicable if the individual meets the policy's criteria |
+| Private display | Not conclusively established | Depends on the product and its display rights |
+| Local storage and caching | Not conclusively established | Unknown |
+| Historical retention | Data must be deleted when the subscription to it ends | Needs product- and agreement-specific clarification |
+| Derived figures and signals | Redistribution and third-party sharing limits need careful reading | Classification depends on the purpose of the processing; do not assume every output is exempt |
+| Sending text to an external model | Not clarified; written confirmation needed | Not clarified; written confirmation needed |
+
+Further points:
+
+- **Nasdaq scope.** The adapter reads the public RSS feed of exchange news releases. The policy above describes Nasdaq's market-data products. Whether it covers the news-release feed at all is one of the questions asked.
+- **Portfolio updates.** The policy describes an exclusion from non-display use for updating a portfolio solely to enable display. That helps with display only, not with model inference.
+- **What follows.** Do not send either provider's raw or derived data to a model until that use is confirmed. Do not assume storage or retention is allowed because the API returns the data. Tests use synthetic fixtures. A per-activity licensing gate is a separate slice, not yet specified.
+- **Maintainer's decision (2026-12-21).** The maintainer accepts the open points as a personal risk for private, single-user use and has listed both adapters in their own git-ignored `config/local/evidence.yaml`. The checked-in default stays empty, so a fresh clone sends nothing. Conditions: the data is never shared, published or committed (fixtures and the golden set use made-up text), stored items are deleted if a Finnhub subscription ends or either provider objects, the model only receives the size-limited document text of `research_tools.max_document_chars`, and the questions in [provider-licensing-requests.md](provider-licensing-requests.md) are still sent. A "no" from either provider ends the use.
+- **Review trigger.** A change of provider, plan, user count, commercial use, retention, model provider or data transmission means a new assessment. Save each written answer here with its date, the agreement version and the plan.
+
+Approval checklist, for each provider and activity (none is done):
+
+- [ ] User category and personal-use eligibility confirmed
+- [ ] Exact data product and plan identified
+- [ ] Private display rights confirmed
+- [ ] Local storage and caching rights confirmed
+- [ ] Historical retention and deletion rules documented
+- [ ] Derived outputs classified
+- [ ] Sending text to an external model confirmed
+- [ ] Any fees, attribution or extra agreements recorded
+- [ ] Evidence and review date saved in this repository
+
 ## Announcements and news live check (2026-12-19)
 
-`scripts/smoke_providers.py --live` ran once on fixed public listings, not taken from any holding or watchlist. The providers' terms are not recorded here: the maintainer has not yet recorded having read them.
+`scripts/smoke_providers.py --live` ran once on fixed public listings, not taken from any holding or watchlist. The terms are assessed in the section above, and both providers are conditional.
 
 #### nasdaq_nordic_rss (2026-12-19)
 
