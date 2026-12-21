@@ -22,7 +22,7 @@ Extensions are independent of each other unless stated. Suggested order: E7 and 
 | Ext | Delivers | Why | Cost impact |
 | --- | --- | --- | --- |
 | E1 | Parallel specialist agents (fundamentals, technicals, news, ETF analysis) under an orchestrator, with synthesis, prompt caching and response caching | Deepest research per item | Higher model use, partly offset by caching |
-| E2 | Knowledge base: RAG over annual reports and ETF documents with pgvector, hybrid and semantic search, long-term research memory per instrument | Fills the Danish fundamentals gap; "what changed since we last looked" | Small (embeddings) |
+| E2 | Knowledge base: RAG over annual reports and ETF documents with pgvector, hybrid and semantic search, long-term research memory per instrument | Full-text research and "what changed since we last looked"; extends beyond structured Danish figures if Phase 3 slice 10 is taken | Small (embeddings) |
 | E3 | Conversational interface with handoff, short- and long-term memory, context compaction, semantic caching, human override and feedback | Interactive research; read-only | Moderate, per conversation |
 | E4 | Interoperability: MCP server for the read-only research tools, MCP client for external knowledge sources, A2A endpoint | Other agents and tools can use the research safely | Low when self-hosted |
 | E7 | Safety and quality hardening: AI Red Teaming Agent, tool-call and tool-response guardrails (input and output guardrails are already in the core release), Foundry safety evaluators, custom domain guardrails, synthetic test data | Catches unsafe or misleading output before release | Tokens per red-team and review run |

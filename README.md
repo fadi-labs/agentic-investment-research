@@ -78,7 +78,7 @@ Every provider is a setting behind an adapter, and the free plans are enough to 
 | [SEC EDGAR](https://www.sec.gov/) | US filings and fundamentals | Contact address | 5 requests a second |
 | [Nasdaq Nordic RSS](https://subscribe.news.eu.nasdaq.com/rss) | Copenhagen exchange notices, a low yield | – | 1 request a minute |
 | [Finnhub](https://finnhub.io/) | US company news | 🔑 | 30 calls a minute, about 250 newest items |
-| Danish annual reports | Source not chosen | – | Planned and optional |
+| Danish annual reports | Candidate: Danish Business Authority; terms check pending | – | Planned and optional |
 
 **Good to know**
 

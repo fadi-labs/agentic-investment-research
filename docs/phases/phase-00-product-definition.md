@@ -35,5 +35,5 @@
 ## Key risks still live
 
 - Free-tier data limits (EODHD 20 calls/day) may force an early paid upgrade.
-- No free Danish fundamentals source.
+- No Danish fundamentals source approved for private storage and use; the Business Authority distribution terms remain to be checked.
 - Short-term opportunity ideas are the weakest area for LLMs; kept paper-only.
