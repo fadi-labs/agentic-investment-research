@@ -19,6 +19,7 @@ from agentic_investment_research.application.log_fields import (
     Command,
     Event,
     Outcome,
+    deployment_names,
     error_type,
     safe_fields,
 )
@@ -64,14 +65,17 @@ def silence() -> None:
 
 
 def start_logging(
-    settings: LoggingSettings, run_id: str, first: logging.LogRecord | None = None
+    settings: LoggingSettings,
+    run_id: str,
+    first: logging.LogRecord | None = None,
+    models: Collection[str] = (),
 ) -> None:
     """Send every log call in the process to standard error, as JSON lines.
 
     The first record is written whatever the level.
     """
     handler = _Handler(settings.level)
-    handler.setFormatter(_Formatter(settings.allowed_fields, run_id))
+    handler.setFormatter(_Formatter(settings.allowed_fields, run_id, models))
     if first:
         # Before other threads can use the handler
         handler.emit(first)
@@ -98,7 +102,12 @@ class CommandLog:
                 "settings_version": SETTINGS_VERSION,
             },
         )
-        start_logging(loaded.settings.logging, run_id, started)
+        start_logging(
+            loaded.settings.logging,
+            run_id,
+            started,
+            deployment_names(loaded.settings),
+        )
         self._logger = logger
         self._command = command
         self._duration_ms = 0
@@ -195,10 +204,16 @@ class _Handler(logging.Handler):
 class _Formatter(logging.Formatter):
     """Holds the ids itself, so that lines from other threads get them too."""
 
-    def __init__(self, allowed: Collection[LogFieldName], run_id: str) -> None:
+    def __init__(
+        self,
+        allowed: Collection[LogFieldName],
+        run_id: str,
+        models: Collection[str] = (),
+    ) -> None:
         super().__init__()
         self._allowed = allowed
         self._run_id = run_id
+        self._models = models
 
     def format(self, record: logging.LogRecord) -> str:
         # Only app code can supply fields
@@ -209,7 +224,7 @@ class _Formatter(logging.Formatter):
         )
         created = datetime.fromtimestamp(record.created, UTC)
         fields: dict[LogFieldName, str | int | None] = {
-            **safe_fields(supplied, self._allowed),
+            **safe_fields(supplied, self._allowed, self._models),
             "timestamp": created.isoformat(timespec="microseconds"),
             "level": _LEVELS.get(record.levelno),
             "logger": _logger_name(record.name),

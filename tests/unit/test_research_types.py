@@ -105,6 +105,9 @@ def test_the_reasons_are_the_listed_codes_once() -> None:
         "stale_or_missing_stated",
         "invalid_trigger",
         "check_failed",
+        "critic_rejected",
+        "critique_invalid",
+        "workflow_failed",
     ]
 
 

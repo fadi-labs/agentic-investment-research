@@ -186,7 +186,8 @@ def test_the_settings_version_counts_the_structure_settings() -> None:
     # Spec 024 added `evidence.*` and `providers.sec_edgar_contact`; spec 025 added
     # `evidence.enabled_providers`, `feed_max_response_bytes` and `feed_title_limit_chars`;
     # spec 026 added the five `research_tools.*` limits
-    assert SETTINGS_VERSION == 19
+    # Spec 029 added the log fields of the research run, at version 20
+    assert SETTINGS_VERSION == 20
 
 
 def test_the_shipped_logging_file_allows_the_valuation_counts() -> None:

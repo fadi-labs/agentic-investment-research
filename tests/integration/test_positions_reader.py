@@ -17,9 +17,8 @@ from agentic_investment_research.infrastructure.database.positions import (
     PostgresPositionsReader,
 )
 from tests.integration.conftest import Query
-from tests.integration.test_demo_portfolio import (  # noqa: F401
+from tests.integration.demo_support import (  # noqa: F401
     DEMO,
-    SAMPLES,
     give,
     loaded,
     run,

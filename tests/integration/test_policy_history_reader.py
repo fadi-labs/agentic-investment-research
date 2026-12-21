@@ -24,7 +24,7 @@ from agentic_investment_research.infrastructure.database.valuation import (
 )
 from agentic_investment_research.infrastructure.replay import ReplayProviderTransport
 from agentic_investment_research.interfaces import composition
-from tests.integration.test_demo_portfolio import (
+from tests.integration.demo_support import (
     DEMO,
     NOW,
     confirm,

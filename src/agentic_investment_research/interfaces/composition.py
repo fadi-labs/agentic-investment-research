@@ -5,7 +5,9 @@ import os
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+from agentic_investment_research.agents.critic.agent import CriticAgent
 from agentic_investment_research.agents.research.agent import ResearchAgent
 from agentic_investment_research.application.announcements_update import (
     AnnouncementsUpdate,
@@ -19,7 +21,8 @@ from agentic_investment_research.application.import_run import (
 )
 from agentic_investment_research.application.importing import ConfirmAsOf, ImportSummary
 from agentic_investment_research.application.instruments import StatusFiles
-from agentic_investment_research.application.log_fields import Command
+from agentic_investment_research.application.item_facts import ItemFactsReader
+from agentic_investment_research.application.log_fields import AGENT_NAMES, Command
 from agentic_investment_research.application.market_data import (
     HOLDINGS_EXPORT,
     MarketCalendars,
@@ -58,10 +61,16 @@ from agentic_investment_research.application.settings_models import (
     FOUNDRY_ENDPOINT,
     Settings,
 )
+from agentic_investment_research.application.spans import NoSpans, Spans
 from agentic_investment_research.application.status import StatusReport
 from agentic_investment_research.application.status_report import StatusSources
 from agentic_investment_research.application.status_report import (
     read_status as assemble_status,
+)
+from agentic_investment_research.application.traced import (
+    RunAccumulator,
+    TracedModelClient,
+    TracedTools,
 )
 from agentic_investment_research.application.transport import (
     ModelTransport,
@@ -93,13 +102,19 @@ from agentic_investment_research.infrastructure.telemetry.logs import (
 )
 from agentic_investment_research.infrastructure.telemetry.traces import CommandSpan
 
+if TYPE_CHECKING:
+    from agentic_investment_research.orchestration.research_run.run import ResearchRun
+
 __all__ = [
     "CommandSpan",
     "load_settings",
     "make_call_store",
     "make_clock",
+    "make_critic_agent",
+    "make_item_facts_reader",
     "make_model_client",
     "make_research_agent",
+    "make_research_run",
     "make_research_tools",
     "make_token_check",
     "prepare_database",
@@ -553,6 +568,57 @@ def make_research_agent(
     the time limit and the tool-call limit are `models.agents.research`; nothing is set
     here. Objects only: nothing connects."""
     return ResearchAgent(client, tools, settings.models.agents.research, clock)
+
+
+def make_critic_agent(client: ModelClient, tools: ResearchToolsPort) -> CriticAgent:
+    """The critic agent (spec 029). Its model, output limit, reasoning effort and time
+    limit are `models.agents.critic`, which the client reads from the agent's name;
+    nothing is set here. Objects only: nothing connects."""
+    return CriticAgent(client, tools.narrowing)
+
+
+def make_item_facts_reader(tools: ResearchToolsPort) -> ItemFactsReader:
+    """The one function of the facts and links of an item (spec 029)."""
+    return ItemFactsReader(tools)
+
+
+def make_research_run(
+    settings: Settings,
+    client: ModelClient,
+    tools: ResearchToolsPort,
+    clock: Clock,
+    spans: Spans | None = None,
+) -> "ResearchRun":
+    """Research, then the critic, for each item (spec 029). The limit of send-backs is
+    `policy.max_critic_rounds`; no caller can pass another. The client and the tools are
+    wrapped so that each call has a span and counts in the totals of the run; `spans`
+    are the command's, or none. Objects only."""
+    # Inside the function: the workflow engine imports OpenTelemetry, which must not
+    # happen before `silence()` has run
+    from agentic_investment_research.orchestration.research_run.run import (
+        ResearchRun,
+    )
+
+    chosen = spans if spans is not None else NoSpans()
+    accumulator = RunAccumulator()
+    agents = settings.models.agents
+    traced_client = TracedModelClient(
+        client,
+        chosen,
+        accumulator,
+        {name: str(getattr(agents, name).model) for name in AGENT_NAMES},
+    )
+    traced_tools = TracedTools(tools, chosen, accumulator)
+    return ResearchRun(
+        make_research_agent(settings, traced_client, traced_tools, clock),
+        make_critic_agent(traced_client, traced_tools),
+        make_item_facts_reader(traced_tools),
+        int(settings.policy.max_critic_rounds),
+        clock,
+        chosen,
+        accumulator,
+        traced_client,
+    )
 
 
 def read_status(loaded: LoadedSettings[Settings], clock: Clock) -> StatusReport:

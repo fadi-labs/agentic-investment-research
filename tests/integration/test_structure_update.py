@@ -26,7 +26,7 @@ from agentic_investment_research.application.transport import (
 from agentic_investment_research.domain.structure import structure_parameters_key
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.interfaces import composition
-from tests.integration.test_demo_portfolio import (
+from tests.integration.demo_support import (
     give,
     loaded,  # noqa: F401  (a fixture of the demo tests)
 )

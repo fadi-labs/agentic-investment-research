@@ -8,27 +8,15 @@ from decimal import Decimal
 import pytest
 
 from agentic_investment_research.application.clock import Clock
-from agentic_investment_research.application.policy import (
-    investment_policy,
-    recent_high_inputs,
-)
-from agentic_investment_research.application.positions import (
-    PositionsConfig,
-    rebuild_accounts,
-    today_in,
-)
 from agentic_investment_research.application.settings import (
     LoadedSettings,
-    settings_hash,
 )
 from agentic_investment_research.application.settings_models import Settings
-from agentic_investment_research.application.valuation import ValuationConfig
 from agentic_investment_research.domain.broker_export import Amount
 from agentic_investment_research.domain.figures import Missing, ValuationReason
 from agentic_investment_research.domain.instruments import (
     Identity,
     ReferenceFields,
-    assign_sleeve_fields,
 )
 from agentic_investment_research.domain.investment_policy import (
     PolicyEvaluationInput,
@@ -37,131 +25,31 @@ from agentic_investment_research.domain.investment_policy import (
 )
 from agentic_investment_research.domain.ledger import CONTEXT, EXACT
 from agentic_investment_research.infrastructure.clock import FrozenClock
-from agentic_investment_research.infrastructure.database.policy import (
-    PostgresPolicyReader,
-)
-from agentic_investment_research.infrastructure.database.positions import (
-    PostgresPositionsReader,
-)
 from agentic_investment_research.infrastructure.database.valuation import (
     PostgresValuationReader,
 )
 from agentic_investment_research.infrastructure.market_data.calendars import (
     ExchangeCalendars,
 )
-from agentic_investment_research.infrastructure.replay import ReplayProviderTransport
 from agentic_investment_research.interfaces import composition
 from tests.brokers import SAMPLES
-from tests.integration.test_demo_portfolio import (
+from tests.integration.demo_support import (
     DEMO,
-    confirm,
     example_loaded,  # noqa: F401
     give,
     ledger,
     loaded,  # noqa: F401
     run,
 )
+from tests.integration.demo_support import (
+    policy_inputs as _policy_inputs,
+)
 from tests.integration.test_valuation import NOW, status_at
-from tests.market_data_contract import PROVIDERS
-from tests.market_data_fakes import RecordingSleeper
 
 
 @pytest.fixture(autouse=True)
 def recorded_provider_keys(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AIR_PROVIDERS__EODHD_API_KEY", "synthetic-recording-key")
-
-
-@pytest.fixture
-def imported_policy_demo(root, loaded) -> object:  # noqa: F811
-    give(
-        root,
-        DEMO / "nordnet/transactions-2026-h1.csv",
-        DEMO / "nordnet/transactions-2026-q2-q3.csv",
-        DEMO / "nordnet/holdings.csv",
-    )
-    summary = composition.run_import(
-        loaded,
-        confirm,
-        FrozenClock(NOW),
-        transport=ReplayProviderTransport(PROVIDERS / "demo"),
-        sleeper=RecordingSleeper(),
-    )
-    assert summary.succeeded and summary.market_data is not None
-    return loaded
-
-
-def _policy_inputs(
-    loaded,  # noqa: F811
-    now: datetime,
-) -> tuple[PolicyEvaluationInput, dict[str, object]]:  # noqa: F811
-    clock = FrozenClock(now)
-    report = composition.read_status(loaded, clock)
-    assert report.valuation is not None and report.valuation.valuation is not None
-    valuation = report.valuation.valuation
-    settings = loaded.settings
-    positions_reader = PostgresPositionsReader(settings.database)
-    positions_config = PositionsConfig.from_settings(settings)
-    rebuilds = rebuild_accounts(
-        positions_reader,
-        settings.portfolio.accounts,
-        loaded.broker_mappings,
-        positions_config,
-        today_in(clock, positions_config),
-    )
-    valuation_reader = PostgresValuationReader(settings.database)
-    instruments = valuation_reader.instruments()
-    references = {
-        holding.instrument: holding.reference for holding in valuation.holdings
-    }
-    sleeves = {
-        identity: assign_sleeve_fields(
-            identity, info.reference, settings.portfolio.sleeve_rules
-        ).sleeve
-        for identity, info in instruments.items()
-        if identity in references
-    }
-    open_lots = {
-        identity: tuple(
-            lot
-            for account in rebuilds
-            for lot in account.rebuilt.lots
-            if lot.instrument == identity and lot.remaining_quantity > 0
-        )
-        for identity in references
-    }
-    states = tuple(
-        state
-        for account in rebuilds
-        for state in account.rebuilt.positions_on(valuation.on)
-    )
-    policy = investment_policy(
-        settings,
-        effective_hash=settings_hash(settings, loaded.broker_mappings),
-    )
-    recent = recent_high_inputs(
-        valuation,
-        open_lots,
-        sleeves,
-        {identity: info.id for identity, info in instruments.items()},
-        policy,
-        PostgresPolicyReader(settings.database),
-        ExchangeCalendars(),
-        ValuationConfig.from_settings(settings),
-    )
-    return (
-        PolicyEvaluationInput(
-            on=valuation.on,
-            base_currency=valuation.base,
-            policy=policy,
-            valuation=valuation,
-            positions=states,
-            reference_fields=references,
-            sleeves=sleeves,
-            recent_high_inputs=recent,
-            open_lots=open_lots,
-        ),
-        {info.name: (identity, info) for identity, info in instruments.items()},
-    )
 
 
 def _simulate_policy_purchase(

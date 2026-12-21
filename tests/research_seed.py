@@ -346,14 +346,22 @@ def add_all_public(db: DatabaseSettings, settings: Settings) -> Seeded:
     return Seeded(key, ISIN)
 
 
-def seed_sensitive(db: DatabaseSettings, isin: str = ISIN) -> dict[str, str]:
+def seed_sensitive(
+    db: DatabaseSettings, isin: str = ISIN, broker: str = "nordnet"
+) -> dict[str, str]:
     """An account, a holding, transactions and a cash movement of the instrument, with
     the values of `SENSITIVE`. None may appear in any tool result."""
     with connected(db) as connection:
         owner = insert(
-            connection, "accounts", **account(account_ref=SENSITIVE["account_number"])
+            connection,
+            "accounts",
+            **account(broker=broker, account_ref=SENSITIVE["account_number"]),
         )
-        file_id = insert(connection, "import_files", **import_file(owner))
+        file_id = insert(
+            connection,
+            "import_files",
+            **import_file(owner, broker=broker, file_hash=_series_key(broker)),
+        )
         snapshot_id = insert(
             connection, "portfolio_snapshots", **snapshot(owner, file_id)
         )
