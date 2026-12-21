@@ -28,14 +28,15 @@ Account numbers are replaced by a keyed hash as soon as an export is read, so th
 - API keys, the database password, the account hash key and the Foundry identity can only be set in `.env` or the shell, never in YAML.
 - No command prints a secret. `health` says only whether each one is set.
 
-## Models (from Phase 3)
+## Models
 
-The AI part does not exist yet. When it does, [data sent to models](../brd/09-data-sent-to-models.md) is the contract:
+[Data sent to models](../brd/09-data-sent-to-models.md) is the contract, and one allowlist in code enforces it for every prompt and tool result:
 
-- A model sees instruments, public market data and your position in relative terms: weight in %, gain in %, average purchase price per share, days held.
-- It never sees quantities, values, amounts, cash, account numbers, your name or raw export rows. An allowlist in code enforces this, and tests check every prompt.
-- Models run only in Microsoft Foundry deployments in your own Azure subscription, with response storage turned off.
-- Retrieved news, filings and announcements are treated as untrusted evidence, never as instructions.
+- A model sees instruments, public market data and your position in relative terms: weight in %, gain in %, average purchase price per share, days held. `privacy.share_with_models` can only narrow this.
+- It never sees quantities, values, amounts, cash, account numbers, your name or raw export rows. Tests seed such values and check that none reaches a prompt, a tool result, a log line or a trace.
+- Models run only in Microsoft Foundry deployments in your own Azure subscription, signed in with Entra ID (no key), with response storage turned off and a guardrail on every deployment ([Foundry setup](foundry-setup.md)).
+- Retrieved news, filings and announcements are treated as untrusted evidence, never as instructions. They reach the model as marked, escaped documents.
+- What a model answers is checked in code before it is used: sources, numbers, labels and price zones must match what the tools returned, and a failed check is never repaired ([Agents](../architecture/agents.md)).
 
 ## Keeping real data out of git
 
