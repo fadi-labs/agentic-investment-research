@@ -40,7 +40,7 @@ Portfolio recommendation. This also leaves out:
 | 7 | Critic loop and research workflow | FR-042, FR-044, FR-048 (item outcome) | 6 | in progress | [029](../../specs/029-critic-research-workflow/) |
 | 8 | Golden set and replay evaluations | FR-041, FR-042, FR-044, FR-047, FR-048 (checked on every case) | 7 | planned | |
 | 9 | Live evaluations and model comparison | FR-046, FR-047 (checked live), FR-098 (GitHub sign-in) | 1, 8 | planned | |
-| 10 (optional) | Danish annual reports and reported figures | FR-012 (filings, Danish) | 3, 4 | optional, not started | |
+| 10 (optional) | Danish annual reports and reported figures | FR-012 (filings, Danish) | 3, 4 | in progress | [030](../../specs/030-danish-annual-reports/) |
 | 11 | Price provider fallback chain | FR-014, FR-026, FR-085 (rate-limit order) | Phase 2 | done | [028](../../specs/028-price-provider-fallback/) |
 
 Slices 1 and 2 can run beside slices 3 and 4, because they share no code. There are 9 slices rather than 8 because the three evidence adapters in one slice would pass 25 tasks: Phase 2 slice 4, also three adapters, needed 38.
