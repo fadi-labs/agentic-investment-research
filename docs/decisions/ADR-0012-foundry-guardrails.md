@@ -21,7 +21,7 @@
 - The Foundry setup in `infra/foundry/` (a Bicep template with an az CLI wrapper, FR-099) creates the guardrail and assigns it to each deployment; the setup guide documents the same steps for the portal.
 - The app passes news, filings and announcements as **marked, escaped documents** (FR-047), so document attack detection applies to them.
 - **Block handling** (FR-048, settings in `guardrails.yaml`):
-  - **Blocked input:** the item is skipped for this run, no retry. It is logged with item id, source links and guardrail categories, never the content. The digest and report list it under "Blocked by safety filter" with its deterministic facts (rule, price move, filing type) and source links, so the user can read it.
+  - **Blocked input:** the item is skipped for this run, no retry. It is logged with item id, source links and guardrail categories, never the content. The report lists it under "Blocked by safety filter" with its deterministic facts (rule, price move, filing type) and source links, so the user can read it (ADR-0018: there is no digest).
   - **Filtered output:** the item ends as "Insufficient evidence" with the reason "safety filter".
   - A blocked or filtered item never sends an immediate alert on its own.
   - The outcome is recorded on `AgentCall` (`safety_outcome`, `safety_categories`).
