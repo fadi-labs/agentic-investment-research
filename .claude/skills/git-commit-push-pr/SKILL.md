@@ -47,6 +47,10 @@ Resolve the close behaviour and issue number once at the start, then apply it in
 
 ## Workflow Steps
 
+### Step 0: Documents (MANDATORY)
+
+Follow `.claude/rules/docs-sync.md` for the whole branch (`git diff main...HEAD`), slice work or not: search for the old names, settings and statuses the change touches, fix the guides, design docs, root README and diagrams that are now wrong, and include those edits in the commits below. On an existing PR, repeat the check for the new commits. If nothing needs changing, say so in the Testing section of the PR description. `--autonomous` never skips this step.
+
 ### Step 1: Commit and Push (MANDATORY)
 
 Invoke the **git-commit-push** skill in this session (not as a sub-agent, so it can ask the user):
@@ -83,7 +87,7 @@ This title becomes the squash commit message on `main`, so it must be descriptiv
 - **Description**: Replace placeholder with bullet points of actual changes made. **Unless `--noclose` was passed**, append `Closes #<issue>` as the last bullet point in the Description section, where `<issue>` is resolved per the **Issue Auto-Close** section above (explicit `--issue <number>`, else parsed from the branch name). If no issue number can be determined, omit the close link and note this to the user.
 - **Type of Change**: Check the appropriate checkbox(es)
 - **Testing**: Check applicable test levels and describe test details
-- **Checklist**: Complete all items appropriately
+- **Checklist**: Complete all items appropriately. Tick "Docs, ADRs and settings updated" only after the Step 0 documents check
 - **AI Review Notes**: Fill Focus Areas, Context, and Known Issues
 
 ### Step 6: Create the PR

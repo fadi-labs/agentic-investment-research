@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 840" role="img" aria-labelledby="title desc">
-  <title id="title">System overview after Phase 5</title>
-  <desc id="desc">You run a command. Deterministic code imports your files, fetches public data, and applies your rules. Through a privacy allowlist, four AI agents triage, research, criticise and assess, using the models you configure (Azure AI Foundry today). The result is a recommendation in a local report. You decide; no trades are placed.</desc>
+  <title id="title">System overview</title>
+  <desc id="desc">You run a command. Deterministic code imports your files, fetches public data (prices from Massive and EODHD, FX rates from Frankfurter, filings from SEC EDGAR, announcements from Nasdaq Nordic and news from Finnhub) and applies your rules. Through a privacy allowlist, four AI agents triage, research, criticise and assess, using models in your own Azure AI Foundry resource behind a guardrail. The result is a recommendation in a local report. You decide; no trades are placed.</desc>
 
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
@@ -68,13 +68,13 @@
   <text class="cap" x="20" y="150">PUBLIC DATA</text>
   <text class="s" x="20" y="170">Each provider is a setting</text>
   <rect class="box" x="20" y="190" width="186" height="56" rx="8"/>
-  <text class="t" x="34" y="213">Prices</text><text class="s" x="34" y="234">e.g. EODHD, Twelve Data</text>
+  <text class="t" x="34" y="213">Prices</text><text class="s" x="34" y="234">Massive · EODHD</text>
   <rect class="box" x="20" y="266" width="186" height="56" rx="8"/>
-  <text class="t" x="34" y="289">FX rates</text><text class="s" x="34" y="310">e.g. Frankfurter (ECB)</text>
+  <text class="t" x="34" y="289">FX rates</text><text class="s" x="34" y="310">Frankfurter (ECB)</text>
   <rect class="box" x="20" y="342" width="186" height="56" rx="8"/>
-  <text class="t" x="34" y="365">Company filings</text><text class="s" x="34" y="386">e.g. SEC, Nasdaq Nordic</text>
+  <text class="t" x="34" y="365">Filings</text><text class="s" x="34" y="386">SEC EDGAR</text>
   <rect class="box" x="20" y="418" width="186" height="56" rx="8"/>
-  <text class="t" x="34" y="441">News</text><text class="s" x="34" y="462">e.g. Finnhub</text>
+  <text class="t" x="34" y="441">Announcements, news</text><text class="s" x="34" y="462">Nasdaq Nordic · Finnhub</text>
 
   <!-- Your computer -->
   <rect class="frame" x="230" y="118" width="830" height="662" rx="12"/>
@@ -101,7 +101,7 @@
   <rect class="box" x="440" y="266" width="280" height="56" rx="8"/>
   <text class="t" x="454" y="289">Event rules</text><text class="s" x="454" y="310">price moves · filings · limits</text>
   <rect class="box" x="440" y="342" width="280" height="56" rx="8"/>
-  <text class="t" x="454" y="365">Market data and indicators</text><text class="s" x="454" y="386">prices · filings · news · RSI</text>
+  <text class="t" x="454" y="365">Market data and evidence</text><text class="s" x="454" y="386">prices · indicators · filings · news</text>
   <rect class="box" x="440" y="418" width="280" height="56" rx="8"/>
   <text class="t" x="454" y="441">Portfolio ledger</text><text class="s" x="454" y="462">positions · cash · cost basis</text>
   <rect class="box" x="440" y="494" width="280" height="56" rx="8"/>
@@ -139,7 +139,7 @@
   <path class="line-accent" d="M860 398v18" marker-end="url(#arrow-accent)"/>
   <path class="line-accent" d="M860 474v18" marker-end="url(#arrow-accent)"/>
   <path class="line-accent" d="M960 418v-18" marker-end="url(#arrow-accent)"/>
-  <text class="s" x="968" y="412">revise once</text>
+  <text class="s" x="968" y="412">revise</text>
   <path class="line-accent" d="M860 550v28" marker-end="url(#arrow-accent)"/>
   <rect class="out" x="790" y="580" width="250" height="56" rx="8"/>
   <text class="t" x="804" y="603">Recommendation</text><text class="s" x="804" y="624">buy, reduce, watch or no action</text>
@@ -155,8 +155,8 @@
   <text class="s mid" x="1172" y="340">chosen in settings</text>
   <path class="line" d="M1101 376H1244" stroke-opacity=".4"/>
   <text class="t mid" x="1172" y="412">Guardrail</text>
-  <text class="s mid" x="1172" y="432">blocks prompt</text>
-  <text class="s mid" x="1172" y="450">injection attacks</text>
+  <text class="s mid" x="1172" y="432">content filters and</text>
+  <text class="s mid" x="1172" y="450">attack blocking</text>
   <path class="line-accent" d="M1042 370H1083" marker-start="url(#arrow-accent)" marker-end="url(#arrow-accent)"/>
 
   <!-- Results -->

@@ -1,97 +1,107 @@
 # Agentic Investment Research
 
-**You already check your portfolio. This makes that check count.**
+**AI that explains. Code that calculates. Checks that verify.**
 
-A local-first investment research workbench for one private investor.
+A local-first research assistant for one private investor. You import your broker exports, and your data and database stay on your machine. When AI helps, it sees public data and, at most, your positions as percentages. It never sees how much you own in money or shares, your account numbers or your name.
 
-Import your broker exports, maintain a structured view of your holdings and market data, and calculate technical indicators using deterministic code. The planned research workflow builds on that foundation to identify what has changed, explain why it matters to your portfolio, and assess potential investment decisions against your strategy.
-
-Research and decision support — never trade execution.
-
-> It is not investment advice. Every figure and finding is there to inform your own decisions.
-
-## One command for each question
-
-| You ask | Command | Status |
-| --- | --- | --- |
-| What do I own, what is it worth, and does it add up? | `import`, then `status` | Works today |
-| What changed since my last run, and does it matter to me? | `run` | Planned |
-| I have cash. Where should it go? | `allocate 10000` | Planned |
-| Should I sell some or all of this holding? | `sell-check <holding>` | Planned |
-| How have past recommendations done? | `report`, `scorecard` | Planned |
-
-Today the routine is three steps:
-
-```shell
-# 1. Export holdings and transactions from your broker into data/imports/
-uv run agentic-investment-research import   # 2. read them and fetch prices and FX rates
-uv run agentic-investment-research status   # 3. see your portfolio and what needs fixing
-```
+Research and decision support, never trade execution. It is not investment advice: every figure and finding is there to inform your own decisions.
 
 ## How it fits together
 
+You run a command. Code imports your files, fetches public data and applies your rules. Through a privacy allowlist, AI agents then triage, research, critique and assess what a rule flagged. The result is a local report, and you decide.
+
 <p align="center"><img src="docs/assets/system-overview.svg" alt="System overview: you run a command; deterministic code imports your files, fetches public data and applies your rules; through a privacy allowlist, AI agents triage, research, critique and assess; the result is a local report, and you decide." width="100%"></p>
 
-The target design, after Phase 5. Today the import, market data, ledger and valuation work. The event rules, policy engine, AI agents and reports are planned ([roadmap](#limitations-and-roadmap)).
+## Guarded at every layer
 
-Code does all the maths and applies your rules. The agents read, reason and explain: they get numbers only from tools backed by that code, and see positions only as percentages.
+<p align="center"><img src="docs/assets/research-item.svg" alt="One research item: a rule result passes a privacy allowlist to the research agent, which uses six read-only tools. Code checks the answer, a critic agent challenges it, and code decides to accept, send back (once by default) or reject. The item ends accepted, as insufficient evidence or blocked by the safety filter. Every call runs in your own Azure resource behind a guardrail, with limits." width="100%"></p>
 
-## Why not just use a chat agent?
+- **Before the model.** Only allowlisted fields leave, with amounts as percentages. Tests prove fake account numbers never reach a prompt, tool result, log or trace.
+- **While the agent works.** Six read-only tools. News and filings are evidence, never instructions.
+- **Checking the answer.** Every claim needs a source, and every number must match a tool value.
+- **A second opinion.** A critic can send weak claims back once by default (`policy.max_critic_rounds`). Code decides.
+- **When something fails.** The item ends as "Insufficient evidence" or "Blocked by safety filter". Other items continue.
+- **Around every call.** Your own Azure resource, keyless sign-in, nothing stored, a safety guardrail, and caps on calls, time and cost.
 
-A capable chat agent can do much of this with the right files, tools and instructions. The difference is not what the AI can answer, but how your investment process is organised.
+<table>
+<tr>
+<th width="50%">✅ Goes to the model</th>
+<th width="50%">↩️ Comes back</th>
+</tr>
+<tr>
+<td valign="top">
+<ul>
+<li><b>The instrument:</b> name, ticker, ISIN, exchange, sector, country</li>
+<li><b>Public market data:</b> prices, indicators, market structure</li>
+<li><b>Evidence:</b> filings, announcements and news, as untrusted documents</li>
+<li><b>Your position, as percentages only:</b> weight, gain, days held</li>
+</ul>
+</td>
+<td valign="top">
+<ul>
+<li><b>A structured answer</b> in a fixed schema</li>
+<li><b>A summary:</b> what happened and why it matters</li>
+<li><b>Bull and bear points,</b> each tied to its claims</li>
+<li><b>Sourced claims,</b> with source and date, or marked as inference or unknown</li>
+</ul>
+</td>
+</tr>
+<tr>
+<td valign="top">🚫 <b>Never sent:</b> quantities, values, amounts, cash, account numbers, your name, raw export rows</td>
+<td valign="top">🔢 <b>No maths by the model:</b> every number it states must match a tool value</td>
+</tr>
+</table>
 
-- **Your portfolio is remembered.** A chat starts from what you give it. Here, broker data is kept in a structured database that builds up over time.
-- **The numbers are repeatable.** The same tested code calculates them every time, never a model.
-- **Gaps are shown, not filled.** A figure that cannot be known reads `unavailable`, with the reason.
-- **Your rules are checked, not remembered.** Investment policies will be evaluated in code. *(planned)*
-- **Decisions are kept and scored.** Recommendations will be preserved and measured against what the market did next. *(planned)*
-- **Your data stays local.** It is stored on your machine, and account numbers are replaced by a keyed hash. Model inputs will be limited to what the analysis needs, without quantities or position values.
+Full rules: [Data sent to models](docs/brd/09-data-sent-to-models.md), [Agents](docs/architecture/agents.md) and [Threat model](docs/architecture/threat-model.md).
 
-Use a chat agent to explore an investment idea. Use this project to evaluate it in the context of your portfolio, your rules and your previous decisions.
+### Why not just a chat agent?
 
-## What you get today
+A chat agent can sound right about your portfolio without being right. It starts from whatever you paste in, does its own arithmetic, forgets last month, and nobody checks its numbers or its sources. Here, code owns the facts and the maths, your portfolio and rules persist between runs, and every claim is checked against a source and a tool value before you see it. A gap reads `unavailable` instead of being filled in, and recommendations will be stored and scored against what the market did next. Use a chat agent to explore an idea. Use this project to test it against your portfolio and your rules.
 
-**Your portfolio**
+## Data providers
 
-| | Feature | What it does |
-| --- | --- | --- |
-| 📥 | **Broker import** | Reads your exports and skips rows already stored. Nordnet ships; another broker needs one [mapping file](docs/guide/importing.md#broker-mappings), no code, and runs in its own copy of the app |
-| ✅ | **Reconciliation** | Rebuilds positions from your transactions and flags where they differ from your holdings |
-| 🔀 | **Splits and spin-offs** | Applies splits, and asks you for the cost fraction of a split with redemption or a spin-off instead of guessing it |
-| 🏷️ | **Instrument overrides** | Fill in the ISIN, exchange or type an export leaves out. `status` prints the entry to copy |
-| 💰 | **Valuation** | Value, weights, exposure, concentration, currency effect and income, in your base currency |
-| 📄 | **Status report** | `status --report` saves it as Markdown to `data/reports/status.md`, which git ignores |
+Every provider is a setting behind an adapter, and the free plans are enough to start. A provider without a key is skipped.
 
-**Market data**
+**Prices and rates**
 
-| | Feature | What it does |
-| --- | --- | --- |
-| 📈 | **Prices and FX** | End-of-day prices for US and Copenhagen instruments, and daily ECB rates, marked stale when old |
-| 📊 | **Technical indicators** | SMA, EMA, MACD, RSI, ATR, 52-week range, volume ratio, relative strength. Stored for the research agents; not shown yet |
-| 🧭 | **Market structure** | Swing highs and lows, market state (uptrend, downtrend, range) and support and resistance zones, from stored prices. `status` shows each instrument's state and zones |
-| 🎯 | **Benchmarks and watchlist** | A benchmark per exchange for relative strength, and the names you follow |
+| Provider | Gives you | Key | Free limit |
+| --- | --- | :---: | --- |
+| [Massive](https://massive.com/) | US prices: NYSE, Nasdaq, NYSE Arca, NYSE American | 🔑 | 5 calls a minute, 2 years of history |
+| [EODHD](https://eodhd.com/) | Copenhagen prices, and the US if you route it there | 🔑 | 20 calls a day, 1 year of history |
+| [Frankfurter](https://frankfurter.dev/) (ECB) | FX rates: DKK, USD, EUR and more | – | None published |
+| Your broker export | Other markets, such as Xetra: price only, no history | – | As fresh as your last export |
 
-## Calculations you can check
+**Evidence**
 
-- **Exact arithmetic.** Money and quantities are decimals, never floating point, and no model produces a number.
-- **Tested against references.** Indicators are compared with independently calculated values, and cost basis with hand-worked cases.
-- **Same input, same result.** Importing files in a different order gives the same positions.
-- **Nothing estimated.** Missing data is reported with what to do about it.
+| Provider | Gives you | Key | Free limit |
+| --- | --- | :---: | --- |
+| [SEC EDGAR](https://www.sec.gov/) | US filings and fundamentals | Contact address | 5 requests a second |
+| [Nasdaq Nordic RSS](https://subscribe.news.eu.nasdaq.com/rss) | Copenhagen exchange notices, a low yield | – | 1 request a minute |
+| [Finnhub](https://finnhub.io/) | US company news | 🔑 | 30 calls a minute, about 250 newest items |
+| Danish annual reports | Source not chosen | – | Planned and optional |
 
-Cost and return figures are for your own review, not a tax calculation. [How it works](docs/guide/how-it-works.md) explains where each figure comes from.
+**Good to know**
 
-## Security and safety decisions
+- **Free plans together**
+  - Massive waits out its per-minute limit during a run, up to five minutes.
+  - EODHD's 20 daily calls cover about 5 Copenhagen holdings, 3 benchmarks and 12 watchlist names a day. The rest take turns.
+  - A paid EODHD plan also covers the US, so it alone is then enough.
+- **Twelve Data** is an optional adapter for a paid plan. Its free plan forbids displaying the data, so nothing is routed to it.
+- **Personal use only.** Provider terms let you view the data yourself, not share or publish it.
+- **News and announcements are off by default.**
+  - The terms of Nasdaq Nordic and Finnhub are only conditionally clear: storing the text and sending it to a model are not confirmed.
+  - Neither sends a request until you list it in `evidence.enabled_providers`. See [data sources](docs/brd/05-data-sources.md#nasdaq-nordic-and-finnhub-terms-assessment-2026-12-21).
 
-The AI research agent reads outside text and talks to a language model, so it is the riskiest part of the project. These rules are enforced in code, and tests check each one.
+[Market data](docs/guide/market-data.md) has the details, and [data sources](docs/brd/05-data-sources.md) the research behind the choices.
 
-| When | What happens |
-| --- | --- |
-| **Before the model** | Only approved fields go to the model: no amounts, quantities, cash, account numbers or names, and positions as %. An item starts only from a policy result; one with no instrument or value produces no item. Models run only in your own Azure deployment, with responses not stored. |
-| **While the agent runs** | The model can call six tools, and code runs each call. Collecting evidence records the source, date and number from fixed fields of each result, and ignores notes and article text. News and filings are data, never instructions. Each run has a limit on tool calls and a deadline. |
-| **Checking the answer** | Every claim cites a source from this run with the same date, or is marked "inference" or "unknown". Numbers, dates and labels in the text must match a tool value under one rounding rule, and text that cannot be told from a figure fails the check. Price targets and predictions fail it too. Unavailable, stale or missing values cannot be stated as current. A failed check is never repaired. |
-| **If the run fails or stops** | Refusals, cut-off output, filters, errors, budget or timeout end as "Insufficient evidence", with no retries. Blocked input ends as "Blocked". Logs keep approved fields only, and prompts are stored as hashes. |
+## What you get
 
-Full rules: [Model data rules](docs/brd/09-data-sent-to-models.md) and [Security and privacy](docs/guide/security-and-privacy.md).
+- **Broker import.** Reads your holdings and transactions exports and skips rows already stored. Nordnet ships. Another broker needs one [mapping file](docs/guide/importing.md#broker-mappings), no code.
+- **A portfolio you can trust.** Positions are rebuilt from your transactions and checked against your holdings, with splits applied. Cost basis is for your own review, not a tax calculation.
+- **Valuation.** Value, weights, exposure, concentration, currency effect and income, in your base currency.
+- **Your rules, checked.** Position caps and review drops from your own policy, shown in `status`.
+- **Market context.** End-of-day prices, daily ECB rates, technical indicators, trend state and support and resistance zones for US and Copenhagen instruments.
+- **A status report.** `status --report` saves everything above as Markdown in `data/reports/`, which git ignores.
 
 ## Quick start
 
@@ -100,67 +110,78 @@ You need git, [Docker](https://docs.docker.com/get-started/get-docker/) with Doc
 ```shell
 git clone https://github.com/fadi-labs/agentic-investment-research.git
 cd agentic-investment-research
-cp .env.example .env                 # then fill in the database user, password and account hash key
+cp .env.example .env                 # then fill in the database user and password, the account hash key and your price API keys
 git config core.hooksPath .githooks  # refuses commits of real broker exports
 uv sync
 docker compose up --wait postgres
-uv run agentic-investment-research health
 ```
 
-Then add your account and [import your portfolio](docs/guide/importing.md). [Getting started](docs/guide/getting-started.md) has every step. Prices need a free [EODHD](https://eodhd.com/) API key.
-
-## Make it yours
-
-Your account, instrument overrides, benchmarks, watchlist and investment rules are plain YAML files in `config/local/`, which git ignores. One broker and one account per installation. For example:
+Add your account to `config/local/portfolio.yaml`. Use an `id` you choose, never the account number:
 
 ```yaml
-# config/local/portfolio.yaml
 accounts:
   - {id: depot, broker: nordnet, type: regular, label: Nordnet depot}
 ```
 
+Then check the set-up with `uv run agentic-investment-research health`. [Getting started](docs/guide/getting-started.md) has every step.
+
+**Your first portfolio**
+
+1. **Download** your holdings and transactions exports from your broker, for example Nordnet. The first time, export all transactions from the account's start.
+2. **Save** both files in `data/imports/`.
+3. **Import** them: `uv run agentic-investment-research import`. It also fetches prices and FX rates.
+4. **Read `status`**: `uv run agentic-investment-research status`. It lists what needs your attention, such as instruments it could not identify, with an entry to copy for each.
+5. **Fix what it reports.** Copy the entries into `config/local/instrument_overrides.yaml` and fill in the blanks, following [Investment settings](docs/guide/investment-settings.md) and [Fixing unresolved instruments](docs/guide/importing.md#fixing-unresolved-instruments).
+
+   > [!NOTE]
+   > You can also ask your AI assistant to do the editing. Give it only the entries `status` printed. Never give it amounts, quantities, account numbers or the `status --report` file, because those hold your real holdings.
+
+6. **Run `import` again**, and repeat until nothing needs attention.
+
+Export again only when your holdings change. Prices are fetched on every `import`.
+
+## Make it yours
+
+Everything that shapes your portfolio is a plain YAML file in `config/local/`, which git ignores. Put only what you want to change there. `config show` checks it and `status` shows the effect.
+
+| You set | In | Example |
+| --- | --- | --- |
+| Your account and broker | `portfolio.yaml` | `{id: depot, broker: nordnet}` |
+| Sleeves, such as core and satellite | `portfolio.yaml` | Group holdings by purpose |
+| Instruments the import could not identify | `instrument_overrides.yaml` | Fix an ISIN or ticker |
+| Benchmarks and markets | `markets.yaml` | Which index each market is compared with |
+| Watchlist | `watchlist.yaml` | Names you follow but don't own |
+| Investment rules | `policy.yaml` | Position caps and review drops |
+
+API keys and passwords go only in `.env`. One broker and one account per installation.
+
 **[See every investment setting, with examples](docs/guide/investment-settings.md).**
 
-## Limitations and roadmap
-
-**Limits today**
+## Limits
 
 - **Markets:** prices are fetched only for US exchanges and Copenhagen, for stocks and ETFs, in DKK, USD and EUR by default. Other holdings keep the price from your last broker export.
 - **End-of-day only:** no intraday prices.
-- **Free data plan:** 20 requests a day, about 20 instruments, and one year of price history. The data is for your personal use only.
-- **Manual exports:** there is no broker connection, and only a Nordnet mapping ships: export holdings and transactions as two CSV files. The first time, export all transactions from the account's start; later exports may overlap, as rows already stored are skipped. Export again when your holdings change.
+- **Free data plans:** see the provider table. The data is for your personal use only.
+- **Manual exports:** there is no broker connection, and only a Nordnet mapping ships. Export again when your holdings change.
 - **On demand:** nothing runs in the background, so there are no alerts.
 - **Research only:** it never places trades. This one stays.
-
-**What comes next**
-
-| Phase | Adds | Status |
-| --- | --- | --- |
-| 1. Foundation | Settings, database, logging, Docker stack | Done |
-| 2. Data foundation | Import, prices, indicators, cost basis, reconciliation, valuation | Done |
-| | Policy checks and purchase simulation | Next |
-| 3. First agents | AI research on news and filings, checked by a critic agent | Planned |
-| 4. Portfolio-aware assessment | Recommendations, `allocate`, `sell-check`, returns and risk | Planned |
-| 5. Workflow and reports | `run`, reports and the track record | Planned |
-
-The [roadmap](docs/roadmap.md) has the full scope, including optional extensions after Phase 5.
 
 ## Learn more
 
 | Guide | Covers |
 | --- | --- |
 | [Getting started](docs/guide/getting-started.md) | Set-up, `health`, the database, the Docker stack |
-| [Foundry setup](docs/guide/foundry-setup.md) | Creating the Azure side with one script: resource, models, guardrail, roles, budget |
-| [Model calls](docs/guide/model-calls.md) | The `health` sign-in line, call records, cost and the monthly cap, and the live check |
 | [Importing your portfolio](docs/guide/importing.md) | `import`, `status`, reconciliation, fixing instruments, broker mappings |
 | [Investment settings](docs/guide/investment-settings.md) | Every investment setting, with examples |
 | [Watchlist and benchmarks](docs/guide/watchlist-and-benchmarks.md) | Choosing them, and how a benchmark is matched to each market |
 | [How it works](docs/guide/how-it-works.md) | Data flow, calculations, missing data, manual work |
 | [Market data](docs/guide/market-data.md) | Providers, free-plan capacity, indicators |
+| [Foundry setup](docs/guide/foundry-setup.md) | Creating the Azure side with one script: resource, models, guardrail, roles, budget |
+| [Model calls](docs/guide/model-calls.md) | The `health` sign-in line, call records, cost and the monthly cap |
 | [Security and privacy](docs/guide/security-and-privacy.md) | What is protected and how |
-| [Reference](docs/guide/reference.md) | Status, all commands, limitations, configuration, data sources, paid providers |
+| [Reference](docs/guide/reference.md) | Commands, configuration, data sources, paid providers |
 
-To develop it, see [Contributing](CONTRIBUTING.md) and the [design documents](docs/README.md).
+To develop it, see [Contributing](CONTRIBUTING.md), the [design documents](docs/README.md) and the [decisions](docs/decisions/).
 
 ## License
 

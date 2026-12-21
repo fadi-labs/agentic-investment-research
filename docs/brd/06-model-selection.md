@@ -51,6 +51,19 @@ Assumptions: one `run` on each of 22 trading days/month; 5 researched events/day
 
 CI (layer 1) replays recorded responses and costs nothing. Built-in Foundry quality evaluators cost only judge-model tokens; turning off Relevance and Coherence saves about 0.5 DKK per run.
 
+One full run of 25 cases (estimate of 2026-12-04, moved here from ADR-0010):
+
+| Item | Per full run |
+| --- | --- |
+| Pipeline (gpt-5-mini, about 40k in / 12k out per case) | about 0.85 USD |
+| Custom rubric evaluator (gpt-4.1-mini, about 10k in / 1.2k out per case) | about 0.15 USD |
+| Groundedness (about 9k in / 0.4k out per case) | about 0.11 USD |
+| Relevance and Coherence (about 3k in / 0.3k out each per case) | about 0.08 USD |
+| Agent evaluators on the research agent (about 11k in / 0.8k out per case) | about 0.13 USD |
+| **Total** | **about 1.33 USD (about 9 DKK)** |
+
+Agent evaluators on the portfolio assessor and triage would add about 0.12 USD (about 0.8 DKK) per run. Built-in quality evaluators have no Foundry surcharge ([Foundry observability pricing](https://azure.microsoft.com/en-us/pricing/details/foundryobservability/), checked 2026-12-04). A weekly schedule is only worth enabling if production spend proves lower than estimated.
+
 ## Region
 
 Recommended Foundry resource region: **Sweden Central** (setting `models.resource_region`). It supports Global Standard and EU Data Zone deployments, every Foundry evaluator type and AI red teaming (needed for E7) in the EU ([evaluation regions](https://learn.microsoft.com/en-us/azure/foundry/concepts/evaluation-regions-limits-virtual-network), checked 2026-12-04). France Central is the fallback; it supports the quality and safety evaluators and red teaming, but not Groundedness Pro. Confirm model availability for the chosen region before deploying.
