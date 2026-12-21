@@ -16,12 +16,12 @@ You run a command. Code imports your files, fetches public data and applies your
 
 <p align="center"><img src="docs/assets/research-item.svg" alt="One research item: a rule result passes a privacy allowlist to the research agent, which uses six read-only tools. Code checks the answer, a critic agent challenges it, and code decides to accept, send back (once by default) or reject. The item ends accepted, as insufficient evidence or blocked by the safety filter. Every call runs in your own Azure resource behind a guardrail, with limits." width="100%"></p>
 
-- **Before the model.** A code allowlist decides what leaves, and amounts become percentages first. Tests prove planted fake account numbers and quantities never reach a prompt, tool result, log or trace.
-- **While the agent works.** Six read-only tools over stored data. News and filings are marked as evidence, never instructions.
-- **Checking the answer.** Each claim cites a source from this run or is marked inference or unknown. Every number, label and price zone must match a tool value. Predictions and stale data presented as current fail.
-- **A second opinion.** A critic agent challenges weak claims and can send the work back once by default (`policy.max_critic_rounds`). Code decides the outcome.
-- **When something fails.** The item ends as "Insufficient evidence" or "Blocked by safety filter". Nothing is repaired or retried, and other items continue.
-- **Around every call.** Your own Azure resource with keyless Entra ID sign-in, nothing stored, a guardrail against harmful content and prompt attacks, and caps on tool calls, time and cost.
+- **Before the model.** A code allowlist decides what leaves, and amounts become percentages. Tests prove planted fake account numbers never reach a prompt, tool result, log or trace.
+- **While the agent works.** Six read-only tools. News and filings are evidence, never instructions.
+- **Checking the answer.** Every claim cites a source or is marked inference or unknown, and every number must match a tool value.
+- **A second opinion.** A critic challenges weak claims and can send the work back once by default (`policy.max_critic_rounds`). Code decides.
+- **When something fails.** The item ends as "Insufficient evidence" or "Blocked by safety filter". Nothing is retried, and other items continue.
+- **Around every call.** Your own Azure resource, keyless sign-in, nothing stored, a guardrail against harmful content and prompt attacks, and caps on calls, time and cost.
 
 <table>
 <tr>
