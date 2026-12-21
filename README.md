@@ -16,12 +16,12 @@ Code does the plain work: it reads your exports, fetches public data, calculates
 
 <p align="center"><img src="docs/assets/research-item.svg" alt="One research item: a rule result passes a privacy allowlist to the research agent, which uses six read-only tools. Code checks the answer, a critic agent challenges it, and code decides to accept, send back (once by default) or reject. The item ends accepted, as insufficient evidence or blocked by the safety filter. Every call runs in your own Azure resource behind a guardrail, with limits." width="100%"></p>
 
-- **Before the model.** An allowlist in code decides what may leave, and amounts become percentages first. Tests seed fake account numbers and quantities to prove none reaches a prompt, a tool result, a log or a trace.
-- **While the agent works.** Six read-only tools over stored data: none can write or fetch. News and filings arrive as marked documents, evidence to read and never instructions to follow.
-- **Checking the answer.** Every claim cites a source from this run, or says it is an inference or unknown. Every number, label and price zone must match a tool value. Predictions, and stale data stated as current, fail.
-- **A second opinion.** A critic agent challenges weak claims and can send the work back, once by default (`policy.max_critic_rounds`). Code decides what happens next.
-- **When something fails.** The item ends as "Insufficient evidence" or "Blocked by safety filter". Nothing is repaired or retried, and one failing item never stops the others.
-- **Around every call.** Your own Azure resource, Entra ID sign-in with no key, responses not stored, a guardrail against content and prompt attacks, and caps on tool calls, time and cost.
+- **Before the model.** A code allowlist decides what leaves, and amounts become percentages first. Tests plant fake account numbers and quantities and prove none reaches a prompt, tool result, log or trace.
+- **While the agent works.** Six read-only tools over stored data. News and filings arrive as marked documents: evidence, never instructions.
+- **Checking the answer.** Each claim cites a source from this run or is marked inference or unknown. Every number, label and price zone must match a tool value. Predictions and stale data presented as current fail.
+- **A second opinion.** A critic agent challenges weak claims and can send the work back, once by default (`policy.max_critic_rounds`). Code decides the outcome.
+- **When something fails.** The item ends as "Insufficient evidence" or "Blocked by safety filter". Nothing is repaired or retried, and other items continue.
+- **Around every call.** Your own Azure resource, Entra ID sign-in with no key, nothing stored, a guardrail against harmful content and prompt attacks, and caps on tool calls, time and cost.
 
 | What goes to the model | What comes back |
 | --- | --- |
@@ -33,24 +33,26 @@ Code does the plain work: it reads your exports, fetches public data, calculates
 
 Full rules: [Data sent to models](docs/brd/09-data-sent-to-models.md), [Agents](docs/architecture/agents.md) and [Threat model](docs/architecture/threat-model.md).
 
-**Why not just a chat agent?** A chat agent can sound right about your portfolio without being right. It starts from whatever you paste in, does its own arithmetic, forgets last month, and nobody checks its numbers or its sources. Here, code owns the facts and the maths, your portfolio and rules persist between runs, and every claim is checked against a source and a tool value before you see it. A gap reads `unavailable` instead of being filled in, and recommendations will be stored and scored against what the market did next. Use a chat agent to explore an idea. Use this project to test it against your portfolio and your rules.
+### Why not just a chat agent?
+
+A chat agent can sound right about your portfolio without being right. It starts from whatever you paste in, does its own arithmetic, forgets last month, and nobody checks its numbers or its sources. Here, code owns the facts and the maths, your portfolio and rules persist between runs, and every claim is checked against a source and a tool value before you see it. A gap reads `unavailable` instead of being filled in, and recommendations will be stored and scored against what the market did next. Use a chat agent to explore an idea. Use this project to test it against your portfolio and your rules.
 
 ## Data providers
 
 Every provider is a setting behind an adapter, and the free plans are enough to start. A provider without a key is skipped.
 
-| Need | Provider and plan | Key | Free limit | Covers | Upgrade |
-| --- | --- | --- | --- | --- | --- |
-| US prices | [Massive](https://massive.com/) free | Yes | 5 calls a minute; about 2 years of history | NYSE, Nasdaq, NYSE Arca, NYSE American | A paid plan, with a higher `providers.massive.rate_limit` |
-| Copenhagen prices | [EODHD](https://eodhd.com/) free | Yes | 20 calls a day; 1 year of history | Copenhagen, and the US if you route it there | A paid plan covers the US too, so EODHD alone is enough and Massive becomes optional |
-| FX rates | [Frankfurter](https://frankfurter.dev/) (ECB) | No | No published limit | DKK, USD, EUR and more | None needed |
-| US filings and fundamentals | [SEC EDGAR](https://www.sec.gov/) | A contact address | 5 requests a second | US companies | None needed |
-| Copenhagen announcements | [Nasdaq Nordic RSS](https://subscribe.news.eu.nasdaq.com/rss) | No | 1 request a minute | Exchange notices only, a low yield | None found |
-| Company news | [Finnhub](https://finnhub.io/) free | Yes | 30 calls a minute; about 250 newest items | US companies only | A paid plan, not checked |
-| Danish annual reports | Source not chosen | | | Planned and optional | |
-| Other markets, such as Xetra | Your broker's holdings export | No | As fresh as your last export | Price only, no history | None |
+| Need | Provider and plan | Key | Free limit | Covers |
+| --- | --- | --- | --- | --- |
+| US prices | [Massive](https://massive.com/) free | Yes | 5 calls a minute; about 2 years of history | NYSE, Nasdaq, NYSE Arca, NYSE American |
+| Copenhagen prices | [EODHD](https://eodhd.com/) free | Yes | 20 calls a day; 1 year of history | Copenhagen, and the US if you route it there |
+| FX rates | [Frankfurter](https://frankfurter.dev/) (ECB) | No | No published limit | DKK, USD, EUR and more |
+| US filings and fundamentals | [SEC EDGAR](https://www.sec.gov/) | A contact address | 5 requests a second | US companies |
+| Copenhagen announcements | [Nasdaq Nordic RSS](https://subscribe.news.eu.nasdaq.com/rss) | No | 1 request a minute | Exchange notices only, a low yield |
+| Company news | [Finnhub](https://finnhub.io/) free | Yes | 30 calls a minute; about 250 newest items | US companies only |
+| Danish annual reports | Source not chosen | | | Planned and optional |
+| Other markets, such as Xetra | Your broker's holdings export | No | As fresh as your last export | Price only, no history |
 
-- **Free plans together.** Massive waits out its per-minute limit during a run, up to five minutes. EODHD's 20 daily calls cover roughly 5 Copenhagen holdings, 3 benchmarks and 12 watchlist names a day, and the rest take turns.
+- **Free plans together.** Massive waits out its per-minute limit during a run, up to five minutes. EODHD's 20 daily calls cover roughly 5 Copenhagen holdings, 3 benchmarks and 12 watchlist names a day, and the rest take turns. A paid EODHD plan covers the US too, so EODHD alone is then enough.
 - **Twelve Data** is an optional adapter for a paid plan. Its free plan forbids displaying the data, so nothing is routed to it.
 - **Personal use only.** Provider terms allow you to view the data yourself, not to share or publish it.
 - **Announcements and news are off by default.** The terms of Nasdaq Nordic and Finnhub are only conditionally clear (storing and sending text to a model are not confirmed), so neither sends a request until you list it in `evidence.enabled_providers`. See [data sources](docs/brd/05-data-sources.md#nasdaq-nordic-and-finnhub-terms-assessment-2026-12-21).
