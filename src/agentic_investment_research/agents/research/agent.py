@@ -10,7 +10,9 @@ returned in an outcome (REQ-012, REQ-023).
 
 import json
 import logging
+from collections.abc import Mapping
 from datetime import datetime, timedelta
+from typing import Any
 
 from pydantic import ValidationError
 
@@ -18,6 +20,10 @@ from agentic_investment_research.agents.research.instructions import (
     INSTRUCTIONS_VERSION,
     instructions_hash,
     instructions_text,
+)
+from agentic_investment_research.agents.research.review import (
+    ReviewNote,
+    review_message,
 )
 from agentic_investment_research.agents.research.schema import (
     SCHEMA_VERSION,
@@ -29,7 +35,7 @@ from agentic_investment_research.agents.research.schema import (
 )
 from agentic_investment_research.agents.schema_contract import strict_schema
 from agentic_investment_research.application.clock import Clock
-from agentic_investment_research.application.log_fields import Event
+from agentic_investment_research.application.log_fields import AgentName, Event
 from agentic_investment_research.application.model_calls import (
     CallContext,
     CallResult,
@@ -75,9 +81,7 @@ from agentic_investment_research.domain.research_checks import (
     run_checks,
 )
 
-AGENT_NAME = (
-    "research"  # not a setting: the key of `models.agents` and the record's name
-)
+AGENT_NAME = AgentName.RESEARCH.value
 type ResearchOutcome = Researched[ResearchResult] | InsufficientEvidence | Blocked
 
 _logger = logging.getLogger(__name__)
@@ -142,11 +146,18 @@ class ResearchAgent:
         return "ResearchAgent()"
 
     async def run(
-        self, trigger: Trigger, profile: InstrumentProfile, run_id: int
+        self,
+        trigger: Trigger,
+        profile: InstrumentProfile,
+        run_id: int,
+        review: ReviewNote | None = None,
     ) -> ResearchOutcome:
         """The outcome of one item: a validated result, "Insufficient evidence" with
         reasons, or a block. Raises only for a programming error or when slice 2 cannot
-        record a call (`ModelCallError`), never for what a model answered."""
+        record a call (`ModelCallError`), never for what a model answered.
+
+        A `review` is a critic's note for a run after a send-back: one more marked
+        message. It changes no tool, schema, limit or check (spec 029, REQ-008)."""
         invalid = validate_trigger(trigger)
         if profile.isin != trigger.instrument and not invalid:
             invalid = (Finding(Reason.INVALID_TRIGGER, "profile.isin"),)
@@ -155,7 +166,7 @@ class ResearchAgent:
         text = self._first_input(trigger, profile)
         if isinstance(text, Finding):
             return self._ended(trigger, _Run(), (text,))
-        return await self._loop(trigger, run_id, text)
+        return await self._loop(trigger, run_id, text, review)
 
     # -- the input --------------------------------------------------------------------
 
@@ -183,10 +194,17 @@ class ResearchAgent:
 
     # -- the loop ---------------------------------------------------------------------
 
-    async def _loop(self, trigger: Trigger, run_id: int, text: str) -> ResearchOutcome:
-        items: list[InputItem] = [ChatMessage("user", text)]
+    async def _loop(
+        self, trigger: Trigger, run_id: int, text: str, review: ReviewNote | None
+    ) -> ResearchOutcome:
+        messages = [ChatMessage("user", text)]
+        if review is not None:
+            messages.append(ChatMessage("user", review_message(review)))
+        items: list[InputItem] = list(messages)
         state = _Run(
-            input_hash=canonical_hash([{"role": "user", "content": text}]),
+            input_hash=canonical_hash(
+                [{"role": each.role, "content": each.content} for each in messages]
+            ),
             evidence=trigger_evidence(trigger),
         )
         context = CallContext(
@@ -249,6 +267,7 @@ class ResearchAgent:
         another instrument is left out whole, whatever its source references say."""
         if payload_isin(answer.payload) != trigger.instrument:
             return
+        state.payloads.append(answer.payload)
         try:
             state.evidence = state.evidence.merge(collect_evidence(answer.payload))
         except Exception as error:  # a conflict or a shape that the walker cannot read
@@ -307,7 +326,7 @@ class ResearchAgent:
         )
         outcome: ResearchOutcome
         if end.kind is EndKind.RESEARCHED and result is not None:
-            outcome = Researched(result, call)
+            outcome = Researched(result, call, tuple(state.payloads))
         elif end.kind is EndKind.BLOCKED:
             categories = () if last is None else last.categories
             outcome = Blocked(trigger.id, categories, call)
@@ -357,3 +376,4 @@ class _Run:
         self.last: CallResult | None = None
         self.limit: Reason | None = None
         self.evidence_failed = False
+        self.payloads: list[Mapping[str, Any]] = []

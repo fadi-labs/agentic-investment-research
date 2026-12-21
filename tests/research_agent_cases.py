@@ -117,16 +117,20 @@ class Refs:
     news_ids: tuple[str, ...] = field(default=())
 
 
-def refs_of(rig: Rig) -> Refs:
-    prices = tool_payload(rig, "get_price_history")["data"]["price_history"]
-    technicals = tool_payload(rig, "get_technicals")["data"]
+def refs_of(rig: Rig, isin: str = ISIN, trigger: Trigger | None = None) -> Refs:
+    """The references of the tools over the rig, for the instrument and trigger given."""
+    trigger = trigger if trigger is not None else TRIGGER
+    prices = tool_payload(rig, "get_price_history", isin=isin)["data"]["price_history"]
+    technicals = tool_payload(rig, "get_technicals", isin=isin)["data"]
     # With no technicals stored the tool marks them unavailable: those references are empty
     held = (
         bool(technicals.get("indicators"))
         and "source_ref" in technicals["indicators"][0]
     )
-    funds = tool_payload(rig, "get_fundamentals_summary")["data"]["fundamentals"]
-    news = tool_payload(rig, "get_news")["data"]["documents"]["items"]
+    funds = tool_payload(rig, "get_fundamentals_summary", isin=isin)["data"][
+        "fundamentals"
+    ]
+    news = tool_payload(rig, "get_news", isin=isin)["data"]["documents"]["items"]
     bar = prices["bars"][-1]
     rsi = (
         next(each for each in technicals["indicators"] if each["name"] == "rsi")
@@ -145,8 +149,8 @@ def refs_of(rig: Rig) -> Refs:
     )
     figure = funds["figures"][0]
     return Refs(
-        trigger=f"trigger:{TRIGGER.id}",
-        trigger_as_of=DETECTED_AT.isoformat(),
+        trigger=f"trigger:{trigger.id}",
+        trigger_as_of=trigger.detected_at.isoformat(),
         bar=bar["source_ref"],
         bar_as_of=bar["as_of"],
         close=bar["close"],

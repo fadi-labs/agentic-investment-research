@@ -29,14 +29,16 @@ from agentic_investment_research.infrastructure.database.positions import (
 )
 from agentic_investment_research.interfaces import composition
 from agentic_investment_research.interfaces.cli.main import main
-from tests.integration.test_demo_portfolio import (  # noqa: F401
+from tests.integration.demo_support import (  # noqa: F401
     DEMO,
     NOW,
-    SAMPLES,
     example_loaded,
     give,
     loaded,
     run,
+)
+from tests.integration.test_demo_portfolio import (
+    SAMPLES,
     status,
 )
 
@@ -182,7 +184,7 @@ def test_status_on_an_empty_database_says_nothing_to_reconcile_and_succeeds(
         "  nothing to value\n"
     ) in output
     assert (
-        "Current investment policy\n  Valued 2026-10-05; settings version 19; hash "
+        "Current investment policy\n  Valued 2026-10-05; settings version 20; hash "
         in output
     )
     assert output.endswith("  nothing to check\n")

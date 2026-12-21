@@ -6,7 +6,8 @@ it is imported. `silence()` has removed them by then.
 
 import logging
 import threading
-from collections.abc import Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
+from contextlib import contextmanager
 from http.client import HTTPConnection, HTTPSConnection
 from time import monotonic
 from typing import TYPE_CHECKING
@@ -16,6 +17,7 @@ from agentic_investment_research.application.log_fields import (
     Command,
     Event,
     Outcome,
+    deployment_names,
     safe_fields,
 )
 from agentic_investment_research.application.settings import (
@@ -29,6 +31,12 @@ from agentic_investment_research.application.settings_models import (
     Settings,
     TracingSettings,
 )
+from agentic_investment_research.application.spans import (
+    SPAN_NAMES,
+    FieldValue,
+    SpanHandle,
+    SpanName,
+)
 from agentic_investment_research.infrastructure.telemetry.logs import (
     chosen_fields,
     error_fields,
@@ -38,7 +46,7 @@ from agentic_investment_research.infrastructure.telemetry.logs import (
 
 if TYPE_CHECKING:
     from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
-    from opentelemetry.trace import SpanContext
+    from opentelemetry.trace import Span, SpanContext
 
 _logger = logging.getLogger(__name__)
 _EXPORT_FAILED: Event = "trace_export_failed"
@@ -56,7 +64,13 @@ class Tracing:
 
     provider: "TracerProvider"
 
-    def __init__(self, settings: LoggingSettings, run_id: str) -> None:
+    def __init__(
+        self,
+        settings: LoggingSettings,
+        run_id: str,
+        models: Collection[str] = (),
+        sink: "Callable[[ReadableSpan], None] | None" = None,
+    ) -> None:
         from opentelemetry.sdk.resources import Resource
         from opentelemetry.sdk.trace import SpanProcessor, TracerProvider
         from opentelemetry.sdk.trace.sampling import ALWAYS_ON
@@ -69,6 +83,10 @@ class Tracing:
         self._settings = settings.tracing
         self._allowed = settings.allowed_fields
         self._run_id = run_id
+        self._models = models
+        # For tests: it gets each rebuilt span instead of the console or the receiver.
+        # No setting selects it
+        self._sink = sink
         # Fields that callers may not supply, by span id
         self.own_fields: dict[int, Mapping[LogFieldName, str | int | None]] = {}
         # Not `Resource.create()`, which adds a random id and more
@@ -83,14 +101,29 @@ class Tracing:
         self.provider = TracerProvider(
             ALWAYS_ON, self._resource, shutdown_on_exit=False
         )
-        if settings.tracing.exporter != "none":
+        if settings.tracing.exporter != "none" or sink is not None:
             self.provider.add_span_processor(Processor())
+
+    @contextmanager
+    def span(self, name: SpanName, **fields: FieldValue) -> Iterator[SpanHandle]:
+        """A span under the current one (the command's, once it is active), ended on every
+        path. It is exported only as rebuilt: a name from `SpanName` and table fields."""
+        tracer = self.provider.get_tracer(__name__)
+        with tracer.start_as_current_span(
+            name,
+            attributes=dict(fields),
+            record_exception=False,
+            set_status_on_exception=True,
+        ) as span:
+            yield _Handle(span)
 
     def _export(self, span: "ReadableSpan") -> None:
         """Write or send the span. A failure never changes the result of a command."""
         try:
             rebuilt = self._rebuilt(span)
-            if self._settings.exporter == "console":
+            if self._sink is not None:
+                self._sink(rebuilt)
+            elif self._settings.exporter == "console":
                 write_line(rebuilt.to_json(indent=None))
             elif not _send(rebuilt, self._settings):
                 _logger.warning(_EXPORT_FAILED)
@@ -109,7 +142,8 @@ class Tracing:
         is_app_span = scope is not None and is_in_app(scope.name)
         name = str(
             safe_fields({"command": span.name} if is_app_span else {}, ["command"]).get(
-                "command", _LIBRARY_SPAN
+                "command",
+                span.name if is_app_span and span.name in SPAN_NAMES else _LIBRARY_SPAN,
             )
         )
         supplied = {
@@ -118,7 +152,7 @@ class Tracing:
             if is_app_span and key != "event"
         }
         fields: dict[LogFieldName, str | int | None] = {
-            **safe_fields(supplied, self._allowed),
+            **safe_fields(supplied, self._allowed, self._models),
             "run_id": self._run_id,
             "correlation_id": self._run_id,
             **self.own_fields.get(span.context.span_id, {}),
@@ -140,17 +174,51 @@ class Tracing:
         )
 
 
+class _Handle:
+    """What a caller can do with an open span: add fields. Only table fields with an
+    accepted value are exported, whatever is set."""
+
+    def __init__(self, span: "Span") -> None:
+        self._span = span
+
+    def set(self, **fields: FieldValue) -> None:
+        self._span.set_attributes(dict(fields))
+
+
 class CommandSpan:
     """The span of one command."""
 
     def __init__(
-        self, loaded: LoadedSettings[Settings], run_id: str, command: Command
+        self,
+        loaded: LoadedSettings[Settings],
+        run_id: str,
+        command: Command,
+        sink: "Callable[[ReadableSpan], None] | None" = None,
     ) -> None:
-        self._tracing = Tracing(loaded.settings.logging, run_id)
+        self._tracing = Tracing(
+            loaded.settings.logging,
+            run_id,
+            deployment_names(loaded.settings),
+            sink,
+        )
         self._settings_hash = settings_hash(loaded.settings, loaded.broker_mappings)
         self._span = self._tracing.provider.get_tracer(__name__).start_span(
             command, attributes={"command": command, "profile": loaded.profile}
         )
+
+    @property
+    def spans(self) -> Tracing:
+        """The spans of the command: opened under its span while `activate` holds."""
+        return self._tracing
+
+    @contextmanager
+    def activate(self) -> Iterator[None]:
+        """Make the command span the current one, so that the spans that follow are its
+        children. It does not end the span."""
+        from opentelemetry.trace import use_span
+
+        with use_span(self._span, end_on_exit=False):
+            yield
 
     def set_counts(self, counts: Mapping[str, int]) -> None:
         """Add counts of a run. Only whole numbers under known names are exported."""

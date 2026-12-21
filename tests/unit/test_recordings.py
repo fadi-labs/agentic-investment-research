@@ -447,11 +447,14 @@ def test_documented_examples_follow_the_one_format(tmp_path: Path) -> None:
 
 FIXTURES = ROOT / "tests/fixtures/synthetic/recordings"
 # Each root and the kind of client that loads it. The agents' recordings (spec 027) are
-# model recordings, one folder for each case
+# model recordings, one folder for each case; so are the critic and research run ones
+# (spec 029)
 FOLDERS: list[tuple[Kind, Path]] = [
     ("provider", FIXTURES / "providers"),
     ("model", FIXTURES / "models"),
     ("model", FIXTURES / "agents/research"),
+    ("model", FIXTURES / "agents/critic"),
+    ("model", FIXTURES / "agents/research_run"),
 ]
 
 

@@ -15,6 +15,11 @@ from agentic_investment_research.application.settings_models import DatabaseSett
 from agentic_investment_research.infrastructure.database import (
     migrations as migrations_package,
 )
+from tests.integration.demo_support import (  # noqa: F401
+    example_loaded,
+    imported_policy_demo,
+    loaded,
+)
 from tests.integration.stack import Compose, copy_project, docker
 
 type Query = Callable[..., list[tuple[object, ...]]]

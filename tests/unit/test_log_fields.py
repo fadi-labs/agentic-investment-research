@@ -65,6 +65,18 @@ TABLE = [
     "shortened",
     "refused_path",
     "error_type",
+    # spec 029: the research run
+    "agent",
+    "model",
+    "input_tokens",
+    "output_tokens",
+    "cost_micro",
+    "round",
+    "verdict",
+    "item_result",
+    "items",
+    "model_calls",
+    "tool_calls",
     "error_location",
 ]
 # spec 010, research R13: counts of one resolution run, and no other numbers
@@ -115,6 +127,20 @@ COUNTS = [
     "gaps",
     "shortened",  # spec 026: how many items a research tool result left out
     "duration_ms",
+]
+# spec 029: the fields of the research run, tested in test_log_fields_extended.py
+RUN_FIELDS = [
+    "agent",
+    "model",
+    "input_tokens",
+    "output_tokens",
+    "cost_micro",
+    "round",
+    "verdict",
+    "item_result",
+    "items",
+    "model_calls",
+    "tool_calls",
 ]
 FITTING = {
     "event": [
@@ -244,7 +270,13 @@ def test_caller_cannot_supply_other_fields(fake_values: dict[str, str]) -> None:
         "error_type": fake_values["token"],
         "error_location": "agentic_investment_research.interfaces.cli.main:1",
     }
-    assert values.keys() | FITTING.keys() | set(COUNTS) | {"refused_path"} == set(TABLE)
+    assert (
+        values.keys()
+        | FITTING.keys()
+        | set(COUNTS)
+        | {"refused_path"}
+        | set(RUN_FIELDS)
+    ) == set(TABLE)
 
     assert safe_fields({**values, "outcome": "ok"}, TABLE) == {"outcome": "ok"}
 

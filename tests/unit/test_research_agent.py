@@ -854,7 +854,8 @@ def test_an_unknown_tool_or_bad_arguments_get_an_error_and_count_as_calls(
 
 def test_a_caller_cannot_raise_a_limit() -> None:
     parameters = inspect.signature(ResearchAgent.run).parameters
-    assert list(parameters) == ["self", "trigger", "profile", "run_id"]
+    # `review` is the critic's note of spec 029: it carries no limit
+    assert list(parameters) == ["self", "trigger", "profile", "run_id", "review"]
     tools, good = real_tools()
     client = ScriptedClient([ask_n(9), text_result(json.dumps(good))])
 

@@ -1299,6 +1299,18 @@ LogFieldName = Literal[
     "shortened",
     "refused_path",
     "error_type",
+    # Spec 029: the research run
+    "agent",
+    "model",
+    "input_tokens",
+    "output_tokens",
+    "cost_micro",
+    "round",
+    "verdict",
+    "item_result",
+    "items",
+    "model_calls",
+    "tool_calls",
     "error_location",
 ]
 LOG_FIELDS: tuple[LogFieldName, ...] = get_args(LogFieldName)

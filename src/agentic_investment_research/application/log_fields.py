@@ -6,6 +6,7 @@ fields in `extra`. Only values listed here are ever written.
 
 import re
 from collections.abc import Collection, Mapping
+from enum import StrEnum
 from typing import Literal, get_args
 
 from agentic_investment_research.application.research_tool_names import TOOL_NAMES
@@ -15,7 +16,9 @@ from agentic_investment_research.application.settings_models import (
     FilingsProviderName,
     LogFieldName,
     PriceProviderName,
+    Settings,
 )
+from agentic_investment_research.domain.critic_loop import Verdict
 from agentic_investment_research.domain.feeds import FeedReason
 from agentic_investment_research.domain.filings import FilingsReason
 from agentic_investment_research.domain.market_data import Reason
@@ -65,6 +68,9 @@ Event = Literal[
     # Spec 027: one per research item, or one per reason of an item that ends as
     # "Insufficient evidence", with its outcome, reason and a count
     "research_item",
+    # Spec 029: one per item of a research run, and one per run, with names and counts
+    "research_run_item",
+    "research_run_finished",
 ]
 Command = Literal[
     "import",
@@ -89,6 +95,18 @@ Provider = Literal[
     FeedProviderName,
 ]
 
+
+# The agents whose calls, steps and spans carry the `agent` field (spec 029)
+class AgentName(StrEnum):
+    """The one list of agents: the key of `models.agents` and the record's name."""
+
+    RESEARCH = "research"
+    CRITIC = "critic"
+
+
+AGENT_NAMES: tuple[str, ...] = tuple(each.value for each in AgentName)
+ItemResultName = Literal["accepted", "insufficient_evidence", "blocked"]
+
 _UNKNOWN_EVENT: Event = "unknown_event"
 # The only fields that callers can supply. The form of a value cannot prove what it
 # means, so a new one needs a fixed list too.
@@ -99,6 +117,9 @@ _ACCEPTED: dict[LogFieldName, tuple[str, ...]] = {
     "profile": PROFILES,
     "outcome": get_args(Outcome),
     "provider": get_args(Provider),
+    "agent": AGENT_NAMES,
+    "verdict": tuple(verdict.value for verdict in Verdict),
+    "item_result": get_args(ItemResultName),
     "reason": (
         *(reason.value for reason in Reason),
         *(reason.value for reason in FilingsReason),
@@ -154,6 +175,21 @@ COUNT_FIELDS: tuple[LogFieldName, ...] = (
     "duration_ms",
 )
 _MAX_COUNT = 1_000_000  # not a setting: the largest number that is taken for a count
+_MAX_TOKENS = (
+    2_147_483_647  # not a setting: the largest whole number of a 32-bit column
+)
+_MAX_ROUND = 100  # not a setting: the largest critic round that is taken for one
+# Whole numbers of the research run (spec 029), each with its own range. Anything else
+# under these names is left out
+_RANGES: dict[LogFieldName, tuple[int, int]] = {
+    "input_tokens": (0, _MAX_TOKENS),
+    "output_tokens": (0, _MAX_TOKENS),
+    "cost_micro": (0, _MAX_TOKENS),
+    "round": (1, _MAX_ROUND),
+    "items": (0, _MAX_COUNT),
+    "model_calls": (0, _MAX_COUNT),
+    "tool_calls": (0, _MAX_COUNT),
+}
 # The path of a field that the allowlist refused (spec 026): names of fields in dots and
 # `[]` only. A name is code, never data, so a path that is not of this form is left out
 _PATH = re.compile(r"[a-z_]+(?:\.[a-z_]+|\[\])*")
@@ -161,10 +197,25 @@ _MAX_PATH = 200  # not a setting: the longest path that is taken for one
 
 
 def safe_fields(
-    values: Mapping[str, object], allowed: Collection[str]
+    values: Mapping[str, object],
+    allowed: Collection[str],
+    models: Collection[str] = (),
 ) -> dict[LogFieldName, str | int]:
-    """Return the supplied fields that are allowed and have an accepted value."""
+    """Return the supplied fields that are allowed and have an accepted value.
+
+    `models` are the deployment names of the settings: a `model` is kept only when it is
+    one of them, whatever its form.
+    """
     fields: dict[LogFieldName, str | int] = {}
+    for name, (low, high) in _RANGES.items():
+        if name in allowed and name in values:
+            value = values[name]
+            if type(value) is int and low <= value <= high:
+                fields[name] = value
+    if "model" in allowed and "model" in values:
+        model = values["model"]
+        if type(model) is str and model in models:
+            fields["model"] = model
     for name in COUNT_FIELDS:
         if name in allowed and name in values:
             value = values[name]
@@ -184,6 +235,12 @@ def safe_fields(
         elif name == "event":
             fields[name] = _UNKNOWN_EVENT
     return fields
+
+
+def deployment_names(settings: Settings) -> frozenset[str]:
+    """The deployment names of the settings: the only values of the `model` field."""
+    agents = settings.models.agents
+    return frozenset(getattr(agents, name).model for name in type(agents).model_fields)
 
 
 def error_type(error: BaseException) -> str | None:

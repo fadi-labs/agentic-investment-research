@@ -33,7 +33,7 @@ from agentic_investment_research.infrastructure.database.valuation import (
 from agentic_investment_research.infrastructure.replay import ReplayProviderTransport
 from agentic_investment_research.interfaces import composition
 from agentic_investment_research.interfaces.cli import main as main_module
-from tests.integration.test_demo_portfolio import (  # noqa: F401
+from tests.integration.demo_support import (  # noqa: F401
     DEMO,
     NOW,
     confirm,
@@ -41,6 +41,8 @@ from tests.integration.test_demo_portfolio import (  # noqa: F401
     give,
     loaded,
     run,
+)
+from tests.integration.test_demo_portfolio import (
     status,
 )
 from tests.integration.test_reconciliation import example_imported, imported  # noqa: F401
@@ -161,7 +163,7 @@ def test_an_empty_database_says_nothing_to_value_and_succeeds(
     assert code == 0
     assert "  nothing to reconcile\n" + EMPTY in output
     policy = output.partition("Current investment policy\n")[2]
-    assert policy.startswith("  Valued 2026-10-05; settings version 19; hash ")
+    assert policy.startswith("  Valued 2026-10-05; settings version 20; hash ")
     assert policy.endswith("  nothing to check\n")
 
 

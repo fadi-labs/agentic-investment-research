@@ -7,11 +7,11 @@ names and counts. The result itself is a pydantic type of the agent and is only 
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Literal
+from typing import Any, Literal
 
 
 class HoldingKind(StrEnum):
@@ -42,6 +42,10 @@ class Reason(StrEnum):
     STALE_OR_MISSING_STATED = "stale_or_missing_stated"
     INVALID_TRIGGER = "invalid_trigger"
     CHECK_FAILED = "check_failed"
+    # Spec 029: the critic and the workflow
+    CRITIC_REJECTED = "critic_rejected"
+    CRITIQUE_INVALID = "critique_invalid"
+    WORKFLOW_FAILED = "workflow_failed"
 
 
 @dataclass(frozen=True)
@@ -112,6 +116,9 @@ class Researched[T]:
 
     result: T
     call: CallMeta
+    # The tool results about the item's instrument that the run saw, for the critic's
+    # input (spec 029). In memory only: never in a `repr`, record or log
+    evidence_items: tuple[Mapping[str, Any], ...] = field(default=(), repr=False)
 
 
 @dataclass(frozen=True)

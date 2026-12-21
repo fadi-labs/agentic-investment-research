@@ -288,6 +288,12 @@ _STEP_TEXT = {
 }
 
 
+class ModelUnavailable(Exception):
+    """No answer can be given to a request, for example a replay with no recording for
+    it. Raised on purpose by a client, never retried and never repaired; the research
+    run ends the item as `model_failed` (spec 029, edge cases)."""
+
+
 class ModelCallError(RuntimeError):
     """The store or the rate source failed (REQ-022).
 
