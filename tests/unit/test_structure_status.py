@@ -22,6 +22,7 @@ from agentic_investment_research.domain.structure import (
     StructureResult,
     SwingPoint,
 )
+from agentic_investment_research.interfaces.cli.formatting import ZONES_EXPLAINED
 from agentic_investment_research.interfaces.cli.render.status import print_status
 from agentic_investment_research.interfaces.cli.status_markdown import _structure
 from tests.market_data_harness import BANK, NOW, TECH, World, instrument
@@ -162,13 +163,14 @@ def test_each_target_shows_its_state_and_zones_in_the_terminal(
             "confirmed 2026-12-04",
             "        support     100.00 – 101.00  2 touches",
             "        resistance  130.00 – 131.00  3 touches  strong",
-            '  "Synthetic Tech Inc"  XNAS  unavailable (insufficient_history: '
-            "needs 60, has 59)  as of 2026-12-03  stale",
-            "        zones unavailable (insufficient_history: needs 60, has 59)",
             '  "Synthetic Index"  XCSE  range 95.00 – 110.00  as of 2026-12-10  '
             "confirmed 2026-12-09  (benchmark XCSE)",
             "        no zones",
+            # Nothing available goes last, and a shared reason is said once
+            '  "Synthetic Tech Inc"  XNAS  unavailable (insufficient_history: '
+            "needs 60, has 59)  as of 2026-12-03  stale",
             '  "Synthetic Watch Co"  XCSE  none computed  (watchlist)',
+            f"  {ZONES_EXPLAINED}",
         ]
     ]
 
@@ -198,7 +200,8 @@ def test_the_report_has_the_same_content(documented: Documented) -> None:
     for expected in (
         "uptrend",
         "2026\\-12\\-04",
-        "support 100.00",
+        "Support (below)",
+        "| 100.00 – 101.00 (2 touches) | — | 130.00 – 131.00 (3 touches, strong) |",
         "strong",
         "insufficient\\_history",
         "stale",
@@ -208,6 +211,60 @@ def test_the_report_has_the_same_content(documented: Documented) -> None:
         "watchlist",
     ):
         assert expected.replace("\\", "") in text.replace("\\", ""), expected
+
+
+def test_the_zones_of_a_role_share_a_cell_with_the_nearest_first(
+    documented: Documented, capsys: pytest.CaptureFixture[str]
+) -> None:
+    w = World(documented, inputs=[BANK], technicals__use_adjusted_prices=True)
+    zones = (
+        zone("90", "91", "support"),
+        zone("100", "101", "support", strong=True),
+        zone("110", "112", "at_price"),
+        zone("130", "131", "resistance"),
+        zone("140", "142", "resistance"),
+    )
+    put(w, 1, StructureResult("market_state", UPTREND), StructureResult("zones", zones))
+    status = status_of(w)
+
+    assert (
+        "| 100.00 – 101.00 (3 touches, strong)<br>90.00 – 91.00 (2 touches) "
+        "| 110.00 – 112.00 (2 touches) "
+        "| 130.00 – 131.00 (2 touches)<br>140.00 – 142.00 (2 touches) |"
+    ) in "\n".join(_structure(status))
+    lines = [line.split() for line in terminal(status, capsys)]
+    assert [line[0] for line in lines[2:7]] == [
+        "support",
+        "support",
+        "at",
+        "resistance",
+        "resistance",
+    ]
+    assert (lines[2][1], lines[3][1]) == ("100.00", "90.00")
+    assert (lines[5][1], lines[6][1]) == ("130.00", "140.00")
+
+
+def test_a_target_with_zones_but_no_state_comes_before_one_with_nothing(
+    documented: Documented,
+) -> None:
+    w = World(documented, inputs=[BANK, TECH], technicals__use_adjusted_prices=True)
+    no_history = StructureReason.NO_HISTORY
+    put(
+        w,
+        1,
+        StructureResult("market_state", reason=no_history),
+        StructureResult("zones", reason=no_history),
+    )
+    put(
+        w,
+        2,
+        StructureResult("market_state", reason=StructureReason.INSUFFICIENT_SWINGS),
+        StructureResult("zones", (zone("50", "51", "support"),)),
+    )
+
+    rows = [line for line in _structure(status_of(w)) if line.startswith("| Synthetic")]
+
+    assert ["Tech" in row for row in rows] == [True, False]
 
 
 def test_with_no_targets_it_says_none_yet(

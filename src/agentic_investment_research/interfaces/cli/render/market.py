@@ -139,7 +139,7 @@ def print_structure(found: StructureStatus) -> None:
         return
     name_width = max(len(_structure_name(row)) for row in found.rows)
     market_width = max(len(fmt.text(row.market)) for row in found.rows)
-    for row in found.rows:
+    for row in fmt.structure_rows(found.rows):
         parts = [
             _structure_name(row).ljust(name_width),
             fmt.text(row.market).ljust(market_width),
@@ -160,6 +160,7 @@ def print_structure(found: StructureStatus) -> None:
         say(f"  {'  '.join(parts)}")
         for line in fmt.structure_zones(row):
             say(f"        {line}")
+    say(f"  {fmt.ZONES_EXPLAINED}")
 
 
 def _structure_name(row: StructureStatusRow) -> str:

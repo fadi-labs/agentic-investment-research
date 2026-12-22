@@ -45,6 +45,7 @@ from agentic_investment_research.domain.structure import (
     MarketState,
     PriceZone,
     StructureResult,
+    ZoneRole,
 )
 from agentic_investment_research.domain.technicals import HistoryState
 from agentic_investment_research.domain.valuation import round_money, round_percent
@@ -433,23 +434,69 @@ def structure_confirmed(row: StructureStatusRow) -> date | None:
     return content.confirmed if isinstance(content, MarketState) else None
 
 
-def structure_zones(row: StructureStatusRow) -> list[str]:
-    """A line per zone, `no zones`, or why there are none."""
+ZONES_EXPLAINED = (  # not a setting: the words that explain the zones
+    "Zones are price bands where the price turned around before: support is below the "
+    "latest close, resistance above it, the nearest first. Touches count the turns; a "
+    "strong zone was touched often and recently. This describes past prices and predicts "
+    "nothing."
+)
+ZONE_ROLES: tuple[ZoneRole, ...] = ("support", "at_price", "resistance")
+
+
+def structure_rows(rows: Sequence[StructureStatusRow]) -> list[StructureStatusRow]:
+    """The rows with a market state first, then those with zones only, then those with
+    nothing available. Each part keeps its order."""
+
+    def missing(row: StructureStatusRow) -> int:
+        if row.state is not None and row.state.content is not None:
+            return 0
+        return 1 if row.zones is not None and row.zones.content is not None else 2
+
+    return sorted(rows, key=missing)
+
+
+def zones_of(row: StructureStatusRow, role: ZoneRole) -> list[PriceZone]:
+    """The zones of one role, the nearest to the price first."""
+    content = None if row.zones is None else row.zones.content
+    found = (
+        [
+            zone
+            for zone in content or ()
+            if isinstance(zone, PriceZone) and zone.role == role
+        ]
+        if isinstance(content, tuple)
+        else []
+    )
+    return sorted(found, key=lambda zone: zone.bottom, reverse=role == "support")
+
+
+def zone_band(zone: PriceZone) -> str:
+    return _band(zone.bottom, zone.top)
+
+
+def zones_missing(row: StructureStatusRow) -> str | None:
+    """`no zones`, or why there are none. Nothing when there are zones, when nothing is
+    computed, or when the state already gives the same reason."""
     result = row.zones
     if result is None:
-        return []
-    if not isinstance(result.content, tuple):
-        return [f"zones {unavailable_text(result)}"]
+        return None
+    if result.content is None:
+        why = unavailable_text(result)
+        return None if why == structure_state(row) else f"zones {why}"
+    return None if result.content else "no zones"
+
+
+def structure_zones(row: StructureStatusRow) -> list[str]:
+    """A line per zone, or why there are none."""
     lines = []
-    for zone in result.content:
-        if not isinstance(zone, PriceZone):
-            continue
-        role = zone.role.replace("_", " ")
-        line = (
-            f"{role.ljust(len('resistance'))}  {_band(zone.bottom, zone.top)}  "
-            f"{len(zone.touches)} touches"
-        )
-        if zone.strength is not None:
-            line += f"  {zone.strength}"
-        lines.append(line)
-    return lines or ["no zones"]
+    for role in ZONE_ROLES:
+        for zone in zones_of(row, role):
+            line = (
+                f"{role.replace('_', ' ').ljust(len('resistance'))}  "
+                f"{zone_band(zone)}  {len(zone.touches)} touches"
+            )
+            if zone.strength is not None:
+                line += f"  {zone.strength}"
+            lines.append(line)
+    missing = zones_missing(row)
+    return lines if missing is None else [missing]

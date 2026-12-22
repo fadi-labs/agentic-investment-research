@@ -39,6 +39,7 @@ from agentic_investment_research.domain.reconciliation import (
     ReconcileFlag,
     Reconciliation,
 )
+from agentic_investment_research.domain.structure import PriceZone
 from agentic_investment_research.domain.technicals import HistoryState
 from agentic_investment_research.domain.valuation import Valuation, display_weights
 from agentic_investment_research.interfaces.cli import formatting as fmt
@@ -120,11 +121,24 @@ def escaped(value: str) -> str:
 
 
 def _table(
-    headers: Sequence[str], rows: Sequence[Sequence[str]], right: Sequence[str] = ()
+    headers: Sequence[str],
+    rows: Sequence[Sequence[str]],
+    right: Sequence[str] = (),
+    stacked: Sequence[str] = (),
 ) -> list[str]:
-    """A table. The headers in `right` name the columns of numbers."""
+    """A table. The headers in `right` name the columns of numbers, those in `stacked`
+    the columns whose cells hold a line per value."""
     rules = ["---:" if header in right else "---" for header in headers]
-    lines = [headers, rules, *([escaped(cell) for cell in row] for row in rows)]
+    cells = [
+        [
+            "<br>".join(escaped(line) for line in cell.split("\n"))
+            if header in stacked
+            else escaped(cell)
+            for header, cell in zip(headers, row, strict=True)
+        ]
+        for row in rows
+    ]
+    lines = [headers, rules, *cells]
     return [*(f"| {' | '.join(line)} |" for line in lines), ""]
 
 
@@ -798,34 +812,52 @@ def _structure(found: StructureStatus) -> list[str]:
     if found.empty:
         return [*lines, "None yet.", ""]
     rows = []
-    for row in found.rows:
+    for row in fmt.structure_rows(found.rows):
         confirmed = fmt.structure_confirmed(row)
         notes = ["stale"] if row.stale else []
         if row.group is Group.BENCHMARK:
             notes.append(f"benchmark {', '.join(row.benchmark_markets)}")
         elif row.group is Group.WATCHLIST:
             notes.append("watchlist")
+        missing = fmt.zones_missing(row)
+        if missing is not None:
+            notes.append(missing)
+        zones = [
+            "\n".join(_zone(z) for z in fmt.zones_of(row, r)) for r in fmt.ZONE_ROLES
+        ]
         rows.append(
             [
                 _name(row.name, row.isin),
                 row.market,
                 fmt.structure_state(row),
+                *(cell or fmt.NO_DATE for cell in zones),
                 fmt.NO_DATE if row.as_of is None else row.as_of.isoformat(),
                 "" if confirmed is None else confirmed.isoformat(),
-                "; ".join(" ".join(z.split()) for z in fmt.structure_zones(row)),
                 ", ".join(notes),
             ]
         )
+    zone_headers = (
+        "Support (below)",
+        "At price",
+        "Resistance (above)",
+    )  # as ZONE_ROLES
     headers = (
         "Instrument",
         "Market",
         "State",
+        *zone_headers,
         "As of",
         "Confirmed",
-        "Zones",
         "Note",
     )
-    return lines + _table(headers, rows)
+    lines += _table(headers, rows, stacked=zone_headers)
+    return [*lines, escaped(fmt.ZONES_EXPLAINED), ""]
+
+
+def _zone(zone: PriceZone) -> str:
+    """`130.00 – 131.00 (3 touches, strong)`."""
+    strength = "" if zone.strength is None else f", {zone.strength}"
+    return f"{fmt.zone_band(zone)} ({len(zone.touches)} touches{strength})"
 
 
 def _imports(report: StatusReport) -> list[str]:

@@ -17,7 +17,7 @@ Structure:
 
 ## `status` and `status --report`
 
-A section after `Price history and indicators`, in the same order and with the same `(benchmark <MIC>)` and `(watchlist)` suffixes:
+A section after `Price history and indicators`, with the same `(benchmark <MIC>)` and `(watchlist)` suffixes:
 
 ```text
 Market structure
@@ -27,15 +27,17 @@ Market structure
   "Synthetic Shipping"   XCSE  range 95.00 – 110.00  as of 2026-12-16  confirmed 2026-12-09
         no zones
   "Synthetic Tech Inc"   XNAS  unavailable (insufficient_history: needs 60, has 59)  as of 2026-12-16  stale
-        zones unavailable (insufficient_history: needs 60, has 59)
   "Synthetic Watch Co"   XCSE  none computed  (watchlist)
+  Zones are price bands where the price turned around before: ...
 ```
 
 - Prices are rounded here only, as other prices in `status`.
 - `undetermined` and `unavailable` show no confirmation date.
 - `stale` follows `policy.max_data_age_trading_days`.
-- When all three results share one reason, the zones line is as above; `insufficient_swings` affects the state only.
+- Rows with a market state come first, then those with zones only, then those with nothing available. Within each part: group, then name.
+- Zones are listed by role: support, at price, resistance, the nearest to the price first. One line below the section explains the terms.
+- When the zones are unavailable for the same reason as the state, the reason is shown once; another reason has its own `zones unavailable (<reason>)`. `insufficient_swings` affects the state only.
 - Swing points are stored but not listed.
 - With no targets: the heading, then `  none yet`.
-- The report has the same content as a `## Market structure` section in Markdown.
+- The report has the same content as a `## Market structure` section in Markdown: a table with the columns `Support (below)`, `At price` and `Resistance (above)`, one line per zone such as `130.00 – 131.00 (3 touches, strong)`.
 - `status` never fetches, computes or writes.

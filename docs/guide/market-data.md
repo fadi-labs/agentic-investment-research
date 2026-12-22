@@ -63,7 +63,7 @@ Structure:
   eodhd        9 computed, 3 unavailable
 ```
 
-`status` has a `Market structure` section: each instrument's state with its as-of and confirmation dates, the band of a range, and each zone's band, number of touches, role (`support`, `resistance` or `at price`) and `strong` when the rule is met. A result older than `policy.max_data_age_trading_days` is marked `stale`. Swing points are stored but not listed.
+`status` has a `Market structure` section: each instrument's state with its as-of and confirmation dates, the band of a range, and each zone's band, number of touches, role (`support`, `resistance` or `at price`) and `strong` when the rule is met. Instruments with a market state come first and those with nothing available last. Zones are grouped by role, the nearest to the price first; `status --report` gives each role its own column. A result older than `policy.max_data_age_trading_days` is marked `stale`. Swing points are stored but not listed.
 
 A result is never estimated. It is `unavailable` instead, with a reason:
 
