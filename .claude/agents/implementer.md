@@ -2,7 +2,7 @@
 name: implementer
 description: Implements tasks from an approved spec in specs/ with their tests, or fixes spec-reviewer findings. Use only when the user asks for it.
 tools: Read, Write, Edit, Grep, Glob, Bash
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: medium
 ---
 

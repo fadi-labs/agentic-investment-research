@@ -2,7 +2,7 @@
 name: spec-reviewer
 description: Reviews an implemented slice against its spec in specs/ with fresh eyes and reports gaps, without changing anything. Use only when the user asks for it.
 tools: Read, Grep, Glob, Bash
-model: claude-opus-5-5
+model: claude-sonnet-5-6
 effort: medium
 ---
 
