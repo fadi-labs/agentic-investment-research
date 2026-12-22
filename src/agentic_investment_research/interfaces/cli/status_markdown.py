@@ -8,6 +8,7 @@ to copy stay exactly as `status` prints them.
 """
 
 import re
+import textwrap
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -48,6 +49,9 @@ from agentic_investment_research.interfaces.cli.policy_tables import policy_tabl
 # `_` inside a word, as in `holdings_export`, is not emphasis and stays as it is
 _SPECIAL = re.compile(r"[\\`*\[\]<>|~&]|(?<![^\W_])_|_(?![^\W_])")
 _ENTITIES = {"<": "&lt;", ">": "&gt;", "&": "&amp;"}
+
+# Characters per line of an instrument's name in a table with many wide columns
+_NARROW_NAME = 20
 
 # What a row that was not fully applied does to the figures, per reason
 _EFFECTS = {
@@ -148,6 +152,18 @@ def _block(text: str) -> list[str]:
 
 def _name(name: str | None, isin: str) -> str:
     return name or isin
+
+
+def _narrow_name(name: str | None, isin: str) -> str:
+    """The name over several short lines, for a `stacked` column. Words stay whole."""
+    return "\n".join(
+        textwrap.wrap(
+            _name(name, isin),
+            _NARROW_NAME,
+            break_long_words=False,
+            break_on_hyphens=False,
+        )
+    )
 
 
 def _holding(holding: Identity, status: ValuationStatus) -> str:
@@ -827,8 +843,7 @@ def _structure(found: StructureStatus) -> list[str]:
         ]
         rows.append(
             [
-                _name(row.name, row.isin),
-                row.market,
+                _narrow_name(row.name, row.isin),
                 fmt.structure_state(row),
                 *(cell or fmt.NO_DATE for cell in zones),
                 fmt.NO_DATE if row.as_of is None else row.as_of.isoformat(),
@@ -843,14 +858,13 @@ def _structure(found: StructureStatus) -> list[str]:
     )  # as ZONE_ROLES
     headers = (
         "Instrument",
-        "Market",
         "State",
         *zone_headers,
         "As of",
         "Confirmed",
         "Note",
     )
-    lines += _table(headers, rows, stacked=zone_headers)
+    lines += _table(headers, rows, stacked=("Instrument", *zone_headers))
     return [*lines, escaped(fmt.ZONES_EXPLAINED), ""]
 
 

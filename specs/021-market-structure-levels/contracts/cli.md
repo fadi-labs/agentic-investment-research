@@ -39,5 +39,5 @@ Market structure
 - When the zones are unavailable for the same reason as the state, the reason is shown once; another reason has its own `zones unavailable (<reason>)`. `insufficient_swings` affects the state only.
 - Swing points are stored but not listed.
 - With no targets: the heading, then `  none yet`.
-- The report has the same content as a `## Market structure` section in Markdown: a table with the columns `Support (below)`, `At price` and `Resistance (above)`, one line per zone such as `130.00 – 131.00 (3 touches, strong)`.
+- The report has the same content, without the market, as a `## Market structure` section in Markdown: a table with the columns `Support (below)`, `At price` and `Resistance (above)`, one line per zone such as `130.00 – 131.00 (3 touches, strong)`. Long instrument names wrap over several lines.
 - `status` never fetches, computes or writes.

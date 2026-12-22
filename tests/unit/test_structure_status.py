@@ -3,6 +3,7 @@
 Every instrument and price is made up. Nothing is fetched, computed or written.
 """
 
+from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
@@ -242,6 +243,18 @@ def test_the_zones_of_a_role_share_a_cell_with_the_nearest_first(
     ]
     assert (lines[2][1], lines[3][1]) == ("100.00", "90.00")
     assert (lines[5][1], lines[6][1]) == ("130.00", "140.00")
+
+
+def test_the_report_has_no_market_column_and_wraps_long_names(
+    documented: Documented,
+) -> None:
+    status = status_of(seeded(documented))
+    long = replace(status.rows[0], name="Synthetic Northern Shipping & Logistics A/S")
+
+    text = "\n".join(_structure(replace(status, rows=(long,))))
+
+    assert "| Instrument | State | Support (below) |" in text
+    assert "| Synthetic Northern<br>Shipping &amp; Logistics<br>A/S | uptrend |" in text
 
 
 def test_a_target_with_zones_but_no_state_comes_before_one_with_nothing(
