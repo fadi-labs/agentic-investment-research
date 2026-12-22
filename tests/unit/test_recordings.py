@@ -446,6 +446,7 @@ def test_documented_examples_follow_the_one_format(tmp_path: Path) -> None:
 
 
 FIXTURES = ROOT / "tests/fixtures/synthetic/recordings"
+GOLDEN_CASES = ROOT / "evaluation_datasets/golden/cases"
 # Each root and the kind of client that loads it. The agents' recordings (spec 027) are
 # model recordings, one folder for each case; so are the critic and research run ones
 # (spec 029)
@@ -538,11 +539,16 @@ def test_fixtures_cover_each_recorded_outcome(tmp_path: Path) -> None:
     )
 
 
-def candidate_files() -> list[Path]:
-    """The JSON files a recording could hide in, outside the fixtures.
+def is_golden_recording(path: Path) -> bool:
+    """`<golden set>/cases/<id>/recordings/<file>.json` (spec 031)."""
+    return path.parent.name == "recordings" and path.parents[2] == GOLDEN_CASES
 
-    Every tracked file, and the untracked ones under `tests/` and `src/`, which a
-    commit would add next. Git only reads here.
+
+def candidate_files() -> list[Path]:
+    """The JSON files a recording could hide in, outside the places that hold them.
+
+    Every tracked file, and the untracked ones under `tests/`, `src/` and
+    `evaluation_datasets/`, which a commit would add next. Git only reads here.
     """
 
     def listed(*arguments: str) -> set[Path]:
@@ -556,11 +562,15 @@ def candidate_files() -> list[Path]:
         return {ROOT / name for name in names if name}
 
     tracked = listed("--", "*.json")
-    untracked = listed("--others", "--exclude-standard", "--", "tests", "src")
+    untracked = listed(
+        "--others", "--exclude-standard", "--", "tests", "src", "evaluation_datasets"
+    )
     return sorted(
         path
         for path in tracked | {path for path in untracked if path.suffix == ".json"}
-        if path.is_file() and not path.is_relative_to(FIXTURES)
+        if path.is_file()
+        and not path.is_relative_to(FIXTURES)
+        and not is_golden_recording(path)
     )
 
 
@@ -577,8 +587,18 @@ def misplaced(paths: list[Path]) -> list[Path]:
     return found
 
 
-def test_recordings_live_only_under_the_synthetic_fixtures() -> None:
+def test_recordings_live_only_in_the_fixtures_and_golden_cases() -> None:
     assert misplaced(candidate_files()) == []
+
+
+def test_every_golden_recording_is_synthetic_and_holds_no_fake_secret() -> None:
+    files = sorted(GOLDEN_CASES.glob("*/recordings/*.json"))
+
+    assert files
+    for path in files:
+        text = path.read_text(encoding="utf-8")
+        assert json.loads(text)["synthetic"] is True, path
+        assert_no_secret(text, FAKE_SECRETS.values())
 
 
 def test_every_tracked_json_file_is_searched() -> None:

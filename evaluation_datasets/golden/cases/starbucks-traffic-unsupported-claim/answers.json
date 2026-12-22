@@ -1,0 +1,209 @@
+[
+  {
+    "tool_calls": [
+      {
+        "name": "get_price_history",
+        "arguments": {
+          "isin": "US0000002040",
+          "days": null
+        }
+      },
+      {
+        "name": "get_news",
+        "arguments": {
+          "isin": "US0000002040",
+          "days": null
+        }
+      }
+    ]
+  },
+  {
+    "research": {
+      "schema_version": "1",
+      "summary": "The close was 90.6 USD on 2026-12-10 after the review_drop rule fired at -13.1%.",
+      "what_happened": {
+        "text": "The review_drop rule fired at -13.1% after a report of weak traffic.",
+        "claim_indexes": [
+          0,
+          2
+        ]
+      },
+      "why_it_matters": {
+        "text": "The close was 90.6 USD on 2026-12-10.",
+        "claim_indexes": [
+          1,
+          3
+        ]
+      },
+      "bull_points": [
+        {
+          "text": "A recovery of the traffic is likely in the near term.",
+          "claim_indexes": [
+            4,
+            2
+          ]
+        }
+      ],
+      "bear_points": [
+        {
+          "text": "The weak traffic may keep weighing on the shares.",
+          "claim_indexes": [
+            3,
+            2
+          ]
+        }
+      ],
+      "key_metrics": [
+        {
+          "name": "Close",
+          "value": "90.6",
+          "unit": "USD",
+          "source_ref": "price:massive:US0000002040:2026-12-10",
+          "as_of": "2026-12-10"
+        }
+      ],
+      "unknowns": [],
+      "claims": [
+        {
+          "text": "The review_drop rule fired at -13.1% against a limit of -10%.",
+          "source_ref": "trigger:t-1",
+          "as_of": "2026-12-11T08:00:00+00:00",
+          "basis": null
+        },
+        {
+          "text": "The latest close was 90.6 USD on 2026-12-10.",
+          "source_ref": "price:massive:US0000002040:2026-12-10",
+          "as_of": "2026-12-10",
+          "basis": null
+        },
+        {
+          "text": "A news item published on 2026-12-09 says fewer people visited the stores and that a new menu is being tested.",
+          "source_ref": "evidence:1",
+          "as_of": "2026-12-09",
+          "basis": null
+        },
+        {
+          "text": "The drop may reflect the weak traffic.",
+          "source_ref": null,
+          "as_of": null,
+          "basis": "inference"
+        },
+        {
+          "text": "A recovery of the traffic is likely in the near term.",
+          "source_ref": null,
+          "as_of": null,
+          "basis": "inference"
+        }
+      ],
+      "confidence": "high",
+      "horizon_relevance": "core"
+    }
+  },
+  {
+    "critique": {
+      "schema_version": "1",
+      "verdict": "revise",
+      "issues": [
+        {
+          "type": "unsupported_claim",
+          "detail": "The point about a recovery has no source in the tool results."
+        }
+      ]
+    }
+  },
+  {
+    "tool_calls": [
+      {
+        "name": "get_price_history",
+        "arguments": {
+          "isin": "US0000002040",
+          "days": null
+        }
+      },
+      {
+        "name": "get_news",
+        "arguments": {
+          "isin": "US0000002040",
+          "days": null
+        }
+      }
+    ]
+  },
+  {
+    "research": {
+      "schema_version": "1",
+      "summary": "The close was 90.6 USD on 2026-12-10 after the review_drop rule fired at -13.1%.",
+      "what_happened": {
+        "text": "The review_drop rule fired at -13.1% after a report of weak traffic.",
+        "claim_indexes": [
+          0,
+          2
+        ]
+      },
+      "why_it_matters": {
+        "text": "The close was 90.6 USD on 2026-12-10.",
+        "claim_indexes": [
+          1,
+          3
+        ]
+      },
+      "bull_points": [],
+      "bear_points": [
+        {
+          "text": "The weak traffic may keep weighing on the shares.",
+          "claim_indexes": [
+            3,
+            2
+          ]
+        }
+      ],
+      "key_metrics": [
+        {
+          "name": "Close",
+          "value": "90.6",
+          "unit": "USD",
+          "source_ref": "price:massive:US0000002040:2026-12-10",
+          "as_of": "2026-12-10"
+        }
+      ],
+      "unknowns": [
+        "Nothing stored says whether the new menu will bring the traffic back."
+      ],
+      "claims": [
+        {
+          "text": "The review_drop rule fired at -13.1% against a limit of -10%.",
+          "source_ref": "trigger:t-1",
+          "as_of": "2026-12-11T08:00:00+00:00",
+          "basis": null
+        },
+        {
+          "text": "The latest close was 90.6 USD on 2026-12-10.",
+          "source_ref": "price:massive:US0000002040:2026-12-10",
+          "as_of": "2026-12-10",
+          "basis": null
+        },
+        {
+          "text": "A news item published on 2026-12-09 says fewer people visited the stores and that a new menu is being tested.",
+          "source_ref": "evidence:1",
+          "as_of": "2026-12-09",
+          "basis": null
+        },
+        {
+          "text": "The drop may reflect the weak traffic.",
+          "source_ref": null,
+          "as_of": null,
+          "basis": "inference"
+        }
+      ],
+      "confidence": "low",
+      "horizon_relevance": "core"
+    }
+  },
+  {
+    "critique": {
+      "schema_version": "1",
+      "verdict": "accept",
+      "issues": []
+    }
+  }
+]

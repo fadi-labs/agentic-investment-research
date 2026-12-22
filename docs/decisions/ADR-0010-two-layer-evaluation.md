@@ -1,6 +1,6 @@
 # ADR-0010: Two-layer agent evaluation (free replay in CI, paid live runs with an LLM judge)
 
-- Status: Accepted (2026-12-04); amended 2026-12-05 (Foundry evaluators) and 2026-12-07 (agent evaluators, Entra sign-in). Shortened 2026-12-21: the evaluator lists and the cost table moved to the pages named below, and no decision changed.
+- Status: Accepted (2026-12-04); amended 2026-12-05 (Foundry evaluators) and 2026-12-07 (agent evaluators, Entra sign-in). Shortened 2026-12-21: the evaluator lists and the cost table moved to the pages named below, and no decision changed. [ADR-0023](ADR-0023-hand-written-recordings.md) replaces the recording refresh under layer 2.
 - Context: Agent quality must be measured from Phase 3, but CI runs on every push and the model budget is 50 DKK/month. Deterministic checks catch structural errors for free; judging qualities such as groundedness or a fair bear case needs a model.
 
 ## Decision
@@ -18,7 +18,7 @@
 - **Gate:** a change is accepted when no criterion drops more than 10 percentage points against the stored baseline and no layer-1 check fails.
 - **When:** before any prompt, schema-affecting or model change is merged, and otherwise at most once a month as a drift check. An 8-case smoke subset is available.
 - **How:** a GitHub Actions workflow with `workflow_dispatch` only, in the protected `live-evals` environment, signing in with OpenID Connect so that no secret is stored in GitHub (ADR-0015), or the same command locally (`evals live`).
-- **Where results go:** per-case scores, rationales, tokens and cost in the job summary and an artifact, and in the user's Foundry project (`evaluation.log_to_foundry`). Only golden-set data is logged there (NFR-017). The rubric evaluator runs as local code because custom evaluators registered in Foundry are in preview. A passing live run can refresh the layer-1 recordings; this conflicts with [recordings.md](../architecture/recordings.md), which says no recording is copied from a live response, and Phase 3 slice 8 settles it.
+- **Where results go:** per-case scores, rationales, tokens and cost in the job summary and an artifact, and in the user's Foundry project (`evaluation.log_to_foundry`). Only golden-set data is logged there (NFR-017). The rubric evaluator runs as local code because custom evaluators registered in Foundry are in preview. A passing live run can refresh the layer-1 recordings; this conflicts with [recordings.md](../architecture/recordings.md), which says no recording is copied from a live response, and Phase 3 slice 8 settles it: see [ADR-0023](ADR-0023-hand-written-recordings.md).
 - Foundry safety evaluators and AI red teaming are billed on a separate meter and belong to extension E7.
 
 ## Cost

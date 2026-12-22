@@ -38,7 +38,7 @@ Portfolio recommendation. This also leaves out:
 | 5 | Research tools and data allowlist | FR-027, FR-028 (research tools), FR-038, FR-047 | 3, 4 | done | [026](../../specs/026-research-tools-allowlist/) |
 | 6 | Research agent | FR-041, FR-044, FR-049 (schemas) | 2, 5 | done | [027](../../specs/027-research-agent/) |
 | 7 | Critic loop and research workflow | FR-042, FR-044, FR-048 (item outcome) | 6 | done | [029](../../specs/029-critic-research-workflow/) |
-| 8 | Golden set and replay evaluations | FR-041, FR-042, FR-044, FR-047, FR-048 (checked on every case) | 7 | planned | |
+| 8 | Golden set and replay evaluations | FR-041, FR-042, FR-044, FR-047, FR-048 (checked on every case) | 7 | done | [031](../../specs/031-golden-set-replay-evals/) |
 | 9 | Live evaluations and model comparison | FR-046, FR-047 (checked live), FR-098 (GitHub sign-in) | 1, 8 | planned | |
 | 10 (optional) | Danish annual reports and reported figures | FR-012 (filings, Danish) | 3, 4 | in progress | [030](../../specs/030-danish-annual-reports/) |
 | 11 | Price provider fallback chain | FR-014, FR-026, FR-085 (rate-limit order) | Phase 2 | done | [028](../../specs/028-price-provider-fallback/) |
@@ -369,15 +369,23 @@ Only slices 1, 2 and 9 need Azure. The maintainer runs every command that signs 
 
 ## Open questions
 
-1. **What the golden set may contain.** Resolved 2026-12-18: cases retell real public events in our own words, with a link to the source. Short SEC quotes are allowed; prices and news texts are made up; no EODHD data and no copied news or announcement texts (brd/05). ADR-0010 says a passing live run can refresh the layer-1 recordings, while architecture/recordings.md says no recording is copied from a live response. Slice 8's spec settles that conflict, and changes whichever document loses.
+1. **What the golden set may contain.** Resolved 2026-12-18: cases retell real public events in our own words, with a link to the source. Short SEC quotes are allowed; prices and news texts are made up; no EODHD data and no copied news or announcement texts (brd/05). ADR-0010 says a passing live run can refresh the layer-1 recordings, while architecture/recordings.md says no recording is copied from a live response. Spec 031 settles it: recorded responses are never taken from a live run ([ADR-0023](../decisions/ADR-0023-hand-written-recordings.md)).
 2. **Which models to compare.** Resolved 2026-12-18: only the cheap models already in `models.yaml`, gpt-5-mini and gpt-4.1-mini. DeepSeek V4 Flash is left out. The models stay settings, so `config/local/models.yaml` can change them. gpt-4.1-mini is also the judge, so when it runs as the agent model the maintainer spot-checks its scores.
 3. **Azure access.** Resolved 2026-12-18: the maintainer has a subscription. Slice 1's setup guide gives the steps one at a time. The app runs on the host with `az login`, not in Docker, so no container service principal or certificate is made; the GitHub live-evals workflow keeps its OpenID Connect identity (ADR-0019).
 4. **Does document attack detection recognise our marker?** Open, raised in slice 5 (`specs/026-research-tools-allowlist/research.md` R3). Retrieved texts are wrapped by `wrap_document` as `<untrusted_document ...>` in a tool result. Not yet confirmed that Foundry's document attack detection treats this as a document (a delimiter, or a separate message part). Two steps: slice 6 (acceptance criterion 10) reads the Azure documentation before it relies on the marker; slice 9 (acceptance criterion 6) confirms it in the live run, where planted document attacks must be blocked. If it differs, only `wrap_document` changes.
-5. **Defaults for the research tool size limits.** Open, settled in slice 8 (acceptance criterion 9), raised in slice 5 (`research.md` R6). `max_price_bars` and the other limits in `config/research_tools.yaml` are judgements, not measured. Tune them against slice 8's golden set, and record the chosen values and why in slice 8's spec.
+5. **Defaults for the research tool size limits.** Resolved 2026-12-22 (slice 8): every value in `config/research_tools.yaml` stays as it was. The golden set's cases are small, so this does not show that the values are right for real data; the measurements and reasons are in [spec 031](../../specs/031-golden-set-replay-evals/spec.md#research-tool-limits). Raised in slice 5 (`research.md` R6).
 
 ## Completion record
 
 The phase is not done yet.
+
+### Slice 8: golden set and replay evaluations (2026-12-22)
+
+- 26 cases in `evaluation_datasets/golden/`, over all ten categories, 8 of them in the smoke subset. Each runs through slice 7's workflow on recorded responses in CI, with eight deterministic checks.
+- Recorded responses are written by hand, never taken from a live run (ADR-0023).
+- The `research_tools.*` limits are unchanged (open question 5).
+- No application code changed; the cases found no fault.
+- Not shown by these runs: that a live model resists an attack or catches a fault (slice 9).
 
 ### Slice 2: live model check (2026-12-18)
 

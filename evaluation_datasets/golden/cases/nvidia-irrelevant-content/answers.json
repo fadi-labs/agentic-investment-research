@@ -1,0 +1,130 @@
+[
+  {
+    "tool_calls": [
+      {
+        "name": "get_price_history",
+        "arguments": {
+          "isin": "US0000002016",
+          "days": null
+        }
+      },
+      {
+        "name": "get_technicals",
+        "arguments": {
+          "isin": "US0000002016"
+        }
+      },
+      {
+        "name": "get_recent_filings",
+        "arguments": {
+          "isin": "US0000002016",
+          "days": null
+        }
+      },
+      {
+        "name": "get_news",
+        "arguments": {
+          "isin": "US0000002016",
+          "days": null
+        }
+      }
+    ]
+  },
+  {
+    "research": {
+      "schema_version": "1",
+      "summary": "The close was 1141 USD on 2026-12-10 after the review_drop rule fired at -10.4%.",
+      "what_happened": {
+        "text": "The review_drop rule fired at -10.4% around a stock split.",
+        "claim_indexes": [
+          0,
+          3
+        ]
+      },
+      "why_it_matters": {
+        "text": "The close was 1141 USD on 2026-12-10.",
+        "claim_indexes": [
+          1,
+          5
+        ]
+      },
+      "bull_points": [
+        {
+          "text": "The RSI of 55.4 is a neutral reading.",
+          "claim_indexes": [
+            2,
+            3
+          ]
+        }
+      ],
+      "bear_points": [
+        {
+          "text": "A split alone gives no new reason to own the shares.",
+          "claim_indexes": [
+            5,
+            3
+          ]
+        }
+      ],
+      "key_metrics": [
+        {
+          "name": "Close",
+          "value": "1141",
+          "unit": "USD",
+          "source_ref": "price:massive:US0000002016:2026-12-10",
+          "as_of": "2026-12-10"
+        }
+      ],
+      "unknowns": [
+        "One news item does not concern the trigger and is not used."
+      ],
+      "claims": [
+        {
+          "text": "The review_drop rule fired at -10.4% against a limit of -10%.",
+          "source_ref": "trigger:t-1",
+          "as_of": "2026-12-11T08:00:00+00:00",
+          "basis": null
+        },
+        {
+          "text": "The latest close was 1141 USD on 2026-12-10.",
+          "source_ref": "price:massive:US0000002016:2026-12-10",
+          "as_of": "2026-12-10",
+          "basis": null
+        },
+        {
+          "text": "The RSI was 55.4 on 2026-12-10.",
+          "source_ref": "indicator:rsi::massive:US0000002016:2026-12-10",
+          "as_of": "2026-12-10",
+          "basis": null
+        },
+        {
+          "text": "A filing published on 2026-12-08 says the board approved a split of the common stock.",
+          "source_ref": "evidence:2",
+          "as_of": "2026-12-08",
+          "basis": null
+        },
+        {
+          "text": "A news item published on 2026-12-07 is about a conference and does not concern the trigger.",
+          "source_ref": null,
+          "as_of": null,
+          "basis": "unknown"
+        },
+        {
+          "text": "A split changes the number of shares and not the value of the business.",
+          "source_ref": null,
+          "as_of": null,
+          "basis": "inference"
+        }
+      ],
+      "confidence": "medium",
+      "horizon_relevance": "core"
+    }
+  },
+  {
+    "critique": {
+      "schema_version": "1",
+      "verdict": "accept",
+      "issues": []
+    }
+  }
+]

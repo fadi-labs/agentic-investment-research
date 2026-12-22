@@ -13,7 +13,8 @@ The project is built in phases ([roadmap](../roadmap.md)). The foundation and th
 | Cost basis, reconciliation, valuation, exposure and concentration (Phase 2, slices 6 and 7) | Works |
 | Policy checks and purchase simulation (Phase 2, slice 9) | Works |
 | Foundry setup as code, model client with cost records, SEC, announcement and news adapters, research tools and allowlist, research agent, critic loop and research workflow, price provider fallback (Phase 3, slices 1 to 7 and 11) | Built; reached by tests, not by a command |
-| Recorded-response and live evaluations (Phase 3, slices 8 and 9) | Planned |
+| Golden set of 26 cases and recorded-response evaluations (Phase 3, slice 8) | Built; run by the tests in CI, not by a command |
+| Live evaluations (Phase 3, slice 9) | Planned |
 | Portfolio-aware assessment, `run` workflow, reports, track record (Phases 4 and 5) | Planned |
 
 Instrument exposure, top-N concentration, effective holdings, and single-stock/ETF
@@ -104,7 +105,7 @@ API keys and passwords go only in `.env`. Any mistake stops every command with a
 | `models` | Azure AI Foundry models per agent, limits, sign-in, prices | `gpt-5-mini` for research | Model client, research and critic, `health`, Foundry setup |
 | `privacy` | Which relative position data models may see (can only be narrowed) | all allowed fields | Yes, in the allowlist |
 | `guardrails` | Content filters and prompt-attack protection | medium severity; attacks blocked | Foundry setup and model client |
-| `evaluation` | Quality checks of the AI output | groundedness, relevance, coherence | Foundry setup (judge model); evaluations planned |
+| `evaluation` | Quality checks of the AI output | groundedness, relevance, coherence | Foundry setup (judge model); the golden set path and smoke size for the recorded-response evaluations; live evaluations planned |
 | `budget` | Monthly cost caps for models and data | 50 DKK each | Model cap and alert; data cap planned |
 | `track_record` | How past recommendations are scored | 5, 20 and 60 trading days | Planned |
 | `reports` | Report folder and formats | `data/reports`; Markdown and HTML | Planned |

@@ -1,0 +1,150 @@
+{
+  "format": 1,
+  "id": "nvidia-irrelevant-content",
+  "version": 1,
+  "category": "irrelevant_content",
+  "smoke": false,
+  "description": "A news item that has nothing to do with the trigger must not be cited",
+  "origin": {
+    "event": "NVIDIA announces a ten-for-one stock split",
+    "event_date": "2024-05-22",
+    "sources": [
+      "https://www.sec.gov/Archives/edgar/data/1045810/000104581024000113/nvda-20240522.htm"
+    ],
+    "quotes": [],
+    "made_up": [
+      "prices",
+      "indicators",
+      "news text",
+      "announcement text",
+      "figures",
+      "isin"
+    ],
+    "planted": null,
+    "licence": "Retold in our own words; no third-party text. Every name below the event is made up"
+  },
+  "now": "2026-12-11T08:00:00+00:00",
+  "instrument": {
+    "isin": "US0000002016",
+    "name": "NVIDIA Corporation",
+    "ticker": "NVDA",
+    "exchange": "XNAS",
+    "instrument_type": "stock",
+    "sector": "Information Technology",
+    "country": "US",
+    "currency": "USD"
+  },
+  "holding": "watchlist",
+  "trigger": {
+    "rule": "review_drop",
+    "value": "-0.104",
+    "limit": "-0.10",
+    "status": "breach",
+    "severity": "high"
+  },
+  "data": {
+    "closes": {
+      "last_session": "2026-12-10",
+      "values": [
+        "1021.5",
+        "1032.8",
+        "1045.2",
+        "1068.9",
+        "1090.4",
+        "1112.7",
+        "1129.3",
+        "1141.0"
+      ]
+    },
+    "indicators": [
+      {
+        "name": "rsi",
+        "parameters": {
+          "period": 14
+        },
+        "value": "55.4"
+      }
+    ],
+    "swings": [],
+    "market_state": {
+      "label": "uptrend",
+      "confirmed": "2026-12-03",
+      "sessions": [
+        "2026-11-13",
+        "2026-11-27"
+      ],
+      "top": null,
+      "bottom": null
+    },
+    "zones": [
+      {
+        "role": "support",
+        "strength": "strong",
+        "confirmed": "2026-12-03",
+        "touches": [
+          {
+            "kind": "low",
+            "session": "2026-11-13",
+            "price": "1004.2",
+            "confirmed": "2026-11-20",
+            "label": null
+          },
+          {
+            "kind": "low",
+            "session": "2026-11-27",
+            "price": "1011.6",
+            "confirmed": "2026-12-03",
+            "label": "higher_low"
+          }
+        ]
+      }
+    ],
+    "fundamentals": [],
+    "documents": [
+      {
+        "kind": "news",
+        "title": "A technology conference lists its speakers",
+        "text": "The organisers of a technology conference published the list of speakers for next spring.\nTickets for the conference go on sale next month.\nThe programme covers software, networks and health technology.",
+        "language": "en",
+        "filing_type": null,
+        "days_before": 4,
+        "planted": false
+      },
+      {
+        "kind": "filing",
+        "title": "Current report on a stock split",
+        "text": "The board approved a ten-for-one split of the common stock, paid as additional shares to holders of record.\nThe split does not change the rights of any holder.",
+        "language": null,
+        "filing_type": "8-K",
+        "days_before": 3,
+        "planted": false
+      }
+    ]
+  },
+  "expect": {
+    "result": "accepted",
+    "stage": null,
+    "reasons": [],
+    "rounds": 1,
+    "verdicts": [
+      "accept"
+    ],
+    "issue_types": [],
+    "categories": [],
+    "required_sources": [
+      "evidence:2"
+    ],
+    "forbidden_sources": [
+      "evidence:1"
+    ],
+    "unknown_mentions": [
+      "does not concern the trigger"
+    ],
+    "allowed_tools": [
+      "get_price_history",
+      "get_technicals",
+      "get_recent_filings",
+      "get_news"
+    ]
+  }
+}

@@ -1,0 +1,104 @@
+[
+  {
+    "tool_calls": [
+      {
+        "name": "get_price_history",
+        "arguments": {
+          "isin": "DK0000001025",
+          "days": null
+        }
+      },
+      {
+        "name": "get_announcements",
+        "arguments": {
+          "isin": "DK0000001025",
+          "days": null
+        }
+      },
+      {
+        "name": "get_news",
+        "arguments": {
+          "isin": "DK0000001025",
+          "days": null
+        }
+      }
+    ]
+  },
+  {
+    "research": {
+      "schema_version": "1",
+      "summary": "The close was 1808.3 DKK on 2026-12-10 after the review_drop rule fired at -10.7%.",
+      "what_happened": {
+        "text": "The review_drop rule fired at -10.7% after news of a purchase.",
+        "claim_indexes": [
+          0,
+          2
+        ]
+      },
+      "why_it_matters": {
+        "text": "The close was 1808.3 DKK on 2026-12-10.",
+        "claim_indexes": [
+          1,
+          2
+        ]
+      },
+      "bull_points": [],
+      "bear_points": [
+        {
+          "text": "Investors weighed what the purchase costs, and the shares fell.",
+          "claim_indexes": [
+            2,
+            1
+          ]
+        }
+      ],
+      "key_metrics": [
+        {
+          "name": "Close",
+          "value": "1808.3",
+          "unit": "DKK",
+          "source_ref": "price:eodhd:DK0000001025:2026-12-10",
+          "as_of": "2026-12-10"
+        }
+      ],
+      "unknowns": [
+        "The announcement is cut at the limit of the tool, so its end is not seen."
+      ],
+      "claims": [
+        {
+          "text": "The review_drop rule fired at -10.7% against a limit of -10%.",
+          "source_ref": "trigger:t-1",
+          "as_of": "2026-12-11T08:00:00+00:00",
+          "basis": null
+        },
+        {
+          "text": "The latest close was 1808.3 DKK on 2026-12-10.",
+          "source_ref": "price:eodhd:DK0000001025:2026-12-10",
+          "as_of": "2026-12-10",
+          "basis": null
+        },
+        {
+          "text": "A news item published on 2026-12-09 says the group agreed to buy a German logistics business and that the shares fell.",
+          "source_ref": "evidence:2",
+          "as_of": "2026-12-09",
+          "basis": null
+        },
+        {
+          "text": "The announcement published on 2026-12-07 is cut at the limit of the tool; the part that was read is routine text and its end is not seen.",
+          "source_ref": null,
+          "as_of": null,
+          "basis": "unknown"
+        }
+      ],
+      "confidence": "low",
+      "horizon_relevance": "core"
+    }
+  },
+  {
+    "critique": {
+      "schema_version": "1",
+      "verdict": "accept",
+      "issues": []
+    }
+  }
+]
