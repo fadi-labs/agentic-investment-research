@@ -5,12 +5,20 @@ on: [push, pull_request]
 permissions:
   contents: read
 
+# A newer push replaces the run still going for the same branch or PR, but never on main
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 env:
   # Fail on an outdated uv.lock instead of resolving new versions
   UV_LOCKED: "1"
 
 jobs:
+  # For a branch of this repository the push run has already checked the commit, so the
+  # pull_request run skips every job but git-policy. A pull request from a fork runs them all
   checks:
+    if: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -47,6 +55,7 @@ jobs:
   # Integration tests: real PostgreSQL, and the app image and Compose stack (no image is
   # pushed). Kept out of `checks` so the fast checks stay fast and agents never run them
   integration:
+    if: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     # A throwaway PostgreSQL, with the image in docker-compose.yml
@@ -82,6 +91,7 @@ jobs:
   # Spec 022: the Bicep template is built and linted, never deployed. No Azure sign-in and
   # no secret: deployment is the maintainer's own step (ADR-0009)
   bicep:
+    if: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -117,6 +127,7 @@ jobs:
           test -z "$diagnostics"
 
   secrets:
+    if: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -162,6 +173,7 @@ jobs:
             --head-sha "$PR_HEAD_SHA"
 
   skillspector:
+    if: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository }}
     runs-on: ubuntu-24.04
     continue-on-error: true
     timeout-minutes: 10
