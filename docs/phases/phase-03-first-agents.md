@@ -38,7 +38,7 @@ Portfolio recommendation. This also leaves out:
 | 5 | Research tools and data allowlist | FR-027, FR-028 (research tools), FR-038, FR-047 | 3, 4 | done | [026](../../specs/026-research-tools-allowlist/) |
 | 6 | Research agent | FR-041, FR-044, FR-049 (schemas) | 2, 5 | done | [027](../../specs/027-research-agent/) |
 | 7 | Critic loop and research workflow | FR-042, FR-044, FR-048 (item outcome) | 6 | done | [029](../../specs/029-critic-research-workflow/) |
-| 8 | Golden set and replay evaluations | FR-041, FR-042, FR-044, FR-047, FR-048 (checked on every case) | 7 | planned | |
+| 8 | Golden set and replay evaluations | FR-041, FR-042, FR-044, FR-047, FR-048 (checked on every case) | 7 | in progress | [031](../../specs/031-golden-set-replay-evals/) |
 | 9 | Live evaluations and model comparison | FR-046, FR-047 (checked live), FR-098 (GitHub sign-in) | 1, 8 | planned | |
 | 10 (optional) | Danish annual reports and reported figures | FR-012 (filings, Danish) | 3, 4 | in progress | [030](../../specs/030-danish-annual-reports/) |
 | 11 | Price provider fallback chain | FR-014, FR-026, FR-085 (rate-limit order) | Phase 2 | done | [028](../../specs/028-price-provider-fallback/) |
