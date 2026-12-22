@@ -2,7 +2,9 @@
 
 **AI that explains. Code that calculates. Checks that verify.**
 
-A local-first research assistant for one private investor. You import your broker exports, and your data and database stay on your machine. When AI helps, it sees public data and, at most, your positions as percentages. It never sees how much you own in money or shares, your account numbers or your name.
+A local-first research assistant for one private investor. You import your broker's holdings and transactions exports, and your data and database stay on your machine. AI agents help explain what your rules flag: they triage, research, critique and assess each item. When they help, they see public data and, at most, your positions as percentages. They never see how much you own in money or shares, your account numbers or your name.
+
+It works with any broker whose exports include a holdings snapshot and transactions, once its mapping configuration is in the solution. Nordnet is the example that ships.
 
 Research and decision support, never trade execution. It is not investment advice: every figure and finding is there to inform your own decisions.
 
