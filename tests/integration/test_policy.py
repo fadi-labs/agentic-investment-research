@@ -369,8 +369,9 @@ def test_demo_stale_status_keeps_calculated_policy_results(
     stale = datetime(2026, 10, 8, 9, tzinfo=UTC)
     output = status_at(imported_policy_demo, monkeypatch, capsys, stale)
     assert "Current investment policy" in output
-    assert "[stale]" in output
-    assert "over_limit_existing — info (above cap)" in output
+    assert "own price or rate is old: " in output
+    assert "Weights use old prices or rates for: " in output
+    assert "above limit (info)" in output
 
     before_holdings, before_transactions = ledger(imported_policy_demo, "nordnet")
     inputs, instruments = _policy_inputs(imported_policy_demo, stale)

@@ -26,21 +26,21 @@ After `Market data`:
 
 ```text
 Price history and indicators (window = 260 sessions)
-  "Synthetic Bank A/S"     XCSE  complete  260/260  2025-11-24 → 2026-12-10  14 ok
-  "Synthetic Shipping"     XCSE  limited   249/260  2025-12-11 → 2026-12-10  12 ok, 2 unavailable (insufficient_history)
-        the provider has no older sessions; the window fills as days pass
-  "Synthetic Tech Inc"     XNAS  complete  260/260  2025-12-01 → 2026-12-09  1 session with no bar  13 ok, 1 unavailable (no_benchmark)
+  "Synthetic Theme ETF"    XETR  no source  0/260    —                        14 unavailable (no_history)
+        XETR has no price provider: route it in providers.prices.routing for history
   "Synthetic Index ETF"    XCSE  pending   0/260    —                        14 unavailable (no_history)  (benchmark XCSE)
         the history waits for the eodhd rate limit: continues on the next import
   "Synthetic Old Watch"    XCSE  pending   1/260    2026-12-10 → 2026-12-10  14 unavailable (insufficient_history)  (watchlist)
         the history is due: the next import asks for it
   "Synthetic Watch Co"     XCSE  pending   260/260  2025-11-24 → 2026-12-10  14 unavailable (splits_pending)  (watchlist)
         the split list waits for the eodhd rate limit: continues on the next import
-  "Synthetic Theme ETF"    XETR  no source  0/260    —                        14 unavailable (no_history)
-        XETR has no price provider: route it in providers.prices.routing for history
+  "Synthetic Shipping"     XCSE  limited   249/260  2025-12-11 → 2026-12-10  12 ok, 2 unavailable (insufficient_history)
+        the provider has no older sessions; the window fills as days pass
+  "Synthetic Tech Inc"     XNAS  complete  260/260  2025-12-01 → 2026-12-09  1 session with no bar  13 ok, 1 unavailable (no_benchmark)
+  "Synthetic Bank A/S"     XCSE  complete  260/260  2025-11-24 → 2026-12-10  14 ok
 ```
 
-- Rows follow the `Market data` order: group, then name. The same `(benchmark <MIC>)` and `(watchlist)` suffixes.
+- Rows are ordered by state, what needs attention first (`failed`, `no source`, `pending`, `limited`, `complete`), then by the number of `ok` indicators, fewest first. Equal rows follow the `Market data` order: group, then name. The same `(benchmark <MIC>)` and `(watchlist)` suffixes.
 - Columns: name, market, history state, sessions in the window of `history_days`, oldest → newest session, sessions of the market's calendar with no bar (left out when 0), then the counts of current indicator values `ok` and `unavailable`, with the most common reason.
 - A `failed` row shows `last attempt failed: <reason>` and, while it waits, the same `import --retry-failed` hint as slice 4.
 - A `pending` row says what waits and why. What: `the history` while the current window (for today's `history_days`) was never filled, whatever bars slice 4 left or an earlier, shorter window gave, and `the split list` once it was. Why: `waits for the <provider> rate limit: continues on the next import` when the budget ran out, and `is due: the next import asks for it` when it was never asked for (for example, an instrument added since the last import). A missing API key shows its own hint. An instrument with no stored history state yet (right after upgrading) is shown as the update would store it, as far as what is stored tells: `no source` when routed to `holdings_export` or when its price request found no source for the market, `pending (no_api_key)` without an API key, otherwise `pending 0/260`.

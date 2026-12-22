@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-17
 
-**Status**: Approved
+**Status**: Draft
 
 **Source**: Phase 2, slice 10 in `docs/phases/phase-02-data-foundation.md` | **BRD**: FR-021, FR-054, FR-022, FR-023 (purchases), NFR-030, NFR-031 | **ADR**: ADR-0005
 
@@ -25,11 +25,11 @@ Terms from specs 016 and 019 retain their meanings: instrument identity is ISIN 
 
 ### User Story 1 - See instrument exposure consolidated by ISIN (Priority: P1)
 
-As an investor, I want one exposure-by-instrument row per ISIN with its component listings, so cross-listed exposure is not understated or obscured.
+As an investor, I want one exposure-by-instrument row per ISIN, so cross-listed exposure is not understated or obscured.
 
 **Acceptance Scenarios**
 
-1. **Given** two listings with the same ISIN and different MICs/currencies, **When** instrument exposure is computed, **Then** there is one ISIN row with the summed available base-currency value and weight, and each listing appears beneath it with its identity and per-listing value.
+1. **Given** two listings with the same ISIN and different MICs/currencies, **When** instrument exposure is computed, **Then** there is one ISIN row with the summed available base-currency value and weight, and each listing keeps its own line and value in the holdings section.
 2. **Given** those listings have different trading currencies, **When** exposure by trading currency is computed, **Then** each listing contributes to its own currency bucket exactly as before.
 3. **Given** one listing's value is unavailable, **When** the ISIN exposure is computed, **Then** the available listing values are summed, the group is marked incomplete with the omitted count/reason, and no full or estimated group value is presented.
 4. **Given** two listings without ISINs, **When** instrument exposure is computed, **Then** results match the prior per-instrument behavior.
@@ -70,7 +70,7 @@ As an investor, I want a purchase on an alternate listing treated as a top-up of
 
 ### Functional Requirements
 
-- **REQ-001** (FR-021): Instrument exposure MUST emit one row per non-null ISIN, with summed available base-currency value and weight, and MUST show component listings with their unchanged instrument identity and per-listing values. No-ISIN instruments MUST retain individual rows.
+- **REQ-001** (FR-021): Instrument exposure MUST emit one row per non-null ISIN, with summed available base-currency value and weight, and MUST NOT repeat the component listings under it. The holdings section shows each listing with its own value and weight. No-ISIN instruments MUST retain individual rows.
 - **REQ-002** (FR-054, NFR-030): Top-N and effective number of holdings MUST operate on ISIN-group weights for non-null ISINs and individual weights for no-ISIN instruments. Top-N MUST use the configured N and deterministic ties. Effective number MUST be 1 / sum(group weight squared), at the working precision defined by spec 016.
 - **REQ-003** (FR-021, NFR-030): Aggregation MUST sum only available base-currency listing values without intermediate display rounding. Missing listing values MUST be exposed as incomplete coverage and MUST NOT be imputed. Currency exposure MUST remain per listing and use each listing's weight.
 - **REQ-004** (FR-022, NFR-030): Single-stock, broad-ETF and narrow-ETF cap rules MUST evaluate the combined ISIN weight. For conflicting listing types/kinds, every applicable non-null position cap MUST be assessed against that weight and the strictest limit MUST govern the group's status. Null limits do not constrain. No cap category may be guessed where metadata is absent beyond spec 019's narrow-cap default for unknown ETF kind.
@@ -107,7 +107,7 @@ As an investor, I want a purchase on an alternate listing treated as a top-up of
 
 ## Success Criteria
 
-- **SC-001** (AC 1, 5): Hand-calculated exposure and trading-currency figures match exactly for a multi-listing ISIN case; rows show the same ISIN once and list each unchanged listing beneath it.
+- **SC-001** (AC 1, 5): Hand-calculated exposure and trading-currency figures match exactly for a multi-listing ISIN case; exposure shows the same ISIN once, and the holdings section shows each unchanged listing.
 - **SC-002** (AC 2): Top-N and effective number match hand calculation for a two-listing ISIN case and at least 200 generated portfolios satisfy the group-level concentration invariants.
 - **SC-003** (AC 3): Every cap scenario where separate listings are below a limit but combined exposure exceeds it is flagged with correct `limit_scope` status and selected rule/limit.
 - **SC-004** (AC 4): A simulated second-listing purchase is always a top-up when that ISIN is held, and its before/after group weight and cap results match independent calculations.

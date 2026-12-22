@@ -2,7 +2,7 @@
 
 **Branch**: `feat/spec-020-concentration-across-listings` | **Date**: 2026-12-17 | **Spec**: [spec.md](spec.md)
 
-**Status**: Approved
+**Status**: Draft
 
 **Input**: Feature specification from `specs/020-concentration-across-listings/spec.md`
 
@@ -62,7 +62,7 @@ ADR-0001 and ADR-0005 are followed. No complexity exception is required.
 3. **Move only concentration's instrument unit.** Compute top-N and effective holdings over group weights, and instrument exposure by ISIN group. Leave trading-currency exposure per listing. Retain component listing values and identities for status output.
 4. **Evaluate caps over group inputs.** For each group, collect listing type/ETF-kind classifications, derive applicable non-null position-cap rules, calculate them against the group weight, and resolve the displayed group status using the strictest applicable configured limit. Keep per-listing review results and sleeves unchanged. Preserve incomplete/unavailable reasons.
 5. **Classify candidate top-ups by ISIN.** A non-null candidate ISIN is held if any positive rebuilt position has that ISIN, irrespective of MIC/currency. Simulation increments only candidate listing value, then recomputes group values, weights and caps. Other listing-specific simulation fields retain spec 019 behavior.
-6. **Render under existing status surfaces.** Extend current valuation instrument-exposure output and current-policy output to show group rows with child listings and conflict metadata. No command, report type or persistent record is added.
+6. **Render under existing status surfaces.** Extend current valuation instrument-exposure output and current-policy output to show group rows and conflict metadata; the listings stay in the holdings section. No command, report type or persistent record is added.
 7. **No reader/migration by default.** The current valuation and policy paths already load instrument reference fields and positions. Verify existing application inputs suffice; add only a read-only field to an existing query if listing metadata is genuinely missing.
 
 ### Components
@@ -73,11 +73,11 @@ ADR-0001 and ADR-0005 are followed. No complexity exception is required.
 | `domain/investment_policy.py` | Group position cap evaluation by ISIN; calculate every applicable cap for classification conflicts; resolve strictest applicable cap status; classify cross-listing purchase candidate as top-up and recompute group outcomes. |
 | `application/valuation.py`, `application/policy.py` | Supply listing metadata already read for valuation/policy; assemble group projections only if domain result needs display names or status-specific details; keep domain free of storage/settings. |
 | `application/status.py` | Carry grouped instrument-exposure and grouped-cap projections, with component listings and coverage. |
-| `interfaces/cli/main.py`, `interfaces/cli/formatting.py`, `interfaces/cli/status_markdown.py` | Render one ISIN row with listing children; show classification conflicts and selected cap; preserve existing local output privacy rules. |
+| `interfaces/cli/main.py`, `interfaces/cli/formatting.py`, `interfaces/cli/status_markdown.py` | Render one ISIN row without its listings; show classification conflicts and selected cap; preserve existing local output privacy rules. |
 | `tests/unit/test_valuation_reference.py` or focused new group tests | Hand-calculated exposure and concentration references, missing listing coverage, no-ISIN regression and deterministic ties. |
 | `tests/unit/test_investment_policy_reference.py`, `tests/unit/test_purchase_simulation.py` | Combined cap cases, classification conflict rules, top-up across listing/currency and status-scope outcomes. |
 | `tests/unit/*property*`, privacy tests | Generated grouping/concentration invariants, input-order stability and protected-log-field assertions. |
-| `tests/integration/test_valuation.py`, `tests/integration/test_policy.py` | Existing PostgreSQL and demo status paths expose listing children and consolidated cap results. |
+| `tests/integration/test_valuation.py`, `tests/integration/test_policy.py` | Existing PostgreSQL and demo status paths expose one ISIN row, each listing as a holding, and consolidated cap results. |
 | `tests/fixtures/synthetic/valuation/`, `tests/fixtures/synthetic/policy/` | Add synthetic multi-listing cases and independent expected outcomes; do not use portfolio data. |
 | `docs/architecture/domain-model.md`, `docs/guide/reference.md`, `docs/guide/investment-settings.md` | Document derived ISIN grouping, cap conflict resolution and unchanged listing-level measures. |
 | `docs/brd/02-investment-policy.md`, `docs/brd/03-functional-requirements.md` | Keep the slice's approved ISIN-once semantics in product requirements. |
@@ -89,7 +89,7 @@ ADR-0001 and ADR-0005 are followed. No complexity exception is required.
 3. Valuation calculates instrument exposure and concentration from group values/weights; other exposure dimensions stay on listings.
 4. Policy evaluation groups positive positions and valued weights; applies applicable position caps to group weight and produces per-listing review results.
 5. Purchase simulation checks candidate ISIN against held positive positions, updates only candidate listing, and evaluates before/after group analytics.
-6. Application/status formatting emits stable ISIN group rows and child listing details, including unavailable members and conflicting cap metadata.
+6. Application/status formatting emits stable ISIN group rows with the count of unavailable members, and conflicting cap metadata.
 
 ## Project Structure
 

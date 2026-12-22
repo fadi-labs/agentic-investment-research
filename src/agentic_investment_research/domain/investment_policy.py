@@ -31,6 +31,7 @@ from agentic_investment_research.domain.ledger import (
     Unavailable,
     identity_key,
 )
+from agentic_investment_research.domain.market_data import Freshness
 from agentic_investment_research.domain.technicals import SplitEvent
 from agentic_investment_research.domain.valuation import (
     Concentration,
@@ -182,12 +183,76 @@ def _reason_of(value: object) -> str:
     return "value_unavailable"
 
 
+@dataclass(frozen=True)
+class HoldingEvidence:
+    """The price and rate one holding was valued on. A cap rests on every holding of the
+    portfolio, so its evidence says which holding each price and rate belongs to."""
+
+    instrument: Identity
+    price: PriceUsed | Missing
+    rate: RateUsed | Missing | None
+
+
+@dataclass(frozen=True)
+class StaleSource:
+    """A source and date that make a result stale, and the holdings valued on it.
+    `instruments` is empty when the evidence is the result's own."""
+
+    source: str
+    as_of: date
+    instruments: tuple[Identity, ...] = ()
+
+
 def _cap_provenance(holdings: Sequence[HoldingValue]) -> tuple[object, ...]:
     return tuple(
-        evidence
+        HoldingEvidence(holding.instrument, holding.price, holding.rate)
         for holding in sorted(holdings, key=lambda each: identity_key(each.instrument))
-        for evidence in (holding.price, holding.rate)
-        if evidence is not None
+    )
+
+
+def stale_sources(provenance: Sequence[object]) -> tuple[StaleSource, ...]:
+    """What makes a result stale: each source and date once, in the order given, with
+    the holdings it was used for. Fresh evidence is left out."""
+    found: dict[tuple[str, date], dict[Identity, None]] = {}
+    for item in provenance:
+        owner = item.instrument if isinstance(item, HoldingEvidence) else None
+        used = (item.price, item.rate) if isinstance(item, HoldingEvidence) else (item,)
+        for each in used:
+            if (
+                isinstance(each, (PriceUsed, RateUsed))
+                and each.freshness is Freshness.STALE
+            ):
+                owners = found.setdefault((each.source, each.as_of), {})
+                if owner is not None:
+                    owners[owner] = None
+    return tuple(
+        StaleSource(source, as_of, tuple(owners))
+        for (source, as_of), owners in found.items()
+    )
+
+
+def own_provenance(result: PolicyResult) -> tuple[object, ...]:
+    """The evidence of a result without that of other holdings: a cap also rests on the
+    portfolio total, so on every holding. The listings of one ISIN are one position."""
+    own = result.instrument
+    return tuple(
+        item
+        for item in result.provenance
+        if not isinstance(item, HoldingEvidence)
+        or (own is not None and _group_key(item.instrument) == _group_key(own))
+    )
+
+
+def stale_in_total(evaluation: PolicyEvaluation) -> tuple[StaleSource, ...]:
+    """The stale sources behind the portfolio total that every cap is a share of, each
+    with its holdings."""
+    return stale_sources(
+        [
+            item
+            for result in evaluation.results
+            for item in result.provenance
+            if isinstance(item, HoldingEvidence)
+        ]
     )
 
 

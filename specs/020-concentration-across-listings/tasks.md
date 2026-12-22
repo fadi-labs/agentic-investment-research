@@ -5,7 +5,7 @@ description: "Tasks for concentration and caps across listings"
 
 # Tasks: Concentration and caps across listings
 
-**Status**: Approved
+**Status**: Draft
 
 **Input**: Design documents from `specs/020-concentration-across-listings/`
 
@@ -45,7 +45,7 @@ description: "Tasks for concentration and caps across listings"
 
 ## Phase 3: User Story 1 - See instrument exposure consolidated by ISIN (Priority: P1)
 
-**Goal**: Instrument exposure has one ISIN row with listing children while other exposure dimensions remain listing-based.
+**Goal**: Instrument exposure has one ISIN row while other exposure dimensions remain listing-based.
 
 **Independent Test**: Value the synthetic multi-listing portfolio and compare instrument exposure, child listing values, incomplete coverage and trading-currency exposure with hand-calculated expectations.
 
@@ -54,7 +54,7 @@ description: "Tasks for concentration and caps across listings"
 - [X] T006 [US1] TEST-FIRST: Extend terminal and Markdown status assertions in `tests/unit/test_status.py` and `tests/unit/test_policy_status_markdown.py`; render each ISIN exposure group with its unchanged component listing identities and per-listing values, unavailable reasons and incomplete marker in `src/agentic_investment_research/interfaces/cli/main.py` and `src/agentic_investment_research/interfaces/cli/status_markdown.py` (US1-AS1, US1-AS3, US1-AS4; REQ-001, REQ-008).
 - [X] T007 [US1] Add integration assertions in `tests/integration/test_valuation.py` using synthetic stored listings; prove the `status` valuation projection shows one instrument row and preserves separate trading-currency exposure (US1-AS1, US1-AS2; REQ-001, REQ-003).
 
-**Checkpoint**: Status shows one exposure row per ISIN with all listings underneath; currency exposure is unchanged.
+**Checkpoint**: Status shows one exposure row per ISIN (the listing rows first built under it were removed on 2026-12-22); currency exposure is unchanged.
 
 ---
 

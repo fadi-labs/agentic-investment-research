@@ -38,7 +38,7 @@ Price history:
 Indicators: 180 computed, 26 unavailable, 12 already stored
 ```
 
-`status` has a `Price history and indicators` section: the state of each history (`complete`, `limited`, `pending`, `failed`, `no source`), its sessions and dates, and the counts of current indicator values. EODHD's free year is below 260 sessions, so such histories stay `limited` until they grow. Start-up fails if `technicals.history_days` is shorter than a configured indicator needs.
+`status` has a `Price history and indicators` section: the state of each history (`complete`, `limited`, `pending`, `failed`, `no source`), its sessions and dates, and the counts of current indicator values. The rows that need attention come first: by state (`failed`, `no source`, `pending`, `limited`, `complete`), then those with the fewest `ok` indicators. EODHD's free year is below 260 sessions, so such histories stay `limited` until they grow. Start-up fails if `technicals.history_days` is shorter than a configured indicator needs.
 
 The indicators are those in `technicals.indicators`: SMA, EMA, MACD, RSI, ATR, distance from the 52-week high and low, volume ratio, and relative strength against the market's benchmark. Each is tested against independent reference values. A value is never estimated. It is `unavailable` instead, with a reason. The most common ones:
 
@@ -63,7 +63,7 @@ Structure:
   eodhd        9 computed, 3 unavailable
 ```
 
-`status` has a `Market structure` section: each instrument's state with its as-of and confirmation dates, the band of a range, and each zone's band, number of touches, role (`support`, `resistance` or `at price`) and `strong` when the rule is met. A result older than `policy.max_data_age_trading_days` is marked `stale`. Swing points are stored but not listed.
+`status` has a `Market structure` section: each instrument's state with its as-of and confirmation dates, the band of a range, and each zone's band, number of touches, role (`support`, `resistance` or `at price`) and `strong` when the rule is met. Instruments with a market state come first and those with nothing available last. Zones are grouped by role, the nearest to the price first; `status --report` gives each role its own column and leaves out the market. A result older than `policy.max_data_age_trading_days` is marked `stale`. Swing points are stored but not listed.
 
 A result is never estimated. It is `unavailable` instead, with a reason:
 

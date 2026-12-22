@@ -4225,6 +4225,9 @@ from agentic_investment_research.application.price_history import (  # noqa: E40
     PriceHistoryStatus,
 )
 from agentic_investment_research.domain.technicals import HistoryState  # noqa: E402
+from agentic_investment_research.interfaces.cli.status_markdown import (  # noqa: E402
+    _price_history,
+)
 
 
 def history_summary(
@@ -4484,14 +4487,10 @@ def test_each_history_state_has_its_row_and_hint(
 
     assert squeezed(shown) == (
         "Price history and indicators (window = 260 sessions)\n"
-        '    "Synthetic Bank A/S"  XCSE  complete  260/260  '
-        "2025-11-24 → 2026-12-10  13 ok\n"
-        '    "Synthetic Shipping"  XCSE  limited  249/260  '
-        "2025-12-11 → 2026-12-10  12 ok, 1 unavailable (insufficient_history)\n"
-        "        the provider has no older sessions; the window fills as days pass\n"
-        '    "Synthetic Tech Inc"  XNAS  complete  260/260  '
-        "2025-12-01 → 2026-12-09  1 session with no bar  12 ok, 1 unavailable "
-        "(no_benchmark)\n"
+        '    "Synthetic Theme ETF"  XETR  no source  0/260  —  '
+        "13 unavailable (no_history)\n"
+        "        XETR has no price provider: add one to its list in "
+        "providers.prices.routing for history\n"
         '    "Synthetic Index ETF"  XCSE  pending  0/260  —  '
         "13 unavailable (no_history)  (benchmark XCSE)\n"
         "        the history waits for the eodhd rate limit: continues on the next "
@@ -4502,11 +4501,29 @@ def test_each_history_state_has_its_row_and_hint(
         '    "Synthetic Watch Co"  XCSE  pending  260/260  '
         "2025-11-24 → 2026-12-10  13 unavailable (splits_pending)  (watchlist)\n"
         "        the split list is due: the next import asks for it\n"
-        '    "Synthetic Theme ETF"  XETR  no source  0/260  —  '
-        "13 unavailable (no_history)\n"
-        "        XETR has no price provider: add one to its list in "
-        "providers.prices.routing for history\n"
+        '    "Synthetic Shipping"  XCSE  limited  249/260  '
+        "2025-12-11 → 2026-12-10  12 ok, 1 unavailable (insufficient_history)\n"
+        "        the provider has no older sessions; the window fills as days pass\n"
+        '    "Synthetic Tech Inc"  XNAS  complete  260/260  '
+        "2025-12-01 → 2026-12-09  1 session with no bar  12 ok, 1 unavailable "
+        "(no_benchmark)\n"
+        '    "Synthetic Bank A/S"  XCSE  complete  260/260  '
+        "2025-11-24 → 2026-12-10  13 ok\n"
     )
+    report = [
+        line.split(" | ")[0].removeprefix("| Synthetic ")
+        for line in _price_history(PriceHistoryStatus(260, rows))
+        if line.startswith("| Synthetic ")
+    ]
+    assert report == [
+        "Theme ETF",
+        "Index ETF",
+        "Old Watch",
+        "Watch Co",
+        "Shipping",
+        "Tech Inc",
+        "Bank A/S",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -5278,9 +5295,6 @@ def test_status_valuation_shows_the_contract_example(
         "  Exposure by geography   IE 65.91%  US 17.23%  DK 16.86%\n"
         '  Exposure by instrument  "Synthetic E" 8,206.00 DKK 65.91%  '
         '"Synthetic B" 2,145.00 DKK 17.23%  "Synthetic A" 2,100.00 DKK 16.86%\n'
-        '    "Synthetic E" [IE0000000145 XETR EUR]: 8,206.00 DKK  weight 65.91%\n'
-        '    "Synthetic B" [US0000000010 XNAS USD]: 2,145.00 DKK  weight 17.23%\n'
-        '    "Synthetic A" [DK0000000019 XCSE DKK]: 2,100.00 DKK  weight 16.86%\n'
         "  Concentration  top 5 weight 100.00% (covers 3 holdings)  "
         "effective holdings 2.03\n"
         '  Top holdings  "Synthetic E" 65.91%  "Synthetic B" 17.23%  '
@@ -5296,7 +5310,7 @@ def test_status_valuation_shows_the_contract_example(
     )
 
 
-def test_status_shows_isin_group_value_and_unchanged_listing_children(
+def test_status_shows_isin_group_once_and_each_listing_as_a_holding(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     status_step: StatusStep,
@@ -5318,8 +5332,10 @@ def test_status_shows_isin_group_value_and_unchanged_listing_children(
     shown = show_valuation(monkeypatch, capsys, status_step, valuation_of(p, found))
 
     assert '"Synthetic A" 4,245.00 DKK 34.09%' in shown
-    assert "[DK0000000019 XCSE DKK]: 2,100.00 DKK" in shown
-    assert "[DK0000000019 XNAS USD]: 2,145.00 DKK" in shown
+    # The listings are not repeated under the group: the holdings have their values
+    assert "[DK0000000019 " not in shown
+    assert "value 2,100.00 DKK  weight 16.86%" in shown
+    assert "= 2,145.00 DKK  weight 17.23%" in shown
     assert "Exposure by currency    EUR 65.91%  USD 17.23%  DKK 16.86%" in shown
     assert 'Top holdings  "Synthetic E" 65.91%  "Synthetic A" 34.09%' in shown
 
@@ -5351,7 +5367,8 @@ def test_status_marks_partial_isin_group_and_shows_missing_reason(
     shown = show_valuation(monkeypatch, capsys, status_step, valuation_of(p, found))
 
     assert '"Synthetic A" 2,100.00 DKK 20.38% (incomplete; 1 omitted)' in shown
-    assert "[DK0000000019 XNAS USD]: unavailable (price_missing)" in shown
+    assert "[DK0000000019 " not in shown
+    assert "price unavailable (price_missing)" in shown  # on the holding's own line
 
 
 def test_status_valuation_the_heading_says_it_is_not_a_tax_calculation(

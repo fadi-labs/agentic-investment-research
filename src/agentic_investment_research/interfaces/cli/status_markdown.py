@@ -8,10 +8,10 @@ to copy stay exactly as `status` prints them.
 """
 
 import re
+import textwrap
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import Decimal
 
 from agentic_investment_research.application.market_status import (
     MarketDataStatus,
@@ -30,7 +30,7 @@ from agentic_investment_research.application.valuation import (
 from agentic_investment_research.application.valuation import (
     ValuationStatus,
 )
-from agentic_investment_research.domain.figures import Missing, PriceUsed, RateUsed
+from agentic_investment_research.domain.figures import Missing
 from agentic_investment_research.domain.income import IncomeLine
 from agentic_investment_research.domain.instruments import Identity
 from agentic_investment_research.domain.ledger import NotAppliedReason, identity_key
@@ -40,13 +40,18 @@ from agentic_investment_research.domain.reconciliation import (
     ReconcileFlag,
     Reconciliation,
 )
+from agentic_investment_research.domain.structure import PriceZone
 from agentic_investment_research.domain.technicals import HistoryState
 from agentic_investment_research.domain.valuation import Valuation, display_weights
 from agentic_investment_research.interfaces.cli import formatting as fmt
+from agentic_investment_research.interfaces.cli.policy_tables import policy_tables
 
 # `_` inside a word, as in `holdings_export`, is not emphasis and stays as it is
 _SPECIAL = re.compile(r"[\\`*\[\]<>|~&]|(?<![^\W_])_|_(?![^\W_])")
 _ENTITIES = {"<": "&lt;", ">": "&gt;", "&": "&amp;"}
+
+# Characters per line of an instrument's name in a table with many wide columns
+_NARROW_NAME = 20
 
 # What a row that was not fully applied does to the figures, per reason
 _EFFECTS = {
@@ -120,11 +125,24 @@ def escaped(value: str) -> str:
 
 
 def _table(
-    headers: Sequence[str], rows: Sequence[Sequence[str]], right: Sequence[str] = ()
+    headers: Sequence[str],
+    rows: Sequence[Sequence[str]],
+    right: Sequence[str] = (),
+    stacked: Sequence[str] = (),
 ) -> list[str]:
-    """A table. The headers in `right` name the columns of numbers."""
+    """A table. The headers in `right` name the columns of numbers, those in `stacked`
+    the columns whose cells hold a line per value."""
     rules = ["---:" if header in right else "---" for header in headers]
-    lines = [headers, rules, *([escaped(cell) for cell in row] for row in rows)]
+    cells = [
+        [
+            "<br>".join(escaped(line) for line in cell.split("\n"))
+            if header in stacked
+            else escaped(cell)
+            for header, cell in zip(headers, row, strict=True)
+        ]
+        for row in rows
+    ]
+    lines = [headers, rules, *cells]
     return [*(f"| {' | '.join(line)} |" for line in lines), ""]
 
 
@@ -134,6 +152,18 @@ def _block(text: str) -> list[str]:
 
 def _name(name: str | None, isin: str) -> str:
     return name or isin
+
+
+def _narrow_name(name: str | None, isin: str) -> str:
+    """The name over several short lines, for a `stacked` column. Words stay whole."""
+    return "\n".join(
+        textwrap.wrap(
+            _name(name, isin),
+            _NARROW_NAME,
+            break_long_words=False,
+            break_on_hyphens=False,
+        )
+    )
 
 
 def _holding(holding: Identity, status: ValuationStatus) -> str:
@@ -355,14 +385,6 @@ def _exposure(found: Valuation, status: ValuationStatus) -> list[str]:
             [((g.key, g.instrument), g.weight) for g in each.groups],
             key=lambda pair: (pair[0], identity_key(pair[1]) if pair[1] else ()),
         )
-        listing_shown = display_weights(
-            [
-                (holding.instrument, holding.weight)
-                for holding in found.holdings
-                if isinstance(holding.weight, Decimal)
-            ],
-            key=identity_key,
-        )
         for group in each.groups:
             name = (
                 _holding(group.instrument, status)
@@ -377,28 +399,11 @@ def _exposure(found: Valuation, status: ValuationStatus) -> list[str]:
                     f"{shown[(group.key, group.instrument)]:f}%",
                 ]
             )
-            if dimension == "instrument":
-                for listing in group.listings:
-                    weight = (
-                        fmt.gone(listing.weight)
-                        if isinstance(listing.weight, Missing)
-                        else f"{listing_shown[listing.instrument]:f}%"
-                    )
-                    rows.append(
-                        [
-                            "listing",
-                            f"↳ {_holding(listing.instrument, status)} "
-                            f"({listing.instrument.isin}; "
-                            f"{listing.instrument.mic or 'unknown'}; "
-                            f"{listing.instrument.currency})",
-                            f"{fmt.shown_money(listing.value_base)}; weight {weight}",
-                        ]
-                    )
-                if group.coverage.incomplete:
-                    notes.append(
-                        f"Instrument group {name} is incomplete: "
-                        f"{group.coverage.left_out} listing(s) unavailable."
-                    )
+            if dimension == "instrument" and group.coverage.incomplete:
+                notes.append(
+                    f"Instrument group {name} is incomplete: "
+                    f"{group.coverage.left_out} listing(s) unavailable."
+                )
         if each.coverage.left_out:
             notes.append(
                 f"Exposure by {dimension} is incomplete: "
@@ -577,59 +582,15 @@ def _policy(status: PolicyStatusReport) -> list[str]:
         lines += ["Nothing to check.", ""]
         return lines
 
-    rows = []
-    for result in evaluation.results:
-        subject = (
-            "Portfolio"
-            if result.instrument is None
-            else _name(status.names.get(result.instrument), result.instrument.isin)
+    for table in policy_tables(
+        evaluation, lambda holding: _name(status.names.get(holding), holding.isin)
+    ):
+        lines += [f"### {table.title}", ""]
+        lines += _table(
+            table.headers, table.rows, right=("Weight", "Limit", "Drop", "Review at")
         )
-        value = "unavailable" if result.value is None else fmt.policy_pct(result.value)
-        limit = "no limit" if result.limit is None else fmt.policy_pct(result.limit)
-        details = []
-        if result.reason:
-            details.append(result.reason)
-        if result.note:
-            details.append(result.note)
-        basis = result.review_basis
-        if basis is not None:
-            parts = [basis.sleeve or "no sleeve", basis.basis or "no basis"]
-            if basis.basis_price is not None:
-                parts.append(f"basis price {basis.basis_price}")
-            if basis.current_price is not None:
-                parts.append(f"current price {basis.current_price}")
-            if basis.entry_date is not None:
-                parts.append(f"entry {basis.entry_date.isoformat()}")
-            if basis.basis_date is not None:
-                parts.append(f"basis date {basis.basis_date.isoformat()}")
-            if basis.current_as_of is not None:
-                parts.append(f"current as of {basis.current_as_of.isoformat()}")
-            if basis.source is not None:
-                parts.append(f"source {basis.source}")
-            details.append("; ".join(parts))
-        if result.stale:
-            stale_sources = [
-                f"{item.source} as of {item.as_of.isoformat()}"
-                for item in result.provenance
-                if isinstance(item, (PriceUsed, RateUsed))
-            ]
-            suffix = f" ({', '.join(stale_sources)})" if stale_sources else ""
-            details.append("stale" + suffix)
-        rows.append(
-            [
-                result.rule.value,
-                subject,
-                value,
-                limit,
-                result.status.value,
-                result.severity,
-                "; ".join(details),
-            ]
-        )
-    lines += _table(
-        ("Rule", "Instrument", "Value", "Limit", "Status", "Severity", "Details"),
-        rows,
-    )
+        if table.note:
+            lines += [escaped(table.note), ""]
     if evaluation.incomplete:
         lines += [
             f"Incomplete valuation: {evaluation.omitted_count} holding(s) left out.",
@@ -825,7 +786,7 @@ def _price_history(found: PriceHistoryStatus) -> list[str]:
         return [*lines, "None yet.", ""]
     lines += [f"Window = {found.history_days} sessions.", ""]
     rows = []
-    for row in found.rows:
+    for row in fmt.history_rows(found.rows):
         if row.state is HistoryState.FAILED:
             note = "last attempt failed"
             if row.reason is not None:
@@ -867,34 +828,50 @@ def _structure(found: StructureStatus) -> list[str]:
     if found.empty:
         return [*lines, "None yet.", ""]
     rows = []
-    for row in found.rows:
+    for row in fmt.structure_rows(found.rows):
         confirmed = fmt.structure_confirmed(row)
         notes = ["stale"] if row.stale else []
         if row.group is Group.BENCHMARK:
             notes.append(f"benchmark {', '.join(row.benchmark_markets)}")
         elif row.group is Group.WATCHLIST:
             notes.append("watchlist")
+        missing = fmt.zones_missing(row)
+        if missing is not None:
+            notes.append(missing)
+        zones = [
+            "\n".join(_zone(z) for z in fmt.zones_of(row, r)) for r in fmt.ZONE_ROLES
+        ]
         rows.append(
             [
-                _name(row.name, row.isin),
-                row.market,
+                _narrow_name(row.name, row.isin),
                 fmt.structure_state(row),
+                *(cell or fmt.NO_DATE for cell in zones),
                 fmt.NO_DATE if row.as_of is None else row.as_of.isoformat(),
                 "" if confirmed is None else confirmed.isoformat(),
-                "; ".join(" ".join(z.split()) for z in fmt.structure_zones(row)),
                 ", ".join(notes),
             ]
         )
+    zone_headers = (
+        "Support (below)",
+        "At price",
+        "Resistance (above)",
+    )  # as ZONE_ROLES
     headers = (
         "Instrument",
-        "Market",
         "State",
+        *zone_headers,
         "As of",
         "Confirmed",
-        "Zones",
         "Note",
     )
-    return lines + _table(headers, rows)
+    lines += _table(headers, rows, stacked=("Instrument", *zone_headers))
+    return [*lines, escaped(fmt.ZONES_EXPLAINED), ""]
+
+
+def _zone(zone: PriceZone) -> str:
+    """`130.00 – 131.00 (3 touches, strong)`."""
+    strength = "" if zone.strength is None else f", {zone.strength}"
+    return f"{fmt.zone_band(zone)} ({len(zone.touches)} touches{strength})"
 
 
 def _imports(report: StatusReport) -> list[str]:

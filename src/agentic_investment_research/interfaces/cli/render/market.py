@@ -93,6 +93,7 @@ def print_price_history(found: PriceHistoryStatus) -> None:
         say("  none yet")
         return
     say(f"Price history and indicators (window = {found.history_days} sessions)")
+    rows = fmt.history_rows(found.rows)
     cells = [
         [
             *(fmt.quoted(row.name) or [fmt.text(row.isin)]),
@@ -104,10 +105,10 @@ def print_price_history(found: PriceHistoryStatus) -> None:
             else f"{row.oldest.isoformat()} → {row.newest.isoformat()}",
             fmt.indicator_counts(row),
         ]
-        for row in found.rows
+        for row in rows
     ]
     notes = []
-    for row in found.rows:
+    for row in rows:
         if row.group is Group.BENCHMARK:
             markets = ", ".join(fmt.text(m) for m in row.benchmark_markets)
             notes.append(f"(benchmark {markets})")
@@ -115,7 +116,7 @@ def print_price_history(found: PriceHistoryStatus) -> None:
             notes.append("(watchlist)")
         else:
             notes.append("")
-    for row, line in zip(found.rows, aligned(cells, notes), strict=True):
+    for row, line in zip(rows, aligned(cells, notes), strict=True):
         say(line)
         if row.state is HistoryState.FAILED:
             reason = "" if row.reason is None else f": {row.reason.value}"
@@ -138,7 +139,7 @@ def print_structure(found: StructureStatus) -> None:
         return
     name_width = max(len(_structure_name(row)) for row in found.rows)
     market_width = max(len(fmt.text(row.market)) for row in found.rows)
-    for row in found.rows:
+    for row in fmt.structure_rows(found.rows):
         parts = [
             _structure_name(row).ljust(name_width),
             fmt.text(row.market).ljust(market_width),
@@ -159,6 +160,7 @@ def print_structure(found: StructureStatus) -> None:
         say(f"  {'  '.join(parts)}")
         for line in fmt.structure_zones(row):
             say(f"        {line}")
+    say(f"  {fmt.ZONES_EXPLAINED}")
 
 
 def _structure_name(row: StructureStatusRow) -> str:

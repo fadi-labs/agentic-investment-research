@@ -246,7 +246,7 @@ See [spec 018](../../specs/018-single-broker-account/) for the approved requirem
 4. With the synthetic fixtures and default settings: the 7% cap, the 15% sleeve cap and the 10% review drop flag the right cases. A holding above 7% shows as `over_limit_existing`, as info only. A simulated new position above 7% is flagged. A simulated top-up of that holding is allowed, with an info note.
 5. With `all_positions`, a simulated top-up that would end above a cap is flagged.
 6. A result that depends on a price or FX rate older than `policy.max_data_age_trading_days` is marked stale.
-7. The same inputs give the same results. Terminal `status` and `status --report` show the policy results, with existing holdings above a cap as info ("above cap").
+7. The same inputs give the same results. Terminal `status` and `status --report` show the policy results, with existing holdings above a cap as info ("above limit (info)").
 8. The synthetic demo portfolio covers every case above and is documented for the Phase 3 and 5 end-to-end tests.
 9. `status --report` includes the complete policy projection and provenance in its local Markdown file; generated research reports remain unchanged.
 10. Shipped market defaults research XCSE and XNAS, track XETR only, and include null benchmark defaults only for XCSE and XNAS; local overrides continue to work.
@@ -265,7 +265,7 @@ See [spec 018](../../specs/018-single-broker-account/) for the approved requirem
 
 **Acceptance criteria**
 
-1. Exposure by instrument has one line per ISIN, with the summed value and weight, and shows the listings under it.
+1. Exposure by instrument has one line per ISIN, with the summed value and weight. The holdings section shows each listing (until 2026-12-22 they were also listed under that line).
 2. The top-N weight and the effective number of holdings count each ISIN once. A synthetic case with one ISIN on two listings in two trading currencies matches hand-calculated values.
 3. The single-stock and ETF caps act on the combined weight of the ISIN. A synthetic case where each listing is under the cap and both together are over it is flagged.
 4. A simulated purchase on a second listing of a held ISIN is a top-up, not a new position, so `limit_scope` applies to it as a top-up.

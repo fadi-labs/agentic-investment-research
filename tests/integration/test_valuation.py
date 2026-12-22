@@ -311,12 +311,16 @@ def test_status_groups_stored_listings_and_keeps_currency_exposure_per_listing(
         for line in section.splitlines()
         if line.startswith("  Exposure by currency")
     )
-    children = [line for line in section.splitlines() if f"[{source.isin} " in line]
+    holdings = [
+        line
+        for line in section.splitlines()
+        if line.startswith('    "Synthetic Software Inc') and "  price " in line
+    ]
 
     assert instrument_line.count("Synthetic Software Inc") == 1
-    assert len(children) == 2
-    assert any("XPAR EUR" in line for line in children)
-    assert any(f"{source.mic} {source.currency}" in line for line in children)
+    # Each listing has its own line among the holdings, and none under the exposure
+    assert len(holdings) == 2
+    assert f"[{source.isin} " not in section
     assert "EUR" in currency_line and source.currency in currency_line
     assert sum(percentages(section, "  Exposure by currency")) == 100
 

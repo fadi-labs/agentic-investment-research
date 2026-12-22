@@ -7,8 +7,10 @@ from agentic_investment_research.domain.broker_export import Amount
 from agentic_investment_research.domain.figures import PriceUsed, RateUsed
 from agentic_investment_research.domain.instruments import Identity, ReferenceFields
 from agentic_investment_research.domain.investment_policy import (
+    HoldingEvidence,
     evaluate_policy,
     simulate_purchase,
+    stale_sources,
 )
 from agentic_investment_research.domain.market_data import Freshness
 from tests.market_data_harness import make_isin
@@ -45,7 +47,8 @@ def test_stale_price_propagates_to_caps_but_not_other_holding_review() -> None:
     stale_price = next(
         each.price for each in holdings if each.instrument == identities["D"]
     )
-    assert all(stale_price in each.provenance for each in cap_results)
+    evidence = HoldingEvidence(identities["D"], stale_price, None)
+    assert all(evidence in each.provenance for each in cap_results)
     assert _result(result, "review_drop", identities["D"]).stale
     assert not _result(result, "review_drop", identities["S"]).stale
 
@@ -104,10 +107,9 @@ def test_stale_non_opportunity_denominator_marks_simulated_opportunity_cap() -> 
     after = _result(simulation.after, "opportunity_sleeve_cap")
     assert before.stale
     assert after.stale
-    assert any(
-        isinstance(item, PriceUsed) and item.freshness is Freshness.STALE
-        for item in after.provenance
-    )
+    assert [each.instruments for each in stale_sources(after.provenance)] == [
+        (identities["D"],)
+    ]
 
 
 def test_new_candidate_unused_stale_fx_does_not_stale_its_review() -> None:

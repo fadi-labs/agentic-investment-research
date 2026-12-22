@@ -233,10 +233,11 @@ review_drop_basis:               # purchase_price or recent_high
 limit_scope: new_positions       # or all_positions
 ```
 
-`status` evaluates the current holdings and prints their position cap, opportunity-sleeve
-cap, and review-drop result. A cap applies only above its exact limit; a review drop flags
+`status` evaluates the current holdings and shows two tables, each with one row per holding.
+`Position size` compares each weight, and the opportunity sleeve as a whole, with its cap.
+`Price drop` compares each price with the average cost or the highest close. A cap applies only above its exact limit; a review drop flags
 at or above its threshold. Under `new_positions`, an existing holding above a cap reads
-`over_limit_existing — info (above cap)`. It is not a reduction recommendation. A new
+`above limit (info)`. It is not a reduction recommendation. A new
 simulated position above its cap is `warn`; a top-up above a cap is allowed with
 informational status. `all_positions` makes every above-cap result a breach. Changing
 `limit_scope` never changes review-drop results.
@@ -246,8 +247,11 @@ The review basis is selected separately for `core`, `core_stock`, and `opportuni
 highest split-adjusted stored close since the current open lots began, including the
 current price. A missing price, incomplete history or missing split list is shown as
 unavailable, not replaced with a cost estimate. Stale results keep their calculated
-value and status and are marked stale. `status` also shows incomplete coverage and a
-`To fix` list. An empty portfolio says `nothing to check`.
+value and status. One holding with an old price or rate affects every weight, because each
+is a share of the whole portfolio: the row of that holding says that its own price or rate
+is old, and one line below the weights lists the holdings to update. `status` also shows
+incomplete coverage and a `To fix` list. In each table, results that are not `ok` come
+first. An empty portfolio says `nothing to check`.
 
 Single-stock and ETF position caps use the combined weight of all listings with the same
 non-null ISIN. If those listings disagree on stock/ETF type or ETF kind, `status` shows

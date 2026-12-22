@@ -273,9 +273,7 @@ def test_status_report_on_the_examplebroker_demo_writes_every_section(
         "## Instruments",
         "## Imports",
     ]
-    assert (
-        "| Rule | Instrument | Value | Limit | Status | Severity | Details |" in written
-    )
+    assert "| Instrument | Type | Weight | Limit | Status | Note |" in written
     assert "settings version" in written and "hash" in written
     assert "quantity_difference" in written
     assert "| Synthetic Motors Inc |" in written

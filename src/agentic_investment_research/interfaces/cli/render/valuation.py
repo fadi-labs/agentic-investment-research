@@ -175,16 +175,7 @@ def _print_exposure(found: Valuation, status: ValuationStatus) -> None:
             [((g.key, g.instrument), g.weight) for g in each.groups],
             key=lambda pair: (pair[0], identity_key(pair[1]) if pair[1] else ()),
         )
-        listing_shown = display_weights(
-            [
-                (holding.instrument, holding.weight)
-                for holding in found.holdings
-                if isinstance(holding.weight, Decimal)
-            ],
-            key=identity_key,
-        )
         groups = []
-        listing_lines = []
         for group in each.groups:
             name = (
                 fmt.holding_name(group.instrument, status.names)
@@ -199,24 +190,9 @@ def _print_exposure(found: Valuation, status: ValuationStatus) -> None:
             groups.append(
                 f"{name}{exposure_value} {shown[(group.key, group.instrument)]:f}%"
             )
-            if dimension == "instrument":
-                if group.coverage.incomplete:
-                    groups[-1] += f" (incomplete; {group.coverage.left_out} omitted)"
-                for listing in group.listings:
-                    weight = (
-                        fmt.gone(listing.weight)
-                        if isinstance(listing.weight, Missing)
-                        else f"{listing_shown[listing.instrument]:f}%"
-                    )
-                    listing_lines.append(
-                        f"    {fmt.holding_name(listing.instrument, status.names)} "
-                        f"[{listing.instrument.isin} {listing.instrument.mic or 'unknown'} "
-                        f"{listing.instrument.currency}]: "
-                        f"{fmt.shown_money(listing.value_base)}  weight {weight}"
-                    )
+            if dimension == "instrument" and group.coverage.incomplete:
+                groups[-1] += f" (incomplete; {group.coverage.left_out} omitted)"
         say(f"  {label}{'  '.join(groups)}{_exposure_incomplete(each.coverage)}")
-        for line in listing_lines:
-            say(line)
 
 
 def _print_concentration(found: Valuation, status: ValuationStatus) -> None:
