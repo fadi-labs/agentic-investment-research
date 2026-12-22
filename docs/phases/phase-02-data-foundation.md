@@ -40,6 +40,7 @@ Filings, announcements, news and agents. This also leaves out:
 | 9 | Policy checks and purchase simulation | FR-022, FR-023 (purchases) | 5, 7 | done | [019](../../specs/019-policy-purchase-simulation/) |
 | 10 | Concentration and caps across listings | FR-021, FR-054, FR-022, FR-023 (same ISIN on several listings) | 7, 9 | done | [020](../../specs/020-concentration-across-listings/) |
 | 11 | Market structure and technical levels | FR-036, FR-037 | 5 | done | [021](../../specs/021-market-structure-levels/) |
+| 12 | Zone strength: independent touches, breaks and rejection | FR-036, FR-037 | 11 | in progress | [032](../../specs/032-zone-strength/) |
 
 Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status` starts in slice 2, and later data and analytics slices add their own sections. Everything `status` prints is local terminal output: the logging rules from Phase 1 still keep holdings, quantities, values and account numbers out of logs and traces.
 
@@ -302,6 +303,16 @@ See [spec 018](../../specs/018-single-broker-account/) for the approved requirem
 /speckit-specify Phase 2, slice 11 "Market structure and technical levels" from docs/phases/phase-02-data-foundation.md. Compute deterministic swing highs and lows, market-state and range labels, and support/resistance zones from stored split-adjusted end-of-day prices, with every definition, threshold and tolerance in technicals.structure. Store typed results with as-of dates, parameters, source series and confirmation or touch metadata, return unavailable when the history is insufficient, and test against independent reference fixtures without look-ahead. Use only the already stored bars and split events, adding no provider request, including when settings change. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-036, FR-037, NFR-033, ADR-0005.
 ```
 
+## Slice 12: Zone strength
+
+**Delivers:** a stricter `strong` label for support/resistance zones, added after the phase was completed. It counts only touches that are apart in time and come after the last break, and asks for a real move away from the zone. `status` says why a zone is not strong.
+
+**Refs:** FR-036, FR-037, NFR-033, ADR-0005, spec 021 REQ-008 (replaced)
+
+**Acceptance criteria:** the success criteria of [spec 032](../../specs/032-zone-strength/spec.md).
+
+**Non-goals:** volume at a touch, a score or weights, changes to how zones are found, new fields for the agents.
+
 ## Coverage
 
 | FR | Slice |
@@ -327,8 +338,8 @@ See [spec 018](../../specs/018-single-broker-account/) for the approved requirem
 | FR-024 | 5 |
 | FR-025 | 5 |
 | FR-026 | 5 |
-| FR-036 | 11 |
-| FR-037 | 11 |
+| FR-036 | 11, 12 (zone strength) |
+| FR-037 | 11, 12 (zone strength) |
 | FR-052 | 6 |
 | FR-053 | 6 |
 | FR-054 | 7, 10 (one ISIN on several listings) |
@@ -408,4 +419,4 @@ Phase 0 open items 2 (narrow-ETF cap), 4 (EU Data Zone pricing) and 5 (demo watc
 
 ## Completion record
 
-Done 2026-12-18, marked complete by the maintainer. All 11 slices are merged (specs 008 to 021, without 014 and 017).
+Done 2026-12-18, marked complete by the maintainer. All 11 slices are merged (specs 008 to 021, without 014 and 017). Slice 12 (spec 032) was added on 2026-12-22 as a follow-up.
