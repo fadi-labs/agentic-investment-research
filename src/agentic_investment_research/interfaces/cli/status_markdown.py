@@ -11,7 +11,6 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import Decimal
 
 from agentic_investment_research.application.market_status import (
     MarketDataStatus,
@@ -355,14 +354,6 @@ def _exposure(found: Valuation, status: ValuationStatus) -> list[str]:
             [((g.key, g.instrument), g.weight) for g in each.groups],
             key=lambda pair: (pair[0], identity_key(pair[1]) if pair[1] else ()),
         )
-        listing_shown = display_weights(
-            [
-                (holding.instrument, holding.weight)
-                for holding in found.holdings
-                if isinstance(holding.weight, Decimal)
-            ],
-            key=identity_key,
-        )
         for group in each.groups:
             name = (
                 _holding(group.instrument, status)
@@ -377,28 +368,11 @@ def _exposure(found: Valuation, status: ValuationStatus) -> list[str]:
                     f"{shown[(group.key, group.instrument)]:f}%",
                 ]
             )
-            if dimension == "instrument":
-                for listing in group.listings:
-                    weight = (
-                        fmt.gone(listing.weight)
-                        if isinstance(listing.weight, Missing)
-                        else f"{listing_shown[listing.instrument]:f}%"
-                    )
-                    rows.append(
-                        [
-                            "listing",
-                            f"↳ {_holding(listing.instrument, status)} "
-                            f"({listing.instrument.isin}; "
-                            f"{listing.instrument.mic or 'unknown'}; "
-                            f"{listing.instrument.currency})",
-                            f"{fmt.shown_money(listing.value_base)}; weight {weight}",
-                        ]
-                    )
-                if group.coverage.incomplete:
-                    notes.append(
-                        f"Instrument group {name} is incomplete: "
-                        f"{group.coverage.left_out} listing(s) unavailable."
-                    )
+            if dimension == "instrument" and group.coverage.incomplete:
+                notes.append(
+                    f"Instrument group {name} is incomplete: "
+                    f"{group.coverage.left_out} listing(s) unavailable."
+                )
         if each.coverage.left_out:
             notes.append(
                 f"Exposure by {dimension} is incomplete: "

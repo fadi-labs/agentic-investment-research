@@ -265,7 +265,7 @@ See [spec 018](../../specs/018-single-broker-account/) for the approved requirem
 
 **Acceptance criteria**
 
-1. Exposure by instrument has one line per ISIN, with the summed value and weight, and shows the listings under it.
+1. Exposure by instrument has one line per ISIN, with the summed value and weight. The holdings section shows each listing (until 2026-12-22 they were also listed under that line).
 2. The top-N weight and the effective number of holdings count each ISIN once. A synthetic case with one ISIN on two listings in two trading currencies matches hand-calculated values.
 3. The single-stock and ETF caps act on the combined weight of the ISIN. A synthetic case where each listing is under the cap and both together are over it is flagged.
 4. A simulated purchase on a second listing of a held ISIN is a top-up, not a new position, so `limit_scope` applies to it as a top-up.

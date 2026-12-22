@@ -164,5 +164,4 @@ def test_markdown_exposure_shows_grouped_listings_and_partial_coverage() -> None
     assert "Base value; weight" in text
     assert "2,100.00 DKK" in text
     assert "is incomplete: 1 listing(s) unavailable" in text
-    assert "DK0000000019; XNAS; USD" in text
-    assert "unavailable (price_missing)" in text
+    assert "| listing |" not in text and "↳" not in text

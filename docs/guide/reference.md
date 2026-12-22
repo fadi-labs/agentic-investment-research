@@ -19,7 +19,8 @@ The project is built in phases ([roadmap](../roadmap.md)). The foundation and th
 
 Instrument exposure, top-N concentration, effective holdings, and single-stock/ETF
 position caps count listings with the same non-null ISIN as one economic holding.
-`status` keeps each listing's identity, value and trading-currency exposure visible;
+Exposure by instrument shows one combined line for them. The holdings section of `status`
+still shows each listing's own value and weight, and trading-currency exposure counts each one;
 missing listing values mark the ISIN group incomplete.
 
 ## Commands

@@ -27,7 +27,7 @@ Then add independent cases for unavailable B, mixed classification in X, no-ISIN
 2. Implement domain exposure grouping and rerun those tests.
 3. Add failing policy tests for combined cap, type/kind conflict, unknown ETF kind, missing member coverage and both `limit_scope` values; implement group cap evaluation.
 4. Add failing simulation tests proving cross-listing top-up classification and candidate-listing-only value adjustment; implement simulation grouping.
-5. Extend application/status projections and terminal/Markdown renderers with child listings and conflict detail.
+5. Extend application/status projections and terminal/Markdown renderers with ISIN group rows and conflict detail.
 6. Add/reuse integration tests over the synthetic demo, generated invariants, ordering permutation and log privacy assertions.
 7. Update domain model and user guides to match implemented output.
 
