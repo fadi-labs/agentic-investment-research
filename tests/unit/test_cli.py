@@ -4225,6 +4225,9 @@ from agentic_investment_research.application.price_history import (  # noqa: E40
     PriceHistoryStatus,
 )
 from agentic_investment_research.domain.technicals import HistoryState  # noqa: E402
+from agentic_investment_research.interfaces.cli.status_markdown import (  # noqa: E402
+    _price_history,
+)
 
 
 def history_summary(
@@ -4484,14 +4487,10 @@ def test_each_history_state_has_its_row_and_hint(
 
     assert squeezed(shown) == (
         "Price history and indicators (window = 260 sessions)\n"
-        '    "Synthetic Bank A/S"  XCSE  complete  260/260  '
-        "2025-11-24 → 2026-12-10  13 ok\n"
-        '    "Synthetic Shipping"  XCSE  limited  249/260  '
-        "2025-12-11 → 2026-12-10  12 ok, 1 unavailable (insufficient_history)\n"
-        "        the provider has no older sessions; the window fills as days pass\n"
-        '    "Synthetic Tech Inc"  XNAS  complete  260/260  '
-        "2025-12-01 → 2026-12-09  1 session with no bar  12 ok, 1 unavailable "
-        "(no_benchmark)\n"
+        '    "Synthetic Theme ETF"  XETR  no source  0/260  —  '
+        "13 unavailable (no_history)\n"
+        "        XETR has no price provider: add one to its list in "
+        "providers.prices.routing for history\n"
         '    "Synthetic Index ETF"  XCSE  pending  0/260  —  '
         "13 unavailable (no_history)  (benchmark XCSE)\n"
         "        the history waits for the eodhd rate limit: continues on the next "
@@ -4502,11 +4501,29 @@ def test_each_history_state_has_its_row_and_hint(
         '    "Synthetic Watch Co"  XCSE  pending  260/260  '
         "2025-11-24 → 2026-12-10  13 unavailable (splits_pending)  (watchlist)\n"
         "        the split list is due: the next import asks for it\n"
-        '    "Synthetic Theme ETF"  XETR  no source  0/260  —  '
-        "13 unavailable (no_history)\n"
-        "        XETR has no price provider: add one to its list in "
-        "providers.prices.routing for history\n"
+        '    "Synthetic Shipping"  XCSE  limited  249/260  '
+        "2025-12-11 → 2026-12-10  12 ok, 1 unavailable (insufficient_history)\n"
+        "        the provider has no older sessions; the window fills as days pass\n"
+        '    "Synthetic Tech Inc"  XNAS  complete  260/260  '
+        "2025-12-01 → 2026-12-09  1 session with no bar  12 ok, 1 unavailable "
+        "(no_benchmark)\n"
+        '    "Synthetic Bank A/S"  XCSE  complete  260/260  '
+        "2025-11-24 → 2026-12-10  13 ok\n"
     )
+    report = [
+        line.split(" | ")[0].removeprefix("| Synthetic ")
+        for line in _price_history(PriceHistoryStatus(260, rows))
+        if line.startswith("| Synthetic ")
+    ]
+    assert report == [
+        "Theme ETF",
+        "Index ETF",
+        "Old Watch",
+        "Watch Co",
+        "Shipping",
+        "Tech Inc",
+        "Bank A/S",
+    ]
 
 
 @pytest.mark.parametrize(

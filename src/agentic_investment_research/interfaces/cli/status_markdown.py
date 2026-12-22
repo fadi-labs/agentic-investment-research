@@ -756,7 +756,7 @@ def _price_history(found: PriceHistoryStatus) -> list[str]:
         return [*lines, "None yet.", ""]
     lines += [f"Window = {found.history_days} sessions.", ""]
     rows = []
-    for row in found.rows:
+    for row in fmt.history_rows(found.rows):
         if row.state is HistoryState.FAILED:
             note = "last attempt failed"
             if row.reason is not None:

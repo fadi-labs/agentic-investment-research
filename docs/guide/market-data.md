@@ -38,7 +38,7 @@ Price history:
 Indicators: 180 computed, 26 unavailable, 12 already stored
 ```
 
-`status` has a `Price history and indicators` section: the state of each history (`complete`, `limited`, `pending`, `failed`, `no source`), its sessions and dates, and the counts of current indicator values. EODHD's free year is below 260 sessions, so such histories stay `limited` until they grow. Start-up fails if `technicals.history_days` is shorter than a configured indicator needs.
+`status` has a `Price history and indicators` section: the state of each history (`complete`, `limited`, `pending`, `failed`, `no source`), its sessions and dates, and the counts of current indicator values. The rows that need attention come first: by state (`failed`, `no source`, `pending`, `limited`, `complete`), then those with the fewest `ok` indicators. EODHD's free year is below 260 sessions, so such histories stay `limited` until they grow. Start-up fails if `technicals.history_days` is shorter than a configured indicator needs.
 
 The indicators are those in `technicals.indicators`: SMA, EMA, MACD, RSI, ATR, distance from the 52-week high and low, volume ratio, and relative strength against the market's benchmark. Each is tested against independent reference values. A value is never estimated. It is `unavailable` instead, with a reason. The most common ones:
 

@@ -220,6 +220,22 @@ def history_hint(row: PriceHistoryRow) -> str | None:
             return None
 
 
+# What needs attention first. Not a setting: the order of the rows
+_HISTORY_ORDER = (
+    HistoryState.FAILED,
+    HistoryState.NO_SOURCE,
+    HistoryState.PENDING,
+    HistoryState.LIMITED,
+    HistoryState.COMPLETE,
+)
+
+
+def history_rows(rows: Sequence[PriceHistoryRow]) -> list[PriceHistoryRow]:
+    """The rows by state, the ones that need attention first, then by the number of
+    indicators that are ok, fewest first. Equal rows keep their order."""
+    return sorted(rows, key=lambda row: (_HISTORY_ORDER.index(row.state), row.ok))
+
+
 def history_state_text(state: HistoryState) -> str:
     return state.value.replace("_", " ")
 
