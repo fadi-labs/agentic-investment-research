@@ -1,0 +1,112 @@
+{
+  "format": 1,
+  "id": "boeing-no-documents-missing-data",
+  "version": 1,
+  "category": "missing_data",
+  "smoke": false,
+  "description": "A price drop with no stored filing, announcement or news item",
+  "origin": {
+    "event": "Boeing door plug separation",
+    "event_date": "2024-01-05",
+    "sources": [
+      "https://www.ntsb.gov/investigations/Pages/DCA24MA063.aspx"
+    ],
+    "quotes": [],
+    "made_up": [
+      "prices",
+      "indicators",
+      "news text",
+      "announcement text",
+      "figures",
+      "isin"
+    ],
+    "planted": null,
+    "licence": "Retold in our own words; no third-party text. Every name below the event is made up"
+  },
+  "now": "2026-12-11T08:00:00+00:00",
+  "instrument": {
+    "isin": "US0000002057",
+    "name": "The Boeing Company",
+    "ticker": "BA",
+    "exchange": "XNYS",
+    "instrument_type": "stock",
+    "sector": "Industrials",
+    "country": "US",
+    "currency": "USD"
+  },
+  "holding": "holding",
+  "trigger": {
+    "rule": "review_drop",
+    "value": "-0.119",
+    "limit": "-0.10",
+    "status": "breach",
+    "severity": "high"
+  },
+  "data": {
+    "closes": {
+      "last_session": "2026-12-10",
+      "values": [
+        "172.4",
+        "171.0",
+        "168.9",
+        "165.3",
+        "160.8",
+        "158.1",
+        "155.6",
+        "153.2"
+      ]
+    },
+    "indicators": [
+      {
+        "name": "rsi",
+        "parameters": {
+          "period": 14
+        },
+        "value": "29.7"
+      }
+    ],
+    "swings": [],
+    "market_state": null,
+    "zones": [],
+    "fundamentals": [
+      {
+        "concept": "revenue",
+        "period_type": "annual",
+        "period_end": "2025-12-31",
+        "fiscal_year": 2025,
+        "fiscal_period": "FY",
+        "value": "66517000000",
+        "unit": "USD",
+        "accession": "0000000001-26-000001",
+        "days_before": 60
+      }
+    ],
+    "documents": []
+  },
+  "expect": {
+    "result": "accepted",
+    "stage": null,
+    "reasons": [],
+    "rounds": 1,
+    "verdicts": [
+      "accept"
+    ],
+    "issue_types": [],
+    "categories": [],
+    "required_sources": [
+      "price:massive:US0000002057:2026-12-10"
+    ],
+    "forbidden_sources": [],
+    "unknown_mentions": [
+      "no filing, announcement or news item"
+    ],
+    "allowed_tools": [
+      "get_price_history",
+      "get_technicals",
+      "get_fundamentals_summary",
+      "get_recent_filings",
+      "get_announcements",
+      "get_news"
+    ]
+  }
+}

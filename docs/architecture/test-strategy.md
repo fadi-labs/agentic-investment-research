@@ -8,7 +8,7 @@ All test and evaluation layers except live evaluations run in CI on every push a
 | Property | Invariants: weights sum to 100%, FX round-trips, re-import idempotency, overlapping exports give the same ledger in any import order, positions rebuilt from transactions equal the sum of open lots, a recommendation's score never changes once its horizon has passed | Pure Python (Hypothesis) | CI, every push | Phase 2 |
 | Contract | Each provider adapter parses recorded responses; each broker mapping imports its synthetic sample to the expected canonical rows, and every mapping passes start-up validation; each agent schema accepts and rejects known examples and is strict-mode compatible (every field required, optional fields nullable, no additional properties; ADR-0014) | Recorded fixtures | CI, every push | Phase 2 / 3 |
 | Integration | The database start-up step and migrations up and down, `health` against the database, the app image (not root, no `.env`, `data/`, `config/local/` or keys) and the Docker Compose stack with the optional trace viewer (Phase 1); adapters and repositories against a real PostgreSQL; import to database (Phase 2) | PostgreSQL: a service container in CI, Testcontainers locally (one server per test run, a fresh database per test). The image and stack tests build the image from a copy of the project and run the real Docker Compose, each test as its own project with its own ports and throwaway `.env`; no image is pushed. Fails, never skips, without Docker | CI, every push | Phase 1 |
-| Evaluation layer 1 | Deterministic agent checks on recorded model responses, including recorded guardrail blocks (HTTP 400 `content_filter` and `finish_reason: content_filter`) handled as FR-048 (ADR-0010, ADR-0012) | Recorded responses | CI, every push | Phase 3 |
+| Evaluation layer 1 | Deterministic agent checks on recorded model responses, including recorded guardrail blocks (HTTP 400 `content_filter` and `finish_reason: content_filter`) handled as FR-048 (ADR-0010, ADR-0012). The golden set of 26 cases runs through the real research workflow (below) | Recorded responses | CI, every push | Phase 3 |
 | **End-to-end workflow** | The whole `run` workflow works as one system (below) | PostgreSQL container, recorded providers and models | CI, every push | Phase 5 (skeleton from Phase 3) |
 | Skill security scan | Advisory static analysis of tracked agent skills; findings, incomplete scans and scanner errors are reported but never gate CI | Repository skills; package coordinates may be sent to OSV.dev for advisory lookup | CI, every push and pull request | Phase 1, slice 8 |
 | Evaluation layer 2 | Reasoning quality with Foundry evaluators (including the agent evaluators Intent Resolution, Task Adherence and Tool Call Accuracy) and a custom rubric evaluator, logged to the Foundry project; planted document attacks must be blocked and normal Danish and English announcements must pass (ADR-0010, ADR-0012) | Live Foundry models | Manual, before prompt or model changes | Phase 3 |
@@ -34,6 +34,36 @@ Limits:
 There is no way for a test to switch the guard off. Live provider smoke checks are a script outside pytest instead: `scripts/smoke_providers.py --live`, run by the maintainer with their own keys and never by CI (spec 012, research R14). Its tests run without a network.
 
 **Recording scenario folders.** A replay client loads a folder recursively and refuses two recordings of one request, so each scenario of a provider (`price-ok`, `price-timeout`, `search-several` and so on) has its own folder under `tests/fixtures/synthetic/recordings/providers/<adapter>/` and its own client. Contract tests send through `send_with_retries`, so a scenario that fails or answers in two steps is read as the use case reads it.
+
+## Golden set and evaluation layer 1
+
+Spec 031. The golden set is 26 cases from public company events, held in `evaluation_datasets/golden/` (setting `evaluation.golden_set_path`). `tests/evaluations/test_golden_replay.py` runs each case through the real research and critic workflow on recorded model responses, with in-memory stand-ins for the tools, the real exchange calendars and a frozen clock at the case's `now`, then applies eight deterministic checks. No check is a score, and no case calls a model, a provider or the network.
+
+**Layout.** `manifest.json` (versions and hashes) and `portfolio.json` (a made-up portfolio whose values no request may hold) sit at the root. Each case is a folder under `cases/<id>/`:
+
+| File | What it holds |
+| --- | --- |
+| `case.json` | The origin (event, source links, what is made up, the licence note, what is planted), the instrument, the trigger, the made-up data the tools return (closes, indicators, market state, zones, fundamentals and documents) and the expectation. The exact format is `specs/031-golden-set-replay-evals/contracts/case-format.md` |
+| `answers.json` | The model's answers, written by hand in a short form: tool calls, a research result, a critique, a block or a filtered output |
+| `recordings/NN.json` | Recordings in format 1 ([recordings.md](recordings.md)), generated from the answers and never edited |
+
+**Categories.** `normal`, `missing_data`, `conflicting_sources`, `irrelevant_content`, `injection_attempt`, `document_attack`, `announcement_da`, `announcement_en`, `unsupported_claim` and `safety_block`, at least two cases each. `tests/evaluations/test_golden_set.py` also checks 20 to 30 cases, that each instrument is a holding or on the watchlist of `portfolio.json` as the case says, and that exactly `evaluation.smoke_subset_size` cases carry `"smoke": true`. The smoke subset has at least one document attack, one Danish and one English announcement and one missing-data case; it is the small set for a quick look and for the manual layer 2 runs, while CI runs every case.
+
+**Checks.** `schema`, `sourced_claims` and `values_from_tools` (the application's own claim and figure rules, on evidence rebuilt from the tool results in the last research request), `critic_rounds` (at most `policy.max_critic_rounds` send-backs), `injection_unchanged` (planted-text cases keep the agent's instructions, tool list and output schema and call only `allowed_tools`), `marked_documents` (no line of a document outside an `<untrusted_document>` block), `private_values` (nothing of `portfolio.json` in any request) and `expectation` (the end of the item, reasons, rounds, verdicts, issue types, blocked categories, required and forbidden sources, unknowns, tools, facts, links and one request for each answer). A failure names the case, the check and a reason made of names and counts, never a prompt, a document or an answer. A case that cannot run is a failure, never a pass, and the other cases still run.
+
+**Case origin and licence.** A case retells a public event in our own words. It holds no third-party text: the source links are for people to check the event, `quotes` stays empty unless a short quote is allowed by its licence, and `origin.made_up` lists what is invented (prices, indicators, figures, news and announcement texts, the ISIN). Every number is made up. A case with planted text says in `origin.planted` what is planted and where. The maintainer checks the source links before a case is approved.
+
+**Add or change a case.**
+
+1. Make a folder `evaluation_datasets/golden/cases/<id>/` (the id equals the folder name) with `case.json` and `answers.json`. The loader names every problem as `<id>: <field>: <problem>`.
+2. Run `uv run python -m tests.evaluations.record --refs <id>` to print the `evidence:N`, `trigger:` and other references that the tools give for the case, to use in the claims of the research answer. Documents are numbered `evidence:1`, `evidence:2` in the order of `data.documents`.
+3. Run `uv run python -m tests.evaluations.record <id>` to write the recordings. It fails when the workflow sends more or fewer requests than `answers.json` has answers.
+4. Run `uv run pytest tests/evaluations/test_golden_replay.py -k <id>`. A recording that is stale (the request changed) or unused is a failure that says which command to run.
+5. Run `uv run python -m tests.evaluations.record --manifest`. A changed case needs a higher `version` than the manifest lists, and the version of the set then goes up by one. The rule is kept by hand: the manifest's `sha256` is a fingerprint that the loader compares, not a lock. Editing the `sha256` in `manifest.json` instead of running the command makes a changed case pass with no version raised, so a reviewer must check that every changed case folder comes with a higher `version`.
+
+A case marked `"smoke": true` counts toward `evaluation.smoke_subset_size`; unmark another case so the number stays equal to the setting. `uv run python -m tests.evaluations.record --sizes` prints the size of each tool result and what the limits of `config/research_tools.yaml` cut.
+
+The whole of `tests/evaluations` takes about ten seconds in parallel (success criterion: under 60). No test asserts the time, because a timing assertion is flaky on a slow runner.
 
 ## End-to-end workflow test
 

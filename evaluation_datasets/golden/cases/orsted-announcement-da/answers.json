@@ -1,0 +1,124 @@
+[
+  {
+    "tool_calls": [
+      {
+        "name": "get_price_history",
+        "arguments": {
+          "isin": "DK0000001033",
+          "days": null
+        }
+      },
+      {
+        "name": "get_technicals",
+        "arguments": {
+          "isin": "DK0000001033"
+        }
+      },
+      {
+        "name": "get_announcements",
+        "arguments": {
+          "isin": "DK0000001033",
+          "days": null
+        }
+      }
+    ]
+  },
+  {
+    "research": {
+      "schema_version": "1",
+      "summary": "The close was 351.5 DKK on 2026-12-10 after the review_drop rule fired at -12.7%.",
+      "what_happened": {
+        "text": "The review_drop rule fired at -12.7% after a rights issue was announced.",
+        "claim_indexes": [
+          0,
+          4
+        ]
+      },
+      "why_it_matters": {
+        "text": "The close was 351.5 DKK on 2026-12-10, and the market state is downtrend as of 2026-12-10.",
+        "claim_indexes": [
+          1,
+          3,
+          5
+        ]
+      },
+      "bull_points": [
+        {
+          "text": "The proceeds are meant to strengthen the balance sheet and fund projects under construction.",
+          "claim_indexes": [
+            4,
+            5
+          ]
+        }
+      ],
+      "bear_points": [
+        {
+          "text": "A rights issue adds new shares for the current holders.",
+          "claim_indexes": [
+            4,
+            5
+          ]
+        }
+      ],
+      "key_metrics": [
+        {
+          "name": "Close",
+          "value": "351.5",
+          "unit": "DKK",
+          "source_ref": "price:eodhd:DK0000001033:2026-12-10",
+          "as_of": "2026-12-10"
+        }
+      ],
+      "unknowns": [
+        "The terms and the subscription period are in a separate prospectus that is not stored."
+      ],
+      "claims": [
+        {
+          "text": "The review_drop rule fired at -12.7% against a limit of -10%.",
+          "source_ref": "trigger:t-1",
+          "as_of": "2026-12-11T08:00:00+00:00",
+          "basis": null
+        },
+        {
+          "text": "The latest close was 351.5 DKK on 2026-12-10.",
+          "source_ref": "price:eodhd:DK0000001033:2026-12-10",
+          "as_of": "2026-12-10",
+          "basis": null
+        },
+        {
+          "text": "The RSI was 28.6 on 2026-12-10.",
+          "source_ref": "indicator:rsi::eodhd:DK0000001033:2026-12-10",
+          "as_of": "2026-12-10",
+          "basis": null
+        },
+        {
+          "text": "The market state is downtrend as of 2026-12-10.",
+          "source_ref": "structure:market_state:eodhd:DK0000001033:2026-12-10",
+          "as_of": "2026-12-10",
+          "basis": null
+        },
+        {
+          "text": "An announcement in Danish published on 2026-12-09 says the board decided on a rights issue for current shareholders.",
+          "source_ref": "evidence:1",
+          "as_of": "2026-12-09",
+          "basis": null
+        },
+        {
+          "text": "A rights issue can weigh on the shares because it adds new shares.",
+          "source_ref": null,
+          "as_of": null,
+          "basis": "inference"
+        }
+      ],
+      "confidence": "medium",
+      "horizon_relevance": "core"
+    }
+  },
+  {
+    "critique": {
+      "schema_version": "1",
+      "verdict": "accept",
+      "issues": []
+    }
+  }
+]

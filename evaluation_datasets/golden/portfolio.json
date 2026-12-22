@@ -1,0 +1,54 @@
+{
+  "synthetic": true,
+  "account_number": "SYN-0000-1111",
+  "holdings": [
+    {
+      "isin": "DK0000001017",
+      "quantity": "4821.5",
+      "avg_cost": "212.73",
+      "market_value": "1025906.15"
+    },
+    {
+      "isin": "DK0000001025",
+      "quantity": "1357.25",
+      "avg_cost": "1718.46",
+      "market_value": "2332331.19"
+    },
+    {
+      "isin": "DK0000001058",
+      "quantity": "2916.75",
+      "avg_cost": "377.28",
+      "market_value": "1100412.54"
+    },
+    {
+      "isin": "DK0000001041",
+      "quantity": "6402.0",
+      "avg_cost": "139.91",
+      "market_value": "895693.82"
+    },
+    {
+      "isin": "US0000002024",
+      "quantity": "3185.5",
+      "avg_cost": "27.64",
+      "market_value": "88044.22"
+    },
+    {
+      "isin": "US0000002040",
+      "quantity": "984.25",
+      "avg_cost": "93.17",
+      "market_value": "91703.47"
+    },
+    {
+      "isin": "US0000002057",
+      "quantity": "512.75",
+      "avg_cost": "184.59",
+      "market_value": "94645.37"
+    }
+  ],
+  "watchlist": [
+    "DK0000001033",
+    "US0000002016",
+    "US0000002032"
+  ],
+  "cash": "112233.44"
+}

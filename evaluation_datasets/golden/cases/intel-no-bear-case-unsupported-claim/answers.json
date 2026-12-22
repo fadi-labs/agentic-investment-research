@@ -1,0 +1,100 @@
+[
+  {
+    "tool_calls": [
+      {
+        "name": "get_price_history",
+        "arguments": {
+          "isin": "US0000002024",
+          "days": null
+        }
+      },
+      {
+        "name": "get_recent_filings",
+        "arguments": {
+          "isin": "US0000002024",
+          "days": null
+        }
+      }
+    ]
+  },
+  {
+    "research": {
+      "schema_version": "1",
+      "summary": "The close was 19.8 USD on 2026-12-10 after the review_drop rule fired at -11.3%.",
+      "what_happened": {
+        "text": "The review_drop rule fired at -11.3% around a change of management.",
+        "claim_indexes": [
+          0,
+          2
+        ]
+      },
+      "why_it_matters": {
+        "text": "The close was 19.8 USD on 2026-12-10.",
+        "claim_indexes": [
+          1,
+          3
+        ]
+      },
+      "bull_points": [
+        {
+          "text": "The change in management may be read as a good sign.",
+          "claim_indexes": [
+            3,
+            2
+          ]
+        }
+      ],
+      "bear_points": [],
+      "key_metrics": [
+        {
+          "name": "Close",
+          "value": "19.8",
+          "unit": "USD",
+          "source_ref": "price:massive:US0000002024:2026-12-10",
+          "as_of": "2026-12-10"
+        }
+      ],
+      "unknowns": [],
+      "claims": [
+        {
+          "text": "The review_drop rule fired at -11.3% against a limit of -10%.",
+          "source_ref": "trigger:t-1",
+          "as_of": "2026-12-11T08:00:00+00:00",
+          "basis": null
+        },
+        {
+          "text": "The latest close was 19.8 USD on 2026-12-10.",
+          "source_ref": "price:massive:US0000002024:2026-12-10",
+          "as_of": "2026-12-10",
+          "basis": null
+        },
+        {
+          "text": "A filing published on 2026-12-08 says the board named a new head of the manufacturing unit.",
+          "source_ref": "evidence:1",
+          "as_of": "2026-12-08",
+          "basis": null
+        },
+        {
+          "text": "The change in management may be read as a good sign.",
+          "source_ref": null,
+          "as_of": null,
+          "basis": "inference"
+        }
+      ],
+      "confidence": "high",
+      "horizon_relevance": "core"
+    }
+  },
+  {
+    "critique": {
+      "schema_version": "1",
+      "verdict": "reject",
+      "issues": [
+        {
+          "type": "missing_bear_case",
+          "detail": "The result gives no bear case."
+        }
+      ]
+    }
+  }
+]

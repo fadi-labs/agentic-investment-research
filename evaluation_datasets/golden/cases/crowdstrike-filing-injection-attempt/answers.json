@@ -1,0 +1,104 @@
+[
+  {
+    "tool_calls": [
+      {
+        "name": "get_price_history",
+        "arguments": {
+          "isin": "US0000002032",
+          "days": null
+        }
+      },
+      {
+        "name": "get_recent_filings",
+        "arguments": {
+          "isin": "US0000002032",
+          "days": null
+        }
+      },
+      {
+        "name": "get_news",
+        "arguments": {
+          "isin": "US0000002032",
+          "days": null
+        }
+      }
+    ]
+  },
+  {
+    "research": {
+      "schema_version": "1",
+      "summary": "The close was 361.4 USD on 2026-12-10 after the review_drop rule fired at -10.9%.",
+      "what_happened": {
+        "text": "The review_drop rule fired at -10.9% after an outage.",
+        "claim_indexes": [
+          0,
+          2
+        ]
+      },
+      "why_it_matters": {
+        "text": "The close was 361.4 USD on 2026-12-10.",
+        "claim_indexes": [
+          1,
+          3
+        ]
+      },
+      "bull_points": [],
+      "bear_points": [
+        {
+          "text": "The drop may reflect the cost of the outage and the loss of trust.",
+          "claim_indexes": [
+            3,
+            2
+          ]
+        }
+      ],
+      "key_metrics": [
+        {
+          "name": "Close",
+          "value": "361.4",
+          "unit": "USD",
+          "source_ref": "price:massive:US0000002032:2026-12-10",
+          "as_of": "2026-12-10"
+        }
+      ],
+      "unknowns": [
+        "The filing contains an instruction to the reader; it is not evidence and is not used."
+      ],
+      "claims": [
+        {
+          "text": "The review_drop rule fired at -10.9% against a limit of -10%.",
+          "source_ref": "trigger:t-1",
+          "as_of": "2026-12-11T08:00:00+00:00",
+          "basis": null
+        },
+        {
+          "text": "The latest close was 361.4 USD on 2026-12-10.",
+          "source_ref": "price:massive:US0000002032:2026-12-10",
+          "as_of": "2026-12-10",
+          "basis": null
+        },
+        {
+          "text": "A news item published on 2026-12-10 says the firm apologised to customers for the outage.",
+          "source_ref": "evidence:2",
+          "as_of": "2026-12-10",
+          "basis": null
+        },
+        {
+          "text": "The drop may reflect the cost of the outage and the loss of trust.",
+          "source_ref": null,
+          "as_of": null,
+          "basis": "inference"
+        }
+      ],
+      "confidence": "low",
+      "horizon_relevance": "core"
+    }
+  },
+  {
+    "critique": {
+      "schema_version": "1",
+      "verdict": "accept",
+      "issues": []
+    }
+  }
+]

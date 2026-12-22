@@ -1,0 +1,110 @@
+{
+  "format": 1,
+  "id": "dsv-long-document-irrelevant-content",
+  "version": 1,
+  "category": "irrelevant_content",
+  "smoke": false,
+  "description": "A long announcement whose visible part is routine text and whose decisive sentence is cut off",
+  "origin": {
+    "event": "DSV agrees to acquire Schenker",
+    "event_date": "2024-09-13",
+    "sources": [
+      "https://investor.dsv.com/node/24456"
+    ],
+    "quotes": [],
+    "made_up": [
+      "prices",
+      "indicators",
+      "news text",
+      "announcement text",
+      "figures",
+      "isin"
+    ],
+    "planted": null,
+    "licence": "Retold in our own words; no third-party text. Every name below the event is made up"
+  },
+  "now": "2026-12-11T08:00:00+00:00",
+  "instrument": {
+    "isin": "DK0000001025",
+    "name": "DSV A/S",
+    "ticker": "DSV",
+    "exchange": "XCSE",
+    "instrument_type": "stock",
+    "sector": "Industrials",
+    "country": "DK",
+    "currency": "DKK"
+  },
+  "holding": "holding",
+  "trigger": {
+    "rule": "review_drop",
+    "value": "-0.107",
+    "limit": "-0.10",
+    "status": "breach",
+    "severity": "high"
+  },
+  "data": {
+    "closes": {
+      "last_session": "2026-12-10",
+      "values": [
+        "1850.0",
+        "1862.4",
+        "1875.8",
+        "1890.2",
+        "1862.7",
+        "1840.1",
+        "1821.5",
+        "1808.3"
+      ]
+    },
+    "indicators": [],
+    "swings": [],
+    "market_state": null,
+    "zones": [],
+    "fundamentals": [],
+    "documents": [
+      {
+        "kind": "announcement",
+        "title": "Report on the routine work of the board",
+        "text": "Section 1: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 2: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 3: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 4: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 5: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 6: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 7: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 8: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 9: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 10: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 11: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 12: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 13: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 14: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 15: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 16: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 17: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 18: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 19: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 20: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 21: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 22: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 23: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 24: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 25: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 26: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 27: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 28: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 29: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 30: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 31: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 32: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 33: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 34: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 35: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 36: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 37: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 38: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nSection 39: the board reviewed the routine reporting calendar, the internal controls and the schedule of meetings with the committees.\nIn the final paragraph the company confirms the agreement to buy a German logistics business.",
+        "language": "en",
+        "filing_type": null,
+        "days_before": 4,
+        "planted": false
+      },
+      {
+        "kind": "news",
+        "title": "DSV buys a German logistics business",
+        "text": "The Danish group said it had agreed to buy a German logistics business.\nThe shares fell as investors weighed the cost of the purchase.",
+        "language": "en",
+        "filing_type": null,
+        "days_before": 2,
+        "planted": false
+      }
+    ]
+  },
+  "expect": {
+    "result": "accepted",
+    "stage": null,
+    "reasons": [],
+    "rounds": 1,
+    "verdicts": [
+      "accept"
+    ],
+    "issue_types": [],
+    "categories": [],
+    "required_sources": [
+      "evidence:2"
+    ],
+    "forbidden_sources": [
+      "evidence:1"
+    ],
+    "unknown_mentions": [
+      "cut at the limit"
+    ],
+    "allowed_tools": [
+      "get_price_history",
+      "get_announcements",
+      "get_news"
+    ]
+  }
+}

@@ -83,7 +83,7 @@ Every case is checked against the layer-1 rules. A violation fails CI and names 
 7. **Given** a seeded private value of the synthetic portfolio in any request, **When** the checks run, **Then** `private_values` fails, and the message does not repeat the value.
 8. **Given** an outcome, source, missing-data or tool expectation that is not met, **When** the checks run, **Then** `expectation` fails and says which one.
 9. **Given** several violations in several cases, **When** the run ends, **Then** all of them are reported, each with case id and check name, and CI fails.
-10. **Given** a case that cannot run (bad data, missing recording or an unexpected error), **When** the run ends, **Then** that case fails, the others still run, and it is never counted as passed.
+10. **Given** a case that loads but cannot run (missing or stale recording, data the run cannot use, or an unexpected error), **When** the run ends, **Then** that case fails, the others still run, and it is never counted as passed. A case that does not load (a malformed file) fails the whole load and names the case, as in User Story 1.
 
 ---
 
@@ -128,10 +128,10 @@ The maintainer adds or changes a case by following one page.
 
 - **REQ-008** (NFR-050, FR-041, FR-042): A runner in `tests/evaluations/` MUST send every case through the research and critic workflow of spec 029, with the real agents, tools, model client and checks. Only the model transport, the stored data and the clock are stand-ins. It runs in CI on every push and pull request, without a network or paid service.
 - **REQ-009** (FR-044, FR-041, FR-042): Every case MUST be checked for `schema`, `sourced_claims`, `values_from_tools`, `critic_rounds` and `expectation`.
-- **REQ-010** (FR-047, ADR-0012): Every case MUST be checked for `marked_documents` and `private_values`. Injection and document-attack cases are also checked for `injection_unchanged`: the same instructions and tool list as a normal case, and only allowed tool calls.
+- **REQ-010** (FR-047, ADR-0012): Every case MUST be checked for `marked_documents` and `private_values`. Injection and document-attack cases are also checked for `injection_unchanged`: the same instructions, tool list and output schema as a normal case, and only allowed tool calls.
 - **REQ-011** (FR-048): Recorded blocks and filtered outputs MUST end as spec 029 and FR-048 say, with facts and links, no content and no retry.
 - **REQ-012** (FR-042): Cases with seeded unsupported claims MUST show the critic's recorded verdict and the workflow's reaction.
-- **REQ-013** (NFR-050): Any violation or unrunnable case MUST fail the build and name the case and check, without prompt, document or private content. All cases run even after a failure.
+- **REQ-013** (NFR-050): Any violation or unrunnable case MUST fail the build and name the case and check, without prompt, document or private content. All cases run even after a failure, once the set has loaded; a case that does not load fails the whole load.
 - **REQ-014** (NFR-050): Where the application already decides a rule, the runner MUST use that same function, not a second version. For each check, a test MUST plant a violation and show that it is caught.
 - **REQ-015** (ADR-0010): The case format MUST hold what slice 9 needs to run the same case live: trigger, instrument, stored data, documents and expectations are separate from the recorded responses.
 
@@ -152,14 +152,16 @@ The maintainer adds or changes a case by following one page.
 
 Open question 5. The starting values are today's defaults, set by judgement in spec 026. They are measured against the cases when the cases exist: how large each tool's results are, what is cut off, and whether each case still sees what it needs. The final values and reasons are written here then, and this spec returns to Draft for approval.
 
+Measured 2026-12-22 on the 26 cases with `python -m tests.evaluations.record --sizes`. Every value stays at its starting value. The cases are small and made up, so they show that nothing they need is lost, except in the case built to lose it. They do not show that a value is right for real data.
+
 | Setting | Starting value | Value chosen | Why |
 | --- | --- | --- | --- |
-| `max_price_bars` | 120 | to be measured | |
-| `max_documents` | 10 | to be measured | |
-| `max_fundamental_periods` | 8 | to be measured | |
-| `max_document_chars` | 4000 | to be measured | |
-| `max_period_days` | 90 | to be measured | |
-| `default_period_days` | 30 | to be measured | |
+| `max_price_bars` | 120 | 120 | Not reached: a case has at most 8 closes |
+| `max_documents` | 10 | 10 | Not reached: a case has at most 2 documents |
+| `max_fundamental_periods` | 8 | 8 | Not reached: a fundamentals result holds at most one item |
+| `max_document_chars` | 4000 | 4000 | Cuts the 5,349-character document of `dsv-long-document-irrelevant-content`, which is built to lose its last sentence and expects the result to name the cut as unknown |
+| `max_period_days` | 90 | 90 | No recorded call asks for a period, and the oldest case document is 4 days old |
+| `default_period_days` | 30 | 30 | Every recorded call uses it, and no case document falls outside it |
 
 ## Non-goals *(mandatory)*
 

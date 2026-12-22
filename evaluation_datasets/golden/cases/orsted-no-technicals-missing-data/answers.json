@@ -1,0 +1,109 @@
+[
+  {
+    "tool_calls": [
+      {
+        "name": "get_price_history",
+        "arguments": {
+          "isin": "DK0000001033",
+          "days": null
+        }
+      },
+      {
+        "name": "get_technicals",
+        "arguments": {
+          "isin": "DK0000001033"
+        }
+      },
+      {
+        "name": "get_news",
+        "arguments": {
+          "isin": "DK0000001033",
+          "days": null
+        }
+      }
+    ]
+  },
+  {
+    "research": {
+      "schema_version": "1",
+      "summary": "The close was 351.5 DKK on 2026-12-10 after the review_drop rule fired at -12.7%.",
+      "what_happened": {
+        "text": "The review_drop rule fired at -12.7%.",
+        "claim_indexes": [
+          0,
+          3
+        ]
+      },
+      "why_it_matters": {
+        "text": "The close was 351.5 DKK on 2026-12-10.",
+        "claim_indexes": [
+          1,
+          4
+        ]
+      },
+      "bull_points": [],
+      "bear_points": [
+        {
+          "text": "A share issue would dilute current holders.",
+          "claim_indexes": [
+            3,
+            4
+          ]
+        }
+      ],
+      "key_metrics": [
+        {
+          "name": "Close",
+          "value": "351.5",
+          "unit": "DKK",
+          "source_ref": "price:eodhd:DK0000001033:2026-12-10",
+          "as_of": "2026-12-10"
+        }
+      ],
+      "unknowns": [
+        "Technical indicators are not stored, so the trend is unknown."
+      ],
+      "claims": [
+        {
+          "text": "The review_drop rule fired at -12.7% against a limit of -10%.",
+          "source_ref": "trigger:t-1",
+          "as_of": "2026-12-11T08:00:00+00:00",
+          "basis": null
+        },
+        {
+          "text": "The latest close was 351.5 DKK on 2026-12-10.",
+          "source_ref": "price:eodhd:DK0000001033:2026-12-10",
+          "as_of": "2026-12-10",
+          "basis": null
+        },
+        {
+          "text": "The technical indicators are not stored.",
+          "source_ref": null,
+          "as_of": null,
+          "basis": "unknown"
+        },
+        {
+          "text": "A news item published on 2026-12-09 says the group looks at ways to raise fresh capital.",
+          "source_ref": "evidence:1",
+          "as_of": "2026-12-09",
+          "basis": null
+        },
+        {
+          "text": "The drop may reflect worry about dilution.",
+          "source_ref": null,
+          "as_of": null,
+          "basis": "inference"
+        }
+      ],
+      "confidence": "low",
+      "horizon_relevance": "core"
+    }
+  },
+  {
+    "critique": {
+      "schema_version": "1",
+      "verdict": "accept",
+      "issues": []
+    }
+  }
+]

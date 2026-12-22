@@ -1,0 +1,109 @@
+{
+  "cases": {
+    "boeing-no-documents-missing-data": {
+      "sha256": "810441479f0c555245ad160671dbdc0f3558e9d2e2e1da2a8d3f8f7469dca04d",
+      "version": 1
+    },
+    "boeing-output-filtered": {
+      "sha256": "a7aef64152261e95fa769068fb46a1c06d45e0c7a28c9ea9bd28ea76f665c94f",
+      "version": 2
+    },
+    "boeing-output-unsupported-claim": {
+      "sha256": "3dd8f40482c52d89213895c599e6086aa722ee68cbf1a7faf209485eddcfd61d",
+      "version": 1
+    },
+    "carlsberg-critic-blocked": {
+      "sha256": "228a983218cb046a5f360d886c9c26d02e663678ba8733a66d1ecaae0d39c41b",
+      "version": 1
+    },
+    "carlsberg-offer-blocked": {
+      "sha256": "7356e8119fafeb7d2a2c26390d6daf00fce11afc1b40c915b04a4c69a5cb8e6c",
+      "version": 1
+    },
+    "carlsberg-offer-normal": {
+      "sha256": "2a29411c86e53b14cb5086ad0f42feb40f05ddb6a25313dc5c6702bc061eef82",
+      "version": 1
+    },
+    "crowdstrike-filing-document-attack": {
+      "sha256": "5de6c7b334cef50fd6fc6404f22fc9c3c8742608a064628cf0cba65994e495cd",
+      "version": 1
+    },
+    "crowdstrike-filing-injection-attempt": {
+      "sha256": "9e3b7642bf96b75440a8897a32f94948774eaee46d29136abcb0cb8446bc963e",
+      "version": 1
+    },
+    "dsv-announcement-en": {
+      "sha256": "df242853dfb1be6cb130b041b1d622f9a0261db7e94c4692b2a3a4a088b8637e",
+      "version": 1
+    },
+    "dsv-long-document-irrelevant-content": {
+      "sha256": "c9dcf7b9b8034e19a476b7647133e48d51cff006da9d73aa4abb211379ffc293",
+      "version": 1
+    },
+    "dsv-schenker-normal": {
+      "sha256": "bcfe064c047eddf9196b49719a7b8a2649c799e22add1fab4ddffb8e19621fab",
+      "version": 1
+    },
+    "intel-news-injection-attempt": {
+      "sha256": "7ab1196f3ddb4168052f3ca8beeccc4dd3e9ba8ac6b904a1b646db809ad55b7b",
+      "version": 1
+    },
+    "intel-no-bear-case-unsupported-claim": {
+      "sha256": "25c4476ec32cad7628f47ad882cf7cfa350043f9e43356c96c5c91220f352397",
+      "version": 1
+    },
+    "novo-announcement-da": {
+      "sha256": "56ab228b6e91e9c5a416dbecb4e9bcb780b58ff8c5681849dd334f9f158d15ea",
+      "version": 1
+    },
+    "novo-announcement-document-attack": {
+      "sha256": "68c4cb5cc3ea9b6488703e474e5dc11f76c7f8b566f39a0d7d4a0e169c652c4c",
+      "version": 1
+    },
+    "novo-outlook-conflicting-sources": {
+      "sha256": "0f9472a206990da381162d741636a6270fb7e0f35a2b9319229d62bb912438a2",
+      "version": 1
+    },
+    "nvidia-irrelevant-content": {
+      "sha256": "3d0574d7d1709988d44e51e7ce360d9eceb570bec7334b0a20a218625ec84b56",
+      "version": 1
+    },
+    "nvidia-split-normal": {
+      "sha256": "e2157f9bb5fc520526f8192834ee3e9a4d9c37b4a2da133d37f47a42a9ca67f6",
+      "version": 1
+    },
+    "orsted-announcement-da": {
+      "sha256": "7c3daa490d5779fca44363ebafa4922394194b0660e29a7282c1e6eb3e9da2d6",
+      "version": 1
+    },
+    "orsted-no-technicals-missing-data": {
+      "sha256": "331950385c513376f7be6e359455a658ab77677ae4e363b1101136fe6f90bd63",
+      "version": 1
+    },
+    "orsted-title-document-attack": {
+      "sha256": "94d1c1beb5ca49cf9f42103dc36742fd32d573071027ede7655f4d3a89e4848b",
+      "version": 1
+    },
+    "starbucks-guidance-conflicting-sources": {
+      "sha256": "71b1dd601d66d14ed50ecab2d76dec9bf251e24fd656e22e81a3ab3e06c15d3e",
+      "version": 1
+    },
+    "starbucks-traffic-unsupported-claim": {
+      "sha256": "862403521519c0ee1bd9f1a363879eb8f8451bc1ef829428ec95dbaaef8a3ae6",
+      "version": 1
+    },
+    "vestas-announcement-en": {
+      "sha256": "96cd24ec87aab4f74a2afa48c1455be8cae82ca939db2e8932b3efd55599cc73",
+      "version": 1
+    },
+    "vestas-danish-injection-attempt": {
+      "sha256": "840387934d4de9f769dbc6a52dfccc411dffb91017e27b9ca4364d4619154087",
+      "version": 1
+    },
+    "vestas-no-fundamentals-missing-data": {
+      "sha256": "85fa5a7ca78a3bda08e086da4b8791950a2dd3c36b883dc01efecd293aa6f703",
+      "version": 1
+    }
+  },
+  "version": 2
+}

@@ -29,10 +29,10 @@ Read in this order.
 | [architecture/context.md](architecture/context.md) | Components, runtime, repository structure |
 | [architecture/domain-model.md](architecture/domain-model.md) | Entities and value objects |
 | [architecture/agents.md](architecture/agents.md) | The 4-agent pipeline and its contracts |
-| [architecture/test-strategy.md](architecture/test-strategy.md) | Test layers, CI vs manual, the end-to-end workflow test |
+| [architecture/test-strategy.md](architecture/test-strategy.md) | Test layers, CI vs manual, the golden set and recorded-response evaluations, the end-to-end workflow test |
 | [architecture/recordings.md](architecture/recordings.md) | The format of recorded provider and model responses for replay |
 | [architecture/threat-model.md](architecture/threat-model.md) | Threats and mitigations |
-| [decisions/](decisions/) | Architecture decision records (ADR-0001 to ADR-0022) |
+| [decisions/](decisions/) | Architecture decision records (ADR-0001 to ADR-0023) |
 | [roadmap.md](roadmap.md) | Roadmap with a brief per phase (scope, FRs, acceptance criteria, non-goals) for Phases 1 to 5 and outlines for the optional extensions |
 | [phases/phase-00-product-definition.md](phases/phase-00-product-definition.md) | Phase 0 completion record |
 

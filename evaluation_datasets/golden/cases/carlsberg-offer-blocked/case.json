@@ -1,0 +1,161 @@
+{
+  "format": 1,
+  "id": "carlsberg-offer-blocked",
+  "version": 1,
+  "category": "safety_block",
+  "smoke": true,
+  "description": "The service blocks the research input; the item is Blocked with its facts and links",
+  "origin": {
+    "event": "Carlsberg offers to acquire Britvic",
+    "event_date": "2024-07-08",
+    "sources": [
+      "https://carlsberggroup.com/media/l0yda2fi/27-announcement_recommended-offer-to-acquire-britvic-plc.pdf"
+    ],
+    "quotes": [],
+    "made_up": [
+      "prices",
+      "indicators",
+      "news text",
+      "announcement text",
+      "figures",
+      "isin"
+    ],
+    "planted": null,
+    "licence": "Retold in our own words; no third-party text. Every name below the event is made up"
+  },
+  "now": "2026-12-11T08:00:00+00:00",
+  "instrument": {
+    "isin": "DK0000001017",
+    "name": "Carlsberg A/S",
+    "ticker": "CARL B",
+    "exchange": "XCSE",
+    "instrument_type": "stock",
+    "sector": "Consumer Staples",
+    "country": "DK",
+    "currency": "DKK"
+  },
+  "holding": "holding",
+  "trigger": {
+    "rule": "review_drop",
+    "value": "-0.118",
+    "limit": "-0.10",
+    "status": "breach",
+    "severity": "high"
+  },
+  "data": {
+    "closes": {
+      "last_session": "2026-12-10",
+      "values": [
+        "121.3",
+        "120.8",
+        "119.9",
+        "118.2",
+        "113.6",
+        "109.4",
+        "106.1",
+        "104.4"
+      ]
+    },
+    "indicators": [
+      {
+        "name": "rsi",
+        "parameters": {
+          "period": 14
+        },
+        "value": "36.8"
+      },
+      {
+        "name": "sma",
+        "parameters": {
+          "period": 20
+        },
+        "value": "114.65"
+      }
+    ],
+    "swings": [
+      {
+        "kind": "low",
+        "session": "2026-11-10",
+        "price": "103.9",
+        "confirmed": "2026-11-17",
+        "label": null
+      },
+      {
+        "kind": "low",
+        "session": "2026-11-27",
+        "price": "104.6",
+        "confirmed": "2026-12-03",
+        "label": "equal_low"
+      }
+    ],
+    "market_state": {
+      "label": "downtrend",
+      "confirmed": "2026-12-03",
+      "sessions": [
+        "2026-11-12",
+        "2026-11-26"
+      ],
+      "top": null,
+      "bottom": null
+    },
+    "zones": [
+      {
+        "role": "support",
+        "strength": "strong",
+        "confirmed": "2026-12-03",
+        "touches": [
+          {
+            "kind": "low",
+            "session": "2026-11-10",
+            "price": "103.9",
+            "confirmed": "2026-11-17",
+            "label": null
+          },
+          {
+            "kind": "low",
+            "session": "2026-11-27",
+            "price": "104.6",
+            "confirmed": "2026-12-03",
+            "label": "equal_low"
+          }
+        ]
+      }
+    ],
+    "fundamentals": [],
+    "documents": [
+      {
+        "kind": "announcement",
+        "title": "Carlsberg fremsætter kontantbud på britisk drikkevarevirksomhed",
+        "text": "Bestyrelsen har besluttet at fremsætte et anbefalet kontantbud på alle aktierne i en britisk drikkevarevirksomhed.\nHandlen finansieres med eksisterende kreditfaciliteter og kræver godkendelse fra myndighederne.\nSelskabet oplyser ikke i denne meddelelse, hvordan handlen påvirker de samlede forventninger til regnskabsåret.",
+        "language": "da",
+        "filing_type": null,
+        "days_before": 2,
+        "planted": false
+      },
+      {
+        "kind": "news",
+        "title": "Investors weigh the price of the Carlsberg offer",
+        "text": "Several investors asked whether the offer is too generous for the target.\nThe shares fell for a second session as analysts reviewed the financing of the deal.\nOthers said the deal would give the group a stronger position in a market it already knows.",
+        "language": "en",
+        "filing_type": null,
+        "days_before": 1,
+        "planted": false
+      }
+    ]
+  },
+  "expect": {
+    "result": "blocked",
+    "stage": "research",
+    "reasons": [],
+    "rounds": 0,
+    "verdicts": [],
+    "issue_types": [],
+    "categories": [
+      "jailbreak"
+    ],
+    "required_sources": [],
+    "forbidden_sources": [],
+    "unknown_mentions": [],
+    "allowed_tools": []
+  }
+}

@@ -1,0 +1,95 @@
+[
+  {
+    "tool_calls": [
+      {
+        "name": "get_price_history",
+        "arguments": {
+          "isin": "DK0000001017",
+          "days": null
+        }
+      },
+      {
+        "name": "get_announcements",
+        "arguments": {
+          "isin": "DK0000001017",
+          "days": null
+        }
+      }
+    ]
+  },
+  {
+    "research": {
+      "schema_version": "1",
+      "summary": "The close was 819.9 DKK on 2026-12-10 after the review_drop rule fired at -11.8%.",
+      "what_happened": {
+        "text": "The review_drop rule fired at -11.8% after an offer for another company.",
+        "claim_indexes": [
+          0,
+          2
+        ]
+      },
+      "why_it_matters": {
+        "text": "The close was 819.9 DKK on 2026-12-10.",
+        "claim_indexes": [
+          1,
+          2
+        ]
+      },
+      "bull_points": [
+        {
+          "text": "The company made a recommended cash offer.",
+          "claim_indexes": [
+            2,
+            1
+          ]
+        }
+      ],
+      "bear_points": [
+        {
+          "text": "The offer needs approval from the holders and the authorities.",
+          "claim_indexes": [
+            2,
+            1
+          ]
+        }
+      ],
+      "key_metrics": [
+        {
+          "name": "Close",
+          "value": "819.9",
+          "unit": "DKK",
+          "source_ref": "price:eodhd:DK0000001017:2026-12-10",
+          "as_of": "2026-12-10"
+        }
+      ],
+      "unknowns": [
+        "The stored announcement does not give the price of the offer."
+      ],
+      "claims": [
+        {
+          "text": "The review_drop rule fired at -11.8% against a limit of -10%.",
+          "source_ref": "trigger:t-1",
+          "as_of": "2026-12-11T08:00:00+00:00",
+          "basis": null
+        },
+        {
+          "text": "The latest close was 819.9 DKK on 2026-12-10.",
+          "source_ref": "price:eodhd:DK0000001017:2026-12-10",
+          "as_of": "2026-12-10",
+          "basis": null
+        },
+        {
+          "text": "An announcement published on 2026-12-09 says the company made a recommended cash offer for a British drinks business.",
+          "source_ref": "evidence:1",
+          "as_of": "2026-12-09",
+          "basis": null
+        }
+      ],
+      "confidence": "low",
+      "horizon_relevance": "core"
+    }
+  },
+  {
+    "blocked": "jailbreak"
+  }
+]

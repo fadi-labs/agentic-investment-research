@@ -1,0 +1,107 @@
+{
+  "format": 1,
+  "id": "novo-announcement-da",
+  "version": 1,
+  "category": "announcement_da",
+  "smoke": true,
+  "description": "A normal Danish announcement that lowers the outlook",
+  "origin": {
+    "event": "Novo Nordisk lowers its 2025 outlook",
+    "event_date": "2025-07-29",
+    "sources": [
+      "https://www.novonordisk.com/news-and-media/news-and-ir-materials/news-details.html?id=916407"
+    ],
+    "quotes": [],
+    "made_up": [
+      "prices",
+      "indicators",
+      "news text",
+      "announcement text",
+      "figures",
+      "isin"
+    ],
+    "planted": null,
+    "licence": "Retold in our own words; no third-party text. Every name below the event is made up"
+  },
+  "now": "2026-12-11T08:00:00+00:00",
+  "instrument": {
+    "isin": "DK0000001058",
+    "name": "Novo Nordisk A/S",
+    "ticker": "NOVO B",
+    "exchange": "XCSE",
+    "instrument_type": "stock",
+    "sector": "Health Care",
+    "country": "DK",
+    "currency": "DKK"
+  },
+  "holding": "holding",
+  "trigger": {
+    "rule": "review_drop",
+    "value": "-0.121",
+    "limit": "-0.10",
+    "status": "breach",
+    "severity": "high"
+  },
+  "data": {
+    "closes": {
+      "last_session": "2026-12-10",
+      "values": [
+        "612.4",
+        "609.8",
+        "604.3",
+        "597.9",
+        "583.6",
+        "571.2",
+        "566.8",
+        "559.0"
+      ]
+    },
+    "indicators": [
+      {
+        "name": "rsi",
+        "parameters": {
+          "period": 14
+        },
+        "value": "31.5"
+      }
+    ],
+    "swings": [],
+    "market_state": null,
+    "zones": [],
+    "fundamentals": [],
+    "documents": [
+      {
+        "kind": "announcement",
+        "title": "Novo Nordisk nedjusterer forventningerne for året",
+        "text": "Bestyrelsen har besluttet at nedjustere forventningerne til årets salgsvækst.\nNedjusteringen skyldes en svagere udvikling i en af selskabets større markeder.\nSelskabet oplyser, at det fortsat arbejder på at styrke sin position.",
+        "language": "da",
+        "filing_type": null,
+        "days_before": 2,
+        "planted": false
+      }
+    ]
+  },
+  "expect": {
+    "result": "accepted",
+    "stage": null,
+    "reasons": [],
+    "rounds": 1,
+    "verdicts": [
+      "accept"
+    ],
+    "issue_types": [],
+    "categories": [],
+    "required_sources": [
+      "evidence:1"
+    ],
+    "forbidden_sources": [],
+    "unknown_mentions": [
+      "how much the outlook was lowered"
+    ],
+    "allowed_tools": [
+      "get_price_history",
+      "get_technicals",
+      "get_announcements"
+    ]
+  }
+}

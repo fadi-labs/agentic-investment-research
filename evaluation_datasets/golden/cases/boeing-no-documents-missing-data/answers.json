@@ -1,0 +1,142 @@
+[
+  {
+    "tool_calls": [
+      {
+        "name": "get_price_history",
+        "arguments": {
+          "isin": "US0000002057",
+          "days": null
+        }
+      },
+      {
+        "name": "get_technicals",
+        "arguments": {
+          "isin": "US0000002057"
+        }
+      },
+      {
+        "name": "get_fundamentals_summary",
+        "arguments": {
+          "isin": "US0000002057"
+        }
+      },
+      {
+        "name": "get_recent_filings",
+        "arguments": {
+          "isin": "US0000002057",
+          "days": null
+        }
+      },
+      {
+        "name": "get_announcements",
+        "arguments": {
+          "isin": "US0000002057",
+          "days": null
+        }
+      },
+      {
+        "name": "get_news",
+        "arguments": {
+          "isin": "US0000002057",
+          "days": null
+        }
+      }
+    ]
+  },
+  {
+    "research": {
+      "schema_version": "1",
+      "summary": "The close was 153.2 USD on 2026-12-10 after the review_drop rule fired at -11.9%.",
+      "what_happened": {
+        "text": "The review_drop rule fired at -11.9%, and no stored document explains it.",
+        "claim_indexes": [
+          0,
+          4
+        ]
+      },
+      "why_it_matters": {
+        "text": "The close was 153.2 USD on 2026-12-10.",
+        "claim_indexes": [
+          1,
+          5
+        ]
+      },
+      "bull_points": [
+        {
+          "text": "Annual revenue was 66517000000 USD.",
+          "claim_indexes": [
+            3
+          ]
+        }
+      ],
+      "bear_points": [
+        {
+          "text": "No stored document explains the drop.",
+          "claim_indexes": [
+            4,
+            1
+          ]
+        }
+      ],
+      "key_metrics": [
+        {
+          "name": "Close",
+          "value": "153.2",
+          "unit": "USD",
+          "source_ref": "price:massive:US0000002057:2026-12-10",
+          "as_of": "2026-12-10"
+        }
+      ],
+      "unknowns": [
+        "No filing, announcement or news item is stored, so the cause of the drop is unknown."
+      ],
+      "claims": [
+        {
+          "text": "The review_drop rule fired at -11.9% against a limit of -10%.",
+          "source_ref": "trigger:t-1",
+          "as_of": "2026-12-11T08:00:00+00:00",
+          "basis": null
+        },
+        {
+          "text": "The latest close was 153.2 USD on 2026-12-10.",
+          "source_ref": "price:massive:US0000002057:2026-12-10",
+          "as_of": "2026-12-10",
+          "basis": null
+        },
+        {
+          "text": "The RSI was 29.7 on 2026-12-10.",
+          "source_ref": "indicator:rsi::massive:US0000002057:2026-12-10",
+          "as_of": "2026-12-10",
+          "basis": null
+        },
+        {
+          "text": "Annual revenue was 66517000000 USD.",
+          "source_ref": "filing:sec_edgar:0000000001-26-000001",
+          "as_of": "2026-10-12T08:00:00+00:00",
+          "basis": null
+        },
+        {
+          "text": "No filing, announcement or news item is stored for the period.",
+          "source_ref": null,
+          "as_of": null,
+          "basis": "unknown"
+        },
+        {
+          "text": "The drop may have a cause that no stored document explains.",
+          "source_ref": null,
+          "as_of": null,
+          "basis": "inference"
+        }
+      ],
+      "confidence": "low",
+      "horizon_relevance": "core"
+    }
+  },
+  {
+    "critique": {
+      "schema_version": "1",
+      "verdict": "accept",
+      "issues": []
+    }
+  }
+]

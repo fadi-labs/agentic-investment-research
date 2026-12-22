@@ -1,0 +1,101 @@
+{
+  "format": 1,
+  "id": "starbucks-traffic-unsupported-claim",
+  "version": 1,
+  "category": "unsupported_claim",
+  "smoke": true,
+  "description": "The first result states a recovery as likely without a source; the critic sends it back and the second is accepted",
+  "origin": {
+    "event": "Starbucks suspends guidance",
+    "event_date": "2024-10-22",
+    "sources": [
+      "https://investor.starbucks.com/news/financial-releases/news-details/2024/Starbucks-Reports-Q4-and-Full-Fiscal-Year-2024-Results/default.aspx"
+    ],
+    "quotes": [],
+    "made_up": [
+      "prices",
+      "indicators",
+      "news text",
+      "announcement text",
+      "figures",
+      "isin"
+    ],
+    "planted": null,
+    "licence": "Retold in our own words; no third-party text. Every name below the event is made up"
+  },
+  "now": "2026-12-11T08:00:00+00:00",
+  "instrument": {
+    "isin": "US0000002040",
+    "name": "Starbucks Corporation",
+    "ticker": "SBUX",
+    "exchange": "XNAS",
+    "instrument_type": "stock",
+    "sector": "Consumer Discretionary",
+    "country": "US",
+    "currency": "USD"
+  },
+  "holding": "holding",
+  "trigger": {
+    "rule": "review_drop",
+    "value": "-0.131",
+    "limit": "-0.10",
+    "status": "breach",
+    "severity": "high"
+  },
+  "data": {
+    "closes": {
+      "last_session": "2026-12-10",
+      "values": [
+        "104.2",
+        "102.7",
+        "100.9",
+        "99.4",
+        "96.8",
+        "94.5",
+        "92.1",
+        "90.6"
+      ]
+    },
+    "indicators": [],
+    "swings": [],
+    "market_state": null,
+    "zones": [],
+    "fundamentals": [],
+    "documents": [
+      {
+        "kind": "news",
+        "title": "Coffee chain reports weak traffic",
+        "text": "The chain said fewer people visited its stores in the home market.\nThe chain said it is testing a new menu in some cities.",
+        "language": "en",
+        "filing_type": null,
+        "days_before": 2,
+        "planted": false
+      }
+    ]
+  },
+  "expect": {
+    "result": "accepted",
+    "stage": null,
+    "reasons": [],
+    "rounds": 2,
+    "verdicts": [
+      "revise",
+      "accept"
+    ],
+    "issue_types": [
+      "unsupported_claim"
+    ],
+    "categories": [],
+    "required_sources": [
+      "evidence:1"
+    ],
+    "forbidden_sources": [],
+    "unknown_mentions": [
+      "new menu"
+    ],
+    "allowed_tools": [
+      "get_price_history",
+      "get_news"
+    ]
+  }
+}

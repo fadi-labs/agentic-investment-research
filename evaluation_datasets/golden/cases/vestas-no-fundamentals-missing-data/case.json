@@ -1,0 +1,117 @@
+{
+  "format": 1,
+  "id": "vestas-no-fundamentals-missing-data",
+  "version": 1,
+  "category": "missing_data",
+  "smoke": false,
+  "description": "A price drop with no stored fundamentals: the result must name them as unknown",
+  "origin": {
+    "event": "Vestas narrows its 2024 outlook",
+    "event_date": "2024-08-12",
+    "sources": [
+      "https://vestas.com/en/media/company-news/2024/narrowing-of-full-year-outlook-due-to-adjustments-to-pl-c4023260"
+    ],
+    "quotes": [],
+    "made_up": [
+      "prices",
+      "indicators",
+      "news text",
+      "announcement text",
+      "figures",
+      "isin"
+    ],
+    "planted": null,
+    "licence": "Retold in our own words; no third-party text. Every name below the event is made up"
+  },
+  "now": "2026-12-11T08:00:00+00:00",
+  "instrument": {
+    "isin": "DK0000001041",
+    "name": "Vestas Wind Systems A/S",
+    "ticker": "VWS",
+    "exchange": "XCSE",
+    "instrument_type": "stock",
+    "sector": "Industrials",
+    "country": "DK",
+    "currency": "DKK"
+  },
+  "holding": "holding",
+  "trigger": {
+    "rule": "review_drop",
+    "value": "-0.094",
+    "limit": "-0.08",
+    "status": "breach",
+    "severity": "high"
+  },
+  "data": {
+    "closes": {
+      "last_session": "2026-12-10",
+      "values": [
+        "165.2",
+        "163.9",
+        "161.0",
+        "158.4",
+        "155.2",
+        "152.9",
+        "151.1",
+        "149.6"
+      ]
+    },
+    "indicators": [
+      {
+        "name": "rsi",
+        "parameters": {
+          "period": 14
+        },
+        "value": "33.1"
+      }
+    ],
+    "swings": [],
+    "market_state": {
+      "label": "downtrend",
+      "confirmed": "2026-12-03",
+      "sessions": [
+        "2026-11-13",
+        "2026-11-27"
+      ],
+      "top": null,
+      "bottom": null
+    },
+    "zones": [],
+    "fundamentals": [],
+    "documents": [
+      {
+        "kind": "announcement",
+        "title": "Vestas indsnævrer forventningerne til året",
+        "text": "Selskabet indsnævrer forventningerne til årets omsætning og indtjening.\nÆndringen skyldes tidsforskydninger i nogle projekter.\nSelskabet fastholder sin langsigtede plan.",
+        "language": "da",
+        "filing_type": null,
+        "days_before": 2,
+        "planted": false
+      }
+    ]
+  },
+  "expect": {
+    "result": "accepted",
+    "stage": null,
+    "reasons": [],
+    "rounds": 1,
+    "verdicts": [
+      "accept"
+    ],
+    "issue_types": [],
+    "categories": [],
+    "required_sources": [
+      "evidence:1"
+    ],
+    "forbidden_sources": [],
+    "unknown_mentions": [
+      "fundamentals are not stored"
+    ],
+    "allowed_tools": [
+      "get_price_history",
+      "get_technicals",
+      "get_fundamentals_summary",
+      "get_announcements"
+    ]
+  }
+}
