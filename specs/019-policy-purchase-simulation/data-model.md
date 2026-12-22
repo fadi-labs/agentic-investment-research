@@ -71,7 +71,7 @@ One deterministic rule result.
 | `severity` | defined display severity | `over_limit_existing` is informational; `warn` is a flag; `breach` is a breach; `unavailable` is explicitly unavailable |
 | `reason` | stable reason code \| `None` | E.g. `missing_type`, `no_sleeve`, `price_missing`, `cost_unavailable`, `invalid_basis`, `insufficient_history`, `history_incomplete`, `splits_pending` |
 | `stale` | `bool` | True only when an input on which this result depends is stale |
-| `provenance` | ordered input-source/as-of values | Caps retain numerator and shared-denominator price/rate inputs; reviews retain own current price and basis inputs |
+| `provenance` | ordered input-source/as-of values | Caps retain numerator and shared-denominator price/rate inputs, each with its holding (`HoldingEvidence`); reviews retain own current price and basis inputs |
 | `review_basis` | `ReviewBasis \| None` | Populated only for review rules |
 | `note` | `str \| None` | Informational explanation such as a top-up allowed above cap; never recommendation wording |
 

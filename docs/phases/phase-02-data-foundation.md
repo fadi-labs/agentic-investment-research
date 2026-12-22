@@ -246,7 +246,7 @@ See [spec 018](../../specs/018-single-broker-account/) for the approved requirem
 4. With the synthetic fixtures and default settings: the 7% cap, the 15% sleeve cap and the 10% review drop flag the right cases. A holding above 7% shows as `over_limit_existing`, as info only. A simulated new position above 7% is flagged. A simulated top-up of that holding is allowed, with an info note.
 5. With `all_positions`, a simulated top-up that would end above a cap is flagged.
 6. A result that depends on a price or FX rate older than `policy.max_data_age_trading_days` is marked stale.
-7. The same inputs give the same results. Terminal `status` and `status --report` show the policy results, with existing holdings above a cap as info ("above cap").
+7. The same inputs give the same results. Terminal `status` and `status --report` show the policy results, with existing holdings above a cap as info ("above limit (info)").
 8. The synthetic demo portfolio covers every case above and is documented for the Phase 3 and 5 end-to-end tests.
 9. `status --report` includes the complete policy projection and provenance in its local Markdown file; generated research reports remain unchanged.
 10. Shipped market defaults research XCSE and XNAS, track XETR only, and include null benchmark defaults only for XCSE and XNAS; local overrides continue to work.

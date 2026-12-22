@@ -100,16 +100,19 @@ def test_markdown_policy_includes_provenance_unavailable_and_coverage() -> None:
     )
 
     assert "settings version 11; hash synthetic-policy-hash" in text
-    assert "| Rule | Instrument | Value | Limit | Status | Severity | Details |" in text
+    assert "| Instrument | Type | Weight | Limit | Status | Note |" in text
+    assert (
+        "| Instrument | Drop | Review at | Status | Compared with | Price now |" in text
+    )
     assert "Synthetic &lt;Stock&gt;" in text
     assert "8.00%" in text and "7.00%" in text
-    assert "over_limit_existing" in text and "info" in text
+    assert "above limit (info)" in text and "review flag" in text
     assert "recorded as of 2026-10-02" in text
     assert "recorded as of 2026-10-01" in text
     assert "classification conflict" in text
     assert "broad_etf_cap limit 0.08: ok" in text
     assert "selected single_stock_cap 0.07" in text
-    assert "purchase_price" in text and "basis date 2026-09-28" in text
+    assert "100.00 (average cost) | 80.00 (2026-10-02) |" in text
     assert "unavailable" in text and "price_missing" in text
     assert "Incomplete valuation: 1 holding(s) left out." in text
     assert "### To fix" in text and "narrow_etf_cap:" in text

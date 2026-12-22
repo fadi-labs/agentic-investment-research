@@ -29,7 +29,7 @@ from agentic_investment_research.application.valuation import (
 from agentic_investment_research.application.valuation import (
     ValuationStatus,
 )
-from agentic_investment_research.domain.figures import Missing, PriceUsed, RateUsed
+from agentic_investment_research.domain.figures import Missing
 from agentic_investment_research.domain.income import IncomeLine
 from agentic_investment_research.domain.instruments import Identity
 from agentic_investment_research.domain.ledger import NotAppliedReason, identity_key
@@ -42,6 +42,7 @@ from agentic_investment_research.domain.reconciliation import (
 from agentic_investment_research.domain.technicals import HistoryState
 from agentic_investment_research.domain.valuation import Valuation, display_weights
 from agentic_investment_research.interfaces.cli import formatting as fmt
+from agentic_investment_research.interfaces.cli.policy_tables import policy_tables
 
 # `_` inside a word, as in `holdings_export`, is not emphasis and stays as it is
 _SPECIAL = re.compile(r"[\\`*\[\]<>|~&]|(?<![^\W_])_|_(?![^\W_])")
@@ -551,59 +552,15 @@ def _policy(status: PolicyStatusReport) -> list[str]:
         lines += ["Nothing to check.", ""]
         return lines
 
-    rows = []
-    for result in evaluation.results:
-        subject = (
-            "Portfolio"
-            if result.instrument is None
-            else _name(status.names.get(result.instrument), result.instrument.isin)
+    for table in policy_tables(
+        evaluation, lambda holding: _name(status.names.get(holding), holding.isin)
+    ):
+        lines += [f"### {table.title}", ""]
+        lines += _table(
+            table.headers, table.rows, right=("Weight", "Limit", "Drop", "Review at")
         )
-        value = "unavailable" if result.value is None else fmt.policy_pct(result.value)
-        limit = "no limit" if result.limit is None else fmt.policy_pct(result.limit)
-        details = []
-        if result.reason:
-            details.append(result.reason)
-        if result.note:
-            details.append(result.note)
-        basis = result.review_basis
-        if basis is not None:
-            parts = [basis.sleeve or "no sleeve", basis.basis or "no basis"]
-            if basis.basis_price is not None:
-                parts.append(f"basis price {basis.basis_price}")
-            if basis.current_price is not None:
-                parts.append(f"current price {basis.current_price}")
-            if basis.entry_date is not None:
-                parts.append(f"entry {basis.entry_date.isoformat()}")
-            if basis.basis_date is not None:
-                parts.append(f"basis date {basis.basis_date.isoformat()}")
-            if basis.current_as_of is not None:
-                parts.append(f"current as of {basis.current_as_of.isoformat()}")
-            if basis.source is not None:
-                parts.append(f"source {basis.source}")
-            details.append("; ".join(parts))
-        if result.stale:
-            stale_sources = [
-                f"{item.source} as of {item.as_of.isoformat()}"
-                for item in result.provenance
-                if isinstance(item, (PriceUsed, RateUsed))
-            ]
-            suffix = f" ({', '.join(stale_sources)})" if stale_sources else ""
-            details.append("stale" + suffix)
-        rows.append(
-            [
-                result.rule.value,
-                subject,
-                value,
-                limit,
-                result.status.value,
-                result.severity,
-                "; ".join(details),
-            ]
-        )
-    lines += _table(
-        ("Rule", "Instrument", "Value", "Limit", "Status", "Severity", "Details"),
-        rows,
-    )
+        if table.note:
+            lines += [escaped(table.note), ""]
     if evaluation.incomplete:
         lines += [
             f"Incomplete valuation: {evaluation.omitted_count} holding(s) left out.",

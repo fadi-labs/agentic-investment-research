@@ -5,7 +5,7 @@ description: "Task list for policy checks and purchase simulation"
 
 # Tasks: Policy checks and purchase simulation
 
-**Status**: Approved <!-- set to Approved only when the maintainer approves the plan and tasks -->
+**Status**: Draft <!-- set to Approved only when the maintainer approves the plan and tasks -->
 
 **Input**: Design documents from `specs/019-policy-purchase-simulation/`
 

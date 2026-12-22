@@ -57,7 +57,7 @@ def test_guides_describe_slice_nine_as_active_without_changing_defaults() -> Non
     assert "Current policy checks" in settings
     assert "7% single-stock cap" in settings
     assert "no broad ETF cap" in settings
-    assert "`over_limit_existing — info (above cap)`" in settings
+    assert "`above limit (info)`" in settings
     assert (
         "Policy checks and purchase simulation (Phase 2, slice 9) | Works" in reference
     )
