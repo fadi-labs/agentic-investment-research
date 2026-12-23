@@ -7,7 +7,7 @@ symbol, price, volume, split ratio or indicator value (REQ-021).
 
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo
@@ -178,11 +178,32 @@ def _needs_window(
     return latest is not None and (newest is None or newest < latest)
 
 
+def _awaits_answer(
+    descriptor: ProviderDescriptor,
+    list_id: int | None,
+    attempt: FetchAttempt | None,
+) -> bool:
+    """Whether a split list request without an answer leaves the list awaited. A source
+    that cannot signal a split is asked again for a stored list only because of its
+    age, which the returns judge themselves: the list still serves the indicators."""
+    if attempt is None or attempt.state in (FetchState.FETCHED, FetchState.UNCHANGED):
+        return False
+    return list_id is None or descriptor.volume_split_adjusted
+
+
 def _needs_splits(run: FetchRun, target: Target) -> bool:
     """Whether the split list is missing, was signalled as changed, or was asked for and
-    not answered (REQ-005). None when adjusted prices are off or the provider has none."""
+    not answered (REQ-005). None when the provider has none. With adjusted prices off,
+    only holdings, benchmarks and instruments sold inside a period get one, for the
+    returns (spec 034, REQ-014)."""
     provider = run.price_providers[target.source]
-    if not run.config.use_adjusted_prices or not provider.descriptor.has_split_list:
+    wanted = (
+        run.config.use_adjusted_prices
+        or target.group is Group.HOLDING
+        or target.benchmark
+        or target.sold_on is not None
+    )
+    if not wanted or not provider.descriptor.has_split_list:
         return False
     instrument_id = target.instrument_id
     if instrument_id in run.split_ids:
@@ -194,23 +215,77 @@ def _needs_splits(run: FetchRun, target: Target) -> bool:
         return True
     # An earlier signal that no answer followed leaves its attempt unanswered
     last = run.attempts.get((subject_of_splits(instrument_id), target.source))
-    return last is not None and last.state not in (
-        FetchState.FETCHED,
-        FetchState.UNCHANGED,
+    return _awaits_answer(provider.descriptor, stored.split_list_id, last)
+
+
+def _newest_price_used(run: FetchRun, target: Target) -> date | None:
+    """The date of the newest stored price that a return may use: of the source, or of
+    the holdings export, and for a sold instrument none after it was sold."""
+    bars = run.store.bars(target.instrument_id, target.source, None)
+    dates = [each.as_of for each in bars]
+    export = run.store.holdings_export_price(target.instrument_id)
+    if export is not None:
+        dates.append(export.as_of)
+    last = target.sold_on or date.max
+    return max((each for each in dates if each <= last), default=None)
+
+
+def _list_too_old(run: FetchRun, target: Target) -> bool:
+    """Whether the returns can no longer use the stored list of a source that cannot
+    signal a split: it was retrieved `split_list_max_age_days` or more before the date
+    of the newest price used for the instrument (spec 034, REQ-014)."""
+    descriptor = run.price_providers[target.source].descriptor
+    if not descriptor.has_split_list or descriptor.volume_split_adjusted:
+        return False
+    read_by_returns = (
+        target.group is Group.HOLDING or target.benchmark or target.sold_on is not None
+    )
+    stored = run.histories.get((target.instrument_id, target.source))
+    if not read_by_returns or stored is None or stored.splits_checked_at is None:
+        return False  # with no list, `_needs_splits` asks for it
+    newest = _newest_price_used(run, target)
+    if newest is None:
+        return False
+    checked = stored.splits_checked_at.astimezone(ZoneInfo(run.config.timezone))
+    return (newest - checked.date()).days >= run.config.split_list_max_age_days
+
+
+def _request_split_list(run: FetchRun, target: Target) -> None:
+    """One split list request, when one is wanted and stored bars can use it."""
+    source = target.source
+    if not (_needs_splits(run, target) or _list_too_old(run, target)):
+        return
+    if not run.store.bars(target.instrument_id, source, None):
+        return
+    splits = subject_of_splits(target.instrument_id)
+    if run.is_backing_off(
+        run.attempts.get((splits, source)),
+        with_override=target.override_for(source) is not None,
+    ):
+        return
+    if source in run.blocked:
+        run.not_sent(splits, source, count=False)
+        return
+    run.split_request(target, source, splits)
+
+
+def _usable(run: FetchRun, target: Target) -> bool:
+    """Whether a request for the target can be sent to its source."""
+    return (
+        target.source in run.price_providers
+        and run.config.providers[target.source].has_key
+        and target.market in run.price_providers[target.source].descriptor.markets
     )
 
 
-def history_pass(run: FetchRun, targets: Sequence[Target]) -> None:
+def history_pass(
+    run: FetchRun, targets: Sequence[Target], sold: Sequence[Target] = ()
+) -> None:
     """History-only requests, then split list requests, with what the price pass left of
     the budget (REQ-002, research R4). Nothing here is sent while a due price was not
-    requested: a provider whose budget ran out is `blocked` by then."""
-    candidates = [
-        target
-        for target in targets
-        if target.source in run.price_providers
-        and run.config.providers[target.source].has_key
-        and target.market in run.price_providers[target.source].descriptor.markets
-    ]
+    requested: a provider whose budget ran out is `blocked` by then. The sold
+    instruments come last, and only for their split lists: they get no bar."""
+    candidates = [target for target in targets if _usable(run, target)]
     stored = {
         target.instrument_id: run.store.bars(
             target.instrument_id,
@@ -228,31 +303,22 @@ def history_pass(run: FetchRun, targets: Sequence[Target]) -> None:
         source = target.source
         calendar = run.config.calendars.get(target.market)
         latest = None if calendar is None else run.latest_session(calendar)
-        has_override = target.override_for(source) is not None
         history = subject_of_history(target.instrument_id)
-        splits = subject_of_splits(target.instrument_id)
         bars = stored[target.instrument_id]
         newest = bars[-1].as_of if bars else None
         if _needs_window(run, target, latest, newest) and not run.is_backing_off(
-            run.attempts.get((history, source)), with_override=has_override
+            run.attempts.get((history, source)),
+            with_override=target.override_for(source) is not None,
         ):
             if source in run.blocked:
                 run.not_sent(history, source, count=False)
                 continue
             if run.window_request(target, source, history, count=False) is not None:
                 continue
-        if not _needs_splits(run, target) or not (
-            bars or run.store.bars(target.instrument_id, source, None)
-        ):
-            continue
-        if run.is_backing_off(
-            run.attempts.get((splits, source)), with_override=has_override
-        ):
-            continue
-        if source in run.blocked:
-            run.not_sent(splits, source, count=False)
-            continue
-        run.split_request(target, source, splits)
+        _request_split_list(run, target)
+    for target in sorted(sold, key=lambda t: t.instrument_id):
+        if _usable(run, target):
+            _request_split_list(run, target)
 
 
 def _state_of(
@@ -305,10 +371,7 @@ def _state_of(
     if failure is None and waiting is None:
         wanted = run.config.use_adjusted_prices and provider.descriptor.has_split_list
         answered_now = instrument_id in run.split_ids
-        unanswered = splits_attempt is not None and splits_attempt.state not in (
-            FetchState.FETCHED,
-            FetchState.UNCHANGED,
-        )
+        unanswered = _awaits_answer(provider.descriptor, list_id, splits_attempt)
         splits_pending = wanted and (
             list_id is None
             or (not answered_now and (instrument_id in run.signalled or unanswered))
@@ -346,12 +409,38 @@ def _state_of(
     )
 
 
+def _with_list(run: FetchRun, target: Target) -> StoredHistory:
+    """The state of a sold instrument with the split list just stored for it; the rest
+    stays as it was when the instrument was last priced."""
+    previous = run.histories.get((target.instrument_id, target.source))
+    if previous is None:
+        previous = StoredHistory(
+            instrument_id=target.instrument_id,
+            source=target.source,
+            state=HistoryState.LIMITED,
+            reason=None,
+            oldest=None,
+            newest=None,
+            sessions=0,
+            asked_from=None,
+            split_list_id=None,
+            splits_checked_at=None,
+            updated_at=run.now,
+        )
+    return replace(
+        previous,
+        split_list_id=run.split_ids[target.instrument_id],
+        splits_checked_at=run.splits_checked[target.instrument_id],
+        updated_at=run.now,
+    )
+
+
 def finish_histories(
-    run: FetchRun, targets: Sequence[Target]
+    run: FetchRun, targets: Sequence[Target], sold: Sequence[Target] = ()
 ) -> dict[str, HistorySummary]:
     """Run the history pass, save the history state of every target and count them per
     provider (REQ-017). The providers that have a routed target are in the summary."""
-    history_pass(run, targets)
+    history_pass(run, targets, sold)
     attempts = run.store.attempts()
     pending: dict[str, Counter[Reason | None]] = {}
     failed: Counter[str] = Counter()
@@ -366,6 +455,14 @@ def finish_histories(
             pending.setdefault(target.source, Counter())[state.reason] += 1
         elif state.state is HistoryState.FAILED:
             failed[target.source] += 1
+    # One also on the watchlist has the state just computed, with its list
+    computed = {(each.instrument_id, each.source) for each in targets}
+    for target in sold:
+        key = (target.instrument_id, target.source)
+        if target.instrument_id in run.split_ids and key not in computed:
+            run.history_store.save_history_state(_with_list(run, target))
+        if target.source in run.history_counts:
+            routed.add(target.source)
     found = {}
     for source in sorted(routed):
         counts = run.history_counts.get(source, {})

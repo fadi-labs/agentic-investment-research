@@ -117,7 +117,7 @@ def test_a_field_that_is_not_allowed_is_not_written() -> None:
 
 
 def test_the_settings_version_counts_the_new_fields() -> None:
-    assert SETTINGS_VERSION == 21
+    assert SETTINGS_VERSION == 23
 
 
 def test_a_logging_list_can_only_name_fields_of_the_table() -> None:

@@ -39,6 +39,7 @@ from tests.market_data_harness import (
     overrides,
     with_searches,
 )
+from tests.returns_app import store_list
 
 Documented = dict[str, dict[str, Any]]
 US = {"XNYS": ["massive", "eodhd"], "XNAS": ["massive", "eodhd"]}
@@ -304,9 +305,10 @@ def test_the_default_lists_send_no_us_request_to_eodhd_and_no_copenhagen_to_mass
 
     w.run()
 
-    assert [r.path for r in w.requests("eodhd")] == ["/eod/SYN.CO"]
-    assert all("SYNT" in r.path or "SYNM" in r.path for r in w.requests("massive"))
-    assert len(w.requests("massive")) == 2
+    assert [r.path for r in w.price_requests("eodhd")] == ["/eod/SYN.CO"]
+    massive = w.price_requests("massive")
+    assert all("SYNT" in r.path or "SYNM" in r.path for r in massive)
+    assert len(massive) == 2
 
 
 # The fallback (US2, REQ-013)
@@ -758,9 +760,13 @@ WAIT = {"providers__massive__rate_limit": {"requests": 5, "per": "minute"}}
 
 
 def twelve(documented: Documented, cap: int, **more: Any) -> World:
-    return us_world(
-        documented, us_names(12), providers__prices__max_wait_seconds=cap, **more
-    )
+    names = us_names(12)
+    found = us_world(documented, names, providers__prices__max_wait_seconds=cap, **more)
+    # Their split lists are stored already, so only prices take requests. Holdings get
+    # lists whatever the adjusted prices setting says (spec 034, REQ-014)
+    for each in names:
+        store_list(found.history_store, each.instrument_id, "massive")
+    return found
 
 
 def test_twelve_names_at_five_a_minute_with_a_cap_of_600_are_all_fetched_with_two_waits(

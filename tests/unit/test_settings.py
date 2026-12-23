@@ -188,7 +188,7 @@ def test_the_settings_version_counts_the_structure_settings() -> None:
     # spec 026 added the five `research_tools.*` limits
     # Spec 029 added the log fields of the research run, at version 20
     # Spec 032 added five keys to `technicals.structure.zones.strong`
-    assert SETTINGS_VERSION == 21
+    assert SETTINGS_VERSION == 23
 
 
 def test_the_shipped_logging_file_allows_the_valuation_counts() -> None:
@@ -360,6 +360,7 @@ LOWEST = {
     "technicals.triggers.close_below_sma.period": 20,
     "analytics.risk_window_days": 60,
     "analytics.min_history_days": 2,
+    "providers.prices.split_list_max_age_days": 1,
 }
 PERIODS = [
     "technicals.indicators.sma",

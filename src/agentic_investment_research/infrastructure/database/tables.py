@@ -1,4 +1,4 @@
-"""The tables of migrations 0002 to 0009, for queries. The migrations own them."""
+"""The tables of migrations 0002 to 0011, for queries. The migrations own them."""
 
 from sqlalchemy import (
     CHAR,
@@ -207,6 +207,19 @@ fx_rates = Table(
     Column("source", Text, nullable=False),
     _time("retrieved_at"),
     _time("published_at"),
+)
+
+fx_history_fetches = Table(
+    "fx_history_fetches",
+    metadata,
+    Column("id", BigInteger, primary_key=True),
+    Column("base", CHAR(3), nullable=False),
+    Column("quote", CHAR(3), nullable=False),
+    Column("source", Text, nullable=False),
+    Column("year", Integer, nullable=False),
+    Column("last_as_of", Date, nullable=False),
+    Column("complete", Boolean, nullable=False),
+    _time("fetched_at"),
 )
 
 fetch_attempts = Table(

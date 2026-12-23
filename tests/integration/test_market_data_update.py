@@ -730,13 +730,14 @@ def test_retry_failed_keeps_the_rate_limit_and_the_priority_order(
     base: Settings, settings: DatabaseSettings
 ) -> None:
     ids, options = waiting_failures(
-        base, settings, **{EODHD_LIMIT: {"requests": 4, "per": "day"}}
+        base, settings, **{EODHD_LIMIT: {"requests": 5, "per": "day"}}
     )
 
     retry = world(base, settings, **options)
     summary = retry.run(retry_failed=True)
 
-    # The first run used 3 of the 4 requests of the day: one is left, for the first target
+    # The first run used 4 of the 5 requests of the day, one of them for the split list
+    # of the holding (spec 034): one is left, for the first target
     assert eodhd_paths(retry) == [f"/search/{isin_of(1)}"]
     # The price that was not found was not sent: it is counted as not fetched, and its
     # stored attempt, with its wait, stays (REQ-016d and REQ-016e)

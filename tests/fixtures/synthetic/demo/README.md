@@ -42,6 +42,10 @@ sources, and every held instrument has a sleeve (spec 010, SC-001). Under `demo`
 `status` names that profile file as the one to edit. The shipped
 `config/instrument_overrides.yaml` stays empty.
 
+The profile also prices Xetra at EODHD (`providers.prices.routing`), which the shipped rules
+leave to the holdings export, so that the Europe ETF has a split list and the demo shows the
+portfolio's returns.
+
 ## Nordnet depot
 
 Currency DKK. The holdings export has no date: the import asks for one, and a test gives

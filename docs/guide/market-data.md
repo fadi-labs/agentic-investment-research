@@ -13,6 +13,12 @@ Market data:
 Run status for details.
 ```
 
+For the [returns](how-it-works.md), `import` also keeps a history of the daily rates. It asks Frankfurter once per currency and calendar year, back to the earliest start of any period in `analytics.return_periods` (and never before your first transaction), then only for the days since the last publication it received. A request holds the currency codes and a date range from 1 January or from that publication date, so it reveals no transaction date. The summary adds a line while a year is due, and a failure never changes the exit code:
+
+```text
+  Rate history: USD 2 years fetched; EUR failed (timeout)
+```
+
 `status` has a `Market data` section: the date, source and freshness of each current price and rate (fresh means at most `policy.max_data_age_trading_days` sessions old on the market's own calendar), the last failure beside a stale or missing value, the benchmarks not chosen, currencies without a configured rate and missing keys. It never fetches.
 
 Each provider finds its symbol from the ISIN and stores it. Where a search finds none or several, `status` shows the entry to add to your overrides file:
@@ -29,7 +35,7 @@ The synthetic demo has its symbols in `config/profiles/demo.yaml`. `uv run --env
 
 ## Price history and indicators
 
-The one price request of an instrument asks for the whole history window (`technicals.history_days`, 260 sessions by default), so the price and the history come together. A split list costs one more request per instrument, and the budget is spent on due prices first. Bars are stored as the provider gave them; split adjustment is worked out in code and never stored. After each update every configured indicator is computed in code for each held, benchmark and watchlist instrument and stored once per set of inputs, with a reason when it is `unavailable`:
+The one price request of an instrument asks for the whole history window (`technicals.history_days`, 260 sessions by default), so the price and the history come together. A split list costs one more request per instrument, and the budget is spent on due prices first. With `technicals.use_adjusted_prices` off, only holdings, benchmarks and instruments sold inside a period get one, for the [returns](how-it-works.md), which are `unavailable` until a list is stored. Bars are stored as the provider gave them; split adjustment is worked out in code and never stored. After each update every configured indicator is computed in code for each held, benchmark and watchlist instrument and stored once per set of inputs, with a reason when it is `unavailable`:
 
 ```text
 Price history:
@@ -50,7 +56,7 @@ The indicators are those in `technicals.indicators`: SMA, EMA, MACD, RSI, ATR, d
 | `no_benchmark` | Relative strength needs a benchmark, and none is chosen for the instrument's exchange | Set it under that exchange's code in `markets.benchmark_per_market` ([how](watchlist-and-benchmarks.md)) |
 | `benchmark_history` | The benchmark has too little history, or none because its exchange has no price provider | Wait for the backfill, or choose a benchmark on a routed market |
 
-Only splits are adjusted for, not dividends. Once a history is stored, keeping it current costs no request beyond the daily price, unless the provider's answer shows a new split; then the split list is fetched again. `status` does not show the indicator values themselves: the research tools read them.
+Only splits are adjusted for, not dividends. Once a history is stored, keeping it current costs no request beyond the daily price, with two exceptions for split lists. A provider's answer that shows a new split (EODHD) has the list fetched again. Massive cannot show one, so the list of a holding or benchmark it prices is fetched again when a newer price is `providers.prices.split_list_max_age_days` or more days after it (default 1: up to one more request a day each); if that fails, the indicators go on with the stored list. `status` does not show the indicator values themselves: the research tools read them.
 
 ## Market structure
 
@@ -94,7 +100,7 @@ The market data is for personal use only: the person who runs the app, with thei
 
 - one price a day for each such holding, benchmark and watchlist name, which also brings its price history;
 - one symbol search per instrument, the first time it is seen;
-- one split list per instrument, the first time its history is stored, and again only after a split.
+- one split list per instrument, the first time its history is stored (also for an instrument sold inside a return period, which gets no new prices), and again after a split. A Massive list of a holding or benchmark is also fetched again when a newer price is `providers.prices.split_list_max_age_days` or more days after it (default 1, so up to one more request a day each). A day without an `import` hides no return.
 
 Holdings on other markets, such as Xetra, use the price in your broker's export and cost nothing. FX rates come from Frankfurter and cost nothing.
 

@@ -658,6 +658,9 @@ class PricesSettings(SettingsModel):
     routing: dict[RoutingKey, RoutingList]
     # The most a run waits in total for per-second and per-minute limits
     max_wait_seconds: Count
+    # A split list of a source that cannot signal a split is used only when retrieved
+    # less than this many days before the last date the instrument is valued (spec 034)
+    split_list_max_age_days: Positive
 
     @field_validator("routing")
     @classmethod
@@ -1309,6 +1312,7 @@ LogFieldName = Literal[
     "gaps",
     "tool",
     "shortened",
+    "periods",
     "refused_path",
     "error_type",
     # Spec 029: the research run

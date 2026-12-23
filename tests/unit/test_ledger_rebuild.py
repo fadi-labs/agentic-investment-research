@@ -5,6 +5,7 @@ from the spec, never from what the code returns.
 """
 
 import random
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -22,6 +23,7 @@ from agentic_investment_research.domain.ledger import (
     CostAllocation,
     LedgerEntry,
     NotAppliedReason,
+    Rebuild,
     Unavailable,
     rebuild,
 )
@@ -1797,3 +1799,94 @@ def test_cash_only_does_not_list_an_ordinary_buy() -> None:
 
 def test_cash_only_is_empty_without_rows() -> None:
     assert build([]).cash_only == frozenset()
+
+
+# The moves (spec 034, data-model.md "Move"): shares that came from or went outside
+
+
+def _moves(result: Rebuild) -> list[tuple[str, str, str, bool]]:
+    return [
+        (move.source, move.instrument.isin, str(move.quantity), move.incoming)
+        for move in result.moves
+    ]
+
+
+def test_shares_moved_in_and_out_are_moves() -> None:
+    result = build(
+        [
+            entry(
+                "buy",
+                "2026-01-02",
+                "b1",
+                instrument=A,
+                quantity="10",
+                price="100 DKK",
+                amount="-1000 DKK",
+            ),
+            entry("transfer_in", "2026-02-02", "t1", instrument=C, quantity="4"),
+            entry("transfer_out", "2026-03-02", "t2", instrument=A, quantity="-3"),
+        ]  # fmt: skip
+    )
+
+    assert _moves(result) == [
+        ("t1", C.isin, "4", True),
+        ("t2", A.isin, "3", False),
+    ]
+    assert [move.on for move in result.moves] == [date(2026, 2, 2), date(2026, 3, 2)]
+
+
+def test_a_move_out_of_more_than_is_held_applies_what_is_held() -> None:
+    result = build(
+        [
+            entry(
+                "buy",
+                "2026-01-02",
+                "b1",
+                instrument=A,
+                quantity="2",
+                price="100 DKK",
+                amount="-200 DKK",
+            ),
+            entry("transfer_out", "2026-03-02", "t2", instrument=A, quantity="-5"),
+        ]  # fmt: skip
+    )
+
+    assert _moves(result) == [("t2", A.isin, "2", False)]
+
+
+def test_an_event_a_split_a_redemption_and_a_spin_off_are_no_moves() -> None:
+    result = build(
+        [
+            entry(
+                "buy",
+                "2026-01-02",
+                "b1",
+                instrument=A,
+                quantity="10",
+                price="100 DKK",
+                amount="-1000 DKK",
+            ),
+            entry(
+                "split", "2026-02-02", "s1", instrument=A, quantity="10", price="1 DKK"
+            ),
+            # A share exchange booked as a corporate event
+            entry("transfer_out", "2026-03-02", "e1", instrument=A, quantity="-20"),
+            entry("transfer_in", "2026-03-02", "e2", instrument=D, quantity="20"),
+            # A spin-off arrival
+            entry("corporate_action", "2026-04-02", "c1", instrument=E, quantity="5"),
+            # A redemption: shares out and cash with one amount
+            entry(
+                "transfer_out",
+                "2026-05-02",
+                "r1",
+                instrument=D,
+                quantity="-20",
+                amount="900 DKK",
+            ),
+            entry(
+                "corporate_action", "2026-05-02", "r2", instrument=D, amount="900 DKK"
+            ),
+        ]  # fmt: skip
+    )
+
+    assert result.moves == ()

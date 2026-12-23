@@ -2,7 +2,7 @@
 each section. A section that fails says so, and the others are still shown."""
 
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from typing import Protocol
@@ -24,6 +24,7 @@ from agentic_investment_research.application.market_data import (
     MarketCalendars,
     MarketDataConfig,
     MarketDataStore,
+    ProviderDescriptor,
 )
 from agentic_investment_research.application.market_status import market_data_status
 from agentic_investment_research.application.policy import (
@@ -43,6 +44,12 @@ from agentic_investment_research.application.positions import (
 from agentic_investment_research.application.price_history import (
     PriceHistoryStore,
     price_history_status,
+)
+from agentic_investment_research.application.returns import (
+    ReturnsConfig,
+    ReturnsReader,
+    ReturnsStatus,
+    returns_status,
 )
 from agentic_investment_research.application.settings import (
     LoadedSettings,
@@ -81,6 +88,7 @@ _logger = logging.getLogger(__name__)
 _UNEXPECTED_ERROR: Event = "unexpected_error"
 _POSITIONS_RECONCILED: Event = "positions_reconciled"
 _PORTFOLIO_VALUED: Event = "portfolio_valued"
+_RETURNS_COMPUTED: Event = "returns_computed"
 
 
 class StatusLedger(Protocol):
@@ -98,12 +106,13 @@ class StatusSources:
     ledger: StatusLedger
     instruments: InstrumentStore
     positions: PositionsReader
-    valuation: ValuationReader
+    valuation: ReturnsReader  # the valuation's reads and those of the returns
     policy_history: PolicyHistoryReader
     market: MarketDataStore
     history: PriceHistoryStore
     structure: StructureStore
     calendars: MarketCalendars
+    price_providers: Mapping[str, ProviderDescriptor]
 
 
 def read_status(
@@ -144,6 +153,7 @@ def read_status(
     found = instrument_status(
         sources.instruments, markets=markets, files=files, config=config
     )
+    rebuilt: list[Sequence[AccountRebuild]] = []
     reconciliation, valuation = positions_and_valuation(
         loaded,
         sources.positions,
@@ -152,12 +162,25 @@ def read_status(
         files,
         clock,
         sources.policy_history,
+        on_rebuilt=rebuilt.append,
+    )
+    returns = returns_section(
+        loaded,
+        rebuilt[0] if rebuilt else None,
+        sources.valuation,
+        sources.history,
+        sources.market,
+        sources.calendars,
+        clock,
+        _flagged(reconciliation),
+        sources.price_providers,
     )
     return replace(
         report,
         instruments=replace(found, import_running=running),
         reconciliation=reconciliation,
         valuation=valuation,
+        returns=returns,
         market_data=market_data_status(
             store=sources.market,
             calendars=sources.calendars,
@@ -295,6 +318,53 @@ def _policy_status(
     )
 
 
+def _flagged(reconciliation: ReconciliationStatus) -> int | None:
+    """The flagged count, or None when no account was reconciled."""
+    reconciled = any(
+        isinstance(account.reconciliation, Reconciliation)
+        for account in reconciliation.accounts
+    )
+    return reconciliation.counts["flagged"] if reconciled else None
+
+
+def returns_section(
+    loaded: LoadedSettings[Settings],
+    rebuilds: Sequence[AccountRebuild] | None,
+    reader: ReturnsReader,
+    history: PriceHistoryStore,
+    market: MarketDataStore,
+    calendars: MarketCalendars,
+    clock: Clock,
+    flagged: int | None,
+    price_providers: Mapping[str, ProviderDescriptor],
+) -> ReturnsStatus:
+    """The returns section of `status`. A failure, of this section or of the rebuild
+    (`rebuilds` is None), gives a section that says so: only its type and place are
+    logged. The log lines hold counts and reasons only (spec 034, REQ-018)."""
+    config = ReturnsConfig.from_settings(loaded.settings, price_providers)
+    failed = ReturnsStatus(
+        (), {}, config.valuation.base, None, empty=False, failed=True
+    )
+    if rebuilds is None:
+        return failed
+    try:
+        found = returns_status(
+            rebuilds, reader, history, market, calendars, config, clock, flagged
+        )
+        counts, reasons = found.counts, found.reasons
+    except Exception as error:
+        _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))
+        return failed
+    if not found.empty:
+        _logger.info(_RETURNS_COMPUTED, extra=counts)
+        for reason, count in sorted(reasons.items()):
+            _logger.info(
+                _RETURNS_COMPUTED,
+                extra={"reason": reason.value, "unavailable": count},
+            )
+    return found
+
+
 def valuation_section(
     loaded: LoadedSettings[Settings],
     reader: ValuationReader,
@@ -309,18 +379,13 @@ def valuation_section(
     line holds four counts and nothing else (spec 016, research R15, REQ-023)."""
     settings = loaded.settings
     try:
-        reconciled = [
-            account
-            for account in reconciliation.accounts
-            if isinstance(account.reconciliation, Reconciliation)
-        ]
         found = valuation_status(
             rebuilds,
             reader,
             calendars,
             ValuationConfig.from_settings(settings),
             clock,
-            reconciliation.counts["flagged"] if reconciled else None,
+            _flagged(reconciliation),
             settings_hash(settings, loaded.broker_mappings),
         )
     except Exception as error:
@@ -366,9 +431,11 @@ def positions_and_valuation(
     files: StatusFiles,
     clock: Clock,
     policy_history_reader: PolicyHistoryReader | None = None,
+    on_rebuilt: Callable[[Sequence[AccountRebuild]], None] | None = None,
 ) -> tuple[ReconciliationStatus, ValuationStatus]:
     """The fifth and sixth sections of `status`. The accounts are rebuilt once, and the
-    reconciliation and the valuation share the rebuilds (spec 016, research R8)."""
+    reconciliation and the valuation share the rebuilds (spec 016, research R8).
+    `on_rebuilt` receives them, so that the returns share them too (spec 034)."""
     settings = loaded.settings
     config = PositionsConfig.from_settings(settings)
     try:
@@ -390,6 +457,8 @@ def positions_and_valuation(
             empty=False,
             failed=True,
         )
+    if on_rebuilt is not None:
+        on_rebuilt(rebuilds)
     reconciliation = positions_status(loaded, positions, files, clock, rebuilds)
     return reconciliation, valuation_section(
         loaded,

@@ -715,7 +715,7 @@ def test_every_removed_default_is_reported(
         write(root, f"config/{area}.yaml", original)
     # 121 top-level settings and 129 below them, 17 of `technicals.structure` and the 5
     # of spec 032 under `technicals.structure.zones.strong`
-    assert removed == 282
+    assert removed == 283
 
 
 def test_empty_default_file_reports_each_setting(root: Path) -> None:
@@ -1636,7 +1636,7 @@ LOG_FIELDS = (
     "settings_hash, settings_version, duration_ms, outcome, instruments, "
     "instruments_new, instruments_completed, instruments_unresolved, links_changed, "
     "skipped, isin_gaps, provider, reason, attempt, requests, waited_ms, fetched, unchanged, "
-    "not_fetched, failed, backfilled, extended, pending, split_lists, splits_signalled, computed, unavailable, already_stored, accounts, transactions, not_applied, flagged, matched, holdings, stale, companies_matched, filings_stored, filings_unchanged, stored, unmatched, ambiguous, other_market, malformed, changed_upstream, gaps, tool, shortened, refused_path, error_type, agent, model, input_tokens, output_tokens, cost_micro, round, verdict, item_result, items, model_calls, tool_calls"
+    "not_fetched, failed, backfilled, extended, pending, split_lists, splits_signalled, computed, unavailable, already_stored, accounts, transactions, not_applied, flagged, matched, holdings, stale, companies_matched, filings_stored, filings_unchanged, stored, unmatched, ambiguous, other_market, malformed, changed_upstream, gaps, tool, shortened, periods, refused_path, error_type, agent, model, input_tokens, output_tokens, cost_micro, round, verdict, item_result, items, model_calls, tool_calls"
 )
 REQUIRED_LOG_FIELDS = [
     "timestamp",
@@ -2798,6 +2798,7 @@ def test_the_default_routing_sends_us_markets_to_massive_and_copenhagen_to_eodhd
     }
     assert prices.routing["fallback"] == ["holdings_export"]
     assert prices.max_wait_seconds == 300
+    assert prices.split_list_max_age_days == 1
 
 
 def test_the_fx_calendar_comes_from_the_shipped_file(root: Path) -> None:

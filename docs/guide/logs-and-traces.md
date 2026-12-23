@@ -15,6 +15,8 @@ uv run agentic-investment-research config show 2>$null
 
 The portfolio valuation in `status` writes one `portfolio_valued` line, with four counts and nothing else: `accounts`, `holdings`, `unavailable` and `stale`. The command's span carries the same counts. A valuation that fails writes `unexpected_error` with the error type only, and `status` still exits as before.
 
+The returns in `status` write one `returns_computed` line with `periods`, `computed` and `unavailable`, and one more per reason with `reason` and `unavailable`: never an instrument, date, amount or return. An update that had a year of exchange rates due writes one `rate_history_updated` line with the provider and the counts `fetched` and `failed`.
+
 ## Tracing
 
 Tracing is off by default. Turn it on in `.env`:

@@ -33,14 +33,10 @@ from agentic_investment_research.infrastructure.database.valuation import (
 from agentic_investment_research.infrastructure.replay import ReplayProviderTransport
 from agentic_investment_research.interfaces import composition
 from agentic_investment_research.interfaces.cli import main as main_module
-from tests.integration.demo_support import (  # noqa: F401
-    DEMO,
+from tests.integration.demo_support import (
     NOW,
     confirm,
-    example_loaded,
-    give,
-    loaded,
-    run,
+    export_only_xetra,  # noqa: F401  (a fixture)
 )
 from tests.integration.test_demo_portfolio import (
     status,
@@ -163,8 +159,9 @@ def test_an_empty_database_says_nothing_to_value_and_succeeds(
     assert code == 0
     assert "  nothing to reconcile\n" + EMPTY in output
     policy = output.partition("Current investment policy\n")[2]
-    assert policy.startswith("  Valued 2026-10-05; settings version 21; hash ")
-    assert policy.endswith("  nothing to check\n")
+    assert policy.startswith("  Valued 2026-10-05; settings version 23; hash ")
+    # Spec 034, US5-AS5: the returns follow the policy
+    assert policy.endswith("  nothing to check\nReturns\n  Nothing to measure yet.\n")
 
 
 EMPTY = (
@@ -355,6 +352,7 @@ def test_examplebroker_provider_price_uses_its_own_installation(
     assert "      value 1,768.00 USD = 12,044.15 DKK  weight " in section
 
 
+@pytest.mark.usefixtures("export_only_xetra")
 def test_holdings_export_prices_are_labelled_and_stale_values_are_counted(
     fetched: LoadedSettings[Settings],
     monkeypatch: pytest.MonkeyPatch,

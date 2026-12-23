@@ -23,6 +23,7 @@ from agentic_investment_research.domain.feeds import FeedReason
 from agentic_investment_research.domain.filings import FilingsReason
 from agentic_investment_research.domain.market_data import Reason
 from agentic_investment_research.domain.research import Reason as ResearchReason
+from agentic_investment_research.domain.returns import ReturnReason
 
 Event = Literal[
     "command_started",
@@ -71,6 +72,10 @@ Event = Literal[
     # Spec 029: one per item of a research run, and one per run, with names and counts
     "research_run_item",
     "research_run_finished",
+    # Spec 034: one per update that had a year of exchange rates due, and one per
+    # reason of the returns of a `status` run and one summary, with counts only
+    "rate_history_updated",
+    "returns_computed",
 ]
 Command = Literal[
     "import",
@@ -125,6 +130,7 @@ _ACCEPTED: dict[LogFieldName, tuple[str, ...]] = {
         *(reason.value for reason in FilingsReason),
         *(reason.value for reason in FeedReason),
         *(reason.value for reason in ResearchReason),
+        *(reason.value for reason in ReturnReason),
     ),
 }
 # The counts of one resolution run (`skipped` is 0 or 1), the ISIN gaps of an import,
@@ -172,6 +178,7 @@ COUNT_FIELDS: tuple[LogFieldName, ...] = (
     "changed_upstream",
     "gaps",
     "shortened",
+    "periods",
     "duration_ms",
 )
 _MAX_COUNT = 1_000_000  # not a setting: the largest number that is taken for a count

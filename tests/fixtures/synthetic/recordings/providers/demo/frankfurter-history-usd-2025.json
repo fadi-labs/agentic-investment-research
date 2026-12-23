@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "The last days of a made-up year of USD to DKK rates for the demo portfolio",
+  "request": {
+    "provider": "frankfurter",
+    "method": "GET",
+    "path": "/2025-01-01..2025-12-31",
+    "parameters": {
+      "base": "USD",
+      "symbols": "DKK"
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"amount\":1.0,\"base\":\"USD\",\"start_date\":\"2025-01-01\",\"end_date\":\"2025-12-31\",\"rates\":{\"2025-12-22\":{\"DKK\":6.8123},\"2025-12-23\":{\"DKK\":6.8123},\"2025-12-24\":{\"DKK\":6.8123},\"2025-12-29\":{\"DKK\":6.8123},\"2025-12-30\":{\"DKK\":6.8123},\"2025-12-31\":{\"DKK\":6.8123}}}"
+    }
+  ]
+}

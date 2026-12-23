@@ -71,7 +71,7 @@ Every provider is a setting behind an adapter, and the free plans are enough to 
 | [Massive](https://massive.com/) | US prices: NYSE, Nasdaq, NYSE Arca, NYSE American | 🔑 | 5 calls a minute, 2 years of history |
 | [EODHD](https://eodhd.com/) | Copenhagen prices, and the US if you route it there | 🔑 | 20 calls a day, 1 year of history |
 | [Frankfurter](https://frankfurter.dev/) (ECB) | FX rates: DKK, USD, EUR and more | – | None published |
-| Your broker export | Other markets, such as Xetra: price only, no history | – | As fresh as your last export |
+| Your broker export | Other markets, such as Xetra: price only, no history, so no returns for them or for the portfolio | – | As fresh as your last export |
 
 **Evidence**
 
@@ -101,6 +101,7 @@ Every provider is a setting behind an adapter, and the free plans are enough to 
 - **Broker import.** Reads your holdings and transactions exports and skips rows already stored. Nordnet ships. Another broker needs one [mapping file](docs/guide/importing.md#broker-mappings), no code.
 - **A portfolio you can trust.** Positions are rebuilt from your transactions and checked against your holdings, with splits applied. Cost basis is for your own review, not a tax calculation.
 - **Valuation.** Value, weights, exposure, concentration, currency effect and income, in your base currency.
+- **Returns.** Time-weighted and money-weighted (XIRR) returns over your periods, beside each market's benchmark, or `unavailable` with the reason.
 - **Your rules, checked.** Position caps and review drops from your own policy, shown in `status`.
 - **Market context.** End-of-day prices, daily ECB rates, technical indicators, trend state and support and resistance zones for US and Copenhagen instruments.
 - **A status report.** `status --report` saves everything above as Markdown in `data/reports/`, which git ignores.
@@ -175,6 +176,7 @@ The research agents are tested on a golden set of made-up cases over a synthetic
 
 - **Markets:** prices are fetched only for US exchanges and Copenhagen, for stocks and ETFs, in DKK, USD and EUR by default. Other holdings keep the price from your last broker export.
 - **End-of-day only:** no intraday prices.
+- **Returns need stored history:** free price history is about 1 to 2 years, so long periods often show as `unavailable`. They cover securities only, and benchmarks exclude dividends.
 - **Free data plans:** see the provider table. The data is for your personal use only.
 - **Manual exports:** there is no broker connection, and only a Nordnet mapping ships. Export again when your holdings change.
 - **On demand:** nothing runs in the background, so there are no alerts.

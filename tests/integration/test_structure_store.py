@@ -133,7 +133,7 @@ def test_migration_0006_applies_on_slice_5_rows(
 
     prepare_database(settings)
 
-    assert query(settings.name, "table alembic_version") == [("0010",)]
+    assert query(settings.name, "table alembic_version") == [("0011",)]
     assert query(settings.name, "select count(*) from instruments") == [(1,)]
     assert query(settings.name, "select count(*) from structure_results") == [(0,)]
 

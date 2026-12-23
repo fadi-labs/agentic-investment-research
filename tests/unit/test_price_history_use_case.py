@@ -13,6 +13,7 @@ import pytest
 
 from agentic_investment_research.application.market_data import (
     FetchAttempt,
+    HoldingsPrice,
     TargetInput,
 )
 from agentic_investment_research.application.transport import (
@@ -26,10 +27,12 @@ from agentic_investment_research.domain.market_data import (
     Reason,
 )
 from agentic_investment_research.domain.technicals import HistoryState
-from tests.market_data_fakes import ok, status
+from agentic_investment_research.infrastructure.clock import FrozenClock
+from tests.market_data_fakes import FakeTransport, ok, status
 from tests.market_data_harness import (
     NOW,
     SYMBOLS,
+    TECH,
     TWELVEDATA_US,
     World,
     good_answers,
@@ -439,14 +442,35 @@ def test_a_failed_request_is_not_repeated_until_retry_failed(
     assert w.store.stored_attempts[("splits:1", "eodhd")].state is FetchState.FAILED
 
 
-def test_adjusted_prices_off_sends_no_split_list(documented: Documented) -> None:
-    held = listed(2)
-    w = build(documented, held, technicals__use_adjusted_prices=False)
+def test_adjusted_prices_off_sends_no_split_list_for_the_watchlist(
+    documented: Documented,
+) -> None:
+    watched = listed(2, held=False, on_watchlist=True)
+    w = build(documented, watched, technicals__use_adjusted_prices=False)
 
     w.run()
 
     assert paths(w) == ["/eod/SYN1.CO", "/eod/SYN2.CO"]
     assert w.history_store.states[(1, "eodhd")].state is HistoryState.LIMITED
+
+
+def test_adjusted_prices_off_still_sends_the_lists_of_holdings_and_benchmarks(
+    documented: Documented,
+) -> None:
+    # Spec 034, REQ-014: a split is never read as a price move in the returns
+    held = listed(1)
+    index = listed(1, first=2, held=False, benchmark_markets=("XCSE",))
+    w = build(documented, held, index, technicals__use_adjusted_prices=False)
+
+    w.run()
+
+    assert paths(w)[2:] == ["/splits/SYN1.CO", "/splits/SYN2.CO"]
+    for number in (1, 2):
+        # An answer with no split is a stored list too
+        found = w.history_store.states[(number, "eodhd")]
+        assert found.split_list_id is not None
+        assert w.history_store.split_list(found.split_list_id) is not None
+        assert found.state is HistoryState.LIMITED
 
 
 def test_a_provider_without_a_split_list_gets_none_and_waits_for_splits(
@@ -1007,3 +1031,243 @@ def test_a_provider_without_a_split_list_is_splits_pending_until_adjusting_is_of
                 found[("sma", "", (("period", 20),))].source_series["adjustment"]
                 == "none"
             )
+
+
+# Spec 034, REQ-014: lists for the returns
+
+
+def _massive_lists(w: World) -> int:
+    return sum(r.path == "/v3/reference/splits" for r in w.requests("massive"))
+
+
+def _days_later(w: World, days: int) -> None:
+    w.clock = FrozenClock(NOW + timedelta(days=days))
+
+
+def _newer_price(w: World, as_of: date, instrument: int = TECH.instrument_id) -> None:
+    w.store.add_price(
+        PricePoint(
+            instrument_id=instrument,
+            as_of=as_of,
+            close=Decimal("100"),
+            volume=None,
+            currency="USD",
+            adjusted=False,
+            source="massive",
+            retrieved_at=w.clock.now(),
+            published_at=w.clock.now(),
+        )
+    )
+
+
+@pytest.mark.parametrize(("max_age", "lists"), [(1, 2), (3, 2), (4, 1)])
+def test_an_old_list_of_a_source_that_cannot_signal_a_split_is_fetched_again(
+    documented: Documented, max_age: int, lists: int
+) -> None:
+    w = World(
+        documented,
+        inputs=[TECH],
+        instrument_overrides__instruments=SYMBOLS["instruments"],
+        technicals__use_adjusted_prices=False,
+        providers__prices__split_list_max_age_days=max_age,
+    )
+    w.run()  # the list is retrieved on Friday 2026-12-11
+
+    # A weekend and a Monday with no newer price: nothing is too old
+    _days_later(w, 3)
+    w.run()
+    assert _massive_lists(w) == 1
+
+    # A price of 2026-12-14, three days after the list was retrieved
+    _days_later(w, 4)
+    _newer_price(w, date(2026, 12, 14))
+    w.run()
+    w.run()
+    assert _massive_lists(w) == lists
+
+
+def test_a_newer_price_of_the_holdings_export_ages_the_list_too(
+    documented: Documented,
+) -> None:
+    # The returns may use it, so an update has to satisfy them
+    w = World(
+        documented,
+        inputs=[TECH],
+        instrument_overrides__instruments=SYMBOLS["instruments"],
+        technicals__use_adjusted_prices=False,
+    )
+    w.run()
+    _days_later(w, 1)
+    w.store.holdings_prices[TECH.instrument_id] = HoldingsPrice(
+        close=Decimal("100"),
+        currency="USD",
+        as_of=date(2026, 12, 12),
+        retrieved_at=w.clock.now(),
+    )
+
+    w.run()
+
+    assert _massive_lists(w) == 2
+
+
+def test_a_sold_instruments_list_older_than_its_newest_price_is_fetched_once(
+    documented: Documented,
+) -> None:
+    w = World(
+        documented,
+        inputs=[TECH],
+        instrument_overrides__instruments=SYMBOLS["instruments"],
+        technicals__use_adjusted_prices=False,
+    )
+    w.run()
+    w.store.inputs = []
+    w.store.past = [replace(TECH, held=False, last_moved=date(2026, 12, 16))]
+    w.store.first_transaction = date(2025, 1, 2)
+    _days_later(w, 6)
+    _newer_price(w, date(2026, 12, 15))
+
+    w.run()
+    w.run()
+
+    assert _massive_lists(w) == 2
+
+
+def test_a_list_of_a_source_that_signals_a_split_is_not_fetched_by_age(
+    documented: Documented,
+) -> None:
+    w = build(documented, listed(1), technicals__use_adjusted_prices=False)
+    w.run()
+
+    _days_later(w, 5)
+    w.run()
+
+    assert paths(w).count("/splits/SYN1.CO") == 1
+
+
+def _with_sold(documented: Documented, last_moved: date, **kwargs: Any) -> World:
+    """One holding, and one instrument sold on `last_moved` with one stored price."""
+    held, sold = listed(1), listed(1, first=2, held=False)
+    w = build(documented, held, sold, technicals__use_adjusted_prices=False, **kwargs)
+    w.store.inputs = list(held)
+    w.store.past = [replace(sold[0], last_moved=last_moved)]
+    w.store.first_transaction = date(2025, 1, 2)
+    w.store.add_price(
+        PricePoint(
+            instrument_id=2,
+            as_of=date(2026, 6, 1),
+            close=Decimal("100"),
+            volume=None,
+            currency="DKK",
+            adjusted=False,
+            source="eodhd",
+            retrieved_at=NOW - timedelta(days=190),
+            published_at=datetime(2026, 6, 1, 16, 0, tzinfo=UTC),
+        )
+    )
+    return w
+
+
+def test_a_holding_sold_inside_a_period_gets_a_list_and_no_price(
+    documented: Documented,
+) -> None:
+    # US4-AS10: sold in June 2026, inside `1y`
+    w = _with_sold(documented, date(2026, 6, 2))
+
+    w.run()
+
+    assert [p for p in paths(w) if "SYN2" in p] == ["/splits/SYN2.CO"]
+    assert w.history_store.states[(2, "eodhd")].split_list_id is not None
+    sent = len(paths(w))
+    w.run()
+    assert len(paths(w)) == sent  # once is enough
+
+
+def test_an_instrument_sold_before_every_period_gets_no_list(
+    documented: Documented,
+) -> None:
+    w = _with_sold(documented, date(2026, 6, 2), analytics__return_periods=["1m", "3m"])
+
+    w.run()
+
+    assert not [p for p in paths(w) if "SYN2" in p]
+
+
+# An old list still serves the indicators (spec 013, REQ-005; spec 034, REQ-014)
+
+
+def _adjusted_massive(documented: Documented) -> World:
+    return World(
+        documented,
+        inputs=[TECH],
+        instrument_overrides__instruments=SYMBOLS["instruments"],
+        technicals__use_adjusted_prices=True,
+    )
+
+
+def _lists_fail(request: ProviderRequest) -> Any:
+    if request.path == "/v3/reference/splits":
+        return status(500)
+    return good_answers(request)
+
+
+def _pending_values(w: World) -> int:
+    return sum(
+        row.result.reason is Unavailable.SPLITS_PENDING
+        for row in w.history_store.indicators
+    )
+
+
+@pytest.mark.parametrize("over_budget", [False, True])
+def test_a_refetch_by_age_that_fails_leaves_the_stored_list_to_the_indicators(
+    documented: Documented, over_budget: bool
+) -> None:
+    w = _adjusted_massive(documented)
+    w.run()
+    listed_before = w.history_store.states[(TECH.instrument_id, "massive")]
+    _days_later(w, 3)
+    _newer_price(w, date(2026, 12, 14))
+    if over_budget:
+        w.budget.exhaust(
+            "massive", w.config.providers["massive"].rate_limit, w.clock.now()
+        )
+    else:
+        w.transport = FakeTransport(_lists_fail)
+
+    w.run()
+    w.run()  # the unanswered attempt is still stored in the next run
+
+    attempt = w.store.stored_attempts[(f"splits:{TECH.instrument_id}", "massive")]
+    assert attempt.state in (FetchState.FAILED, FetchState.NOT_FETCHED)
+    assert _pending_values(w) == 0
+    state = w.history_store.states[(TECH.instrument_id, "massive")]
+    assert state.state is listed_before.state
+    assert state.split_list_id == listed_before.split_list_id
+
+
+def test_a_list_that_was_never_stored_is_still_awaited_at_that_source(
+    documented: Documented,
+) -> None:
+    w = _adjusted_massive(documented)
+    w.transport = FakeTransport(_lists_fail)
+
+    w.run()
+
+    assert _pending_values(w) > 0
+    state = w.history_store.states[(TECH.instrument_id, "massive")]
+    assert state.state is HistoryState.FAILED
+
+
+def test_a_sold_instrument_on_the_watchlist_keeps_the_state_of_this_run(
+    documented: Documented,
+) -> None:
+    held = listed(1)
+    watched = listed(1, first=2, held=False, on_watchlist=True)
+    w = build(documented, held, watched, technicals__use_adjusted_prices=False)
+    w.store.past = [replace(watched[0], last_moved=date(2026, 6, 2))]
+    w.store.first_transaction = date(2025, 1, 2)
+
+    w.run()
+
+    state = w.history_store.states[(2, "eodhd")]
+    assert state.split_list_id is not None
+    assert (state.sessions, state.newest) == (1, THURSDAY)

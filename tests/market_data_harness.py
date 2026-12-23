@@ -295,6 +295,11 @@ class World:
         sent: list[ProviderRequest] = self.transport.sent
         return [r for r in sent if provider is None or r.provider == provider]
 
+    def price_requests(self, provider: str | None = None) -> list[ProviderRequest]:
+        """The requests without the split lists, which holdings and benchmarks get
+        whatever the adjusted prices setting says (spec 034, REQ-014)."""
+        return [r for r in self.requests(provider) if "/splits" not in r.path]
+
 
 def overrides(*entries: tuple[str, Mapping[str, str]]) -> dict[str, Any]:
     """`instrument_overrides` settings that match ISINs and give their symbols."""

@@ -22,6 +22,7 @@ from agentic_investment_research.application.positions import (
     ReconciliationStatus,
 )
 from agentic_investment_research.application.price_history import PriceHistoryStatus
+from agentic_investment_research.application.returns import ReturnsStatus
 from agentic_investment_research.application.status import StatusReport
 from agentic_investment_research.application.structure import StructureStatus
 from agentic_investment_research.application.valuation import (
@@ -40,11 +41,13 @@ from agentic_investment_research.domain.reconciliation import (
     ReconcileFlag,
     Reconciliation,
 )
+from agentic_investment_research.domain.returns import Gap, Xirr
 from agentic_investment_research.domain.structure import PriceZone
 from agentic_investment_research.domain.technicals import HistoryState
 from agentic_investment_research.domain.valuation import Valuation, display_weights
 from agentic_investment_research.interfaces.cli import formatting as fmt
 from agentic_investment_research.interfaces.cli.policy_tables import policy_tables
+from agentic_investment_research.interfaces.cli.render import returns as returns_text
 
 # `_` inside a word, as in `holdings_export`, is not emphasis and stays as it is
 _SPECIAL = re.compile(r"[\\`*\[\]<>|~&]|(?<![^\W_])_|_(?![^\W_])")
@@ -270,6 +273,9 @@ def _attention(report: StatusReport) -> list[str]:
         if valuation.to_fix:
             fixes_text = fmt.plural(len(valuation.to_fix), "item")
             items.append(f"{fixes_text} to fix (Valuation)")
+
+    if report.returns is not None and report.returns.failed:
+        items.append("Returns could not be computed")
 
     lines = ["## Needs attention", ""]
     lines += [f"- [ ] {item}" for item in items] or ["Nothing needs attention."]
@@ -567,6 +573,60 @@ def _valuation(status: ValuationStatus, fixes: str) -> list[str]:
     lines += _income(found, status)
     if fixes:
         lines += ["### To fix", "", *_block(fixes)]
+    return lines
+
+
+def _returns(status: ReturnsStatus) -> list[str]:
+    """The returns as tables, in the words of the terminal (spec 034)."""
+    lines = ["## Returns", ""]
+    if status.failed:
+        return [*lines, returns_text.FAILED, ""]
+    if status.empty:
+        return [*lines, returns_text.EMPTY, ""]
+    lines += [" ".join(returns_text.basis_lines(status.base)), ""]
+    flagged = returns_text.flagged_line(status)
+    if flagged is not None:
+        lines += [flagged, ""]
+    names = returns_text.names_of(status)
+    for block in status.blocks:
+        rows = []
+        for each in (block.portfolio, *block.holdings):
+            name = (
+                returns_text.PORTFOLIO
+                if each.instrument is None
+                else names[each.instrument]
+            )
+            money, against, difference, notes = "", "", "", []
+            if isinstance(each.twr, Gap):
+                why = returns_text.reason_words(each.twr, names, each.instrument)
+                twr = f"unavailable: {why}"
+            else:
+                twr = returns_text.percent(each.twr)
+                if isinstance(each.xirr, Xirr):
+                    money = returns_text.xirr_words(each.xirr)
+                elif each.xirr is not None:
+                    why = returns_text.reason_words(each.xirr, names)
+                    money = f"unavailable: {why}"
+                pairs = [
+                    returns_text.benchmark_words(found, named=True)
+                    for found in each.benchmarks
+                ]
+                against = "\n".join(
+                    words.replace("benchmark ", "") for words, _ in pairs
+                )
+                difference = "\n".join(points for _, points in pairs)
+                if each.instrument is not None:
+                    notes = returns_text.marks_of(each, block)
+            rows.append([name, twr, money, against, difference, "; ".join(notes)])
+        headers = ("Scope", "TWR", "XIRR", "Benchmark", "Difference, points", "Note")
+        span = f"{block.start.isoformat()} to {block.end.isoformat()}"
+        lines += [f"### {escaped(block.period)}: {span}", ""]
+        lines += _table(
+            headers,
+            rows,
+            right=("TWR", "Difference, points"),
+            stacked=("Benchmark", "Difference, points"),
+        )
     return lines
 
 
@@ -939,6 +999,8 @@ def render(
         lines += _valuation(report.valuation, terminal.valuation_fixes)
         if report.policy is not None:
             lines += _policy(report.policy)
+    if report.returns is not None:
+        lines += _returns(report.returns)
     if report.reconciliation is not None:
         lines += _reconciliation(report.reconciliation, terminal.reconciliation_fixes)
     if report.market_data is not None:

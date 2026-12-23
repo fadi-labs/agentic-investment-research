@@ -6,6 +6,7 @@ and the waits made. Nothing here sleeps or reads the network.
 
 from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Literal
@@ -13,6 +14,7 @@ from typing import Literal
 from agentic_investment_research.application.market_data import (
     HOLDINGS_EXPORT,
     FetchAttempt,
+    HistoryFetch,
     HoldingsPrice,
     StoredSymbol,
     TargetInput,
@@ -181,12 +183,15 @@ class FakeStore:
 
     def __init__(self, inputs: Sequence[TargetInput] = ()) -> None:
         self.inputs = list(inputs)
+        self.past: list[TargetInput] = []  # sold, with `last_moved`
         self.prices: list[PricePoint] = []
         self.rates: list[FxRate] = []
         self.symbols: dict[tuple[int, str], StoredSymbol] = {}
         self.stored_attempts: dict[tuple[str, str], FetchAttempt] = {}
         self.holdings_prices: dict[int, HoldingsPrice] = {}
         self.saved_attempts: list[FetchAttempt] = []
+        self.fetches: list[HistoryFetch] = []
+        self.first_transaction: date | None = None
 
     def target_inputs(self) -> tuple[TargetInput, ...]:
         by_source: dict[int, dict[str, date]] = {}
@@ -204,6 +209,16 @@ class FakeStore:
                 }
             )
             for each in self.inputs
+        )
+
+    def past_inputs(self) -> tuple[TargetInput, ...]:
+        dates: dict[int, dict[str, date]] = {}
+        for point in self.prices:
+            found = dates.setdefault(point.instrument_id, {})
+            found[point.source] = max(found.get(point.source, point.as_of), point.as_of)
+        return tuple(
+            replace(each, as_of_by_source=dates.get(each.instrument_id, {}))
+            for each in self.past
         )
 
     def symbol(self, instrument_id: int, provider: str) -> StoredSymbol | None:
@@ -277,6 +292,17 @@ class FakeStore:
             return False
         self.rates.append(rate)
         return True
+
+    def history_fetches(self, source: str) -> tuple[HistoryFetch, ...]:
+        return tuple(f for f in self.fetches if f.source == source)
+
+    def first_transaction_date(self) -> date | None:
+        return self.first_transaction
+
+    def add_rate_history(self, rates: Sequence[FxRate], fetch: HistoryFetch) -> int:
+        added = sum(self.add_rate(rate) for rate in rates)
+        self.fetches.append(fetch)
+        return added
 
     def holdings_export_price(self, instrument_id: int) -> HoldingsPrice | None:
         return self.holdings_prices.get(instrument_id)

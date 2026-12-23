@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "synthetic": true,
+  "kind": "provider",
+  "description": "A made-up daily close of SYNEUX.XETRA for the demo portfolio",
+  "request": {
+    "provider": "eodhd",
+    "method": "GET",
+    "path": "/eod/SYNEUX.XETRA",
+    "parameters": {
+      "fmt": "json",
+      "order": "d",
+      "from": "2025-09-23"
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "[{\"date\":\"2026-10-01\",\"close\":52.40,\"volume\":120000}]"
+    }
+  ]
+}

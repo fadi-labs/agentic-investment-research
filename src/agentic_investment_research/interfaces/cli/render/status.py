@@ -21,6 +21,7 @@ from agentic_investment_research.interfaces.cli.render.reconciliation import (
     print_reconciliation,
     reconciliation_fix_lines,
 )
+from agentic_investment_research.interfaces.cli.render.returns import print_returns
 from agentic_investment_research.interfaces.cli.render.valuation import (
     print_valuation,
     valuation_fix_lines,
@@ -82,6 +83,8 @@ def print_status(report: StatusReport) -> None:
     elif report.valuation is not None and report.valuation.policy_failed:
         say("Current investment policy")
         say("  Policy could not be checked.")
+    if report.returns is not None:
+        print_returns(report.returns)
 
 
 def _body(lines: Sequence[str]) -> str:

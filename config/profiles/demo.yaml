@@ -16,6 +16,13 @@ portfolio:
     DK0000000167: opportunity
     DK0000000183: opportunity
 
+# Xetra is priced by EODHD here (the shipped rules leave it to the holdings export), so the
+# Europe ETF has a split list and the demo shows the portfolio's returns (spec 034)
+providers:
+  prices:
+    routing:
+      XETR: [eodhd]
+
 watchlist:
   max_size: 40
   instruments:
@@ -33,7 +40,7 @@ instrument_overrides:
     - {match: {isin: DK0000000118}, type: stock, symbols: {eodhd: SYNSHIP.CO}}
     - {match: {isin: DK0000000126}, type: etf, etf_kind: broad, symbols: {eodhd: SYNDKX.CO}}
     - {match: {isin: US0000000119}, type: stock, symbols: {eodhd: SYNSOFT.US, massive: SYNSOFT}}
-    - {match: {isin: IE0000000111}, type: etf, etf_kind: broad}
+    - {match: {isin: IE0000000111}, type: etf, etf_kind: broad, symbols: {eodhd: SYNEUX.XETRA}}
     - {match: {isin: DK0000000134}, type: etf, etf_kind: narrow, symbols: {eodhd: SYNSECTOR.CO}}
     - {match: {isin: DK0000000142}, type: stock, symbols: {eodhd: SYNFALL.CO}}
     - {match: {isin: DK0000000159}, type: stock, symbols: {eodhd: SYNOPP1.CO}}

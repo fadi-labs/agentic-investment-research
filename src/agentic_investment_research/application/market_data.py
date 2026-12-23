@@ -37,6 +37,7 @@ from agentic_investment_research.domain.price_routing import (
     HOLDINGS_EXPORT as HOLDINGS_EXPORT,  # the price source that makes no provider call
 )
 from agentic_investment_research.domain.price_routing import current_source
+from agentic_investment_research.domain.returns import period_start
 from agentic_investment_research.domain.structure import StructureParameters
 from agentic_investment_research.domain.technicals import IndicatorSpec, SplitEvent
 
@@ -118,6 +119,14 @@ class RateResult:
     reason: Reason | None = None
 
 
+@dataclass(frozen=True)
+class RateSeriesResult:
+    """The rates of one pair by date, oldest first, or the reason there are none."""
+
+    rates: tuple[tuple[date, Decimal], ...] = ()
+    reason: Reason | None = None
+
+
 class PriceProvider(Protocol):
     @property
     def descriptor(self) -> ProviderDescriptor: ...
@@ -163,6 +172,25 @@ class FxProvider(Protocol):
     def parse_latest(
         self, response: Response, base: str, quote: str, today: date
     ) -> RateResult: ...
+
+    def history(
+        self, currency: str, base: str, first: date, last: date
+    ) -> ProviderRequest:
+        """The daily rates of `currency` in the base currency from `first` to `last`
+        (spec 034). The request carries the two codes and the range only."""
+        ...
+
+    def parse_history(
+        self,
+        response: Response,
+        currency: str,
+        base: str,
+        first: date,
+        last: date,
+        today: date,
+    ) -> RateSeriesResult:
+        """All or nothing: one bad row refuses the whole answer."""
+        ...
 
 
 class MarketCalendars(Protocol):
@@ -261,6 +289,8 @@ class TargetInput:
     current_as_of: date | None  # of the latest stored price, whatever its source
     # The latest stored as-of date per source, for the cache rule (REQ-019)
     as_of_by_source: Mapping[str, date] = field(default_factory=dict)
+    # The trade date of the last transaction, given by `past_inputs` only
+    last_moved: date | None = None
 
 
 @dataclass(frozen=True)
@@ -271,6 +301,20 @@ class HoldingsPrice:
     currency: str
     as_of: date
     retrieved_at: datetime
+
+
+@dataclass(frozen=True, kw_only=True)
+class HistoryFetch:
+    """One answered range request for the rates of a pair over a calendar year (spec
+    034, `fx_history_fetches`). `base` is the foreign currency, as in `FxRate`."""
+
+    base: str
+    quote: str
+    source: str
+    year: int
+    last_as_of: date  # the newest publication date in the answer
+    complete: bool  # the year had ended when it was answered
+    fetched_at: datetime
 
 
 class MarketDataStore(Protocol):
@@ -316,6 +360,25 @@ class MarketDataStore(Protocol):
         ...
 
     def add_rate(self, rate: FxRate) -> bool: ...
+
+    def history_fetches(self, source: str) -> tuple[HistoryFetch, ...]:
+        """Every answered range request of the source."""
+        ...
+
+    def first_transaction_date(self) -> date | None:
+        """The trade date of the oldest stored transaction of any account."""
+        ...
+
+    def add_rate_history(self, rates: Sequence[FxRate], fetch: HistoryFetch) -> int:
+        """Store the rates of one answer and its fetch row in one transaction, adding
+        no rate twice (spec 034, REQ-002). How many rates were added."""
+        ...
+
+    def past_inputs(self) -> tuple[TargetInput, ...]:
+        """The instruments with a market and a transaction that are neither held in a
+        current snapshot nor a benchmark, each with `last_moved`. They get no price;
+        their split list is for the returns (spec 034, REQ-014)."""
+        ...
 
     def holdings_export_price(self, instrument_id: int) -> HoldingsPrice | None: ...
 
@@ -391,6 +454,7 @@ class MarketDataConfig:
     # Market or `fallback` to the price sources asked in turn (spec 028)
     routing: Mapping[str, tuple[str, ...]]
     max_wait_seconds: int  # providers.prices.max_wait_seconds
+    split_list_max_age_days: int  # providers.prices.split_list_max_age_days
     base_currency: str
     currencies: tuple[str, ...]
     fx_source: str
@@ -406,6 +470,7 @@ class MarketDataConfig:
     indicators: tuple[IndicatorSpec, ...]  # technicals.indicators, one per period
     structure: StructureParameters  # technicals.structure (spec 021)
     overrides: tuple[SymbolOverride, ...] = ()
+    return_periods: tuple[str, ...] = ()  # analytics.return_periods (spec 034)
     benchmark_markets_unset: tuple[str, ...] = ()
     watchlist_markets: frozenset[str] = frozenset()
 
@@ -444,6 +509,7 @@ class MarketDataConfig:
                 for market, names in providers.prices.routing.items()
             },
             max_wait_seconds=providers.prices.max_wait_seconds,
+            split_list_max_age_days=providers.prices.split_list_max_age_days,
             base_currency=settings.portfolio.base_currency,
             currencies=tuple(settings.portfolio.currencies),
             fx_source=providers.fx,
@@ -459,6 +525,7 @@ class MarketDataConfig:
             indicators=settings.technicals.indicator_specs(),
             structure=settings.technicals.structure.parameters(),
             overrides=tuple(overrides),
+            return_periods=tuple(settings.analytics.return_periods),
             benchmark_markets_unset=tuple(
                 market
                 for market, entry in markets.benchmark_per_market.items()
@@ -526,8 +593,8 @@ def build_targets(
     inputs: Sequence[TargetInput], config: MarketDataConfig
 ) -> tuple[Target, ...]:
     """The instruments to price, each once, in the group of its first use: held, then
-    benchmark, then watchlist (REQ-022). Past instruments are not here (the store
-    has no exchange for them)."""
+    benchmark, then watchlist (REQ-022). Past instruments are not here: they get no
+    price (see `sold_targets`)."""
     targets = []
     for each in inputs:
         group = (
@@ -541,24 +608,54 @@ def build_targets(
         )
         if group is None:
             continue
-        routes = config.routes(each.mic)
-        symbols, conflicts = _symbol_overrides(each, routes, config.overrides)
-        targets.append(
-            Target(
-                instrument_id=each.instrument_id,
-                isin=each.isin,
-                group=group,
-                market=each.mic,
-                currency=each.currency,
-                source=current_source(routes, each.as_of_by_source),
-                current_as_of=each.current_as_of,
-                routes=routes,
-                as_of_by_source=dict(each.as_of_by_source),
-                symbol_overrides=symbols,
-                override_conflicts=conflicts,
-            )
-        )
+        targets.append(_target(each, group, config))
     return tuple(targets)
+
+
+def sold_targets(
+    past: Sequence[TargetInput],
+    config: MarketDataConfig,
+    today: date,
+    first_transaction: date | None,
+) -> tuple[Target, ...]:
+    """The instruments of `past_inputs` that were held during a configured period, for
+    their split lists only (spec 034, REQ-014)."""
+    if first_transaction is None or not config.return_periods:
+        return ()
+    start = min(
+        period_start(each, today, first_transaction) for each in config.return_periods
+    )
+    return tuple(
+        _target(each, Group.HOLDING, config, sold_on=each.last_moved)
+        for each in past
+        if each.last_moved is not None and each.last_moved > start
+    )
+
+
+def _target(
+    each: TargetInput,
+    group: Group,
+    config: MarketDataConfig,
+    *,
+    sold_on: date | None = None,
+) -> Target:
+    routes = config.routes(each.mic)
+    symbols, conflicts = _symbol_overrides(each, routes, config.overrides)
+    return Target(
+        instrument_id=each.instrument_id,
+        isin=each.isin,
+        group=group,
+        market=each.mic,
+        currency=each.currency,
+        source=current_source(routes, each.as_of_by_source),
+        current_as_of=each.current_as_of,
+        routes=routes,
+        as_of_by_source=dict(each.as_of_by_source),
+        symbol_overrides=symbols,
+        override_conflicts=conflicts,
+        benchmark=bool(each.benchmark_markets),
+        sold_on=sold_on,
+    )
 
 
 # The summary
@@ -618,6 +715,17 @@ class StructureSummary:
 
 
 @dataclass(frozen=True)
+class RateHistory:
+    """What one update did for the rate history of one currency (spec 034): the
+    calendar years fetched, and whether a year failed."""
+
+    currency: str
+    years: int = 0
+    failed: bool = False
+    reason: Reason | None = None  # None for an unexpected error
+
+
+@dataclass(frozen=True)
 class MarketDataSummary:
     """What an update did, per source: FX first, then the price providers, then the
     holdings export. Only sources that had a target appear. `history` and `indicators`
@@ -637,6 +745,10 @@ class MarketDataSummary:
     waited_seconds: int = 0
     wait_cap_seconds: int = 0
     wait_refused: bool = False
+    # Spec 034: the currencies that had a year of rates due. A failure here does not ask
+    # for `status`, which shows no request and states the reason per figure
+    rate_history: tuple[RateHistory, ...] = ()
+    rate_history_failed: bool = False
 
     @property
     def needs_attention(self) -> bool:

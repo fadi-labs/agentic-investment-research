@@ -153,6 +153,12 @@ class Target:
     symbol_overrides: Mapping[str, str] = field(default_factory=dict)
     # The providers for which two overrides give different symbols
     override_conflicts: frozenset[str] = frozenset()
+    # The benchmark of a market, whether or not it is also held: its split list is
+    # fetched even with adjusted prices off (spec 034, REQ-014)
+    benchmark: bool = False
+    # The last date of an instrument sold inside a configured period (or a later one of
+    # its transactions): it gets a split list and no price (spec 034, REQ-014)
+    sold_on: date | None = None
 
     def as_of_of(self, source: str) -> date | None:
         """The latest stored price date of a source."""

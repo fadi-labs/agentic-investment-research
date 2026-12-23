@@ -138,7 +138,7 @@ def test_migration_0010_upgrades_over_slice_3_data_and_keeps_it(
 
     prepare_database(settings)
 
-    assert query(settings.name, "table alembic_version") == [("0010",)]
+    assert query(settings.name, "table alembic_version") == [("0011",)]
     found = query(
         settings.name,
         "select kind, filing_type, language, title from evidence_items",
@@ -197,7 +197,7 @@ def test_a_downgrade_removes_the_feed_items_and_the_column(
     )
     assert columns == []
     prepare_database(migrated)  # and up again
-    assert query(migrated.name, "table alembic_version") == [("0010",)]
+    assert query(migrated.name, "table alembic_version") == [("0011",)]
 
 
 # The checks of evidence_items for announcements and news
