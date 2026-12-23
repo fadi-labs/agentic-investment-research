@@ -68,8 +68,6 @@ Phase 2, slice 5 (price history and technical indicators), as it ran. Each step 
 
 `@agent-...` is Claude Code syntax. In Copilot CLI, pick the agent with `/agent`, or start with `copilot --agent implementer`, then give it the same prompt. The skills have the same names in both.
 
-In opencode, pick `implementer` or `spec-reviewer` with `/agents`, or ask it to use that subagent, then give it the same prompt. Mention a skill as `@speckit-specify`, not `/speckit-specify`. `opencode.json` loads `.claude/rules/`, and `.opencode/agents/` points to the instructions in `.claude/agents/`.
-
 ## Statuses
 
 Claude updates these as part of the loop. Only the maintainer's approval sets `Approved`.
