@@ -18,7 +18,7 @@ from agentic_investment_research.application.price_history import (
 )
 from agentic_investment_research.domain.market_data import FetchState, Reason
 from agentic_investment_research.domain.technicals import HistoryState
-from tests.market_data_harness import BANK, NOW, THEME, World, instrument
+from tests.market_data_harness import BANK, NOW, UNROUTED, World, euronext, instrument
 
 Documented = dict[str, dict[str, Any]]
 
@@ -56,7 +56,7 @@ def test_a_target_with_no_stored_history_is_shown_not_left_out(
     documented: Documented,
 ) -> None:
     # US7-AS4, REQ-018: right after upgrading, before any update ran
-    w = World(documented, inputs=[BANK, THEME])
+    w = World(documented, inputs=[BANK, UNROUTED], **euronext(documented))
 
     rows = status_rows(w)
 
@@ -68,7 +68,7 @@ def test_a_target_with_no_stored_history_is_shown_not_left_out(
         None,
     )
     assert bank.splits_wait is False
-    theme = rows[3]  # routed to holdings_export: no provider
+    theme = rows[3]  # on Euronext, routed to holdings_export: no provider
     assert (theme.state, theme.sessions) == (HistoryState.NO_SOURCE, 0)
 
 

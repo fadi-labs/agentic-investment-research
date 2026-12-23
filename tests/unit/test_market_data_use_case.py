@@ -36,9 +36,11 @@ from tests.market_data_harness import (
     TECH,
     THEME,
     TWELVEDATA_US,
+    UNROUTED,
     World,
     eod_body,
     eod_search_body,
+    euronext,
     fx_body,
     good_answers,
     instrument,
@@ -156,15 +158,15 @@ def test_each_market_is_priced_by_its_routed_source(documented: Documented) -> N
 
 def test_a_market_not_in_the_routing_uses_fallback(documented: Documented) -> None:
     # The documented fallback is the holdings export, which makes no request
-    w = world(documented, THEME)
+    w = world(documented, UNROUTED, **euronext(documented))
     w.store.holdings_prices[3] = HoldingsPrice(
         Decimal("101.25"), "EUR", date(2026, 12, 9), NOW
     )
 
     summary = w.run()
 
-    assert w.config.routes("XETR") == ("holdings_export",)
-    assert w.config.primary("XETR") == "holdings_export"
+    assert w.config.routes("XPAR") == ("holdings_export",)
+    assert w.config.primary("XPAR") == "holdings_export"
     assert [r for r in w.requests() if r.provider != "frankfurter"] == []
     assert summary.sources[HOLDINGS_EXPORT].fetched == 1
 
@@ -754,9 +756,9 @@ def test_retry_failed_leaves_the_cache_rule_alone(documented: Documented) -> Non
 def test_retry_failed_with_no_failed_attempt_does_what_a_plain_run_does(
     documented: Documented,
 ) -> None:
-    plain = world(documented, BANK, TECH, THEME)
+    plain = world(documented, BANK, TECH, UNROUTED, **euronext(documented))
     plain.run()
-    retried = world(documented, BANK, TECH, THEME)
+    retried = world(documented, BANK, TECH, UNROUTED, **euronext(documented))
 
     summary = retried.run(retry_failed=True)
 
@@ -979,8 +981,8 @@ def test_a_held_and_watched_instrument_is_one_holding_target(
 def test_an_unheld_watchlist_instrument_on_an_unrouted_market_is_no_source(
     documented: Documented,
 ) -> None:
-    watched = instrument(THEME, held=False, on_watchlist=True)
-    w = world(documented, watched)
+    watched = instrument(UNROUTED, held=False, on_watchlist=True)
+    w = world(documented, watched, **euronext(documented))
 
     summary = w.run()
 
@@ -1495,8 +1497,8 @@ def test_a_short_history_is_limited_and_never_asked_for_again(
 def test_an_instrument_routed_to_the_holdings_export_gets_no_history_request(
     documented: Documented,
 ) -> None:
-    # US1-AS8: Xetra has no price provider by default
-    w = history_world(documented, "history-full", THEME)
+    # US1-AS8: Euronext has no price provider by default
+    w = history_world(documented, "history-full", UNROUTED, **euronext(documented))
     w.store.holdings_prices[3] = HoldingsPrice(
         Decimal("101.25"), "EUR", date(2026, 12, 9), NOW
     )

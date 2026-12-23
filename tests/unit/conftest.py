@@ -169,6 +169,8 @@ def documented() -> dict[str, dict[str, Any]]:
                     "XCSE": ["eodhd"],
                     "XNYS": ["massive"],
                     "XNAS": ["massive"],
+                    "XETR": ["eodhd"],
+                    "XSTO": ["eodhd"],
                     "ARCX": ["massive"],
                     "XASE": ["massive"],
                     "fallback": ["holdings_export"],

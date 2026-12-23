@@ -166,7 +166,7 @@ def test_a_key_set_for_a_provider_nothing_is_routed_to_is_still_set(
 def test_the_eodhd_key_is_not_needed_when_nothing_is_routed_to_eodhd(
     root: Path,
 ) -> None:
-    routing = "{routing: {XNYS: [twelvedata], XNAS: [twelvedata], ARCX: [twelvedata], XASE: [twelvedata], XCSE: [holdings_export]}}"
+    routing = "{routing: {XNYS: [twelvedata], XNAS: [twelvedata], ARCX: [twelvedata], XASE: [twelvedata], XCSE: [holdings_export], XETR: [holdings_export], XSTO: [holdings_export]}}"
     loaded = loaded_with(root, AIR_PROVIDERS__PRICES=routing)
 
     report = check_health(loaded, Step())

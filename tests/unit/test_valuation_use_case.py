@@ -233,7 +233,7 @@ def test_the_config_reads_the_settings_as_values(
     assert config.routing["XCSE"] == ("eodhd",)
     assert config.primary("XCSE") == "eodhd"
     assert config.primary("XNYS") == "massive"
-    assert config.primary("XETR") == "holdings_export"  # the fallback
+    assert config.primary("XPAR") == "holdings_export"  # the fallback
     assert config.primary(None) == "holdings_export"
     assert config.calendars["ARCX"] == "XNYS"
     assert str(config.zone) == "Europe/Copenhagen"
@@ -681,8 +681,19 @@ def test_us7_as5_a_missing_price_names_the_routed_source_of_its_market(
 def test_a_market_without_a_routed_source_names_the_fallback(
     p: PortfolioP, documented: dict[str, dict[str, Any]]
 ) -> None:
-    # E trades on XETR, which is not routed
-    found = status_of(documented, world(p, prices=without_prices(p, "E")))
+    # E trades on XETR, which this test does not route (the shipped default does)
+    prices = documented["providers"]["prices"]
+    unrouted = {
+        **documented,
+        "providers": {
+            **documented["providers"],
+            "prices": {
+                **prices,
+                "routing": {**prices["routing"], "XETR": ["holdings_export"]},
+            },
+        },
+    }
+    found = status_of(unrouted, world(p, prices=without_prices(p, "E")))
 
     assert fix_of(found) == [
         ("price_missing", "Synthetic E", "holdings_export", p.identities["E"].isin)

@@ -37,6 +37,7 @@ _MICS: dict[str, frozenset[str]] = {
     "CO": frozenset({"XCSE"}),
     "US": frozenset({"XNYS", "XNAS", "ARCX", "XASE"}),
     "XETRA": frozenset({"XETR"}),
+    "STO": frozenset({"XSTO"}),
 }  # not a setting: a provider fact
 _RATIO_PARTS = 2  # not a setting: the two parts of `new/old`
 

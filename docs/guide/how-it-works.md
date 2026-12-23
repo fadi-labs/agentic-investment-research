@@ -13,7 +13,7 @@ Nothing runs in the background. Data is fetched only when you run `import`, and 
 | End-of-day prices and price history, US exchanges | Massive | `import` fetches the latest close; the same request brings about 2 years of history |
 | End-of-day prices and price history, Copenhagen | EODHD | `import` fetches the latest close; the same request brings up to 260 sessions of history |
 | Splits | The provider's split list | Fetched once per instrument, including one sold inside a return period, and again after a split. Massive cannot signal one, so the list of a holding or benchmark it prices is fetched again when a newer price is `providers.prices.split_list_max_age_days` (default 1) or more days after it, up to one more request a day each |
-| Prices on other markets, such as Xetra | The price in your last holdings export | Read with the export; no request, and no history |
+| Prices on other markets, such as Euronext | The price in your last holdings export | Read with the export; no request, and no history |
 | FX rates | Frankfurter (ECB reference rates) | `import` fetches one daily rate per currency in `portfolio.currencies` |
 | Provider symbols | Massive lookup by CUSIP (from a US ISIN), EODHD symbol search from the ISIN | Searched once per instrument and stored |
 
@@ -53,9 +53,9 @@ order.
 | **Massive free plan: 5 requests a minute** | Prices the US exchanges. A run waits for the next minute window, up to `providers.prices.max_wait_seconds` (300); what is left is fetched by the next import |
 | **EODHD free plan: 20 requests a day** | Prices Copenhagen: one request per instrument per day, plus one symbol search the first time an instrument is seen. With 5 holdings and 3 benchmarks, about 12 watchlist names get a fresh close each day |
 | **One year of history on EODHD** | The free plan gives about 249 sessions, below the default 260. Such histories show as `limited` and grow by one session a day. Until then, an indicator that needs more sessions than are stored is `unavailable (insufficient_history)` |
-| **No history outside the routed markets** | Instruments priced from the broker export, such as on Xetra, have no history, so no indicators |
+| **No history outside the routed markets** | Instruments priced from the broker export, such as on Euronext, have no history, so no indicators |
 | **End-of-day only** | Prices are the close of the last finished session. An unfinished day is never used |
-| **Other markets** | Instruments on markets not routed to a provider, such as Xetra, are only as fresh as your last holdings export |
+| **Other markets** | Instruments on markets not routed to a provider, such as Euronext, are only as fresh as your last holdings export |
 | **Twelve Data free plan** | Its terms forbid displaying the data, even on your own screen, so no market is routed to it by default. A paid plan can be routed in `providers.prices.routing`. It has no split list yet, so its indicators stay `unavailable (splits_pending)` while `technicals.use_adjusted_prices` is on, and so do the returns of what it prices, whatever that setting says |
 | **Personal use only** | The provider terms allow you to view the data yourself, not to share or publish it ([Market data](market-data.md#data-usage)) |
 | **Cache** | A stored price is not fetched again for `providers.cache_ttl.prices_hours` (12) while it is current |

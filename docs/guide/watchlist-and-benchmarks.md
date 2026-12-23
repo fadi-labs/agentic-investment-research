@@ -31,7 +31,7 @@ So if you hold a Nasdaq stock and watch an ETF on NYSE Arca, set both `XNAS` and
 - **The benchmark needs a price provider.** Its own `exchange` must be routed in `providers.prices.routing` (by default the US exchanges, on Massive, and Copenhagen, on EODHD). Otherwise it gets no history, and relative strength is `unavailable (benchmark_history)`.
 - **It needs enough history:** at least the lookback (`technicals.indicators.relative_strength.lookback_days`, 63 sessions) plus one. A newly chosen benchmark is backfilled like any instrument, so relative strength may take a day or two to appear.
 - **A benchmark is not compared with itself:** its own relative strength is `unavailable (own_benchmark)`.
-- **Markets outside the research list,** such as Xetra (`markets.tracked_only_markets`), have no price history, so they need no benchmark.
+- **Markets outside the research list,** such as Xetra (`markets.tracked_only_markets`), need no benchmark.
 
 ## Setting benchmarks
 
@@ -58,7 +58,7 @@ instruments:
   - {name: <Sector ETF>, isin: <ISIN>, exchange: ARCX, currency: USD, tags: [healthcare], type: etf, etf_kind: narrow}
 ```
 
-- **Choose names on a routed market.** A watchlist name on a market with no price provider, such as Xetra, gets no price at all: the broker export prices only what you hold.
+- **Choose names on a routed market.** A watchlist name on a market with no price provider, such as Euronext, gets no price at all: the broker export prices only what you hold.
 - **Its market needs a benchmark** for relative strength, as above.
 - **A holding on the watchlist costs nothing extra.** The watchlist is meant for names you do not hold.
 - Each combination of ISIN, exchange and currency may appear only once, and the list may not be longer than `watchlist.max_size`.
