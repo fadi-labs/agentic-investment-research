@@ -161,15 +161,15 @@ API keys and passwords go only in `.env`. One broker and one account per install
 
 ## Evaluations
 
-The research agents are tested on a golden set of made-up cases over a synthetic portfolio. Rule checks replay recorded responses in CI at no cost. Live runs, started by hand, call the real models and score the answers with an LLM judge.
+The research agents are tested on a golden set of made-up cases over a synthetic portfolio. Rule checks replay recorded responses in CI at no cost. Live runs, which would call the real models and score the answers with an LLM judge, are optional and not built yet.
 
 | Type | Checks | When |
 | --- | --- | --- |
 | Rules | Valid output, sourced claims, figures from tools, limited critic rounds | Every push |
 | Safety and privacy | Planted instructions change nothing, documents stay marked, no portfolio values sent | Every push |
-| AI quality | Groundedness, Relevance, Coherence | Live run |
-| Agent behaviour | Intent Resolution, Task Adherence, Tool Call Accuracy | Live run |
-| Custom rubric | Bear case and flagged unknowns | Live run |
+| AI quality | Groundedness, Relevance, Coherence | Live run (not built) |
+| Agent behaviour | Intent Resolution, Task Adherence, Tool Call Accuracy | Live run (not built) |
+| Custom rubric | Bear case and flagged unknowns | Live run (not built) |
 
 ## Limits
 

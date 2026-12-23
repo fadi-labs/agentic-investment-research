@@ -76,7 +76,7 @@ agent name and version, instructions hash, model deployment, schema version, inp
 
 ## Evaluation (Phase 3 onwards, see ADR-0010)
 
-Layer 1 (CI, free) runs the checks below on recorded responses, including recorded guardrail blocks; the golden set of 26 cases and its eight checks are described in [test-strategy.md](test-strategy.md). Layer 2 (on demand, paid) runs the golden set live and scores it with Foundry evaluators (Groundedness, Relevance, Coherence, and the agent evaluators Intent Resolution, Task Adherence and Tool Call Accuracy) and a custom rubric evaluator (bear case, flagged unknowns, recommendation fit), using gpt-4.1-mini as judge; results are logged to the Foundry project. The live set also checks that planted document attacks are blocked and normal Danish and English announcements pass.
+Layer 1 (CI, free) runs the checks below on recorded responses, including recorded guardrail blocks; the golden set of 26 cases and its eight checks are described in [test-strategy.md](test-strategy.md). Layer 2 (on demand, paid) runs the golden set live and scores it with Foundry evaluators (Groundedness, Relevance, Coherence, and the agent evaluators Intent Resolution, Task Adherence and Tool Call Accuracy) and a custom rubric evaluator (bear case, flagged unknowns, recommendation fit), using gpt-4.1-mini as judge; results are logged to the Foundry project. The live set also checks that planted document attacks are blocked and normal Danish and English announcements pass. Layer 2 is optional and not built yet; it will use Foundry cloud evaluation, started from CI, and recommendation fit waits for Phase 4 (ADR-0024).
 
 | Agent | Checks |
 | --- | --- |
