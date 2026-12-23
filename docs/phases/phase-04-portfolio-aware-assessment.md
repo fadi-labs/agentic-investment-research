@@ -41,7 +41,7 @@ The `run` workflow, the paper log and the track record. This also leaves out:
 
 | # | Name | FRs | Depends on | Status | Spec |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Exchange-rate history and returns | FR-055 | Phase 3 slices 1 to 8 | planned | |
+| 1 | Exchange-rate history and returns | FR-055 | Phase 3 slices 1 to 8 | in progress | [034](../../specs/034-fx-history-returns/) |
 | 2 | Risk measures and sale simulation | FR-056, FR-023 (sales) | 1 | planned | |
 | 3 | Assessor tools in percent | FR-057, FR-028 | 2 | planned | |
 | 4 | Shared update step | FR-085, FR-009 (update step) | Phase 3 slices 3, 4, 11 | planned | |
