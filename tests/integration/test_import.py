@@ -16,6 +16,7 @@ from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 import pytest
 from pydantic import SecretStr
@@ -776,7 +777,11 @@ def test_nothing_sensitive_reaches_logs_spans_reports_or_other_columns(
             # The import's own row warning names an unknown market, by design
             warnings = repr([row[columns.index("warnings")] for row in found])
             found = [row[: columns.index("warnings")] for row in found]
-        shown += [repr(row) for row in found]
+        # Timestamps and UUIDs are generated too, and their digits match by chance
+        shown += [
+            repr([v for v in row if not isinstance(v, datetime | UUID)])
+            for row in found
+        ]
     assert all(market in warnings for market in markets)
     for text in [*shown, warnings]:
         for value in secret:
