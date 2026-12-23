@@ -161,7 +161,9 @@ def test_an_empty_database_says_nothing_to_value_and_succeeds(
     policy = output.partition("Current investment policy\n")[2]
     assert policy.startswith("  Valued 2026-10-05; settings version 23; hash ")
     # Spec 034, US5-AS5: the returns follow the policy
-    assert policy.endswith("  nothing to check\nReturns\n  Nothing to measure yet.\n")
+    assert policy.endswith(
+        "  nothing to check\nReturns\n  Nothing to measure yet.\nRisk\n  Nothing to measure.\n"
+    )
 
 
 EMPTY = (

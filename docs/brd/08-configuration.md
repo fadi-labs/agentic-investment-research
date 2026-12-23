@@ -260,8 +260,8 @@ The `strong` rule of spec 032 (`specs/032-zone-strength/spec.md`) replaces the o
 | --- | --- |
 | `cost_basis_method` | average (Danish method for shares; options: average, fifo) |
 | `reconcile_tolerance` | {quantity: 0, value_pct: 0.5} |
-| `risk_window_days` | 252 trading days |
-| `min_history_days` | 60 (below this, risk measures are "unavailable") |
+| `risk_window_days` | 252 daily returns; fewer are used when there are fewer |
+| `min_history_days` | 60 daily returns (below this, risk measures are "unavailable") |
 | `return_periods` | [1m, 3m, ytd, 1y, since_start] |
 | `concentration.top_n` | 5 |
 

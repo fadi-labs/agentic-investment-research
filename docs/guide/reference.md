@@ -16,7 +16,8 @@ The project is built in phases ([roadmap](../roadmap.md)). The foundation and th
 | Golden set of 26 cases and recorded-response evaluations (Phase 3, slice 8) | Built; run by the tests in CI, not by a command |
 | Live evaluations (Phase 3, slice 9) | Planned |
 | Exchange-rate history and time-weighted and money-weighted returns (Phase 4, slice 1) | Works |
-| Risk measures, portfolio-aware assessment, `run` workflow, reports, track record (Phases 4 and 5) | Planned |
+| Risk measures in `status`, and sale simulation with risk and concentration before and after (Phase 4, slice 2) | Works; the simulations have no command |
+| Portfolio-aware assessment, `run` workflow, reports, track record (Phases 4 and 5) | Planned |
 
 Instrument exposure, top-N concentration, effective holdings, and single-stock/ETF
 position caps count listings with the same non-null ISIN as one economic holding.
@@ -31,7 +32,7 @@ missing listing values mark the ISIN group incomplete.
 | `health` | Checks the settings, the database and which API keys are set | Works |
 | `config show` | Prints the settings in use, with secrets masked | Works |
 | `import` | Reads new broker exports, resolves instruments, fetches prices, price history and FX rates, and computes the indicators | Works |
-| `status` | Shows imports, instruments to fix, market data freshness, price history, reconciliation, valuation, current policy results and returns; `--report` saves the existing Markdown report | Works |
+| `status` | Shows imports, instruments to fix, market data freshness, price history, reconciliation, valuation, current policy results, returns and risk; `--report` saves the existing Markdown report | Works |
 | `run` | What changed since my last run, and does it matter to me? | Planned |
 | `allocate 10000` | I have cash. Where should it go? | Planned |
 | `sell-check <holding>` | Should I sell some or all of this holding? | Planned |
@@ -63,8 +64,8 @@ Run each one as `uv run agentic-investment-research <command>`. `run`, `allocate
 
 **Current limits**
 
-- Purchase simulation is a read-only policy capability, not a CLI command or trade order. It does not simulate sales, check affordability, or estimate fees and taxes.
-- No risk measures yet (Phase 4).
+- Purchase and sale simulation are read-only capabilities, not CLI commands or trade orders. They do not check affordability, or estimate fees and taxes.
+- Risk measures ([how they are worked out](how-it-works.md)) describe how today's holdings at today's weights have moved: they are not what you earned, and not a forecast. They are price returns without dividends, and markets that close at different times look less correlated than they are. A holding with fewer than `analytics.min_history_days` (default 60) daily returns, a missing session or rate, or no stored split list is `unavailable` with the reason and is left out of the portfolio figures, which show the weight left out. This includes markets priced only from your broker export, such as Xetra.
 - Returns ([how they are worked out](how-it-works.md)) cover the securities only, cash excluded, and compare with the benchmarks' price returns, without dividends. A figure with a missing price, rate or split list reads `unavailable` with the reason, as does every period that contains or follows a row which may have changed your shares and was not applied. A holding with no stored split list has no return, and neither has the portfolio then: this includes markets priced only from your broker export, such as Xetra, and providers without split lists (Twelve Data). A split or other share change that the split list does not show holds the figure back until a price of its booked date or later is stored. Known limits: a split that your broker books before the date it takes effect, and that no stored list contains, can show as a gain until the list has it; an unlisted split booked on a day with no closing price (weekend, holiday) can value that day at the old price once newer prices are stored; and if you sell the whole holding after such a change before a newer price is stored, the periods that contain it stay `unavailable`. Massive cannot signal a split, so the returns of what it prices need a list retrieved less than `providers.prices.split_list_max_age_days` (default 1) days before the newest price used. A day without an `import` hides nothing; keeping the lists current costs up to one more request a day for each instrument. Price history reaches back about 1 to 2 years on the free plans, so long periods, `since_start` above all, are often unavailable.
 - The indicators are computed and stored, but `status` does not show them: the research tools read them.
 - The research and critic agents exist, but no command runs them. `import` does not fetch filings, announcements or news yet, and there are no recommendations (Phases 4 and 5).
@@ -101,7 +102,7 @@ API keys and passwords go only in `.env`. Any mistake stops every command with a
 | `logging` | Log level, allowed log fields, tracing | `INFO`; tracing off | Yes |
 | `retention` | How long imported files, reports and backups are kept | Imported files and reports 365 days; backups 14 | Imported files |
 | `technicals` | Price history length and technical indicators | 260 trading days; SMA, EMA, MACD, RSI, ATR | History and indicators; triggers planned |
-| `analytics` | Cost-basis method, risk window, return periods | average cost; 252 days | Cost basis, reconciliation, concentration and return periods; risk planned |
+| `analytics` | Cost-basis method, risk window, return periods | average cost; 252 days | Cost basis, reconciliation, concentration, return periods and risk measures |
 | `rules` | Events that make a holding worth a look, and the filing types fetched | 5% daily move; 8-K, 10-Q, 10-K | Filing types; event triggers planned |
 | `evidence` | Limits for fetched filings, announcements and news, and which feed adapters may send requests | 200,000 characters per filing; announcement and news adapters off | Yes |
 | `research_tools` | Size limits of the six research tools | 120 price bars, 10 documents | Yes |

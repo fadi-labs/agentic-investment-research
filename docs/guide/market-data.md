@@ -13,7 +13,7 @@ Market data:
 Run status for details.
 ```
 
-For the [returns](how-it-works.md), `import` also keeps a history of the daily rates. It asks Frankfurter once per currency and calendar year, back to the earliest start of any period in `analytics.return_periods` (and never before your first transaction), then only for the days since the last publication it received. A request holds the currency codes and a date range from 1 January or from that publication date, so it reveals no transaction date. The summary adds a line while a year is due, and a failure never changes the exit code:
+For the [returns and risk figures](how-it-works.md), `import` also keeps a history of the daily rates. It asks Frankfurter once per currency and calendar year, back to the earliest start of any period in `analytics.return_periods` (not before your first transaction) and far enough for the `analytics.risk_window_days` returns of the risk figures, which can be before it, then only for the days since the last publication it received. A request holds the currency codes and a date range from 1 January or from that publication date, so it reveals no transaction date. The summary adds a line while a year is due, and a failure never changes the exit code:
 
 ```text
   Rate history: USD 2 years fetched; EUR failed (timeout)

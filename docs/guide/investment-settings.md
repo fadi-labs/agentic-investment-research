@@ -276,6 +276,11 @@ before/after policy results using group caps. It applies the amount to the candi
 listing only. It performs no writes, provider requests, affordability checks, or fee/tax
 estimates.
 
+Sale simulation is the same kind of capability. It takes a held listing and a share above 0
+and at most 1, takes the shares from the oldest lots first, and returns the policy results
+before and after. Both simulations also give portfolio volatility, top-N weight, effective
+number of holdings and the listing's correlation to the portfolio, before and after.
+
 ## Review events and track record (planned)
 
 These are read and checked, but nothing uses them yet.

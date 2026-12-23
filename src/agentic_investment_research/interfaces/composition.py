@@ -4,6 +4,7 @@ import logging
 import os
 from collections.abc import Callable
 from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -25,7 +26,6 @@ from agentic_investment_research.application.item_facts import ItemFactsReader
 from agentic_investment_research.application.log_fields import AGENT_NAMES, Command
 from agentic_investment_research.application.market_data import (
     HOLDINGS_EXPORT,
-    MarketCalendars,
     MarketDataConfig,
     MarketDataSummary,
     PriceProvider,
@@ -42,12 +42,6 @@ from agentic_investment_research.application.model_calls import (
     TokenCheck,
 )
 from agentic_investment_research.application.news_update import NewsUpdate
-from agentic_investment_research.application.policy import (
-    ValuationCandidateEvidenceReader,
-)
-from agentic_investment_research.application.policy import (
-    simulate_purchase as _simulate_policy_purchase,
-)
 from agentic_investment_research.application.research_context import ResearchLimits
 from agentic_investment_research.application.research_tool_evidence import (
     ResearchToolsPort,
@@ -61,6 +55,17 @@ from agentic_investment_research.application.settings import (
 from agentic_investment_research.application.settings_models import (
     FOUNDRY_ENDPOINT,
     Settings,
+)
+from agentic_investment_research.application.simulation import (
+    SimulatedPurchase,
+    SimulatedSale,
+    SimulationSources,
+)
+from agentic_investment_research.application.simulation import (
+    simulate_purchase_with_effect as _simulate_purchase_with_effect,
+)
+from agentic_investment_research.application.simulation import (
+    simulate_sale_with_effect as _simulate_sale_with_effect,
 )
 from agentic_investment_research.application.spans import NoSpans, Spans
 from agentic_investment_research.application.status import StatusReport
@@ -77,14 +82,9 @@ from agentic_investment_research.application.transport import (
     ModelTransport,
     ProviderTransport,
 )
-from agentic_investment_research.application.valuation import ValuationReader
 from agentic_investment_research.domain.allowlist import Narrowing
 from agentic_investment_research.domain.broker_export import Amount
 from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.investment_policy import (
-    PolicyEvaluationInput,
-    PurchaseSimulation,
-)
 from agentic_investment_research.infrastructure import reports
 from agentic_investment_research.infrastructure.brokers.export_reader import (
     MappingExportReader,
@@ -124,7 +124,8 @@ __all__ = [
     "run_import",
     "start_command_log",
     "start_command_span",
-    "simulate_policy_purchase",
+    "simulate_purchase_with_effect",
+    "simulate_sale_with_effect",
     "status_files",
     "write_status_report",
 ]
@@ -149,29 +150,67 @@ def load_settings() -> LoadedSettings[Settings]:
     return replace(loaded, broker_mappings=mappings)
 
 
-def simulate_policy_purchase(
+def _simulation_sources(
+    loaded: LoadedSettings[Settings], clock: Clock
+) -> SimulationSources:
+    """The stored-only sources of a simulation, the same ones `status` reads."""
+    from agentic_investment_research.infrastructure.database.market_data import (
+        PostgresMarketDataStore,
+    )
+    from agentic_investment_research.infrastructure.database.policy import (
+        PostgresPolicyReader,
+    )
+    from agentic_investment_research.infrastructure.database.positions import (
+        PostgresPositionsReader,
+    )
+    from agentic_investment_research.infrastructure.database.price_history import (
+        PostgresPriceHistoryStore,
+    )
+    from agentic_investment_research.infrastructure.database.valuation import (
+        PostgresValuationReader,
+    )
+    from agentic_investment_research.infrastructure.market_data.calendars import (
+        ExchangeCalendars,
+    )
+
+    database = loaded.settings.database
+    return SimulationSources(
+        positions=PostgresPositionsReader(database),
+        valuation=PostgresValuationReader(database),
+        market=PostgresMarketDataStore(database),
+        history=PostgresPriceHistoryStore(database),
+        calendars=ExchangeCalendars(),
+        clock=clock,
+        policy_history=PostgresPolicyReader(database),
+        price_providers=_price_descriptors(loaded.settings),
+    )
+
+
+def simulate_purchase_with_effect(
     loaded: LoadedSettings[Settings],
-    inputs: PolicyEvaluationInput,
-    candidate: Identity,
+    listing: Identity,
     amount: Amount,
     *,
-    valuation_reader: ValuationReader,
-    calendars: MarketCalendars,
     clock: Clock,
-) -> PurchaseSimulation:
-    """Compose a simulation with the same stored-only evidence sources as valuation."""
-    candidate_reader = ValuationCandidateEvidenceReader(
-        valuation_reader,
-        loaded.settings,
-        calendars,
-        clock,
+) -> SimulatedPurchase:
+    """Compose a purchase simulation with the same stored-only evidence sources as
+    `status`."""
+    return _simulate_purchase_with_effect(
+        loaded, _simulation_sources(loaded, clock), listing, amount
     )
-    return _simulate_policy_purchase(
-        loaded.settings,
-        inputs,
-        candidate,
-        amount,
-        candidate_reader=candidate_reader,
+
+
+def simulate_sale_with_effect(
+    loaded: LoadedSettings[Settings],
+    listing: Identity,
+    share: Decimal,
+    *,
+    clock: Clock,
+) -> SimulatedSale:
+    """Compose a sale simulation with the same stored-only evidence sources as
+    `status`."""
+    return _simulate_sale_with_effect(
+        loaded, _simulation_sources(loaded, clock), listing, share
     )
 
 

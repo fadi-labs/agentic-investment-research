@@ -173,20 +173,23 @@ def test_a_failed_currency_is_reported_and_asked_again(
 
     assert summary.rate_history == (
         RateHistory("USD", 0, failed=True, reason=Reason.TIMEOUT),
-        RateHistory("EUR", 1),
+        RateHistory("EUR", 2),
     )
     assert {f.base for f in found.store.fetches} == {"EUR"}
     assert not summary.rate_history_failed
     assert rate_history_line(summary) == (
-        "  Rate history: USD failed (timeout); EUR 1 year fetched"
+        "  Rate history: USD failed (timeout); EUR 2 years fetched"
     )
 
     found.transport._answers = answers()
     sent = len(history_requests(found))
     again = found.run()
 
-    assert history_requests(found)[sent:] == [("USD", "/2026-01-01..2026-12-11")]
-    assert again.rate_history == (RateHistory("USD", 1),)
+    assert history_requests(found)[sent:] == [
+        ("USD", "/2025-01-01..2025-12-31"),
+        ("USD", "/2026-01-01..2026-12-11"),
+    ]
+    assert again.rate_history == (RateHistory("USD", 2),)
 
 
 def test_an_invalid_answer_stores_nothing_from_it(documented: Documented) -> None:
@@ -230,13 +233,76 @@ def test_no_transaction_means_no_history(documented: Documented) -> None:
 
 
 def test_short_periods_need_no_older_year(documented: Documented) -> None:
-    found = world(documented, date(2020, 1, 1), ["1m", "3m"])
+    # Only the risk window reaches back; with a short one, nothing before this year
+    found = world(
+        documented,
+        date(2020, 1, 1),
+        ["1m", "3m"],
+        technicals__history_days=200,
+        analytics__risk_window_days=20,
+        analytics__min_history_days=4,
+    )
 
     found.run()
 
     assert [path for base, path in history_requests(found) if base == "USD"] == [
         "/2026-01-01..2026-12-11"
     ]
+
+
+def test_the_history_reaches_back_for_the_risk_window(documented: Documented) -> None:
+    # REQ-004: a year of rates is needed for the risk window, also before the first
+    # transaction, which is in the last month of the year
+    found = world(documented, date(2026, 12, 1), ["1m"])
+
+    found.run()
+
+    assert [path for base, path in history_requests(found) if base == "USD"] == [
+        "/2025-01-01..2025-12-31",
+        "/2026-01-01..2026-12-11",
+    ]
+
+
+def test_a_shorter_risk_window_asks_for_less(documented: Documented) -> None:
+    # The window is the longer of `technicals.history_days` and the risk window plus one
+    found = world(
+        documented,
+        date(2026, 12, 1),
+        ["1m"],
+        technicals__history_days=200,
+        analytics__risk_window_days=20,
+        analytics__min_history_days=4,
+    )
+
+    found.run()
+
+    assert [path for base, path in history_requests(found) if base == "USD"] == [
+        "/2026-01-01..2026-12-11"
+    ]
+
+
+def test_the_risk_window_reaches_further_than_the_price_history(
+    documented: Documented,
+) -> None:
+    found = world(documented, date(2026, 12, 1), ["1m"], technicals__history_days=200)
+
+    found.run()
+
+    assert [path for base, path in history_requests(found) if base == "USD"] == [
+        "/2025-01-01..2025-12-31",
+        "/2026-01-01..2026-12-11",
+    ]
+
+
+def test_the_risk_window_asks_nothing_without_a_transaction(
+    documented: Documented,
+) -> None:
+    found = world(documented, None)
+
+    summary = found.run()
+
+    assert history_requests(found) == []
+    assert summary.rate_history == ()
 
 
 def test_the_margin_before_the_start_may_reach_the_year_before(
@@ -258,7 +324,15 @@ def test_the_margin_before_the_start_may_reach_the_year_before(
 def test_no_year_before_the_margin_of_the_first_transaction(
     documented: Documented,
 ) -> None:
-    found = world(documented, date(2026, 6, 1), ["1y", "since_start"])
+    # The periods never reach before the first transaction; only the risk window may
+    found = world(
+        documented,
+        date(2026, 6, 1),
+        ["1y", "since_start"],
+        technicals__history_days=200,
+        analytics__risk_window_days=20,
+        analytics__min_history_days=4,
+    )
 
     found.run()
 

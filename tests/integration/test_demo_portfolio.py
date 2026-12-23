@@ -179,7 +179,9 @@ def test_status_on_an_empty_database(
     assert "Portfolio valuation (base DKK, valued 2026-10-05;" in output
     assert "Current investment policy\n" in output
     # Spec 034, US5-AS5: the returns follow the policy
-    assert output.endswith("  nothing to check\nReturns\n  Nothing to measure yet.\n")
+    assert output.endswith(
+        "  nothing to check\nReturns\n  Nothing to measure yet.\nRisk\n  Nothing to measure.\n"
+    )
 
 
 def test_status_after_the_nordnet_demo_shows_the_account_and_kinds(

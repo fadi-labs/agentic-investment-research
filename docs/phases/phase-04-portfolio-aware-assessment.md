@@ -42,7 +42,7 @@ The `run` workflow, the paper log and the track record. This also leaves out:
 | # | Name | FRs | Depends on | Status | Spec |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Exchange-rate history and returns | FR-055 | Phase 3 slices 1 to 8 | done | [034](../../specs/034-fx-history-returns/) |
-| 2 | Risk measures and sale simulation | FR-056, FR-023 (sales) | 1 | planned | |
+| 2 | Risk measures and sale simulation | FR-056, FR-023 (sales) | 1 | done | [035](../../specs/035-risk-sale-simulation/) |
 | 3 | Assessor tools in percent | FR-057, FR-028 | 2 | planned | |
 | 4 | Shared update step | FR-085, FR-009 (update step) | Phase 3 slices 3, 4, 11 | planned | |
 | 5 | Portfolio assessor and item report | FR-043, FR-044, FR-045, FR-048 | 3 | planned | |
@@ -304,3 +304,9 @@ The phase is not done yet.
 - A holding with no split list (Twelve Data, or priced only from the holdings export) makes the portfolio return unavailable.
 - Split cases that are not caught are listed under the current limitations in [reference.md](../guide/reference.md#current-limitations).
 - Not shown by these runs: the Docker tests run in CI only.
+
+### Slice 2: risk measures and sale simulation (2026-12-23)
+
+- `status` shows volatility, maximum drawdown, beta and correlations for the portfolio and each holding, or `unavailable` with the reason. Purchase and sale simulations give policy results, concentration and risk before and after; they have no command.
+- Changed during review: each price series ends at the risk window, so a gap older than it is never bridged; markets with different holidays therefore share fewer returns than the window.
+- Portfolio risk covers only the holdings with a usable series and shows the weight left out.

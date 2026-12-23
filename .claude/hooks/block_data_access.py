@@ -85,6 +85,17 @@ def relative(value: str) -> str:
     return n
 
 
+def drive_form(value: str) -> str:
+    """One spelling of a path: `/c/x` (Git Bash) and `C:\\x` both give `c:/x`."""
+    n = normalise(value).rstrip("/").lower()
+    return re.sub(r"^/([a-z])(?=/|$)", r"\1:", n)
+
+
+def is_project_root(value: str) -> bool:
+    """The repository folder may have the app's name; naming it does not run the app."""
+    return "/" in normalise(value) and drive_form(value) == drive_form(project_root())
+
+
 def is_env_file(value: str) -> bool:
     name = os.path.basename(relative(value))
     if name == ENV_NAME_EXAMPLE:
@@ -129,7 +140,10 @@ def check_bash(command: str) -> None:
             block("removing docker volumes is not allowed.")
         if "compose" in tokens and "up" in tokens:
             block("running the Compose stack is not allowed for agents.")
-    if APP_NAME in basenames:
+    if any(
+        os.path.basename(rel) == APP_NAME and not is_project_root(token)
+        for token, rel in zip(tokens, rel_tokens, strict=True)
+    ):
         block("running the app is not allowed for agents.")
 
 

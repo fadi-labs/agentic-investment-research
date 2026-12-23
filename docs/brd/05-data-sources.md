@@ -35,7 +35,7 @@ The maintainer read each price and FX provider's terms on 2026-12-11 for this us
 
 The app uses Frankfurter's v1 API, which serves the ECB's reference rates, so the ECB's terms apply to the stored rates: free use, with the ECB cited as the source if they are ever reproduced.
 
-**Rate history (spec 034).** The returns need past rates, served by the same v1 API as a date range (`/{first}..{last}`) on the same terms. One request covers a currency and a calendar year; each rate keeps its source, retrieval time, as-of date and publication time. No key and no published quota.
+**Rate history (specs 034 and 035).** The returns and the risk measures need past rates, served by the same v1 API as a date range (`/{first}..{last}`) on the same terms. One request covers a currency and a calendar year; each rate keeps its source, retrieval time, as-of date and publication time. No key and no published quota.
 
 **Twelve Data "non-display".** The free plan card lists "internal non-display usage", while `status` shows its prices on the user's own screen. Asked on 2026-12-11, Twelve Data first replied that private on-screen viewing is internal display and allowed on the free Basic plan, then that displaying data, even privately, needs at least the Grow plan. The second reply is taken as binding. Decision (2026-12-11): the US markets are routed to EODHD by default; Twelve Data stays as an adapter for a paid plan, with no market routed to it.
 

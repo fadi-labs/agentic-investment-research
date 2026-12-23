@@ -23,6 +23,7 @@ from agentic_investment_research.application.positions import (
 )
 from agentic_investment_research.application.price_history import PriceHistoryStatus
 from agentic_investment_research.application.returns import ReturnsStatus
+from agentic_investment_research.application.risk import RiskStatus
 from agentic_investment_research.application.status import StatusReport
 from agentic_investment_research.application.structure import StructureStatus
 from agentic_investment_research.application.valuation import (
@@ -48,6 +49,7 @@ from agentic_investment_research.domain.valuation import Valuation, display_weig
 from agentic_investment_research.interfaces.cli import formatting as fmt
 from agentic_investment_research.interfaces.cli.policy_tables import policy_tables
 from agentic_investment_research.interfaces.cli.render import returns as returns_text
+from agentic_investment_research.interfaces.cli.render import risk as risk_text
 
 # `_` inside a word, as in `holdings_export`, is not emphasis and stays as it is
 _SPECIAL = re.compile(r"[\\`*\[\]<>|~&]|(?<![^\W_])_|_(?![^\W_])")
@@ -276,6 +278,8 @@ def _attention(report: StatusReport) -> list[str]:
 
     if report.returns is not None and report.returns.failed:
         items.append("Returns could not be computed")
+    if report.risk is not None and report.risk.failed:
+        items.append("Risk could not be worked out")
 
     lines = ["## Needs attention", ""]
     lines += [f"- [ ] {item}" for item in items] or ["Nothing needs attention."]
@@ -627,6 +631,58 @@ def _returns(status: ReturnsStatus) -> list[str]:
             right=("TWR", "Difference, points"),
             stacked=("Benchmark", "Difference, points"),
         )
+    return lines
+
+
+def _risk(status: RiskStatus) -> list[str]:
+    """The risk as tables, in the words of the terminal (spec 035)."""
+    lines = ["## Risk", ""]
+    if status.failed:
+        return [*lines, risk_text.FAILED, ""]
+    result = status.result
+    if status.empty or result is None:
+        return [*lines, risk_text.EMPTY, ""]
+    lines += [" ".join(risk_text.basis_lines(status.base)), ""]
+    names = risk_text.names_of(status, result)
+    portfolio = result.portfolio
+    figures = [
+        f"volatility {risk_text.percent(portfolio.volatility)}",
+        f"max drawdown {risk_text.percent(portfolio.max_drawdown)}",
+        *risk_text.beta_words(portfolio),
+        *risk_text.portfolio_marks(portfolio),
+    ]
+    lines += [f"- {escaped(each)}" for each in figures]
+    if portfolio.window is not None:
+        lines.append(f"- {escaped(risk_text.window_words(portfolio.window, names))}")
+    lines += [
+        f"- {escaped(each)}" for each in risk_text.beta_window_lines(portfolio, names)
+    ]
+    left = risk_text.left_out_words(portfolio, names)
+    if left is not None:
+        lines.append(f"- {escaped(left)}")
+    lines.append("")
+    rows = []
+    for position, holding in enumerate(result.holdings, start=1):
+        cells = risk_text.holding_cells(holding)
+        if isinstance(cells, str):
+            cells = [cells, "", "", "", ""]
+        marks = risk_text.holding_marks(holding, portfolio, names)
+        label = f"[{position}] {names[holding.instrument]}"
+        rows.append([label, *cells, "; ".join(marks)])
+    lines += _table(
+        (*risk_text.HOLDING_HEADERS, "Note"),
+        rows,
+        right=("Volatility", "Max drawdown", "Beta", "To rest", "Returns"),
+    )
+    numbers = tuple(f"[{n}]" for n in range(1, len(result.matrix.instruments) + 1))
+    lines += _table(
+        (risk_text.MATRIX_HEADER, *numbers),
+        risk_text.matrix_rows(result),
+        right=numbers,
+    )
+    pairs = risk_text.pair_lines(result, names)
+    if pairs:
+        lines += [*(f"- {escaped(each)}" for each in pairs), ""]
     return lines
 
 
@@ -1001,6 +1057,8 @@ def render(
             lines += _policy(report.policy)
     if report.returns is not None:
         lines += _returns(report.returns)
+    if report.risk is not None:
+        lines += _risk(report.risk)
     if report.reconciliation is not None:
         lines += _reconciliation(report.reconciliation, terminal.reconciliation_fixes)
     if report.market_data is not None:

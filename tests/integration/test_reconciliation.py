@@ -188,7 +188,9 @@ def test_status_on_an_empty_database_says_nothing_to_reconcile_and_succeeds(
         in output
     )
     # Spec 034, US5-AS5: the returns follow the policy
-    assert output.endswith("  nothing to check\nReturns\n  Nothing to measure yet.\n")
+    assert output.endswith(
+        "  nothing to check\nReturns\n  Nothing to measure yet.\nRisk\n  Nothing to measure.\n"
+    )
 
 
 def reloaded(
@@ -268,6 +270,7 @@ def test_status_report_on_the_examplebroker_demo_writes_every_section(
         "## Valuation",
         "## Current investment policy",
         "## Returns",
+        "## Risk",
         "## Reconciliation",
         "## Market data",
         "## Price history and indicators",

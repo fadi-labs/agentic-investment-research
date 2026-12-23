@@ -23,17 +23,19 @@ from agentic_investment_research.application.market_data import (
     value_freshness,
 )
 from agentic_investment_research.application.positions import AccountRebuild
-from agentic_investment_research.application.price_history import (
-    PriceHistoryStore,
-    subject_of_splits,
-)
+from agentic_investment_research.application.price_history import PriceHistoryStore
 from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.application.split_lists import (
+    SplitListRules,
+    share_changes,
+    split_lists,
+)
 from agentic_investment_research.application.valuation import (
     ValuationConfig,
     ValuationReader,
     price_candidates,
 )
-from agentic_investment_research.domain.broker_export import Amount, TransactionType
+from agentic_investment_research.domain.broker_export import Amount
 from agentic_investment_research.domain.conversion import (
     PriceCandidate,
     RateBook,
@@ -42,11 +44,9 @@ from agentic_investment_research.domain.conversion import (
 from agentic_investment_research.domain.figures import Missing, apply_rate
 from agentic_investment_research.domain.instruments import Identity
 from agentic_investment_research.domain.market_data import (
-    FetchState,
     Freshness,
     PricePoint,
 )
-from agentic_investment_research.domain.price_routing import current_source
 from agentic_investment_research.domain.returns import (
     Blocked,
     Flow,
@@ -63,7 +63,7 @@ from agentic_investment_research.domain.returns import (
     splits_pending,
     timelines,
 )
-from agentic_investment_research.domain.technicals import SplitEvent, split_adjust
+from agentic_investment_research.domain.technicals import split_adjust
 
 
 class ReturnsReader(ValuationReader, Protocol):
@@ -235,82 +235,6 @@ class _Sources:
         return apply_rate(amount.value, quote.stored, quote.direct)
 
 
-def _split_lists(
-    numbers: Mapping[Identity, int],
-    points: Mapping[int, tuple[PricePoint, ...]],
-    history: PriceHistoryStore,
-    market: MarketDataStore,
-    config: ReturnsConfig,
-) -> tuple[dict[int, tuple[SplitEvent, ...]], dict[int, date | None], frozenset[int]]:
-    """Per instrument the listed splits of its stored lists, one per ex-date; the
-    instruments whose source, the one that serves them as the price history judges it,
-    has a stored list, also one with no split, with the date it was retrieved when that
-    source cannot signal a split and None when it can; and those where that source was
-    asked for the list again and did not answer."""
-    states = history.history_states()
-    events: dict[int, dict[date, SplitEvent]] = {}
-    stored: dict[tuple[int, str], date] = {}
-    for (number, source), state in sorted(states.items()):
-        if state.split_list_id is None:
-            continue
-        found = history.split_list(state.split_list_id)
-        if found is None:
-            continue
-        # Also an unchanged answer is a new retrieval, which the state records
-        checked = state.splits_checked_at or found.retrieved_at
-        stored[(number, source)] = checked.astimezone(config.valuation.zone).date()
-        for event in found.events:
-            events.setdefault(number, {}).setdefault(event.ex_date, event)
-    listed: dict[int, date | None] = {}
-    awaited: set[int] = set()
-    attempts = market.attempts()
-    routing = config.valuation.routing
-    for identity, number in numbers.items():
-        newest: dict[str, date] = {}
-        for point in points.get(number, ()):
-            newest[point.source] = max(
-                point.as_of, newest.get(point.source, point.as_of)
-            )
-        source = current_source(
-            routing.get(identity.mic or "", routing["fallback"]), newest
-        )
-        # Prices from the holdings export only say nothing of splits
-        if newest and (number, source) in stored:
-            aged = source in config.unsignalled
-            listed[number] = stored[(number, source)] if aged else None
-        attempt = attempts.get((subject_of_splits(number), source))
-        if attempt is not None and attempt.state in (
-            FetchState.FAILED,
-            FetchState.NOT_FETCHED,
-        ):
-            awaited.add(number)
-    return (
-        {number: tuple(found.values()) for number, found in events.items()},
-        listed,
-        frozenset(awaited),
-    )
-
-
-def _share_changes(rebuilds: Sequence[AccountRebuild]) -> dict[Identity, set[date]]:
-    """The dates of the `split` rows and corporate events of each instrument."""
-    found: dict[Identity, set[date]] = {}
-    for each in rebuilds:
-        moved = {move.source for move in each.rebuilt.moves}
-        for entry in each.entries:
-            row = entry.row
-            if entry.instrument is None or row.dedup_key in each.rebuilt.cash_only:
-                continue
-            event = row.type in (
-                TransactionType.TRANSFER_IN,
-                TransactionType.TRANSFER_OUT,
-            )
-            if row.type is TransactionType.SPLIT or (
-                event and row.amount.value == 0 and row.dedup_key not in moved
-            ):
-                found.setdefault(entry.instrument, set()).add(row.trade_date)
-    return found
-
-
 def returns_status(
     rebuilds: Sequence[AccountRebuild],
     reader: ReturnsReader,
@@ -364,22 +288,25 @@ def returns_status(
         rebuilds=rebuilds,
         snapshots=snapshots,
     )
-    events, with_list, awaited = _split_lists(
-        wanted, sources.points, history, market, config
+    lists = split_lists(
+        wanted,
+        sources.points,
+        history,
+        market,
+        SplitListRules(
+            zone=valuation.zone,
+            routing=valuation.routing,
+            unsignalled=config.unsignalled,
+        ),
     )
-    changes = _share_changes(rebuilds)
+    events = lists.events
+    awaited = lists.awaited
+    changes = share_changes(rebuilds)
 
     def unusable(number: int | None, priced: date) -> bool:
         """With no list, or one retrieved too long before `priced`, the date of the
-        price used, a split would read as a price move. Each date of a figure is
-        checked, so its newest price decides (REQ-014)."""
-        if number is None or number not in with_list:
-            return True
-        retrieved = with_list[number]
-        return (
-            retrieved is not None
-            and (priced - retrieved).days >= config.split_list_max_age
-        )
+        price used, a split would read as a price move (REQ-014)."""
+        return not lists.usable(number, priced, config.split_list_max_age)
 
     def unit_value(identity: Identity, day: date) -> Decimal | Gap:
         number = ids.get(identity)

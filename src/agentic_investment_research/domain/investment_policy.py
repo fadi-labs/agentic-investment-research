@@ -38,7 +38,7 @@ from agentic_investment_research.domain.valuation import (
     ExposureGroupKey,
     HoldingValue,
     Valuation,
-    concentration_after_purchase,
+    concentration_after_trade,
 )
 
 type ReviewBasisName = str
@@ -926,7 +926,7 @@ def _concentration_after(purchase: _Purchase) -> Concentration | Missing:
         return purchase.value_before
     if purchase.denominator is None:
         return Missing(ValuationReason.NO_PORTFOLIO_VALUE)
-    return concentration_after_purchase(
+    return concentration_after_trade(
         valuation.holdings,
         purchase.candidate,
         purchase.amount.value,

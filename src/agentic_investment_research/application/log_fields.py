@@ -24,6 +24,7 @@ from agentic_investment_research.domain.filings import FilingsReason
 from agentic_investment_research.domain.market_data import Reason
 from agentic_investment_research.domain.research import Reason as ResearchReason
 from agentic_investment_research.domain.returns import ReturnReason
+from agentic_investment_research.domain.risk import RiskReason
 
 Event = Literal[
     "command_started",
@@ -76,6 +77,8 @@ Event = Literal[
     # reason of the returns of a `status` run and one summary, with counts only
     "rate_history_updated",
     "returns_computed",
+    # Spec 035: one summary of the risk of a `status` run and one per reason, counts only
+    "risk_computed",
 ]
 Command = Literal[
     "import",
@@ -131,6 +134,7 @@ _ACCEPTED: dict[LogFieldName, tuple[str, ...]] = {
         *(reason.value for reason in FeedReason),
         *(reason.value for reason in ResearchReason),
         *(reason.value for reason in ReturnReason),
+        *(reason.value for reason in RiskReason),
     ),
 }
 # The counts of one resolution run (`skipped` is 0 or 1), the ISIN gaps of an import,
