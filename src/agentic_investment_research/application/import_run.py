@@ -29,6 +29,7 @@ from agentic_investment_research.application.instruments import (
 )
 from agentic_investment_research.application.log_fields import Event
 from agentic_investment_research.application.market_data import MarketDataSummary
+from agentic_investment_research.application.progress import Progress, Step, no_progress
 from agentic_investment_research.application.settings import LoadedSettings
 from agentic_investment_research.application.settings_models import Settings
 
@@ -46,6 +47,7 @@ def run_import(
     ledger: LedgerStore,
     instruments: InstrumentStore,
     update_market: Callable[[], MarketDataSummary],
+    on_progress: Progress = no_progress,
 ) -> ImportSummary:
     """Import the files in the import folder, resolve instruments and update market data.
 
@@ -71,8 +73,10 @@ def run_import(
             imports_days=settings.retention.imports_days,
             overrides=config.overrides,
             markets=markets,
+            on_progress=on_progress,
         )
         # Also when no file was imported: the settings may have changed
+        on_progress(Step.INSTRUMENTS, 0, 0)
         try:
             resolved = resolve_instruments(
                 instruments, clock, markets=markets, config=config

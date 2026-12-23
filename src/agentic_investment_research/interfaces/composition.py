@@ -42,6 +42,7 @@ from agentic_investment_research.application.model_calls import (
     TokenCheck,
 )
 from agentic_investment_research.application.news_update import NewsUpdate
+from agentic_investment_research.application.progress import Progress, no_progress
 from agentic_investment_research.application.research_context import ResearchLimits
 from agentic_investment_research.application.research_tool_evidence import (
     ResearchToolsPort,
@@ -117,6 +118,7 @@ __all__ = [
     "make_research_agent",
     "make_research_run",
     "make_research_tools",
+    "make_sleeper",
     "make_token_check",
     "prepare_database",
     "prepare_telemetry",
@@ -255,6 +257,15 @@ def make_clock() -> Clock:
     return SystemClock()
 
 
+def make_sleeper() -> Sleeper:
+    """The sleeper that commands wait with."""
+    from agentic_investment_research.infrastructure.market_data.observer import (
+        SystemSleeper,
+    )
+
+    return SystemSleeper()
+
+
 def status_files(loaded: LoadedSettings[Settings]) -> StatusFiles:
     """The files where the investor makes the changes that `status` and `import`
     suggest: the ones the settings are read from for the active profile."""
@@ -283,6 +294,7 @@ def run_import(
     sleeper: Sleeper | None = None,
     on_wait: Callable[[str, int], None] | None = None,
     retry_failed: bool = False,
+    on_progress: Progress = no_progress,
 ) -> ImportSummary:
     """Import the files in the import folder, resolve instruments and update market data.
     Call `prepare_database` first.
@@ -290,7 +302,7 @@ def run_import(
     Stops before touching any file with `HashKeyMissing`, or with `ImportRunning`
     while another import holds the lock. The transport and the sleeper default to the
     providers' real services and a real wait, and tests give replays and fakes.
-    `on_wait` is told of a wait for a per-minute limit. `retry_failed` ignores the waits
+    `on_wait` is told of a wait for a per-minute limit, `on_progress` of each step. `retry_failed` ignores the waits
     of failed price attempts for this run only.
     """
     from agentic_investment_research.infrastructure.database.instruments import (
@@ -317,8 +329,15 @@ def run_import(
         ledger=PostgresLedger(settings.database),
         instruments=PostgresInstrumentStore(settings.database),
         update_market=lambda: _update_market_data(
-            settings, clock, transport, sleeper, on_wait, retry_failed
+            settings,
+            clock,
+            transport,
+            sleeper,
+            on_wait,
+            retry_failed,
+            on_progress,
         ),
+        on_progress=on_progress,
     )
 
 
@@ -329,6 +348,7 @@ def _update_market_data(
     sleeper: Sleeper | None,
     on_wait: Callable[[str, int], None] | None,
     retry_failed: bool,
+    on_progress: Progress,
 ) -> MarketDataSummary:
     from agentic_investment_research.infrastructure.database.market_data import (
         PostgresMarketDataStore,
@@ -370,6 +390,7 @@ def _update_market_data(
         observer=LoggingRequestObserver(),
         on_wait=on_wait,
         retry_failed=retry_failed,
+        on_progress=on_progress,
     )
 
 

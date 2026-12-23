@@ -30,6 +30,7 @@ from agentic_investment_research.application.log_fields import (
     Outcome,
     error_type,
 )
+from agentic_investment_research.application.progress import Step
 from agentic_investment_research.application.settings import (
     SETTINGS_VERSION,
     LoadedSettings,
@@ -46,9 +47,12 @@ from agentic_investment_research.interfaces.cli import formatting as fmt
 from agentic_investment_research.interfaces.cli import status_markdown
 from agentic_investment_research.interfaces.cli.render.import_summary import (
     print_summary,
-    say_wait,
 )
 from agentic_investment_research.interfaces.cli.render.output import say
+from agentic_investment_research.interfaces.cli.render.progress import (
+    ProgressLine,
+    RateLimitWaits,
+)
 from agentic_investment_research.interfaces.cli.render.status import (
     price_hint_text,
     print_status,
@@ -58,6 +62,7 @@ from agentic_investment_research.interfaces.composition import (
     CommandSpan,
     load_settings,
     make_clock,
+    make_sleeper,
     make_token_check,
     prepare_database,
     prepare_telemetry,
@@ -176,25 +181,41 @@ def _import(
     today = local_date(clock, ZoneInfo(loaded.settings.markets.timezone))
     if options.as_of is not None and options.as_of > today:
         options.usage_error("argument --as-of: must not be after today")
+    progress = ProgressLine()
+    confirm = _confirm(options, today)
+
+    def confirm_as_of(name: str, file_date: date) -> AsOfAnswer | None:
+        progress.clear()  # a question may follow
+        return confirm(name, file_date)
+
+    waits = RateLimitWaits(progress, make_sleeper())
+
     try:
+        progress(Step.DATABASE)
         prepare_database(loaded)
-    except DatabaseError as error:
-        print(error, file=sys.stderr)
-        return "failed"
-    try:
         summary = run_import(
             loaded,
-            _confirm(options, today),
+            confirm_as_of,
             clock,
-            on_wait=say_wait,
+            on_wait=waits.announce,
+            sleeper=waits,
             retry_failed=options.retry_failed,
+            on_progress=progress,
         )
+    except DatabaseError as error:
+        progress.clear()
+        print(error, file=sys.stderr)
+        return "failed"
     except ImportRunning:
+        progress.clear()
         print("Another import is running.", file=sys.stderr)
         return "failed"
     except HashKeyMissing as error:
+        progress.clear()
         print(error, file=sys.stderr)
         return "failed"
+    finally:
+        progress.clear()
     if span is not None:
         # Counts only: the rows held for ISIN gaps and the instruments of the run
         gaps = sum(len(outcome.isin_gaps) for outcome in summary.outcomes)
@@ -221,12 +242,18 @@ def _status(
     *,
     to_file: bool = False,
 ) -> Outcome:
+    progress = ProgressLine()
     try:
+        progress(Step.DATABASE)
         prepare_database(loaded)
+        progress(Step.STORED_DATA)
+        report = read_status(loaded, make_clock())
     except DatabaseError as error:
+        progress.clear()
         print(error, file=sys.stderr)
         return "failed"
-    report = read_status(loaded, make_clock())
+    finally:
+        progress.clear()
     if span is not None and report.reconciliation is not None:
         # Counts only (REQ-023)
         span.set_counts(report.reconciliation.counts)

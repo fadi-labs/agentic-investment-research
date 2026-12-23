@@ -36,6 +36,7 @@ from agentic_investment_research.application.market_requests import (
     WaitAllowance,
     send_with_retries,
 )
+from agentic_investment_research.application.progress import Progress, no_progress
 from agentic_investment_research.application.transport import (
     ProviderRequest,
     ProviderTransport,
@@ -93,8 +94,10 @@ class FetchRun:
         observer: RequestObserver | None = None,
         on_wait: Callable[[str, int], None] | None = None,
         retry_failed: bool = False,
+        on_progress: Progress = no_progress,
     ) -> None:
         self.retry_failed = retry_failed
+        self.on_progress = on_progress
         self.store = store
         self.history_store = history_store
         self.budget = budget

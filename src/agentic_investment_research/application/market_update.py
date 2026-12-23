@@ -44,6 +44,7 @@ from agentic_investment_research.application.market_requests import (
     MILLISECONDS,
     RequestObserver,
 )
+from agentic_investment_research.application.progress import Progress, Step, no_progress
 from agentic_investment_research.application.transport import ProviderTransport
 from agentic_investment_research.domain.market_data import Target, fetch_order
 
@@ -95,6 +96,7 @@ def update_market_data(
     observer: RequestObserver | None = None,
     on_wait: Callable[[str, int], None] | None = None,
     retry_failed: bool = False,
+    on_progress: Progress = no_progress,
 ) -> MarketDataSummary:
     """Fetch the FX rates and the end-of-day prices that are due, within the budgets.
 
@@ -123,6 +125,7 @@ def update_market_data(
         observer=observer,
         on_wait=on_wait,
         retry_failed=retry_failed,
+        on_progress=on_progress,
     )
     inputs = store.target_inputs()
     targets = fetch_order(build_targets(inputs, config))
@@ -131,6 +134,7 @@ def update_market_data(
         for each in inputs
         for market in each.benchmark_markets
     }
+    on_progress(Step.FX_RATES, 0, 0)
     fetch_rates(run, fx_provider)
     rate_history: tuple[RateHistory, ...] = ()
     rate_history_failed = False
@@ -170,6 +174,7 @@ def update_market_data(
         # Only the type and place are logged: the prices are stored already
         _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))
         history_failed = True
+    on_progress(Step.INDICATORS, 0, 0)
     try:
         indicators = price_history.compute_and_store_indicators(
             _series_reader(run, targets), run.now, targets, benchmarks

@@ -577,7 +577,9 @@ def test_the_import_command_span_holds_only_known_fields(
         clock: Clock,
         *,
         on_wait: object = None,
+        sleeper: object = None,
         retry_failed: bool = False,
+        on_progress: object = None,
     ) -> ImportSummary:
         return import_exports(
             folder=planted.folder,
