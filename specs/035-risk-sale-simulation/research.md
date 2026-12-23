@@ -18,15 +18,15 @@ No new dependency, setting, table or provider.
 
 - Closes of one source only, the one that serves the instrument now (`current_source`, as returns and price history use). Holdings export prices are not history.
 - Split-adjusted with that source's stored list (`split_adjust`), then converted with the newest rate on or before each date within `policy.max_data_age_trading_days`.
-- The series starts at the first date that has both a close and a rate. After that: a session of the listing's calendar without a close is `history_incomplete`, a date without a fresh rate is `fx_rate_missing`, and both concern only gaps inside the newest `risk_window_days` returns. A market without a configured calendar has no session check.
+- The series starts at the first date that has both a close and a rate. After that: a session of the listing's calendar without a close is `history_incomplete`, a date without a fresh rate is `fx_rate_missing`, and both concern only gaps inside the newest `risk_window_days` returns. The series is then cut to those returns, so that no older, unchecked date reaches a comparison. A market without a configured calendar has no session check.
 - Splits: the rules of returns apply to every date of the window (`splits_pending`, a missing or too old list, a list request that failed). They move from `application/returns.py` to a new public module `application/split_lists.py`, used by both (modules share only public names).
 - Stale: the newest close is older than the freshness limit.
 
 ## R4. Alignment and window
 
-- Aligned dates are the intersection of the dates of the series in one calculation, then returns between neighbours, then the newest `risk_window_days`.
+- Aligned dates are the intersection of the dates of the series in one calculation, then returns between neighbours, then the newest `risk_window_days`. Each series is already cut to its window (R3), so markets with different holidays share fewer returns than the window, however long the stored history.
 - Matrix: each pair has its own intersection. Portfolio: the intersection over covered holdings. Beta: with the benchmark. Fewer than `min_history_days` aligned returns: `insufficient_history` (`benchmark_history` for beta).
-- `limited_by` names the covered holding with the fewest returns when the window is short.
+- `limited_by` names the covered holding with the fewest returns when the window is short because that holding is: with a full window on every series it names none.
 
 ## R5. Coverage
 

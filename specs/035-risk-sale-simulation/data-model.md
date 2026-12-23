@@ -23,9 +23,9 @@ A figure is a `Decimal` or a `RiskGap(reason, on?, pair?)`.
 | `BenchmarkBeta` | exchange, beta, window |
 | `HoldingRisk` | instrument, window, volatility, max_drawdown, beta, to_rest, stale |
 | `PortfolioRisk` | window, volatility, max_drawdown, betas[], weight_left_out, left_out[] (instrument, reason), incomplete, omitted_count, stale |
-| `CorrelationMatrix` | instruments[] (stable order), cells (pair → figure and returns used) |
+| `CorrelationMatrix` | instruments[] (stable order), cells (pair → figure, returns used, first and last date, limited_by?), window asked |
 | `RiskResult` | portfolio, holdings[], matrix |
-| `TradeSide` | volatility, to_portfolio, top_n_weight, effective_holdings, weight_left_out |
+| `TradeSide` | volatility, to_portfolio, top_n_weight, effective_holdings, weight_left_out, incomplete, omitted_count, stale |
 | `TradeEffect` | instrument, window, before, after |
 | `SaleSimulation` | instrument, share, on, before and after `PolicyEvaluation`, before and after concentration |
 

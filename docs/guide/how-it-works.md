@@ -1,6 +1,6 @@
 # How it works
 
-This page describes what you run today: broker imports, instrument resolution, market data and history, positions, cost basis, valuation, and deterministic policy checks with purchase simulation (Phase 2, slices 1 to 9). The research agents are built but no command runs them yet; their design is in [Agents](../architecture/agents.md) and the [roadmap](../roadmap.md).
+This page describes what you run today: broker imports, instrument resolution, market data and history, positions, cost basis, valuation, and deterministic policy checks with purchase simulation (Phase 2, slices 1 to 9), and returns, risk measures and sale simulation (Phase 4, slices 1 and 2). The research agents are built but no command runs them yet; their design is in [Agents](../architecture/agents.md) and the [roadmap](../roadmap.md).
 
 Nothing runs in the background. Data is fetched only when you run `import`, and `status` only reads what is stored.
 
@@ -36,11 +36,15 @@ Everything below is deterministic code. No model is involved, and the same input
 
 - **Returns.** `status` shows, for each period in `analytics.return_periods` ending today, the time-weighted return (TWR) of the portfolio and of each holding, the money-weighted return (XIRR) of the portfolio, and each market's benchmark over the same dates; nothing is stored. A period starts at the end of the day 1, 3 or 12 months back (`ytd`: 31 December; `since_start`: before the first shares). Only securities count. Purchases are money in; sales, dividends net of withheld tax and cash from redemptions are money out; transfers without a matching event count at market value; a fee not tied to a trade lowers the return. XIRR is per year for periods of 365 days or more, else for the period. A dividend or fee paid when there is nothing to earn it on (nothing held at the end of the day before and nothing bought that day) counts on the last day before it that had, for the holding and for the portfolio separately; a period that starts on or after that day and contains the payment reads `unavailable`. A figure that needs a price, rate or split list that is missing or stale reads `unavailable` with the reason, and so does every period that contains, or starts after, a row which may have changed your shares and was not applied. Benchmarks are price returns, without dividends; the split lists of holdings and benchmarks are fetched even with `technicals.use_adjusted_prices` off. Instruments sold inside a period get a list too, and no further prices. A split or other share change in your export that the list does not show also reads `unavailable` until a price of its booked date or later is stored; a split booked before it takes effect, which no list contains, is not caught. Until a list is stored, or when a Massive list is older than `providers.prices.split_list_max_age_days` allows, the figure reads `unavailable`, so a missing or old list is never read as a price move; an answer with no splits counts as a list. The [current limitations](reference.md#current-limitations) name the split cases that are not caught. So a holding stays `unavailable`, and with it the portfolio, when its source has no split list (Twelve Data) or its prices come only from your broker export (such as Xetra).
 
+- **Risk.** `status` shows, for the portfolio and each holding, volatility (annualised over 252 trading days), maximum drawdown, beta against the benchmark of the exchange, each holding's correlation to the rest of the portfolio, and the correlation matrix; nothing is stored. The figures come from daily price returns in the base currency, on split-adjusted closes, over the newest `analytics.risk_window_days` returns (default 252), or all there are when at least `analytics.min_history_days` (default 60). The portfolio figures are today's holdings at today's weights. Holdings are compared only on dates they all have a close. A holding without a usable series is left out, and the weight left out is shown.
+
 Policy checks are computed the same way, from stored data and settings only. `status`
 shows cap results under the configured `limit_scope`, review drops from the configured
 sleeve basis, freshness, incomplete coverage and unavailable inputs. The read-only
-purchase simulation uses the same deterministic rules for before/after results; it does
-not place an order.
+purchase and sale simulations use the same deterministic rules for before/after results,
+and add volatility, top-N weight, effective number of holdings and the traded listing's
+correlation to the portfolio, before and after. They have no command yet and place no
+order.
 
 ## Limits of the data
 

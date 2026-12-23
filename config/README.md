@@ -238,8 +238,8 @@ remain fee-inclusive; `status` reports which basis matched.
 | `cost_basis_method` | Cost-basis method for share calculations. | `average` |
 | `reconcile_tolerance.quantity` | Allowed quantity difference during reconciliation. | `0` |
 | `reconcile_tolerance.value_pct` | Allowed value difference during reconciliation (percentage). | `0.5` |
-| `risk_window_days` | Historical window for risk calculations, in trading days. | `252` |
-| `min_history_days` | Minimum history required for risk measures. | `60` |
+| `risk_window_days` | Newest daily returns that the risk measures use; fewer are used when there are fewer. The exchange-rate history fetched reaches back far enough for them. | `252` |
+| `min_history_days` | Daily returns needed for a risk measure; below it the measure is unavailable. | `60` |
 | `return_periods` | Return periods included in analytics. | `[1m, 3m, ytd, 1y, since_start]` |
 | `concentration.top_n` | Number of largest positions shown in concentration analysis. | `5` |
 

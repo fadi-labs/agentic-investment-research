@@ -71,7 +71,7 @@ Every provider is a setting behind an adapter, and the free plans are enough to 
 | [Massive](https://massive.com/) | US prices: NYSE, Nasdaq, NYSE Arca, NYSE American | 🔑 | 5 calls a minute, 2 years of history |
 | [EODHD](https://eodhd.com/) | Copenhagen prices, and the US if you route it there | 🔑 | 20 calls a day, 1 year of history |
 | [Frankfurter](https://frankfurter.dev/) (ECB) | FX rates: DKK, USD, EUR and more | – | None published |
-| Your broker export | Other markets, such as Xetra: price only, no history, so no returns for them or for the portfolio | – | As fresh as your last export |
+| Your broker export | Other markets, such as Xetra: price only, no history, so no returns or risk figures for them, and no portfolio return | – | As fresh as your last export |
 
 **Evidence**
 
@@ -102,6 +102,7 @@ Every provider is a setting behind an adapter, and the free plans are enough to 
 - **A portfolio you can trust.** Positions are rebuilt from your transactions and checked against your holdings, with splits applied. Cost basis is for your own review, not a tax calculation.
 - **Valuation.** Value, weights, exposure, concentration, currency effect and income, in your base currency.
 - **Returns.** Time-weighted and money-weighted (XIRR) returns over your periods, beside each market's benchmark, or `unavailable` with the reason.
+- **Risk.** Volatility, maximum drawdown, beta and correlations for each holding and the portfolio, from daily returns.
 - **Your rules, checked.** Position caps and review drops from your own policy, shown in `status`.
 - **Market context.** End-of-day prices, daily ECB rates, technical indicators, trend state and support and resistance zones for US and Copenhagen instruments.
 - **A status report.** `status --report` saves everything above as Markdown in `data/reports/`, which git ignores.

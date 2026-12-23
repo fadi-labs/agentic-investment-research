@@ -77,5 +77,5 @@ tests/integration/  test_risk.py, test_policy.py
 
 ## Risks
 
-- A stored history shorter than the window plus another market's holidays gives fewer than 252 aligned returns. The count is always shown.
+- A stored history shorter than the window gives fewer than 252 returns. So does a calculation across exchanges with different holidays, whatever is stored, because each series is cut to its window (research R3). The count is always shown. With `min_history_days` equal to `risk_window_days`, such a calculation is always `insufficient_history`.
 - A single missing session makes a holding unavailable. That matches the recent-high review; if free data proves gappy, it is a later spec change.
