@@ -323,16 +323,29 @@ See [spec 018](../../specs/018-single-broker-account/) for the approved requirem
 **Acceptance criteria**
 
 1. Every zone has exactly one status, decided in code from its breaks and touches: `intact` (no break since its first touch), `broken` (no touch since its last break) or `retested` (at least one touch since its last break). The existing role says which side of the price it is on. The spec settles how the sessions a swing point needs for confirmation are handled.
-2. A broken or retested zone also says whether it was strong before its last break. The spec defines the day it is judged on. Only prices known by that day are used.
-3. `status` and `status --report` show the status, all touches of the zone and, after a break, the number of separate touches since then.
-4. Broken zones stay listed as long as the stored price window holds their touches.
-5. The `strong` rule, bands, touches and roles do not change. Results stored earlier stay unchanged and readable, and no provider request is added.
-6. Reference values are worked out by hand, without look-ahead, and cover each status, a break in both directions and a fall with a recovery.
+2. A broken or retested zone also says when and in which direction it was last broken (`upward` or `downward`), and whether it was strong before that break, with the reasons if not. The spec defines the day it is judged on. Only prices known by that day are used.
+3. `status` keeps one short line per zone, with its status. `status --report` adds the details of each zone that was broken, including its touches before and since the break. The spec says whether each count means all touches or only separate ones.
+4. One sentence, chosen in code from the status, the direction and where the price is now, says what the prices show. It states facts only and predicts nothing.
+5. Broken zones stay listed as long as the stored price window holds their touches.
+6. The `strong` rule, bands, touches and roles do not change. Results stored earlier stay unchanged and readable, and no provider request is added.
+7. Reference values are worked out by hand, without look-ahead, and cover each status, a break in both directions and a fall with a recovery.
+
+**Example** of the details in the report, with made-up values. The spec decides the final words and layout:
+
+```text
+130.00 – 131.00
+- Status:                   broken
+- Last break:               2026-10-14, upward
+- Strong before the break:  no (too few separate touches)
+- Touches before the break: 2
+- Touches since the break:  0
+- Now:                      price is above the zone and has not turned there since the break
+```
 
 **Non-goals:** a relevance score or weights, an `invalidated` status, volume, predictions, new fields for the agents.
 
 ```text
-/speckit-specify Phase 2, slice 13 "Zone status" from docs/phases/phase-02-data-foundation.md. Give each support/resistance zone a deterministic status, separate from its strength: intact, broken or retested, from the breaks and touches of spec 032. Say whether a broken or retested zone was strong before its last break, without look-ahead. Show the status, all touches and the separate touches since the break in status and its report. Keep the strong rule, bands, touches, roles and older results unchanged, with no score and no provider request. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-036, FR-037, FR-081, NFR-033, ADR-0005, ADR-0013.
+/speckit-specify Phase 2, slice 13 "Zone status" from docs/phases/phase-02-data-foundation.md. Give each support/resistance zone a deterministic status, separate from its strength: intact, broken or retested, from the breaks and touches of spec 032. Say when and in which direction a broken or retested zone was last broken and whether it was strong before that, without look-ahead. Keep one short line per zone in status, and show the details of broken zones in its report as in the slice's example, with one factual sentence chosen in code. Keep the strong rule, bands, touches, roles and older results unchanged, with no score and no provider request. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-036, FR-037, FR-081, NFR-033, ADR-0005, ADR-0013.
 ```
 
 ## Coverage
