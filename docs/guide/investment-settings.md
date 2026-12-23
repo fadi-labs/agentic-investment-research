@@ -184,7 +184,7 @@ indicators:
 What each setting does:
 
 - **`history_days`** is the number of trading days fetched for each instrument. An indicator needs at least its own period of sessions, so this must not be shorter than the longest period in use (200 for the 200-day SMA). Start-up fails if it is. Free price plans may return less, and such histories show as `limited` in `status`.
-- **`use_adjusted_prices`** puts the prices on a split-adjusted basis, so a share split does not look like a fall in price. The adjustment is calculated when needed and never stored. Turn it off only if you accept split-distorted indicators.
+- **`use_adjusted_prices`** puts the prices on a split-adjusted basis, so a share split does not look like a fall in price. The adjustment is calculated when needed and never stored. Turn it off only if you accept split-distorted indicators. The split lists of holdings, benchmarks and instruments sold inside a return period are fetched either way, so that the [returns](how-it-works.md) do not read a split as a fall.
 - **`indicators`** lists which indicators are calculated for each held, benchmark and watchlist instrument. Remove a line to stop that indicator; the periods are the only numbers you can change. A value is never estimated: if an indicator cannot be calculated, for example for lack of history or a missing benchmark, it is stored as `unavailable` with its reason.
 - **`relative_strength`** compares the instrument with the benchmark chosen for its market under [Benchmarks and markets](#benchmarks-and-markets). With no benchmark chosen it cannot be calculated.
 

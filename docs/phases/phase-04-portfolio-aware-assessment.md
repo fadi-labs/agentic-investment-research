@@ -30,7 +30,7 @@ The `run` workflow, the paper log and the track record. This also leaves out:
 - The brief names no FR for the schema check or the commands. FR-044 (schema validation), FR-048 (blocked items in the item report) and the `allocate` and `sell-check` part of FR-081 are covered here too.
 - **Triage is built and measured, but not wired to a command.** `allocate` and `sell-check` have no triggers and skip it (architecture/agents.md). `run` is Phase 5.
 - **Agents on request.** ADR-0004 says agents run only for rule-triggered items. `allocate` and `sell-check` run research because the user asked (FR-050, FR-058). See open question 3.
-- **Exchange-rate history is missing.** The FX adapter fetches only the latest rate. Returns and risk in the base currency need daily history, so slice 1 adds it from the same provider.
+- **Exchange-rate history.** Returns and risk in the base currency need daily rates. Slice 1 adds them from the same FX provider; before it, only the latest rate was fetched.
 - **Benchmarks are unset by default** (`markets.benchmark_per_market`). Until the user sets one, beta and every benchmark comparison are "unavailable".
 - **History is short.** Free price history is about 1 to 2 years. A period that starts before the stored history, often `since_start`, is "unavailable".
 - **Budget.** brd/06 leaves about 2 DKK a month for `allocate` and `sell-check`, so reuse of research matters.
@@ -41,7 +41,7 @@ The `run` workflow, the paper log and the track record. This also leaves out:
 
 | # | Name | FRs | Depends on | Status | Spec |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Exchange-rate history and returns | FR-055 | Phase 3 slices 1 to 8 | in progress | [034](../../specs/034-fx-history-returns/) |
+| 1 | Exchange-rate history and returns | FR-055 | Phase 3 slices 1 to 8 | done | [034](../../specs/034-fx-history-returns/) |
 | 2 | Risk measures and sale simulation | FR-056, FR-023 (sales) | 1 | planned | |
 | 3 | Assessor tools in percent | FR-057, FR-028 | 2 | planned | |
 | 4 | Shared update step | FR-085, FR-009 (update step) | Phase 3 slices 3, 4, 11 | planned | |
@@ -295,4 +295,12 @@ There are 9 slices rather than 8 so that each stays near 25 tasks: returns, risk
 
 ## Completion record
 
-The phase is not started.
+The phase is not done yet.
+
+### Slice 1: exchange-rate history and returns (2026-12-23)
+
+- `status` shows time-weighted and money-weighted returns per period beside each market's benchmark, or `unavailable` with the reason. Exchange-rate history is fetched by `import`.
+- Changed during review: split lists are fetched for holdings, benchmarks and sold instruments, and Massive lists are refetched by age (`providers.prices.split_list_max_age_days`).
+- A holding with no split list (Twelve Data, or priced only from the holdings export) makes the portfolio return unavailable.
+- Split cases that are not caught are listed under the current limitations in [reference.md](../guide/reference.md#current-limitations).
+- Not shown by these runs: the Docker tests run in CI only.

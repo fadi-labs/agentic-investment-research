@@ -27,7 +27,7 @@ A year is due when it has no complete row and either no row or a `last_as_of` ol
 
 ## Reasons
 
-`period_before_start`, `price_missing`, `fx_rate_missing`, `splits_pending`, `ledger_incomplete`, `no_solution`, `no_portfolio_value`, `no_benchmark`, `benchmark_history`. One per figure, with the date, currency pair or holding it concerns. When several apply, the first in this order: `period_before_start`, `ledger_incomplete`, `splits_pending`, `price_missing`, `fx_rate_missing`; then the earliest date.
+`period_before_start`, `price_missing`, `fx_rate_missing`, `splits_pending`, `ledger_incomplete`, `income_not_held`, `no_solution`, `no_portfolio_value`, `no_benchmark`, `benchmark_history`. One per figure, with the date, currency pair or holding it concerns. When several apply, the first in this order: `period_before_start`, `ledger_incomplete`, `income_not_held`, `splits_pending`, `price_missing`, `fx_rate_missing`; then the earliest date.
 
 ## Which instruments and dates
 

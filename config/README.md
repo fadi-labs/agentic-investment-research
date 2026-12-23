@@ -81,6 +81,7 @@ under `cost_allocations:`. Profile and local lists replace the shipped one.
 | --- | --- | --- |
 | `prices.routing` | The price providers of each market (and `fallback` for other markets), as a list asked in turn: the next one only when the one before cannot serve the instrument. Names: `twelvedata`, `eodhd`, `massive` and `holdings_export` (the stored price from your export, only as the last entry). A list has at least one entry and no name twice; `fallback` is required. A single name such as `XNYS: eodhd` is refused. | `{XCSE: [eodhd], XNYS: [massive], XNAS: [massive], ARCX: [massive], XASE: [massive], fallback: [holdings_export]}` |
 | `prices.max_wait_seconds` | The most a run waits in total, in seconds, for per-second and per-minute limits. What is not fetched in that time is reported as not fetched (rate limit). Per-day limits are never waited for. `0` never waits. | `300` |
+| `prices.split_list_max_age_days` | How old, in days, a split list of a source that cannot signal a split (Massive) may be, counted from the newest price of the instrument. It is fetched again at this age, and a return needs a list retrieved less than this many days before the date of the newest price it uses. At the default this costs up to one more request a day per instrument. At least 1. | `1` |
 | `fx` | FX-rate provider. | `frankfurter` |
 | `fx_calendar` | Calendar that decides when a new FX rate is due: `ECB` or a market calendar name. | `ECB` |
 | `filings.us` | US filings provider. | `sec_edgar` |
@@ -126,7 +127,7 @@ remain fee-inclusive; `status` reports which basis matched.
 | Setting | Description | Default |
 | --- | --- | --- |
 | `history_days` | Historical trading days loaded for technical analysis. | `260` |
-| `use_adjusted_prices` | Use adjusted prices in calculations. | `true` |
+| `use_adjusted_prices` | Use adjusted prices in calculations. Split lists of holdings, benchmarks and instruments sold inside a return period are fetched either way, for the returns. | `true` |
 | `indicators.sma` | Simple moving-average periods, in trading days. | `[20, 50, 200]` |
 | `indicators.ema` | Exponential moving-average periods, in trading days. | `[12, 26]` |
 | `indicators.macd` | MACD fast, slow, and signal periods. | `{fast: 12, slow: 26, signal: 9}` |
@@ -300,7 +301,7 @@ remain fee-inclusive; `status` reports which basis matched.
 | Setting | Description | Default |
 | --- | --- | --- |
 | `level` | Minimum log severity. | `INFO` |
-| `allowed_fields` | The only fields in logs and traces. The instrument fields are counts from resolution (`skipped` is 0 or 1); `isin_gaps` is the count of rows an import held back for an ISIN gap. | `timestamp`, `level`, `logger`, `event`, `run_id`, `correlation_id`, `command`, `profile`, `settings_hash`, `settings_version`, `duration_ms`, `outcome`, `instruments`, `instruments_new`, `instruments_completed`, `instruments_unresolved`, `links_changed`, `skipped`, `isin_gaps`, `error_type`, `error_location` |
+| `allowed_fields` | The only fields in logs and traces. The instrument fields are counts from resolution (`skipped` is 0 or 1); `isin_gaps` is the count of rows an import held back for an ISIN gap. | The list in `config/logging.yaml` |
 | `tracing.exporter` | Where traces go: `none`, `console` or `otlp`. | `none` |
 | `tracing.otlp_endpoint` | Address of the OTLP receiver. No user name, password, query or fragment. | `http://localhost:4318/v1/traces` |
 | `tracing.otlp_timeout_seconds` | Seconds that sending a trace may take. | `5` |
