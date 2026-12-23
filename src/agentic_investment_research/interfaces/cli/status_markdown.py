@@ -869,9 +869,10 @@ def _structure(found: StructureStatus) -> list[str]:
 
 
 def _zone(zone: PriceZone) -> str:
-    """`130.00 – 131.00 (3 touches, strong)`."""
-    strength = "" if zone.strength is None else f", {zone.strength}"
-    return f"{fmt.zone_band(zone)} ({len(zone.touches)} touches{strength})"
+    """`130.00 – 131.00 (3 touches, strong)`, or with the reasons and the last break
+    (spec 032). The words are those of the terminal."""
+    verdict = "".join(f", {part}" for part in fmt.zone_verdict(zone))
+    return f"{fmt.zone_band(zone)} ({len(zone.touches)} touches{verdict})"
 
 
 def _imports(report: StatusReport) -> list[str]:

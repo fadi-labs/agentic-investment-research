@@ -6,7 +6,7 @@ typed domain values.
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict
+from dataclasses import asdict, fields
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -27,6 +27,11 @@ from agentic_investment_research.domain.structure import (
     structure_parameters_key,
 )
 from agentic_investment_research.domain.technicals import canonical_number
+from agentic_investment_research.domain.zone_strength import (
+    CountedTouch,
+    StrengthReason,
+    ZoneAssessment,
+)
 from agentic_investment_research.infrastructure.database.market_data import (
     Connected,
     as_utc,
@@ -56,6 +61,45 @@ def _swing_of(found: Mapping[str, Any]) -> SwingPoint:
     )
 
 
+def _assessment_json(found: ZoneAssessment | None) -> dict[str, Any] | None:
+    if found is None:
+        return None
+    return {
+        "last_break": None
+        if found.last_break is None
+        else found.last_break.isoformat(),
+        "counted": [
+            {
+                "session": each.session.isoformat(),
+                "rejection": canonical_number(each.rejection),
+            }
+            for each in found.counted
+        ],
+        "typical_rejection": canonical_number(found.typical_rejection),
+        "reasons": [each.value for each in found.reasons],
+    }
+
+
+def _assessment_of(found: Mapping[str, Any] | None) -> ZoneAssessment | None:
+    """The assessment of a zone, or `None` for a zone stored under the rule of spec 021,
+    which has none (spec 032, research R3)."""
+    if found is None:
+        return None
+    last_break, typical = found["last_break"], found["typical_rejection"]
+    return ZoneAssessment(
+        last_break=None if last_break is None else date.fromisoformat(last_break),
+        counted=tuple(
+            CountedTouch(
+                date.fromisoformat(each["session"]),
+                None if each["rejection"] is None else Decimal(each["rejection"]),
+            )
+            for each in found["counted"]
+        ),
+        typical_rejection=None if typical is None else Decimal(typical),
+        reasons=tuple(StrengthReason(each) for each in found["reasons"]),
+    )
+
+
 def _zone_json(zone: PriceZone) -> dict[str, Any]:
     return {
         "bottom": canonical_number(zone.bottom),
@@ -65,6 +109,7 @@ def _zone_json(zone: PriceZone) -> dict[str, Any]:
         "strength": zone.strength,
         "confirmed": zone.confirmed.isoformat(),
         "touches": [_swing_json(each) for each in zone.touches],
+        "assessment": _assessment_json(zone.assessment),
     }
 
 
@@ -76,6 +121,7 @@ def _zone_of(found: Mapping[str, Any]) -> PriceZone:
         role=found["role"],
         confirmed=date.fromisoformat(found["confirmed"]),
         strength=found["strength"],
+        assessment=_assessment_of(found.get("assessment")),
     )
 
 
@@ -134,6 +180,9 @@ def _parameters_of(found: Mapping[str, Any]) -> StructureParameters:
         name: Decimal(value) if isinstance(value, str) else value
         for name, value in found.items()
     }
+    # A row of the rule of spec 021 lacks the values of spec 032 (research R3)
+    for field in fields(StructureParameters):
+        values.setdefault(field.name, None)
     return StructureParameters(**values)
 
 

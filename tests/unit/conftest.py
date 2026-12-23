@@ -12,6 +12,17 @@ VALID_ACCOUNT = {
 }
 VALID_ACCOUNT_INLINE = "[{id: main, broker: nordnet, type: regular, label: Synthetic}]"
 
+# `technicals.structure.zones.strong` as shipped (spec 032, REQ-002)
+STRONG_ZONE: dict[str, Any] = {
+    "min_touches": 3,
+    "max_age_sessions": 120,
+    "min_gap_sessions": 10,
+    "break_margin_pct": Decimal("1.0"),
+    "rejection_sessions": 10,
+    "rejection_min_atr": Decimal("2.0"),
+    "atr_sessions": 14,
+}
+
 
 def write_one_account_override(root: Path) -> None:
     """Give a copied configuration one synthetic Nordnet account."""
@@ -365,7 +376,7 @@ def documented() -> dict[str, dict[str, Any]]:
                 "zones": {
                     "width_pct": Decimal("1.5"),
                     "min_touches": 2,
-                    "strong": {"min_touches": 3, "max_age_sessions": 120},
+                    "strong": dict(STRONG_ZONE),
                 },
             },
         },

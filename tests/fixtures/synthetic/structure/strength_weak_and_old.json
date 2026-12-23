@@ -1,0 +1,201 @@
+{
+  "made_by": "By hand from the definitions of spec 032. Every price is made up; the high, low and close of a session are its one price. Swing points use 1 bar on each side. Only the zones are listed: the swings and the market state are not what this case shows.",
+  "steps": [
+    "Settings: touches needed 3, newest touch at most 3 sessions old, gap 3 sessions, margin 1%, rejection over 1 session, minimum rejection 1.0, ATR over 1 session. The true range of a session is its distance from the close before (high = low = close).",
+    "Closes by index: 112 110 100 101 102 100.5 101.3 102.3 100.8 101.5 103 104 105 106. Swing lows 100 (2), 100.5 (5), 100.8 (8): one zone 100 to 100.8. Swing highs 102 (4) and 102.3 (7): one zone 102 to 102.3. The close 106 is above both: support.",
+    "Low zone: no close is under 99: no break. The lows are 3 apart: 3 counted. Rejections: at 2, true range of index 1 = 2, close of 3 is 101, 1 / 2 = 0.5. At 5, true range of index 4 = |102 - 101| = 1, close of 6 is 101.3, 0.8 / 1 = 0.8. At 8, true range of index 7 = |102.3 - 101.3| = 1, close of 9 is 101.5, 0.7 / 1 = 0.7. All known; the median 0.7 is under 1.0: weak_rejection. The newest touch (8) is 13 - 8 = 5 sessions old, over 3: too_old. Order: too_old, weak_rejection.",
+    "High zone: the side starts below. The close 104 at index 11 is over 102.3 * 1.01 = 103.323 (103 at index 10 is not): a break up. No touch is after it: too_few_touches only, whatever its age.",
+    "The low zone is confirmed by its 2nd confirmed touch (index 6), the high zone by index 8."
+  ],
+  "parameters": {
+    "min_sessions": 5,
+    "left_bars": 1,
+    "right_bars": 1,
+    "equal_tolerance_pct": "1.0",
+    "swing_comparisons": 1,
+    "range_min_touches": 2,
+    "range_min_width_pct": "3.0",
+    "zone_width_pct": "1.5",
+    "zone_min_touches": 2,
+    "strong_min_touches": 3,
+    "strong_max_age_sessions": 3,
+    "strong_min_gap_sessions": 3,
+    "strong_break_margin_pct": "1.0",
+    "strong_rejection_sessions": 1,
+    "strong_rejection_min_atr": "1.0",
+    "strong_atr_sessions": 1
+  },
+  "bars": [
+    [
+      "2026-01-05",
+      "112",
+      "112",
+      "112"
+    ],
+    [
+      "2026-01-06",
+      "110",
+      "110",
+      "110"
+    ],
+    [
+      "2026-01-07",
+      "100",
+      "100",
+      "100"
+    ],
+    [
+      "2026-01-08",
+      "101",
+      "101",
+      "101"
+    ],
+    [
+      "2026-01-09",
+      "102",
+      "102",
+      "102"
+    ],
+    [
+      "2026-01-12",
+      "100.5",
+      "100.5",
+      "100.5"
+    ],
+    [
+      "2026-01-13",
+      "101.3",
+      "101.3",
+      "101.3"
+    ],
+    [
+      "2026-01-14",
+      "102.3",
+      "102.3",
+      "102.3"
+    ],
+    [
+      "2026-01-15",
+      "100.8",
+      "100.8",
+      "100.8"
+    ],
+    [
+      "2026-01-16",
+      "101.5",
+      "101.5",
+      "101.5"
+    ],
+    [
+      "2026-01-19",
+      "103",
+      "103",
+      "103"
+    ],
+    [
+      "2026-01-20",
+      "104",
+      "104",
+      "104"
+    ],
+    [
+      "2026-01-21",
+      "105",
+      "105",
+      "105"
+    ],
+    [
+      "2026-01-22",
+      "106",
+      "106",
+      "106"
+    ]
+  ],
+  "expected": {
+    "zones": [
+      {
+        "bottom": "100",
+        "top": "100.8",
+        "role": "support",
+        "strength": null,
+        "confirmed": "2026-01-13",
+        "touches": [
+          {
+            "kind": "low",
+            "session": "2026-01-07",
+            "price": "100",
+            "confirmed": "2026-01-08",
+            "label": null
+          },
+          {
+            "kind": "low",
+            "session": "2026-01-12",
+            "price": "100.5",
+            "confirmed": "2026-01-13",
+            "label": "equal_low"
+          },
+          {
+            "kind": "low",
+            "session": "2026-01-15",
+            "price": "100.8",
+            "confirmed": "2026-01-16",
+            "label": "equal_low"
+          }
+        ],
+        "assessment": {
+          "last_break": null,
+          "counted": [
+            {
+              "session": "2026-01-07",
+              "rejection": "0.5"
+            },
+            {
+              "session": "2026-01-12",
+              "rejection": "0.8"
+            },
+            {
+              "session": "2026-01-15",
+              "rejection": "0.7"
+            }
+          ],
+          "typical_rejection": "0.7",
+          "reasons": [
+            "too_old",
+            "weak_rejection"
+          ]
+        }
+      },
+      {
+        "bottom": "102",
+        "top": "102.3",
+        "role": "support",
+        "strength": null,
+        "confirmed": "2026-01-15",
+        "touches": [
+          {
+            "kind": "high",
+            "session": "2026-01-09",
+            "price": "102",
+            "confirmed": "2026-01-12",
+            "label": null
+          },
+          {
+            "kind": "high",
+            "session": "2026-01-14",
+            "price": "102.3",
+            "confirmed": "2026-01-15",
+            "label": "equal_high"
+          }
+        ],
+        "assessment": {
+          "last_break": "2026-01-20",
+          "counted": [],
+          "typical_rejection": null,
+          "reasons": [
+            "too_few_touches"
+          ]
+        }
+      }
+    ]
+  }
+}

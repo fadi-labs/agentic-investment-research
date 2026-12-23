@@ -22,6 +22,7 @@ from agentic_investment_research.domain.structure import (
     compute_structure,
 )
 from agentic_investment_research.domain.technicals import Bar
+from agentic_investment_research.domain.zone_strength import ZoneAssessment
 
 FOLDER = Path(__file__).parents[1] / "fixtures/synthetic/structure"
 FILES = sorted(FOLDER.glob("*.json"))
@@ -57,8 +58,39 @@ def expected_swing(found: dict[str, Any]) -> dict[str, Any]:
     return {**found, "price": Decimal(found["price"])}
 
 
+def assessment_of(found: ZoneAssessment | None) -> dict[str, Any] | None:
+    if found is None:
+        return None
+    return {
+        "last_break": None
+        if found.last_break is None
+        else found.last_break.isoformat(),
+        "counted": [
+            {"session": each.session.isoformat(), "rejection": each.rejection}
+            for each in found.counted
+        ],
+        "typical_rejection": found.typical_rejection,
+        "reasons": [reason.value for reason in found.reasons],
+    }
+
+
+def expected_assessment(found: dict[str, Any]) -> dict[str, Any]:
+    def number(value: str | None) -> Decimal | None:
+        return None if value is None else Decimal(value)
+
+    return {
+        **found,
+        "counted": [
+            {**each, "rejection": number(each["rejection"])}
+            for each in found["counted"]
+        ],
+        "typical_rejection": number(found["typical_rejection"]),
+    }
+
+
 def zone_of(zone: PriceZone) -> dict[str, Any]:
     return {
+        "assessment": assessment_of(zone.assessment),
         "bottom": zone.bottom,
         "top": zone.top,
         "role": zone.role,
@@ -110,6 +142,7 @@ def expected_of(kind: str, found: Any) -> Any:
             "bottom": Decimal(zone["bottom"]),
             "top": Decimal(zone["top"]),
             "touches": [expected_swing(each) for each in zone["touches"]],
+            "assessment": expected_assessment(zone["assessment"]),
         }
         for zone in found
     ]
@@ -128,6 +161,10 @@ def test_the_structure_matches_the_hand_worked_values(path: Path) -> None:
 
     assert [result.kind for result in results] == ["swings", "market_state", "zones"]
     for result in results:
+        if result.kind not in case["expected"]:
+            # A case of spec 032 lists only the zones, the kind it works out by hand
+            assert case["expected"].keys() == {"zones"}
+            continue
         assert shown(result) == expected_of(
             result.kind, case["expected"][result.kind]
         ), result.kind
@@ -140,6 +177,18 @@ REQUIRED = {
     "trading range": ["range"],
     "support and resistance zones": ["support", "resistance"],
     "strength rule": ["strong_zone"],
+    "every strength condition met": ["strength_all_met", "strength_even_count"],
+    "too few counted touches": ["strength_gap_below_limit"],
+    "a touch too old": ["strength_weak_and_old"],
+    "a rejection not yet known": ["strength_rejection_unknown"],
+    "a rejection too weak": ["strength_weak_and_old"],
+    "a gap at and below the limit": ["strength_all_met", "strength_gap_below_limit"],
+    "an even count of rejections": ["strength_even_count"],
+    "a break in both directions": [
+        "strength_fall_and_recovery",
+        "strength_role_reversal",
+    ],
+    "a role reversal": ["strength_role_reversal"],
     "ties": ["ties"],
     "confirmation delay": ["confirmation_pending", "confirmation_done"],
     "insufficient history": ["insufficient_history"],
@@ -178,3 +227,14 @@ def test_a_missing_case_or_missing_steps_are_found(tmp_path: Path) -> None:
     (tmp_path / "range.json").write_text(json.dumps(range_case), "utf-8")
 
     assert missing_cases(tmp_path) == ["trading range", "ties"]
+
+
+def test_a_missing_strength_case_is_found(tmp_path: Path) -> None:
+    for path in FILES:
+        (tmp_path / path.name).write_text(path.read_text(encoding="utf-8"), "utf-8")
+    (tmp_path / "strength_even_count.json").unlink()
+
+    assert missing_cases(tmp_path) == [
+        "every strength condition met",
+        "an even count of rejections",
+    ]

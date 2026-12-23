@@ -5,9 +5,10 @@
       "110 - 109.5 = 0.5, at most 1% of 110: equal_high. 0.5 is at most 1% of 100: equal_low.",
       "Range: the 2 highs spread 0.5 of 109.5 and the 2 lows 0.5 of 100; top 110, bottom 100; 10 is at least 3% of 100; the close 106 is inside.",
       "Zones at 1.5%: from 100 (limit 101.5) 100.5 joins and 109.5 does not; from 109.5 (limit 111.1425) 110 joins.",
-      "Each zone is confirmed by its 2nd confirmed touch: index 10 for the low one, index 8 for the high one. Close 106: support below it, resistance above."
+      "Each zone is confirmed by its 2nd confirmed touch: index 10 for the low one, index 8 for the high one. Close 106: support below it, resistance above.",
+      "Strength (spec 032), gap 3, margin 1%, rejection over 2 sessions, ATR over 1 session. Low zone: the side starts above, no close is under 99, no break. Lows at indexes 4 and 8 are 4 apart: both count, but 2 of 3, so too_few_touches. Rejection at 4: true range of index 3 = 5, highest close of indexes 5 and 6 is 109.5, 9.5 / 5 = 1.9. At 8: true range of index 7 = 4.5, highest close of 9 and 10 is 106, 5.5 / 4.5 = 1.2222. High zone: the side starts below, no close is over 111.1, no break. Highs at 2 and 6 count (4 apart): too_few_touches. Rejection at 2: true range of index 1 = 3, lowest close of 3 and 4 is 100, 10 / 3 = 3.3333. At 6: true range of index 5 = 5, lowest close of 7 and 8 is 100.5, 9 / 5 = 1.8."
   ],
-  "parameters": {"min_sessions": 5, "left_bars": 2, "right_bars": 2, "equal_tolerance_pct": "1.0", "swing_comparisons": 1, "range_min_touches": 2, "range_min_width_pct": "3.0", "zone_width_pct": "1.5", "zone_min_touches": 2, "strong_min_touches": 3, "strong_max_age_sessions": 120},
+  "parameters": {"min_sessions": 5, "left_bars": 2, "right_bars": 2, "equal_tolerance_pct": "1.0", "swing_comparisons": 1, "range_min_touches": 2, "range_min_width_pct": "3.0", "zone_width_pct": "1.5", "zone_min_touches": 2, "strong_min_touches": 3, "strong_max_age_sessions": 120, "strong_min_gap_sessions": 3, "strong_break_margin_pct": "1.0", "strong_rejection_sessions": 2, "strong_rejection_min_atr": "1.0", "strong_atr_sessions": 1},
   "bars": [
     ["2026-01-05", "105", "105", "105"],
     ["2026-01-06", "108", "108", "108"],
@@ -71,6 +72,23 @@
         "role": "support",
         "strength": null,
         "confirmed": "2026-01-19",
+        "assessment": {
+          "last_break": null,
+          "counted": [
+            {
+              "session": "2026-01-09",
+              "rejection": "1.9"
+            },
+            {
+              "session": "2026-01-15",
+              "rejection": "1.222222222222222222222222222222222"
+            }
+          ],
+          "typical_rejection": null,
+          "reasons": [
+            "too_few_touches"
+          ]
+        },
         "touches": [
           {
             "kind": "low",
@@ -94,6 +112,23 @@
         "role": "resistance",
         "strength": null,
         "confirmed": "2026-01-15",
+        "assessment": {
+          "last_break": null,
+          "counted": [
+            {
+              "session": "2026-01-07",
+              "rejection": "3.333333333333333333333333333333333"
+            },
+            {
+              "session": "2026-01-13",
+              "rejection": "1.8"
+            }
+          ],
+          "typical_rejection": null,
+          "reasons": [
+            "too_few_touches"
+          ]
+        },
         "touches": [
           {
             "kind": "high",

@@ -49,6 +49,7 @@ from agentic_investment_research.domain.structure import (
 )
 from agentic_investment_research.domain.technicals import HistoryState
 from agentic_investment_research.domain.valuation import round_money, round_percent
+from agentic_investment_research.domain.zone_strength import StrengthReason
 
 
 def shown(name: str) -> str:
@@ -436,11 +437,19 @@ def structure_confirmed(row: StructureStatusRow) -> date | None:
 
 ZONES_EXPLAINED = (  # not a setting: the words that explain the zones
     "Zones are price bands where the price turned around before: support is below the "
-    "latest close, resistance above it, the nearest first. Touches count the turns; a "
-    "strong zone was touched often and recently. This describes past prices and predicts "
-    "nothing."
+    "latest close, resistance above it, the nearest first. Touches count the turns. A "
+    "strong zone was touched several separate times since the price last closed through "
+    "it, at least once recently, and the price moved clearly away. This describes past "
+    "prices and predicts nothing."
 )
 ZONE_ROLES: tuple[ZoneRole, ...] = ("support", "at_price", "resistance")
+# Not a setting: the words of the reasons a zone is not strong (spec 032, contracts/cli)
+REASON_WORDS: dict[StrengthReason, str] = {
+    StrengthReason.TOO_FEW_TOUCHES: "too few separate touches",
+    StrengthReason.TOO_OLD: "too old",
+    StrengthReason.REJECTION_UNKNOWN: "reaction not yet known",
+    StrengthReason.WEAK_REJECTION: "weak reaction",
+}
 
 
 def structure_rows(rows: Sequence[StructureStatusRow]) -> list[StructureStatusRow]:
@@ -486,6 +495,30 @@ def zones_missing(row: StructureStatusRow) -> str | None:
     return None if result.content else "no zones"
 
 
+def zone_verdict(zone: PriceZone) -> list[str]:
+    """What is said of the strength of a zone, each part for its own place: `strong` or
+    `not strong: ` and the reasons in the order of the rule, then `broken <date>` for the
+    last break. A zone with no assessment, stored under the rule of spec 021, shows only
+    what it has."""
+    found = zone.assessment
+    if found is None:
+        return [] if zone.strength is None else [zone.strength]
+    broken = found.last_break is not None
+    words = [
+        REASON_WORDS[reason]
+        + (
+            " since the break"
+            if broken and reason is StrengthReason.TOO_FEW_TOUCHES
+            else ""
+        )
+        for reason in found.reasons
+    ]
+    parts = ["not strong: " + ", ".join(words)] if words else ["strong"]
+    if found.last_break is not None:
+        parts.append(f"broken {found.last_break.isoformat()}")
+    return parts
+
+
 def structure_zones(row: StructureStatusRow) -> list[str]:
     """A line per zone, or why there are none."""
     lines = []
@@ -495,8 +528,6 @@ def structure_zones(row: StructureStatusRow) -> list[str]:
                 f"{role.replace('_', ' ').ljust(len('resistance'))}  "
                 f"{zone_band(zone)}  {len(zone.touches)} touches"
             )
-            if zone.strength is not None:
-                line += f"  {zone.strength}"
-            lines.append(line)
+            lines.append("  ".join([line, *zone_verdict(zone)]))
     missing = zones_missing(row)
     return lines if missing is None else [missing]

@@ -40,6 +40,8 @@ Filings, announcements, news and agents. This also leaves out:
 | 9 | Policy checks and purchase simulation | FR-022, FR-023 (purchases) | 5, 7 | done | [019](../../specs/019-policy-purchase-simulation/) |
 | 10 | Concentration and caps across listings | FR-021, FR-054, FR-022, FR-023 (same ISIN on several listings) | 7, 9 | done | [020](../../specs/020-concentration-across-listings/) |
 | 11 | Market structure and technical levels | FR-036, FR-037 | 5 | done | [021](../../specs/021-market-structure-levels/) |
+| 12 | Zone strength: independent touches, breaks and rejection | FR-036, FR-037 | 11 | done | [032](../../specs/032-zone-strength/) |
+| 13 (optional) | Zone status: intact, broken and retested | FR-036, FR-037, FR-081 (structure part of `status`) | 12 | planned | |
 
 Slices 4 and 5 can run beside slice 6, because they share only slice 3. `status` starts in slice 2, and later data and analytics slices add their own sections. Everything `status` prints is local terminal output: the logging rules from Phase 1 still keep holdings, quantities, values and account numbers out of logs and traces.
 
@@ -302,6 +304,50 @@ See [spec 018](../../specs/018-single-broker-account/) for the approved requirem
 /speckit-specify Phase 2, slice 11 "Market structure and technical levels" from docs/phases/phase-02-data-foundation.md. Compute deterministic swing highs and lows, market-state and range labels, and support/resistance zones from stored split-adjusted end-of-day prices, with every definition, threshold and tolerance in technicals.structure. Store typed results with as-of dates, parameters, source series and confirmation or touch metadata, return unavailable when the history is insufficient, and test against independent reference fixtures without look-ahead. Use only the already stored bars and split events, adding no provider request, including when settings change. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-036, FR-037, NFR-033, ADR-0005.
 ```
 
+## Slice 12: Zone strength
+
+**Delivers:** a stricter `strong` label for support/resistance zones, added after the phase was completed. It counts only touches that are apart in time and come after the last break, and asks for a real move away from the zone. `status` says why a zone is not strong.
+
+**Refs:** FR-036, FR-037, NFR-033, ADR-0005, spec 021 REQ-008 (replaced)
+
+**Acceptance criteria:** the success criteria of [spec 032](../../specs/032-zone-strength/spec.md).
+
+**Non-goals:** volume at a touch, a score or weights, changes to how zones are found, new fields for the agents.
+
+## Slice 13 (optional): Zone status
+
+**Delivers:** a status for each support/resistance zone, separate from its strength, so that a zone with a strong history that has just been broken is not shown like one that was never strong. Nothing else depends on it, and it starts only when the maintainer asks.
+
+**Refs:** FR-036, FR-037, FR-081, NFR-033, ADR-0005, ADR-0013, spec 032
+
+**Acceptance criteria**
+
+1. Every zone has exactly one status, decided in code from its breaks and touches: `intact` (no break since its first touch), `broken` (no touch since its last break) or `retested` (at least one touch since its last break). The existing role says which side of the price it is on. The spec settles how the sessions a swing point needs for confirmation are handled.
+2. A broken or retested zone also says when and in which direction it was last broken (`upward` or `downward`), and whether it was strong before that break, with the reasons if not. The spec defines the day it is judged on. Only prices known by that day are used.
+3. `status` keeps one short line per zone, with its status. `status --report` adds the details of each zone that was broken, including its touches before and since the break. The spec says whether each count means all touches or only separate ones.
+4. One sentence, chosen in code from the status, the direction and where the price is now, says what the prices show. It states facts only and predicts nothing.
+5. Broken zones stay listed as long as the stored price window holds their touches.
+6. The `strong` rule, bands, touches and roles do not change. Results stored earlier stay unchanged and readable, and no provider request is added.
+7. Reference values are worked out by hand, without look-ahead, and cover each status, a break in both directions and a fall with a recovery.
+
+**Example** of the details in the report, with made-up values. The spec decides the final words and layout:
+
+```text
+130.00 – 131.00
+- Status:                   broken
+- Last break:               2026-10-14, upward
+- Strong before the break:  no (too few separate touches)
+- Touches before the break: 2
+- Touches since the break:  0
+- Now:                      price is above the zone and has not turned there since the break
+```
+
+**Non-goals:** a relevance score or weights, an `invalidated` status, volume, predictions, new fields for the agents.
+
+```text
+/speckit-specify Phase 2, slice 13 "Zone status" from docs/phases/phase-02-data-foundation.md. Give each support/resistance zone a deterministic status, separate from its strength: intact, broken or retested, from the breaks and touches of spec 032. Say when and in which direction a broken or retested zone was last broken and whether it was strong before that, without look-ahead. Keep one short line per zone in status, and show the details of broken zones in its report as in the slice's example, with one factual sentence chosen in code. Keep the strong rule, bands, touches, roles and older results unchanged, with no score and no provider request. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-036, FR-037, FR-081, NFR-033, ADR-0005, ADR-0013.
+```
+
 ## Coverage
 
 | FR | Slice |
@@ -327,8 +373,8 @@ See [spec 018](../../specs/018-single-broker-account/) for the approved requirem
 | FR-024 | 5 |
 | FR-025 | 5 |
 | FR-026 | 5 |
-| FR-036 | 11 |
-| FR-037 | 11 |
+| FR-036 | 11, 12 (zone strength), 13 (zone status, optional) |
+| FR-037 | 11, 12 (zone strength), 13 (zone status, optional) |
 | FR-052 | 6 |
 | FR-053 | 6 |
 | FR-054 | 7, 10 (one ISIN on several listings) |
@@ -408,4 +454,4 @@ Phase 0 open items 2 (narrow-ETF cap), 4 (EU Data Zone pricing) and 5 (demo watc
 
 ## Completion record
 
-Done 2026-12-18, marked complete by the maintainer. All 11 slices are merged (specs 008 to 021, without 014 and 017).
+Done 2026-12-18, marked complete by the maintainer. All 11 slices are merged (specs 008 to 021, without 014 and 017). Slice 12 (spec 032) was added on 2026-12-22 as a follow-up, and was built and passed its review the same day. Slice 13 is optional and not started; it does not reopen the phase.

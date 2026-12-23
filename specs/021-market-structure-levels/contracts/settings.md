@@ -16,6 +16,8 @@ structure:
 
 The meaning of each key is in spec REQ-002. `SETTINGS_VERSION` goes from 12 to 13.
 
+> Spec 032 (zone strength) adds five keys to `zones.strong` and replaces the strength rule of REQ-008: see `specs/032-zone-strength/contracts/settings.md`. The two keys above keep their names; `min_touches` now counts separate touches and `max_age_sessions` the newest touch since the last break.
+
 ## Start-up checks (REQ-003)
 
 - Counts are at least 1; `range.min_touches`, `zones.min_touches` and `zones.strong.min_touches` at least 2.

@@ -163,7 +163,7 @@ def test_an_empty_database_says_nothing_to_value_and_succeeds(
     assert code == 0
     assert "  nothing to reconcile\n" + EMPTY in output
     policy = output.partition("Current investment policy\n")[2]
-    assert policy.startswith("  Valued 2026-10-05; settings version 20; hash ")
+    assert policy.startswith("  Valued 2026-10-05; settings version 21; hash ")
     assert policy.endswith("  nothing to check\n")
 
 

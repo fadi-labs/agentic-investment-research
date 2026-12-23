@@ -23,6 +23,12 @@ from agentic_investment_research.domain.structure import (
     structure_series_key,
 )
 from agentic_investment_research.domain.technicals import Bar, SplitEvent
+from agentic_investment_research.domain.zone_strength import (
+    CountedTouch,
+    StrengthReason,
+    StrengthRule,
+    ZoneAssessment,
+)
 
 DEFAULTS = StructureParameters(
     min_sessions=60,
@@ -36,6 +42,11 @@ DEFAULTS = StructureParameters(
     zone_min_touches=2,
     strong_min_touches=3,
     strong_max_age_sessions=120,
+    strong_min_gap_sessions=10,
+    strong_break_margin_pct=Decimal("1.0"),
+    strong_rejection_sessions=10,
+    strong_rejection_min_atr=Decimal("2.0"),
+    strong_atr_sessions=14,
 )
 
 
@@ -377,6 +388,14 @@ def test_all_touches_at_one_price_give_an_equal_band() -> None:
 
 
 THREE_LOWS = "120 110 100 110 120 110 100.5 112 124 112 101 110 118".split()
+# Short windows for the strength rule (spec 032): lows 4 apart are separate, the move
+# away is over 2 sessions, and the ATR is the true range of the session before
+SHORT_STRENGTH = {
+    "strong_min_gap_sessions": 3,
+    "strong_rejection_sessions": 2,
+    "strong_atr_sessions": 1,
+    "strong_rejection_min_atr": Decimal("1.0"),
+}
 
 
 @pytest.mark.parametrize(("age", "strength"), [(120, "strong"), (121, None)])
@@ -386,15 +405,34 @@ def test_a_strong_zone_has_a_recent_touch(age: int, strength: str | None) -> Non
     bars = series(*THREE_LOWS, *rising)
     assert len(bars) - 1 - 10 == age
 
-    (zone,) = zones_of(bars)
+    (zone,) = zones_of(bars, **SHORT_STRENGTH)
 
     assert (len(zone.touches), zone.strength) == (3, strength)
 
 
+def test_the_shipped_gap_makes_touches_four_sessions_apart_not_strong() -> None:
+    # The lows are 4 sessions apart: with a gap of 10 only the first counts
+    (zone,) = zones_of(series(*THREE_LOWS))
+
+    assert (len(zone.touches), zone.strength) == (3, None)
+    assert zone.assessment is not None
+    assert len(zone.assessment.counted) == 1
+
+
 def test_two_touches_are_not_strong() -> None:
-    (zone,) = zones_of(series(*THREE_LOWS[:9]))
+    (zone,) = zones_of(series(*THREE_LOWS[:9]), **SHORT_STRENGTH)
 
     assert (len(zone.touches), zone.strength) == (2, None)
+
+
+def test_a_zone_keeps_its_touches_in_the_stored_order() -> None:
+    # Spec 021 orders touches by session, a high before a low: the strength rule orders
+    # its own copy and leaves the zone as it was
+    (zone,) = zones_of(series(*THREE_LOWS), **SHORT_STRENGTH)
+
+    order = [(each.session, each.kind) for each in zone.touches]
+
+    assert order == sorted(order)
 
 
 @pytest.mark.parametrize(("minimum", "confirmed"), [(2, 8), (3, 12)])
@@ -534,3 +572,107 @@ def test_the_parameters_key_ignores_how_a_number_is_written() -> None:
     assert structure_parameters_key(same) == structure_parameters_key(DEFAULTS)
     assert structure_parameters_key(other) != structure_parameters_key(DEFAULTS)
     assert all(name in structure_parameters_key(DEFAULTS) for name in vars(DEFAULTS))
+
+
+# The parameters of spec 032 (REQ-002, research R3)
+
+NEW_NAMES = (
+    "strong_min_gap_sessions",
+    "strong_break_margin_pct",
+    "strong_rejection_sessions",
+    "strong_rejection_min_atr",
+    "strong_atr_sessions",
+)
+WITHOUT_NEW = StructureParameters(**{**vars(DEFAULTS), **dict.fromkeys(NEW_NAMES)})
+# The key as it was stored before spec 032, written out by hand
+KEY_BEFORE_SPEC_032 = (
+    '{"equal_tolerance_pct":"1","left_bars":5,"min_sessions":60,'
+    '"range_min_touches":2,"range_min_width_pct":"3","right_bars":5,'
+    '"strong_max_age_sessions":120,"strong_min_touches":3,"swing_comparisons":1,'
+    '"zone_min_touches":2,"zone_width_pct":"1.5"}'
+)
+
+
+def test_the_key_without_the_new_values_is_the_one_stored_before() -> None:
+    assert structure_parameters_key(WITHOUT_NEW) == KEY_BEFORE_SPEC_032
+
+
+def test_the_key_with_the_new_values_lists_each_of_them() -> None:
+    found = structure_parameters_key(DEFAULTS)
+
+    assert found != KEY_BEFORE_SPEC_032
+    assert all(f'"{name}"' in found for name in NEW_NAMES)
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("strong_min_gap_sessions", 11),
+        ("strong_break_margin_pct", Decimal("1.1")),
+        ("strong_rejection_sessions", 11),
+        ("strong_rejection_min_atr", Decimal("2.1")),
+        ("strong_atr_sessions", 15),
+    ],
+)
+def test_each_new_value_changes_the_key(name: str, value: object) -> None:
+    other = StructureParameters(**{**vars(DEFAULTS), name: value})
+
+    assert structure_parameters_key(other) != structure_parameters_key(DEFAULTS)
+
+
+def test_the_new_values_have_no_default() -> None:
+    with pytest.raises(TypeError):
+        StructureParameters(
+            **{k: v for k, v in vars(DEFAULTS).items() if k not in NEW_NAMES}
+        )
+
+
+def test_the_strength_rule_follows_the_parameters() -> None:
+    assert DEFAULTS.strength_rule() == StrengthRule(
+        min_touches=3,
+        max_age_sessions=120,
+        min_gap_sessions=10,
+        break_margin_pct=Decimal("1.0"),
+        rejection_sessions=10,
+        rejection_min_atr=Decimal("2.0"),
+        atr_sessions=14,
+    )
+
+
+@pytest.mark.parametrize("name", NEW_NAMES)
+def test_the_strength_rule_fails_when_a_value_is_none(name: str) -> None:
+    with pytest.raises(ValueError):
+        StructureParameters(**{**vars(DEFAULTS), name: None}).strength_rule()
+
+
+def zone_with(
+    reasons: tuple[StrengthReason, ...], strength: Any, **more: Any
+) -> PriceZone:
+    assessment = ZoneAssessment(None, (CountedTouch(day(2)),), None, reasons)
+    return PriceZone(
+        Decimal(110),
+        Decimal(110),
+        (POINT,),
+        "support",
+        day(4),
+        strength,
+        assessment,
+    )
+
+
+def test_a_zone_is_strong_exactly_when_its_assessment_has_no_reason() -> None:
+    assert zone_with((), "strong").strength == "strong"
+    assert zone_with((StrengthReason.TOO_OLD,), None).strength is None
+    for build in (
+        lambda: zone_with((), None),
+        lambda: zone_with((StrengthReason.TOO_OLD,), "strong"),
+    ):
+        with pytest.raises(ValueError):
+            build()
+
+
+def test_a_zone_without_an_assessment_keeps_its_strength_as_given() -> None:
+    zone = PriceZone(Decimal(110), Decimal(110), (POINT,), "support", day(4), "strong")
+
+    assert zone.assessment is None
+    assert zone.strength == "strong"

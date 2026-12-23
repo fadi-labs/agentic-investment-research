@@ -3,9 +3,10 @@
   "steps": [
       "A high at 110 (index 2) and a later low at 110.5 (index 8), with a low 100 (index 4) and a high 130 (index 6).",
       "110.5 is at most 110 * 1.015 = 111.65: both are touches of one zone, confirmed at index 10. The close 125 is above it: support.",
-      "Higher high and higher low, and the close 125 above the last low: uptrend, confirmed at index 10."
+      "Higher high and higher low, and the close 125 above the last low: uptrend, confirmed at index 10.",
+      "Strength (spec 032), gap 3, margin 1%, rejection over 2 sessions, ATR over 1 session. The first touch is the high at index 2, so the side starts below. The close 120 at index 5 is over 110.5 * 1.01 = 111.605: a break up, the last one (110.5 is not under 108.9 at index 8). Only the low at index 8 is after it: 1 counted touch, so too_few_touches. Its rejection: true range of index 7 = |120 - 130| = 10, highest close of indexes 9 and 10 is 125, (125 - 110.5) / 10 = 1.45; one known rejection of 3 needed, so no typical value."
   ],
-  "parameters": {"min_sessions": 5, "left_bars": 2, "right_bars": 2, "equal_tolerance_pct": "1.0", "swing_comparisons": 1, "range_min_touches": 2, "range_min_width_pct": "3.0", "zone_width_pct": "1.5", "zone_min_touches": 2, "strong_min_touches": 3, "strong_max_age_sessions": 120},
+  "parameters": {"min_sessions": 5, "left_bars": 2, "right_bars": 2, "equal_tolerance_pct": "1.0", "swing_comparisons": 1, "range_min_touches": 2, "range_min_width_pct": "3.0", "zone_width_pct": "1.5", "zone_min_touches": 2, "strong_min_touches": 3, "strong_max_age_sessions": 120, "strong_min_gap_sessions": 3, "strong_break_margin_pct": "1.0", "strong_rejection_sessions": 2, "strong_rejection_min_atr": "1.0", "strong_atr_sessions": 1},
   "bars": [
     ["2026-01-05", "100", "100", "100"],
     ["2026-01-06", "105", "105", "105"],
@@ -69,6 +70,19 @@
         "role": "support",
         "strength": null,
         "confirmed": "2026-01-19",
+        "assessment": {
+          "last_break": "2026-01-12",
+          "counted": [
+            {
+              "session": "2026-01-15",
+              "rejection": "1.45"
+            }
+          ],
+          "typical_rejection": null,
+          "reasons": [
+            "too_few_touches"
+          ]
+        },
         "touches": [
           {
             "kind": "high",
