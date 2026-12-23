@@ -18,6 +18,7 @@ from agentic_investment_research.application.market_status import (
 from agentic_investment_research.application.positions import ReconciliationStatus
 from agentic_investment_research.application.price_history import PriceHistoryStatus
 from agentic_investment_research.application.returns import ReturnsStatus
+from agentic_investment_research.application.risk import RiskStatus
 from agentic_investment_research.application.settings import LoadedMapping
 from agentic_investment_research.application.settings_models import AccountSettings
 from agentic_investment_research.application.structure import StructureStatus
@@ -93,6 +94,8 @@ class StatusReport:
     structure: StructureStatus | None = None
     # Spec 034: the returns of the configured periods, shown after the valuation
     returns: ReturnsStatus | None = None
+    # Spec 035: the risk of the portfolio and of each holding, shown after the returns
+    risk: RiskStatus | None = None
 
     @property
     def policy(self) -> PolicyStatus | None:

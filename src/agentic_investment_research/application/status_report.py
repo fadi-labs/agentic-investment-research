@@ -29,8 +29,7 @@ from agentic_investment_research.application.market_data import (
 from agentic_investment_research.application.market_status import market_data_status
 from agentic_investment_research.application.policy import (
     PolicyHistoryReader,
-    investment_policy,
-    recent_high_inputs,
+    policy_inputs,
 )
 from agentic_investment_research.application.positions import (
     AccountRebuild,
@@ -50,6 +49,11 @@ from agentic_investment_research.application.returns import (
     ReturnsReader,
     ReturnsStatus,
     returns_status,
+)
+from agentic_investment_research.application.risk import (
+    RiskConfig,
+    RiskStatus,
+    risk_status,
 )
 from agentic_investment_research.application.settings import (
     LoadedSettings,
@@ -72,15 +76,7 @@ from agentic_investment_research.application.valuation import (
     ValuationStatus,
     valuation_status,
 )
-from agentic_investment_research.domain.instruments import (
-    Identity,
-    assign_sleeve_fields,
-)
-from agentic_investment_research.domain.investment_policy import (
-    PolicyEvaluationInput,
-    RecentHighInput,
-    evaluate_policy,
-)
+from agentic_investment_research.domain.investment_policy import evaluate_policy
 from agentic_investment_research.domain.reconciliation import Reconciliation
 from agentic_investment_research.domain.valuation import Valuation
 
@@ -89,6 +85,7 @@ _UNEXPECTED_ERROR: Event = "unexpected_error"
 _POSITIONS_RECONCILED: Event = "positions_reconciled"
 _PORTFOLIO_VALUED: Event = "portfolio_valued"
 _RETURNS_COMPUTED: Event = "returns_computed"
+_RISK_COMPUTED: Event = "risk_computed"
 
 
 class StatusLedger(Protocol):
@@ -181,6 +178,17 @@ def read_status(
         reconciliation=reconciliation,
         valuation=valuation,
         returns=returns,
+        risk=risk_section(
+            loaded,
+            rebuilt[0] if rebuilt else None,
+            valuation,
+            sources.valuation,
+            sources.history,
+            sources.market,
+            sources.calendars,
+            clock,
+            sources.price_providers,
+        ),
         market_data=market_data_status(
             store=sources.market,
             calendars=sources.calendars,
@@ -258,59 +266,15 @@ def _policy_status(
 ) -> PolicyStatus:
     """The current policy, evaluated on the valuation and the positions under it."""
     settings = loaded.settings
-    known = reader.instruments()
-    policy = investment_policy(
-        settings, effective_hash=settings_hash(settings, loaded.broker_mappings)
-    )
-    references = {
-        holding.instrument: holding.reference for holding in valuation.holdings
-    }
-    sleeves = {
-        identity: assign_sleeve_fields(
-            identity, info.reference, settings.portfolio.sleeve_rules
-        ).sleeve
-        for identity, info in known.items()
-        if identity in references
-    }
-    open_lots = {
-        identity: tuple(
-            lot
-            for account in rebuilds
-            for lot in account.rebuilt.lots
-            if lot.instrument == identity and lot.remaining_quantity > 0
-        )
-        for identity in references
-    }
-    recent: Mapping[Identity, RecentHighInput] = {}
-    if policy_history_reader is not None:
-        try:
-            recent = recent_high_inputs(
-                valuation,
-                open_lots,
-                sleeves,
-                {identity: info.id for identity, info in known.items()},
-                policy,
-                policy_history_reader,
-                calendars,
-                ValuationConfig.from_settings(settings),
-            )
-        except Exception as error:
-            _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))
     evaluation = evaluate_policy(
-        PolicyEvaluationInput(
-            on=valuation.on,
-            base_currency=valuation.base,
-            policy=policy,
+        policy_inputs(
+            settings,
+            effective_hash=settings_hash(settings, loaded.broker_mappings),
             valuation=valuation,
-            positions=tuple(
-                state
-                for account in rebuilds
-                for state in account.rebuilt.positions_on(valuation.on)
-            ),
-            reference_fields=references,
-            sleeves=sleeves,
-            recent_high_inputs=recent,
-            open_lots=open_lots,
+            instruments=reader.instruments(),
+            rebuilds=rebuilds,
+            calendars=calendars,
+            policy_history_reader=policy_history_reader,
         )
     )
     return PolicyStatus(
@@ -360,6 +324,50 @@ def returns_section(
         for reason, count in sorted(reasons.items()):
             _logger.info(
                 _RETURNS_COMPUTED,
+                extra={"reason": reason.value, "unavailable": count},
+            )
+    return found
+
+
+def risk_section(
+    loaded: LoadedSettings[Settings],
+    rebuilds: Sequence[AccountRebuild] | None,
+    valuation: ValuationStatus,
+    reader: ReturnsReader,
+    history: PriceHistoryStore,
+    market: MarketDataStore,
+    calendars: MarketCalendars,
+    clock: Clock,
+    price_providers: Mapping[str, ProviderDescriptor],
+) -> RiskStatus:
+    """The risk section of `status`, which shares the rebuilds and the valuation. A
+    failure, of this section, of the rebuild (`rebuilds` is None) or of the valuation,
+    gives a section that says so: only its type and place are logged. The log lines
+    hold counts and reasons only (spec 035, REQ-016)."""
+    config = RiskConfig.from_settings(loaded.settings, price_providers)
+    failed = RiskStatus(None, {}, config.valuation.base, empty=False, failed=True)
+    if rebuilds is None or valuation.valuation is None:
+        return failed
+    try:
+        found = risk_status(
+            rebuilds,
+            valuation.valuation,
+            reader,
+            history,
+            market,
+            calendars,
+            config,
+            clock,
+        )
+        counts, reasons = found.counts, found.reasons
+    except Exception as error:
+        _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))
+        return failed
+    if not found.empty:
+        _logger.info(_RISK_COMPUTED, extra=counts)
+        for reason, count in sorted(reasons.items()):
+            _logger.info(
+                _RISK_COMPUTED,
                 extra={"reason": reason.value, "unavailable": count},
             )
     return found

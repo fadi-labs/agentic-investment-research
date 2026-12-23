@@ -35,18 +35,9 @@ _SESSIONS_PER_WEEK = 5  # not a setting: weekdays in a week
 _HOLIDAY_DAYS = 14  # not a setting: the longest run of days without a session
 
 
-def history_start(run: FetchRun, today: date) -> date | None:
-    """The first date whose rate the configured periods need: the margin of
-    `policy.max_data_age_trading_days` before the earliest start of any period, and never
-    before that margin ahead of the first transaction. None with nothing to measure."""
-    first = run.store.first_transaction_date()
-    periods = run.config.return_periods
-    if first is None or not periods:
-        return None
-    if SINCE_START in periods:
-        anchor = first
-    else:
-        anchor = max(min(period_start(p, today, first) for p in periods), first)
+def _margin_before(run: FetchRun, anchor: date) -> date:
+    """The margin of `policy.max_data_age_trading_days` before a date, so that the rate
+    of the first session asked for is fresh."""
     margin = run.config.max_age_days
     calendar = run.config.fx_calendar
     found = (
@@ -57,6 +48,42 @@ def history_start(run: FetchRun, today: date) -> date | None:
     return found or anchor - timedelta(
         days=margin * _DAYS_PER_WEEK // _SESSIONS_PER_WEEK + _HOLIDAY_DAYS
     )
+
+
+def _risk_start(run: FetchRun, today: date) -> date:
+    """The margin before the first session of the window the risk measures read: the
+    longer of `technicals.history_days` and `analytics.risk_window_days` plus one
+    (spec 035, REQ-004, research R9)."""
+    sessions = max(run.config.history_days, run.config.risk_window_days + 1)
+    calendar = run.config.fx_calendar
+    first = (
+        run.calendars.session_back(calendar, today, sessions)
+        if run.calendars.known(calendar)
+        else None
+    )
+    anchor = first or today - timedelta(
+        days=sessions * _DAYS_PER_WEEK // _SESSIONS_PER_WEEK + _HOLIDAY_DAYS
+    )
+    return _margin_before(run, anchor)
+
+
+def history_start(run: FetchRun, today: date) -> date | None:
+    """The first date whose rate the configured periods and the risk window need: the
+    earlier of the margin before the earliest start of any period and the margin before
+    the first session of the risk window, which may lie before the first transaction.
+    None with nothing to measure: no transaction, so nothing is asked."""
+    first = run.store.first_transaction_date()
+    if first is None:
+        return None
+    periods = run.config.return_periods
+    starts = [_risk_start(run, today)]
+    if periods:
+        if SINCE_START in periods:
+            anchor = first
+        else:
+            anchor = max(min(period_start(p, today, first) for p in periods), first)
+        starts.append(_margin_before(run, anchor))
+    return min(starts)
 
 
 def _due_from(

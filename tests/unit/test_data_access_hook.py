@@ -15,11 +15,16 @@ import pytest
 ROOT = Path(__file__).parents[2]
 HOOK = ROOT / ".claude/hooks/block_data_access.py"
 FAKE_PROJECT = "/work/project"
+# A checkout folder has the app's name
+APP = "agentic-investment-research"
+CHECKOUT = f"/c/work/{APP}"
 DATA = "da" + "ta"  # written this way so the folder name is spelled in one place
 
 
-def run_hook(payload: dict[str, object]) -> subprocess.CompletedProcess[str]:
-    env = {**os.environ, "CLAUDE_PROJECT_DIR": FAKE_PROJECT}
+def run_hook(
+    payload: dict[str, object], project: str = FAKE_PROJECT
+) -> subprocess.CompletedProcess[str]:
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": project}
     return subprocess.run(
         [sys.executable, "-I", str(HOOK)],
         input=json.dumps(payload),
@@ -89,3 +94,39 @@ def test_blocks_protected_access(payload: dict[str, object]) -> None:
 def test_allows_ordinary_access(payload: dict[str, object]) -> None:
     result = run_hook(payload)
     assert result.returncode == 0, result.stderr
+
+
+def run_in_checkout(command: str, project: str) -> subprocess.CompletedProcess[str]:
+    payload = {"tool_name": "Bash", "tool_input": {"command": command}}
+    return run_hook(payload, project)
+
+
+# The project root as Claude Code may give it, in either spelling
+SPELLINGS = [CHECKOUT, f"C:\\work\\{APP}"]
+
+
+@pytest.mark.parametrize("project", SPELLINGS)
+@pytest.mark.parametrize(
+    "command", [f"cd {CHECKOUT} && git status", f"git -C {CHECKOUT}/ status"]
+)
+def test_naming_a_checkout_called_like_the_app_is_allowed(
+    command: str, project: str
+) -> None:
+    result = run_in_checkout(command, project)
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("project", SPELLINGS)
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"cd {CHECKOUT} && uv run {APP} status",
+        f"{CHECKOUT}/.venv/Scripts/{APP} health",
+        APP,
+    ],
+)
+def test_running_the_app_in_such_a_checkout_is_blocked(
+    command: str, project: str
+) -> None:
+    result = run_in_checkout(command, project)
+    assert result.returncode == 2, result.stderr

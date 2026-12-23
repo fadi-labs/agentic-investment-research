@@ -8,7 +8,7 @@ digits (`CONTEXT`), so the invariants of US6 hold by construction (research R2).
 Nothing is stored. A valuation is a function of its input, so it can be repeated.
 """
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import ROUND_FLOOR, ROUND_HALF_EVEN, Decimal, localcontext
@@ -877,38 +877,71 @@ def _concentration(
     return _concentration_values(values, total, n, coverage)
 
 
-def concentration_after_purchase(
+def concentration_of(
+    values: Mapping[Identity, Decimal],
+    n: int,
+    coverage: Coverage | None = None,
+) -> Concentration | Missing:
+    """The top-N weight and the effective number of holdings of the values of each
+    listing, with the listings of one ISIN counted as one holding."""
+    shown = Coverage() if coverage is None else coverage
+    groups: dict[ExposureGroupKey, tuple[Identity, Decimal]] = {}
+    for identity in sorted(values, key=identity_key):
+        key = ExposureGroupKey(
+            identity.isin, identity if identity.isin is None else None
+        )
+        known = groups.get(key)
+        groups[key] = (
+            identity if known is None else known[0],
+            EXACT.add(Decimal(0) if known is None else known[1], values[identity]),
+        )
+    total = _sum(value for _, value in groups.values())
+    if not groups or total <= 0:
+        return Missing(ValuationReason.NO_PORTFOLIO_VALUE)
+    return _concentration_values(
+        [(identity, value) for identity, value in groups.values()], total, n, shown
+    )
+
+
+def concentration_after_trade(
     holdings: Sequence[HoldingValue],
-    candidate: Identity,
+    instrument: Identity,
     amount: Decimal,
     total: Decimal,
     n: int,
     coverage: Coverage,
 ) -> Concentration | Missing:
-    """Recalculate concentration after adding a base-currency amount to a listing."""
+    """Recalculate concentration after a trade of a signed base-currency amount in one
+    listing: a purchase adds, a sale takes away. A group that reaches 0 is dropped, and a
+    portfolio value of 0 or less has no concentration (research R7)."""
     if total <= 0:
         return Missing(ValuationReason.NO_PORTFOLIO_VALUE)
     groups = group_exposures(holdings)
     values = _group_values(groups)
-    candidate_key = ExposureGroupKey(
-        candidate.isin, candidate if candidate.isin is None else None
+    key = ExposureGroupKey(
+        instrument.isin, instrument if instrument.isin is None else None
     )
-    candidate_group = next(
-        (group for group in groups if group.key == candidate_key), None
-    )
-    if candidate_group is not None:
-        if isinstance(candidate_group.value_base, Missing):
-            return candidate_group.value_base
-        representative = candidate_group.listings[0].holding.instrument
+    group = next((each for each in groups if each.key == key), None)
+    if group is not None:
+        if isinstance(group.value_base, Missing):
+            return group.value_base
+        representative = group.listings[0].holding.instrument
         index = next(
             index
             for index, (identity, _) in enumerate(values)
             if identity == representative
         )
         identity, value = values[index]
-        values[index] = (identity, EXACT.add(value, amount))
-    else:
-        values.append((candidate, amount))
+        changed = EXACT.add(value, amount)
+        if changed > 0:
+            values[index] = (identity, changed)
+        else:
+            # The whole position left
+            values.pop(index)
+    elif amount > 0:
+        values.append((instrument, amount))
+    if not values:
+        return Missing(ValuationReason.NO_PORTFOLIO_VALUE)
     return _concentration_values(values, total, n, coverage)
 
 

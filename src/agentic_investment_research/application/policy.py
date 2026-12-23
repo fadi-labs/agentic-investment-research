@@ -1,22 +1,26 @@
 """Application adapters and use cases for policy evaluation."""
 
-from collections.abc import Mapping
+import logging
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 from typing import Protocol
 
 from agentic_investment_research.application.clock import Clock
+from agentic_investment_research.application.log_fields import Event
 from agentic_investment_research.application.market_data import (
     HOLDINGS_EXPORT,
     MarketCalendars,
 )
+from agentic_investment_research.application.positions import AccountRebuild
 from agentic_investment_research.application.settings import (
     SETTINGS_VERSION,
     settings_hash,
 )
 from agentic_investment_research.application.settings_models import Settings
 from agentic_investment_research.application.valuation import (
+    InstrumentInfo,
     ValuationConfig,
     ValuationReader,
     price_candidates,
@@ -48,6 +52,9 @@ from agentic_investment_research.domain.investment_policy import (
 from agentic_investment_research.domain.ledger import Lot
 from agentic_investment_research.domain.technicals import SplitEvent
 from agentic_investment_research.domain.valuation import Valuation
+
+_logger = logging.getLogger(__name__)
+_UNEXPECTED_ERROR: Event = "unexpected_error"
 
 
 @dataclass(frozen=True)
@@ -135,6 +142,76 @@ class ValuationCandidateEvidenceReader:
             identity, info.reference, self.settings.portfolio.sleeve_rules
         ).sleeve
         return StoredCandidateEvidence(info.reference, sleeve, price, rate)
+
+
+def policy_inputs(
+    settings: Settings,
+    *,
+    effective_hash: str,
+    valuation: Valuation,
+    instruments: Mapping[Identity, InstrumentInfo],
+    rebuilds: Sequence[AccountRebuild],
+    calendars: MarketCalendars,
+    policy_history_reader: PolicyHistoryReader | None = None,
+) -> PolicyEvaluationInput:
+    """Everything the policy is evaluated on, from stored data only (spec 035, research
+    R8): the valuation, the rebuilt positions, the open lots and the recent-high
+    evidence. `status` and both simulations use this one assembly, so that current and
+    simulated evaluation see the same data.
+
+    A recent-high read that fails is logged by its type and place, and leaves the
+    evidence empty: the review results that need it say so.
+    """
+    policy = investment_policy(settings, effective_hash=effective_hash)
+    references = {
+        holding.instrument: holding.reference for holding in valuation.holdings
+    }
+    sleeves = {
+        identity: assign_sleeve_fields(
+            identity, info.reference, settings.portfolio.sleeve_rules
+        ).sleeve
+        for identity, info in instruments.items()
+        if identity in references
+    }
+    open_lots = {
+        identity: tuple(
+            lot
+            for account in rebuilds
+            for lot in account.rebuilt.lots
+            if lot.instrument == identity and lot.remaining_quantity > 0
+        )
+        for identity in references
+    }
+    recent: Mapping[Identity, RecentHighInput] = {}
+    if policy_history_reader is not None:
+        try:
+            recent = recent_high_inputs(
+                valuation,
+                open_lots,
+                sleeves,
+                {identity: info.id for identity, info in instruments.items()},
+                policy,
+                policy_history_reader,
+                calendars,
+                ValuationConfig.from_settings(settings),
+            )
+        except Exception as error:
+            _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))
+    return PolicyEvaluationInput(
+        on=valuation.on,
+        base_currency=valuation.base,
+        policy=policy,
+        valuation=valuation,
+        positions=tuple(
+            state
+            for account in rebuilds
+            for state in account.rebuilt.positions_on(valuation.on)
+        ),
+        reference_fields=references,
+        sleeves=sleeves,
+        recent_high_inputs=recent,
+        open_lots=open_lots,
+    )
 
 
 def recent_high_inputs(

@@ -1,27 +1,48 @@
 """Current-policy terminal projection and deterministic display."""
 
+import logging
 from contextlib import redirect_stdout
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from io import StringIO
+from typing import Any
 
-from agentic_investment_research.application.valuation import PolicyStatus
+import pytest
+
+from agentic_investment_research.application.policy import policy_inputs
+from agentic_investment_research.application.positions import AccountRebuild
+from agentic_investment_research.application.settings_models import AccountSettings
+from agentic_investment_research.application.valuation import (
+    InstrumentInfo,
+    PolicyStatus,
+)
 from agentic_investment_research.domain.figures import PriceUsed
+from agentic_investment_research.domain.instruments import ReferenceFields
 from agentic_investment_research.domain.investment_policy import (
     PolicyEvaluation,
+    PolicyEvaluationInput,
     evaluate_policy,
 )
 from agentic_investment_research.domain.investment_policy import (
     PolicyStatus as ResultStatus,
 )
 from agentic_investment_research.domain.market_data import Freshness
+from agentic_investment_research.domain.valuation import (
+    AccountPosition,
+    HoldingInput,
+    ValuationInput,
+    value_portfolio,
+)
 from agentic_investment_research.interfaces.cli.policy_tables import (
     PolicyTable,
     policy_tables,
 )
 from agentic_investment_research.interfaces.cli.render.policy import print_policy
 from agentic_investment_research.interfaces.cli.status_markdown import _policy
+from tests.ledger_helpers import A, D, build, entry
+from tests.market_data_fakes import FakeCalendars
+from tests.market_data_harness import settings_with
 from tests.unit.test_investment_policy_reference import ON, reference_input
 
 
@@ -304,3 +325,106 @@ def test_repeated_status_projection_is_byte_identical() -> None:
     second = rendered(status)
 
     assert first.encode() == second.encode()
+
+
+# The one assembly of the policy inputs (spec 035, T002)
+
+
+def _assembled(
+    documented: dict[str, dict[str, Any]],
+    reader: object = None,
+) -> PolicyEvaluationInput:
+    entries = (
+        entry(
+            "buy",
+            "2026-09-28",
+            "b1",
+            instrument=A,
+            quantity="10",
+            price="100 DKK",
+            amount="-1000 DKK",
+        ),
+        entry(
+            "buy",
+            "2026-09-30",
+            "b2",
+            instrument=D,
+            quantity="5",
+            price="200 DKK",
+            amount="-1000 DKK",
+        ),
+    )
+    rebuilt = build(entries, until=ON)
+    account = AccountRebuild(
+        AccountSettings(id="main", broker="nordnet", type="x", label="Main"),
+        entries,
+        rebuilt,
+    )
+    instruments = {
+        A: InstrumentInfo(1, "Synthetic A", "XCSE", ReferenceFields(type="stock")),
+        D: InstrumentInfo(
+            2, "Synthetic D", "XCSE", ReferenceFields(type="etf", etf_kind="broad")
+        ),
+    }
+    states = rebuilt.positions_on(ON)
+    valuation = value_portfolio(
+        ValuationInput(
+            on=ON,
+            base="DKK",
+            top_n=5,
+            settings_hash="synthetic-policy-hash",
+            holdings=tuple(
+                HoldingInput(
+                    state.instrument,
+                    instruments[state.instrument].reference,
+                    (AccountPosition("main", state),),
+                    PriceUsed(Decimal("100"), "DKK", ON, "recorded", Freshness.FRESH),
+                    None,
+                )
+                for state in states
+            ),
+        )
+    )
+    return policy_inputs(
+        settings_with(documented),
+        effective_hash="synthetic-policy-hash",
+        valuation=valuation,
+        instruments=instruments,
+        rebuilds=[account],
+        calendars=FakeCalendars({"XCSE": (16, 0)}),
+        policy_history_reader=reader,  # type: ignore[arg-type]
+    )
+
+
+def test_policy_inputs_assembles_what_the_status_evaluation_reads(
+    documented: dict[str, dict[str, Any]],
+) -> None:
+    inputs = _assembled(documented)
+
+    assert (inputs.on, inputs.base_currency) == (ON, "DKK")
+    assert inputs.policy.settings_hash == "synthetic-policy-hash"
+    assert [state.instrument for state in inputs.positions] == [A, D]
+    assert inputs.reference_fields == {
+        A: ReferenceFields(type="stock"),
+        D: ReferenceFields(type="etf", etf_kind="broad"),
+    }
+    assert inputs.sleeves == {A: "core_stock", D: "core"}
+    assert [lot.trade_date for lot in inputs.open_lots[A]] == [date(2026, 9, 28)]
+    assert [lot.trade_date for lot in inputs.open_lots[D]] == [date(2026, 9, 30)]
+    assert inputs.recent_high_inputs == {}
+    results = evaluate_policy(inputs).results
+    assert {result.instrument for result in results if result.instrument} == {A, D}
+
+
+def test_a_recent_high_read_that_fails_leaves_the_evidence_empty(
+    documented: dict[str, dict[str, Any]], caplog: pytest.LogCaptureFixture
+) -> None:
+    class Failing:
+        def recent_histories(self, requests: tuple[Any, ...]) -> Any:
+            raise RuntimeError("synthetic")
+
+    caplog.set_level(logging.ERROR)
+    inputs = _assembled(documented, Failing())
+
+    assert inputs.recent_high_inputs == {}
+    assert [record.getMessage() for record in caplog.records] == ["unexpected_error"]

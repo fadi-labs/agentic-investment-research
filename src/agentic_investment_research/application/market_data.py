@@ -471,6 +471,9 @@ class MarketDataConfig:
     structure: StructureParameters  # technicals.structure (spec 021)
     overrides: tuple[SymbolOverride, ...] = ()
     return_periods: tuple[str, ...] = ()  # analytics.return_periods (spec 034)
+    # analytics.risk_window_days: how far back the exchange-rate history must reach for
+    # the risk measures (spec 035, REQ-004)
+    risk_window_days: int = 0
     benchmark_markets_unset: tuple[str, ...] = ()
     watchlist_markets: frozenset[str] = frozenset()
 
@@ -526,6 +529,7 @@ class MarketDataConfig:
             structure=settings.technicals.structure.parameters(),
             overrides=tuple(overrides),
             return_periods=tuple(settings.analytics.return_periods),
+            risk_window_days=settings.analytics.risk_window_days,
             benchmark_markets_unset=tuple(
                 market
                 for market, entry in markets.benchmark_per_market.items()

@@ -12,25 +12,16 @@ from agentic_investment_research.application.settings import (
     LoadedSettings,
 )
 from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.application.simulation import SimulatedPurchase
 from agentic_investment_research.domain.broker_export import Amount
 from agentic_investment_research.domain.figures import Missing, ValuationReason
 from agentic_investment_research.domain.instruments import (
     Identity,
     ReferenceFields,
 )
-from agentic_investment_research.domain.investment_policy import (
-    PolicyEvaluationInput,
-    PurchaseSimulation,
-    evaluate_policy,
-)
+from agentic_investment_research.domain.investment_policy import evaluate_policy
 from agentic_investment_research.domain.ledger import CONTEXT, EXACT
 from agentic_investment_research.infrastructure.clock import FrozenClock
-from agentic_investment_research.infrastructure.database.valuation import (
-    PostgresValuationReader,
-)
-from agentic_investment_research.infrastructure.market_data.calendars import (
-    ExchangeCalendars,
-)
 from agentic_investment_research.interfaces import composition
 from tests.brokers import SAMPLES
 from tests.integration.demo_support import (
@@ -54,19 +45,15 @@ def recorded_provider_keys(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _simulate_policy_purchase(
     loaded_settings: LoadedSettings[Settings],
-    inputs: PolicyEvaluationInput,
     candidate: Identity,
     amount: Amount,
     *,
     clock: Clock | None = None,
-) -> PurchaseSimulation:
-    return composition.simulate_policy_purchase(
+) -> SimulatedPurchase:
+    return composition.simulate_purchase_with_effect(
         loaded_settings,
-        inputs,
         candidate,
         amount,
-        valuation_reader=PostgresValuationReader(loaded_settings.settings.database),
-        calendars=ExchangeCalendars(),
         clock=FrozenClock(NOW) if clock is None else clock,
     )
 
@@ -155,34 +142,32 @@ def test_demo_current_policy_and_candidate_simulations_match_spec(
     candidate, _candidate_info = instruments["Synthetic Candidate Stock"]
     new_stock = _simulate_policy_purchase(
         imported_policy_demo,
-        inputs,
         candidate,
         Amount(Decimal(8000), "DKK"),
     )
     candidate_cap = next(
         result
-        for result in new_stock.after.results
+        for result in new_stock.policy.after.results
         if result.instrument == candidate and result.rule.value == "single_stock_cap"
     )
-    assert new_stock.kind == "new_position"
+    assert new_stock.policy.kind == "new_position"
     assert candidate_cap.value == CONTEXT.divide(Decimal(8000), Decimal("111088.4921"))
     assert candidate_cap.status == "warn"
 
     candidate, _candidate_info = instruments["Synthetic Candidate Opportunity"]
     new_opportunity = _simulate_policy_purchase(
         imported_policy_demo,
-        inputs,
         candidate,
         Amount(Decimal(1000), "DKK"),
     )
     own_cap = next(
         result
-        for result in new_opportunity.after.results
+        for result in new_opportunity.policy.after.results
         if result.instrument == candidate and result.rule.value == "single_stock_cap"
     )
     opportunity_cap = next(
         result
-        for result in new_opportunity.after.results
+        for result in new_opportunity.policy.after.results
         if result.rule.value == "opportunity_sleeve_cap"
     )
     assert own_cap.value == CONTEXT.divide(Decimal(1000), Decimal("104088.4921"))
@@ -195,24 +180,19 @@ def test_demo_current_policy_and_candidate_simulations_match_spec(
     shipping = instruments["Synthetic Shipping A/S"][0]
     top_up = _simulate_policy_purchase(
         imported_policy_demo,
-        inputs,
         shipping,
         Amount(Decimal(1000), "DKK"),
     )
     ship_cap = next(
         result
-        for result in top_up.after.results
+        for result in top_up.policy.after.results
         if result.instrument == shipping and result.rule.value == "single_stock_cap"
     )
-    assert top_up.kind == "top_up"
+    assert top_up.policy.kind == "top_up"
     assert ship_cap.value == CONTEXT.divide(Decimal("23400"), Decimal("104088.4921"))
     assert ship_cap.status == "over_limit_existing"
     assert "allowed" in (ship_cap.note or "")
 
-    all_scope_inputs = replace(
-        inputs,
-        policy=replace(inputs.policy, limit_scope="all_positions"),
-    )
     all_scope_settings = imported_policy_demo.settings.model_copy(
         update={
             "policy": imported_policy_demo.settings.policy.model_copy(
@@ -222,14 +202,13 @@ def test_demo_current_policy_and_candidate_simulations_match_spec(
     )
     all_scope_top_up = _simulate_policy_purchase(
         replace(imported_policy_demo, settings=all_scope_settings),
-        all_scope_inputs,
         shipping,
         Amount(Decimal(1000), "DKK"),
     )
     assert (
         next(
             result
-            for result in all_scope_top_up.after.results
+            for result in all_scope_top_up.policy.after.results
             if result.instrument == shipping and result.rule.value == "single_stock_cap"
         ).status
         == "breach"
@@ -374,18 +353,17 @@ def test_demo_stale_status_keeps_calculated_policy_results(
     assert "above limit (info)" in output
 
     before_holdings, before_transactions = ledger(imported_policy_demo, "nordnet")
-    inputs, instruments = _policy_inputs(imported_policy_demo, stale)
+    _inputs, instruments = _policy_inputs(imported_policy_demo, stale)
     shipping = instruments["Synthetic Shipping A/S"][0]
     simulation = _simulate_policy_purchase(
         imported_policy_demo,
-        inputs,
         shipping,
         Amount(Decimal(1000), "DKK"),
         clock=FrozenClock(stale),
     )
     cap = next(
         each
-        for each in simulation.after.results
+        for each in simulation.policy.after.results
         if each.instrument == shipping and each.rule.value == "single_stock_cap"
     )
     assert cap.value == CONTEXT.divide(Decimal(23400), Decimal("104088.4921"))

@@ -98,7 +98,8 @@ def add_prices(settings: LoadedSettings[Settings], before: datetime) -> None:
 
 
 def returns_of(output: str) -> str:
-    return "Returns\n" + output.partition("\nReturns\n")[2]
+    # The risk section follows the returns (spec 035)
+    return "Returns\n" + output.partition("\nReturns\n")[2].partition("\nRisk\n")[0]
 
 
 def test_returns_of_the_demo_portfolio_after_two_imports(
