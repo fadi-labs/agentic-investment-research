@@ -7,6 +7,7 @@ Used by the unit tests with in-memory fakes and by the integration tests with Po
 import copy
 import json
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -59,6 +60,7 @@ from tests.market_data_fakes import (
 NOW = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
 CLOSES = {
     "XCSE": (16, 0),
+    "XPAR": (16, 30),
     "XNYS": (21, 0),
     "XNAS": (21, 0),
     "XETR": (16, 30),
@@ -102,6 +104,8 @@ THEME = TargetInput(
     on_watchlist=False,
     current_as_of=None,
 )
+# The same made-up ETF on Euronext, a market with a calendar and no price route
+UNROUTED = replace(THEME, mic="XPAR")
 MOTORS = TargetInput(
     instrument_id=4,
     isin="US0000000036",
@@ -224,6 +228,12 @@ def answers_for_day(day: str) -> Callable[[ProviderRequest], Response]:
 
 
 good_answers = answers_for_day(DAY)
+
+
+def euronext(documented: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+    """Settings with a calendar for Euronext, so the unrouted instrument has one."""
+    calendars = {**documented["markets"]["exchange_calendars"], "XPAR": "XPAR"}
+    return {"markets__exchange_calendars": calendars}
 
 
 class World:

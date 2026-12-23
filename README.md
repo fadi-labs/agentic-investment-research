@@ -69,9 +69,9 @@ Every provider is a setting behind an adapter, and the free plans are enough to 
 | Provider | Gives you | Key | Free limit |
 | --- | --- | :---: | --- |
 | [Massive](https://massive.com/) | US prices: NYSE, Nasdaq, NYSE Arca, NYSE American | 🔑 | 5 calls a minute, 2 years of history |
-| [EODHD](https://eodhd.com/) | Copenhagen prices, and the US if you route it there | 🔑 | 20 calls a day, 1 year of history |
+| [EODHD](https://eodhd.com/) | Copenhagen, Xetra and Stockholm prices, and the US if you route it there | 🔑 | 20 calls a day, 1 year of history |
 | [Frankfurter](https://frankfurter.dev/) (ECB) | FX rates: DKK, USD, EUR and more | – | None published |
-| Your broker export | Other markets, such as Xetra: price only, no history, so no returns or risk figures for them, and no portfolio return | – | As fresh as your last export |
+| Your broker export | Markets with no price route: price only, no history, so no returns or risk figures for them, and no portfolio return | – | As fresh as your last export |
 
 **Evidence**
 
@@ -151,7 +151,7 @@ Everything that shapes your portfolio is a plain YAML file in `config/local/`, w
 | You set | In | Example |
 | --- | --- | --- |
 | Your account and broker | `portfolio.yaml` | `{id: depot, broker: nordnet}` |
-| Sleeves, such as core and satellite | `portfolio.yaml` | Group holdings by purpose |
+| Sleeves, such as core, core stock and opportunity | `portfolio.yaml` | Group holdings by purpose |
 | Instruments the import could not identify | `instrument_overrides.yaml` | Fix an ISIN or ticker |
 | Benchmarks and markets | `markets.yaml` | Which index each market is compared with |
 | Watchlist | `watchlist.yaml` | Names you follow but don't own |

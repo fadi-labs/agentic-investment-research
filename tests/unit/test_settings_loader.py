@@ -2793,6 +2793,8 @@ def test_the_default_routing_sends_us_markets_to_massive_and_copenhagen_to_eodhd
     prices = load(Settings, root, {}).settings.providers.prices
 
     assert prices.routing["XCSE"] == ["eodhd"]
+    assert prices.routing["XETR"] == ["eodhd"]
+    assert prices.routing["XSTO"] == ["eodhd"]
     assert {prices.routing[m][0] for m in ("XNYS", "XNAS", "ARCX", "XASE")} == {
         "massive"
     }

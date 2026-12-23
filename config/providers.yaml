@@ -12,6 +12,8 @@ prices:
     XCSE: [eodhd]
     XNYS: [massive]
     XNAS: [massive]
+    XETR: [eodhd]
+    XSTO: [eodhd]
     ARCX: [massive]
     XASE: [massive]
     fallback: [holdings_export]

@@ -18,7 +18,14 @@ from agentic_investment_research.application.transport import (
 )
 from agentic_investment_research.domain.structure import StructureReason
 from tests.market_data_fakes import FakeStructureStore, ok
-from tests.market_data_harness import BANK, THEME, World, good_answers, instrument
+from tests.market_data_harness import (
+    BANK,
+    UNROUTED,
+    World,
+    euronext,
+    good_answers,
+    instrument,
+)
 
 Documented = dict[str, dict[str, Any]]
 THURSDAY = date(2026, 12, 10)
@@ -175,7 +182,7 @@ def test_a_split_up_to_the_newest_bar_adjusts_the_prices_before_it(
 def test_a_target_with_no_bars_has_no_history_as_of_the_latest_session(
     documented: Documented,
 ) -> None:
-    w = world(documented, THEME)  # routed to the holdings export: no provider
+    w = world(documented, UNROUTED, **euronext(documented))  # no provider routed
 
     summary = w.run()
 

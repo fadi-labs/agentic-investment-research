@@ -44,7 +44,7 @@ Run each one as `uv run agentic-investment-research <command>`. `run`, `allocate
 
 **Markets and instruments**
 
-- Prices are fetched only for the US exchanges (NYSE, Nasdaq, NYSE Arca, NYSE American) and Copenhagen. Holdings on other markets, such as Xetra, keep the price from your last broker export, and have no price history or indicators.
+- Prices are fetched only for the US exchanges (NYSE, Nasdaq, NYSE Arca, NYSE American), Copenhagen, Xetra and Stockholm. Holdings on other markets, such as Euronext, keep the price from your last broker export, and have no price history or indicators.
 - Only stocks and ETFs are covered (`markets.instrument_types`). The accepted currencies are DKK, USD and EUR by default (`portfolio.currencies`).
 - Prices are end-of-day closes, never intraday. FX rates are the ECB's daily reference rates.
 
@@ -121,7 +121,7 @@ API keys and passwords go only in `.env`. Any mistake stops every command with a
 
 | Source | Used for | API key | Free-plan limit | Status |
 | --- | --- | --- | --- | --- |
-| Your broker's exports | Holdings, transactions, and prices of instruments outside the routed markets (such as Xetra) | — | As fresh as your last export | Works (Nordnet mapping ships) |
+| Your broker's exports | Holdings, transactions, and prices of instruments outside the routed markets (such as Euronext) | — | As fresh as your last export | Works (Nordnet mapping ships) |
 | [Massive](https://massive.com/) | End-of-day prices, about 2 years of history and split lists for the US exchanges, symbol lookup by CUSIP | Yes | 5 requests a minute | Works |
 | [EODHD](https://eodhd.com/) | End-of-day prices and price history for Copenhagen (and the US markets if you route them to it), split lists, symbol search | Yes | 20 requests a day, 1 year of history | Works |
 | [Frankfurter](https://frankfurter.dev/) | Daily ECB FX rates | No | No published quota | Works |

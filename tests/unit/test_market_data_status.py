@@ -32,7 +32,9 @@ from tests.market_data_harness import (
     TECH,
     THEME,
     TWELVEDATA_US,
+    UNROUTED,
     World,
+    euronext,
     instrument,
     overrides,
 )
@@ -228,8 +230,8 @@ def test_a_missing_price_shows_why_it_was_not_fetched(documented: Documented) ->
 def test_a_value_of_another_source_is_shown_with_its_own_source(
     documented: Documented,
 ) -> None:
-    w = World(documented, inputs=[THEME])
-    w.store.prices.append(point(THEME, THURSDAY, source="holdings_export"))
+    w = World(documented, inputs=[UNROUTED], **euronext(documented))
+    w.store.prices.append(point(UNROUTED, THURSDAY, source="holdings_export"))
 
     one = row(status(w), 3)
 

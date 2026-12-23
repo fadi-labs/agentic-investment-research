@@ -52,7 +52,15 @@ def test_the_descriptor_declares_its_coverage_freshness_and_limit() -> None:
     descriptor = prices.descriptor
 
     assert descriptor.name == "eodhd"
-    assert {"XCSE", "XNYS", "XNAS", "ARCX", "XASE", "XETR"} == descriptor.markets
+    assert {
+        "XCSE",
+        "XNYS",
+        "XNAS",
+        "ARCX",
+        "XASE",
+        "XETR",
+        "XSTO",
+    } == descriptor.markets
     assert descriptor.freshness == "end_of_day"
     assert descriptor.rate_limit.per == "day"
     # Its volume is split-adjusted and it has a split list (spec 013, research R2)
@@ -492,6 +500,8 @@ def test_a_refused_key_ends_the_search_without_a_retry() -> None:
         ("US", "XASE", "USD", "SYNT.US"),  # US1-AS7: NYSE American
         ("US", "XASE", "EUR", None),  # in another currency than the instrument's
         ("XETRA", "XETR", "USD", "SYNT.XETRA"),
+        ("STO", "XSTO", "USD", "SYNT.STO"),
+        ("STO", "XCSE", "USD", None),  # an exchange of another market
         ("CO", "XCSE", "EUR", None),  # in another currency than the instrument's
         ("CO", "XETR", "USD", None),  # an exchange of another market
         ("ZZ", "XCSE", "USD", None),  # a code with no market in the map
