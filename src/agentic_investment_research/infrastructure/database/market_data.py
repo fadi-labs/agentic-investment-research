@@ -6,15 +6,17 @@ only gain rows, and a value that is stored already is not stored again.
 
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal, cast
 
-from sqlalchemy import Connection, Row, case, delete, func, select
+from sqlalchemy import Connection, Row, Select, case, delete, func, select
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 
 from agentic_investment_research.application.market_data import (
     HOLDINGS_EXPORT,
     FetchAttempt,
+    HistoryFetch,
     HoldingsPrice,
     StoredSymbol,
     TargetInput,
@@ -37,6 +39,7 @@ from agentic_investment_research.infrastructure.database.connection import conne
 from agentic_investment_research.infrastructure.database.tables import (
     benchmarks,
     fetch_attempts,
+    fx_history_fetches,
     fx_rates,
     instrument_links,
     instruments,
@@ -45,6 +48,7 @@ from agentic_investment_research.infrastructure.database.tables import (
     provider_symbols,
     request_windows,
     snapshot_holdings,
+    transactions,
 )
 
 # Windows older than this are deleted (research R8)
@@ -68,45 +72,37 @@ class PostgresMarketDataStore(Connected):
     def target_inputs(self) -> tuple[TargetInput, ...]:
         with self._connect() as connection:
             held = _held_ids(connection)
-            by_market: dict[int, list[str]] = defaultdict(list)
-            for row in connection.execute(
-                select(benchmarks).order_by(benchmarks.c.market)
-            ):
-                by_market[row.instrument_id].append(row.market)
-            by_source: dict[int, dict[str, date]] = defaultdict(dict)
-            for row in connection.execute(
-                select(
-                    price_points.c.instrument_id,
-                    price_points.c.source,
-                    func.max(price_points.c.as_of).label("latest"),
-                ).group_by(price_points.c.instrument_id, price_points.c.source)
-            ):
-                by_source[row.instrument_id][row.source] = row.latest
-            latest = {
-                instrument_id: max(dates.values())
-                for instrument_id, dates in by_source.items()
-            }
-            found = connection.execute(
-                select(instruments)
-                .where(instruments.c.mic.is_not(None))
-                .order_by(instruments.c.id)
-            )
+            by_market = _benchmark_markets(connection)
+            by_source = _latest_by_source(connection)
             return tuple(
-                TargetInput(
-                    instrument_id=row.id,
-                    isin=row.isin,
-                    mic=row.mic,
-                    currency=row.currency,
-                    name=row.name,
-                    ticker=row.ticker,
-                    held=row.id in held,
-                    benchmark_markets=tuple(by_market.get(row.id, ())),
-                    on_watchlist=row.on_watchlist,
-                    current_as_of=latest.get(row.id),
-                    as_of_by_source=dict(by_source.get(row.id, {})),
-                )
-                for row in found
+                _target_input(row, held, by_market, by_source)
+                for row in connection.execute(_priceable())
                 if row.id in held or row.id in by_market or row.on_watchlist
+            )
+
+    def past_inputs(self) -> tuple[TargetInput, ...]:
+        moved = (
+            select(
+                instrument_links.c.instrument_id,
+                func.max(transactions.c.trade_date).label("last_moved"),
+            )
+            .join(transactions, transactions.c.id == instrument_links.c.transaction_id)
+            .group_by(instrument_links.c.instrument_id)
+        )
+        with self._connect() as connection:
+            held = _held_ids(connection)
+            by_market = _benchmark_markets(connection)
+            by_source = _latest_by_source(connection)
+            last = {
+                row.instrument_id: row.last_moved for row in connection.execute(moved)
+            }
+            return tuple(
+                replace(
+                    _target_input(row, held, by_market, by_source),
+                    last_moved=last[row.id],
+                )
+                for row in connection.execute(_priceable())
+                if row.id in last and row.id not in held and row.id not in by_market
             )
 
     def symbol(self, instrument_id: int, provider: str) -> StoredSymbol | None:
@@ -338,20 +334,63 @@ class PostgresMarketDataStore(Connected):
     def add_rate(self, rate: FxRate) -> bool:
         statement = (
             insert(fx_rates)
-            .values(
-                base=rate.base,
-                quote=rate.quote,
-                as_of=rate.as_of,
-                rate=rate.rate,
-                source=rate.source,
-                retrieved_at=rate.retrieved_at,
-                published_at=rate.published_at,
-            )
+            .values(**_rate_values(rate))
             .on_conflict_do_nothing()
             .returning(fx_rates.c.id)
         )
         with self._connect() as connection, connection.begin():
             return connection.execute(statement).first() is not None
+
+    def history_fetches(self, source: str) -> tuple[HistoryFetch, ...]:
+        query = (
+            select(fx_history_fetches)
+            .where(fx_history_fetches.c.source == source)
+            .order_by(fx_history_fetches.c.id)
+        )
+        with self._connect() as connection:
+            return tuple(
+                HistoryFetch(
+                    base=row.base,
+                    quote=row.quote,
+                    source=row.source,
+                    year=row.year,
+                    last_as_of=row.last_as_of,
+                    complete=row.complete,
+                    fetched_at=as_utc(row.fetched_at),
+                )
+                for row in connection.execute(query)
+            )
+
+    def first_transaction_date(self) -> date | None:
+        with self._connect() as connection:
+            return cast(
+                date | None,
+                connection.execute(
+                    select(func.min(transactions.c.trade_date))
+                ).scalar(),
+            )
+
+    def add_rate_history(self, rates: Sequence[FxRate], fetch: HistoryFetch) -> int:
+        statement = (
+            insert(fx_rates)
+            .values([_rate_values(rate) for rate in rates])
+            .on_conflict_do_nothing()
+            .returning(fx_rates.c.id)
+        )
+        with self._connect() as connection, connection.begin():
+            added = len(connection.execute(statement).all()) if rates else 0
+            connection.execute(
+                insert(fx_history_fetches).values(
+                    base=fetch.base,
+                    quote=fetch.quote,
+                    source=fetch.source,
+                    year=fetch.year,
+                    last_as_of=fetch.last_as_of,
+                    complete=fetch.complete,
+                    fetched_at=fetch.fetched_at,
+                )
+            )
+        return added
 
 
 class PostgresRequestBudget(Connected):
@@ -419,6 +458,59 @@ def as_utc(value: datetime) -> datetime:
     return value.astimezone(UTC)
 
 
+def _priceable() -> Select[Any]:
+    """The instruments with a market, by id."""
+    return (
+        select(instruments)
+        .where(instruments.c.mic.is_not(None))
+        .order_by(instruments.c.id)
+    )
+
+
+def _benchmark_markets(connection: Connection) -> dict[int, list[str]]:
+    """The markets each instrument is the benchmark of."""
+    found: dict[int, list[str]] = defaultdict(list)
+    for row in connection.execute(select(benchmarks).order_by(benchmarks.c.market)):
+        found[row.instrument_id].append(row.market)
+    return found
+
+
+def _latest_by_source(connection: Connection) -> dict[int, dict[str, date]]:
+    """The latest stored price date of each instrument per source."""
+    found: dict[int, dict[str, date]] = defaultdict(dict)
+    for row in connection.execute(
+        select(
+            price_points.c.instrument_id,
+            price_points.c.source,
+            func.max(price_points.c.as_of).label("latest"),
+        ).group_by(price_points.c.instrument_id, price_points.c.source)
+    ):
+        found[row.instrument_id][row.source] = row.latest
+    return found
+
+
+def _target_input(
+    row: Row[Any],
+    held: set[int],
+    by_market: Mapping[int, Sequence[str]],
+    by_source: Mapping[int, Mapping[str, date]],
+) -> TargetInput:
+    dates = by_source.get(row.id, {})
+    return TargetInput(
+        instrument_id=row.id,
+        isin=row.isin,
+        mic=row.mic,
+        currency=row.currency,
+        name=row.name,
+        ticker=row.ticker,
+        held=row.id in held,
+        benchmark_markets=tuple(by_market.get(row.id, ())),
+        on_watchlist=row.on_watchlist,
+        current_as_of=max(dates.values()) if dates else None,
+        as_of_by_source=dict(dates),
+    )
+
+
 def _held_ids(connection: Connection) -> set[int]:
     """Instruments linked to a row of an account's current snapshot: the latest by
     date, and on the same date the last imported, as in the ledger."""
@@ -454,6 +546,18 @@ def _attempt(row: Row[Any]) -> FetchAttempt:
         retrieved_at=None if row.retrieved_at is None else as_utc(row.retrieved_at),
         overrides_hash=row.overrides_hash,
     )
+
+
+def _rate_values(rate: FxRate) -> dict[str, Any]:
+    return {
+        "base": rate.base,
+        "quote": rate.quote,
+        "as_of": rate.as_of,
+        "rate": rate.rate,
+        "source": rate.source,
+        "retrieved_at": rate.retrieved_at,
+        "published_at": rate.published_at,
+    }
 
 
 def _values(point: PricePoint) -> dict[str, Any]:

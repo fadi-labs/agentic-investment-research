@@ -143,6 +143,21 @@ def _print_market_data_lines(found: MarketDataSummary) -> None:
         say(waited)
 
 
+def rate_history_line(found: MarketDataSummary) -> str | None:
+    """`  Rate history: USD 2 years fetched; EUR failed (timeout)` (spec 034,
+    contracts/cli.md). None when no year was due."""
+    if found.rate_history_failed:
+        return "  Rate history could not be updated."
+    parts = []
+    for each in found.rate_history:
+        done = [f"{fmt.plural(each.years, 'year')} fetched"] if each.years else []
+        if each.failed:
+            why = fmt.reason_text(each.reason) if each.reason else "unexpected error"
+            done.append(f"failed ({why})")
+        parts.append(f"{fmt.text(each.currency)} {', '.join(done)}")
+    return f"  Rate history: {'; '.join(parts)}" if parts else None
+
+
 def _history_counts(found: HistorySummary) -> str:
     """`12 backfilled, 3 extended, 2 pending (rate limit), 1 failed`, without zeros."""
     parts = []
@@ -295,6 +310,9 @@ def print_summary(
         say("Market data could not be updated.")
     elif summary.market_data is not None:
         _print_market_data_lines(summary.market_data)
+        rates = rate_history_line(summary.market_data)
+        if rates is not None:
+            say(rates)
         _print_history_lines(summary.market_data)
         _print_structure_lines(summary.market_data)
         if summary.market_data.needs_attention:

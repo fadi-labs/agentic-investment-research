@@ -18,6 +18,11 @@ prices:
   # The most a run waits in total, in seconds, for per-second and per-minute limits.
   # What is not fetched in that time is reported as not fetched (rate limit). 0 never waits.
   max_wait_seconds: 300
+  # Massive cannot signal a split, so its split list is fetched again when it was
+  # retrieved this many days or more before the newest price. A return needs a list
+  # retrieved less than this many days before the newest price it uses. This costs up
+  # to one more request a day for each instrument Massive prices.
+  split_list_max_age_days: 1
 fx: frankfurter
 # The calendar that decides when a new rate is due: ECB (TARGET working days, rates
 # published at 16:00 Frankfurt time) or any market calendar name

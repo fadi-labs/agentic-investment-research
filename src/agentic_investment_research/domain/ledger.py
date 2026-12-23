@@ -230,6 +230,18 @@ class CostLeft:
 
 
 @dataclass(frozen=True)
+class Move:
+    """Shares that arrived from outside, or left to outside, without a corporate event,
+    redemption, split or spin-off (spec 034, data-model.md "Move")."""
+
+    source: str  # the row's `dedup_key`
+    instrument: Identity
+    on: date
+    quantity: Decimal  # the shares applied, above 0
+    incoming: bool
+
+
+@dataclass(frozen=True)
 class Rebuild:
     """The result of `rebuild(entries, config, until)`."""
 
@@ -251,6 +263,7 @@ class Rebuild:
     # The `dedup_key`s of the rows the pairing pre-pass applied to cash only: the paired
     # and the unpaired cancellations (spec 016, research R9)
     cash_only: frozenset[str] = frozenset()
+    moves: tuple[Move, ...] = ()  # in application order
 
     def position_on(self, instrument: Identity, day: date) -> PositionState | None:
         """The last change on or before `day`; None before the first (US1.6)."""
@@ -571,6 +584,7 @@ class _Rebuilder:
         self._listed: set[tuple[str, TransactionType, date, NotAppliedReason]] = set()
         self._realised: list[RealisedResult] = []
         self._left: list[CostLeft] = []
+        self._moves: list[Move] = []
         self._gaps: set[AllocationGap] = set()
         self._incomplete: set[IncompleteAllocation] = set()
         self._used: set[int] = set()
@@ -619,6 +633,7 @@ class _Rebuilder:
             },
             cash_timeline=cash,
             cash_only=frozenset(cash_only),
+            moves=tuple(self._moves),
         )
 
     # Pre-passes over the whole ledger
@@ -1088,6 +1103,25 @@ class _Rebuilder:
         lot = self._new_lot(entry, abs(entry.row.quantity), unknown, unknown)
         self._join(self._book(entry.instrument), lot)
         self._list(entry, NotAppliedReason.COST_UNKNOWN)
+        self._moved(entry, entry.instrument, abs(entry.row.quantity), incoming=True)
+
+    def _moved(
+        self,
+        entry: LedgerEntry,
+        instrument: Identity,
+        quantity: Decimal,
+        *,
+        incoming: bool,
+    ) -> None:
+        self._moves.append(
+            Move(
+                entry.row.dedup_key,
+                instrument,
+                entry.row.trade_date,
+                quantity,
+                incoming,
+            )
+        )
 
     def _leave(
         self,
@@ -1118,6 +1152,8 @@ class _Rebuilder:
         taken = self._take(book, abs(entry.row.quantity))
         self._leave(entry, book, taken, NotAppliedReason.TRANSFERRED_OUT)
         self._list(entry, NotAppliedReason.TRANSFERRED_OUT)
+        if taken.quantity:
+            self._moved(entry, entry.instrument, taken.quantity, incoming=False)
         if taken.short:
             self._list(entry, NotAppliedReason.HISTORY_INCOMPLETE)
 

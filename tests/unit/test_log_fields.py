@@ -63,6 +63,7 @@ TABLE = [
     "gaps",
     "tool",
     "shortened",
+    "periods",  # spec 034: how many return periods were worked out
     "refused_path",
     "error_type",
     # spec 029: the research run
@@ -93,6 +94,7 @@ COUNTS = [
     "attempt",
     "requests",
     "waited_ms",
+    "periods",  # spec 034: the return periods of one `status` run
     "fetched",
     "unchanged",
     "not_fetched",

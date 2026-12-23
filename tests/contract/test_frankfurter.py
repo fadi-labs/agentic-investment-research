@@ -10,6 +10,7 @@ import pytest
 
 from agentic_investment_research.application.market_data import (
     RateResult,
+    RateSeriesResult,
 )
 from agentic_investment_research.application.market_requests import (
     SendResult,
@@ -143,3 +144,89 @@ def test_extra_fields_and_other_quotes_are_ignored() -> None:
     result = rates.parse_latest(Response(200, {}, body), "USD", "DKK", TODAY)
 
     assert (result.rate, result.as_of) == (Decimal("6.81"), date(2026, 12, 11))
+
+
+# The history of a year (spec 034, contracts/provider.md)
+
+
+def history(
+    scenario: str, first: date, last: date
+) -> tuple[SendResult, RateSeriesResult]:
+    transport = replay(ADAPTER, scenario)
+    sent = fetch(transport, rates.history("USD", "DKK", first, last))
+    assert_requests_are_clean(transport)
+    assert sent.response is not None
+    return sent, rates.parse_history(sent.response, "USD", "DKK", first, last, TODAY)
+
+
+def test_the_history_request_names_the_currencies_and_the_range_only() -> None:
+    request = rates.history("USD", "DKK", date(2025, 1, 1), date(2025, 12, 31))
+
+    assert (request.provider, request.method, request.path) == (
+        "frankfurter",
+        "GET",
+        "/2025-01-01..2025-12-31",
+    )
+    assert dict(request.parameters) == {"base": "USD", "symbols": "DKK"}
+
+
+def test_a_full_year_keeps_every_rate_and_the_publication_day_before_it() -> None:
+    _, result = history("history-year", date(2025, 1, 1), date(2025, 12, 31))
+
+    assert result.reason is None
+    assert result.rates == (
+        (date(2024, 12, 31), Decimal("7.1786")),
+        (date(2025, 1, 2), Decimal("7.2263")),
+        (date(2025, 12, 31), Decimal("6.3571")),
+    )
+
+
+def test_a_current_year_is_read_as_far_as_it_goes() -> None:
+    _, result = history("history-current", date(2026, 1, 1), TODAY)
+
+    assert result.reason is None
+    assert result.rates[-1] == (date(2026, 12, 10), Decimal("6.8123"))
+
+
+def _series(rows: str, base: str = "USD") -> str:
+    return f'{{"base":"{base}","rates":{rows}}}'
+
+
+def parsed(body: str) -> RateSeriesResult:
+    return rates.parse_history(
+        Response(200, {}, body),
+        "USD",
+        "DKK",
+        date(2026, 1, 1),
+        date(2026, 12, 31),
+        TODAY,
+    )
+
+
+def test_a_first_date_14_days_before_the_range_is_accepted() -> None:
+    result = parsed(_series('{"2025-12-18":{"DKK":6.8}}'))
+
+    assert result.rates == ((date(2025, 12, 18), Decimal("6.8")),)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        _series('{"2026-01-02":{"DKK":6.8}}', base="EUR"),
+        _series('{"2026-01-02":{"DKK":0}}'),
+        _series('{"2026-01-02":{"DKK":-6.8}}'),
+        _series('{"2026-01-02":{"DKK":6.8},"2026-01-05":{"SEK":10}}'),
+        _series('{"2026-12-12":{"DKK":6.8}}'),  # after today
+        _series('{"2027-01-04":{"DKK":6.8}}'),  # after the range
+        _series('{"2025-12-17":{"DKK":6.8}}'),  # 15 days before it
+        _series('{"2026-1-2":{"DKK":6.8}}'),
+        _series("{}"),
+        _series("[]"),
+        "not json",
+        "[]",
+    ],
+)
+def test_one_bad_row_or_answer_stores_nothing(body: str) -> None:
+    result = parsed(body)
+
+    assert (result.reason, result.rates) == (Reason.INVALID_RESPONSE, ())

@@ -85,6 +85,13 @@ ACCOUNTS = {
 }
 
 
+@pytest.fixture
+def export_only_xetra(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The shipped route of Xetra, where the demo profile names EODHD: the Europe ETF is
+    priced from the holdings export only. Ask for it before the settings are loaded."""
+    monkeypatch.setenv("AIR_PROVIDERS__PRICES", "{routing: {XETR: [holdings_export]}}")
+
+
 def load_demo(
     root: Path,
     settings: DatabaseSettings,

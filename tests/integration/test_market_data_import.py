@@ -34,6 +34,7 @@ from agentic_investment_research.interfaces import composition
 from tests.integration.demo_support import (
     DEMO,
     NORDNET_AS_OF,
+    export_only_xetra,  # noqa: F401  (a fixture)
     give,
     loaded,  # noqa: F401  (a fixture of the demo tests)
 )
@@ -80,6 +81,7 @@ def import_demo(
     )
 
 
+@pytest.mark.usefixtures("export_only_xetra")
 def test_import_fetches_the_demo_prices_and_rates_from_the_recordings(
     root: Path,
     loaded: LoadedSettings[Settings],  # noqa: F811
@@ -243,6 +245,7 @@ def test_the_wait_for_a_minute_limit_is_reported(
     assert len(sleeper.waits) == 1
 
 
+@pytest.mark.usefixtures("export_only_xetra")
 def test_import_then_status_show_the_histories_and_the_indicators(
     root: Path,
     loaded: LoadedSettings[Settings],  # noqa: F811
@@ -281,6 +284,7 @@ def test_import_then_status_show_the_histories_and_the_indicators(
     assert all(row.ok + row.unavailable == 14 for row in report.price_history.rows)
 
 
+@pytest.mark.usefixtures("export_only_xetra")
 def test_a_failing_history_step_is_reported_and_does_not_fail_the_import(
     root: Path,
     loaded: LoadedSettings[Settings],  # noqa: F811

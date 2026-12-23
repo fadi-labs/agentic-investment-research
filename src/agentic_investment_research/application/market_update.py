@@ -8,8 +8,13 @@ or address.
 import logging
 from collections.abc import Callable, Mapping, Sequence
 from time import perf_counter
+from zoneinfo import ZoneInfo
 
-from agentic_investment_research.application import price_history, structure
+from agentic_investment_research.application import (
+    fx_history,
+    price_history,
+    structure,
+)
 from agentic_investment_research.application.clock import Clock
 from agentic_investment_research.application.log_fields import Event
 from agentic_investment_research.application.market_data import (
@@ -22,11 +27,13 @@ from agentic_investment_research.application.market_data import (
     MarketDataStore,
     MarketDataSummary,
     PriceProvider,
+    RateHistory,
     RequestBudget,
     Sleeper,
     SourceSummary,
     StructureSummary,
     build_targets,
+    sold_targets,
 )
 from agentic_investment_research.application.market_fetch import FetchRun
 from agentic_investment_research.application.market_prices import (
@@ -46,6 +53,7 @@ _UNEXPECTED_ERROR: Event = "unexpected_error"
 _HISTORY_UPDATED: Event = "price_history_updated"
 _INDICATORS_COMPUTED: Event = "indicators_computed"
 _STRUCTURE_COMPUTED: Event = "structure_computed"
+_RATE_HISTORY_UPDATED: Event = "rate_history_updated"
 
 
 def _series_reader(
@@ -124,6 +132,13 @@ def update_market_data(
         for market in each.benchmark_markets
     }
     fetch_rates(run, fx_provider)
+    rate_history: tuple[RateHistory, ...] = ()
+    rate_history_failed = False
+    try:
+        rate_history = fx_history.update_history(run, fx_provider)
+    except Exception as error:
+        _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))
+        rate_history_failed = True
     fetch_prices(run, targets)
     # From here on a target's source is the provider that holds its data: the one that
     # served it in this run, else the one it had (spec 028, research R3)
@@ -136,8 +151,21 @@ def update_market_data(
     history: Mapping[str, HistorySummary] = {}
     indicators: Mapping[str, IndicatorSummary] = {}
     history_failed = indicators_failed = False
+    # Sold inside a configured period: a split list for the returns and nothing else.
+    # Its own failure leaves the histories of the other targets to run
+    sold: tuple[Target, ...] = ()
     try:
-        history = price_history.finish_histories(run, targets)
+        sold = sold_targets(
+            store.past_inputs(),
+            config,
+            run.now.astimezone(ZoneInfo(config.timezone)).date(),
+            store.first_transaction_date(),
+        )
+    except Exception as error:
+        _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))
+        history_failed = True
+    try:
+        history = price_history.finish_histories(run, targets, sold)
     except Exception as error:
         # Only the type and place are logged: the prices are stored already
         _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))
@@ -170,6 +198,8 @@ def update_market_data(
         round(run.allowance.spent),
         config.max_wait_seconds,
         run.allowance.refused,
+        rate_history,
+        rate_history_failed,
     )
     duration = round((perf_counter() - started) * MILLISECONDS)
     for source, found in summary.sources.items():
@@ -183,6 +213,16 @@ def update_market_data(
                 "failed": found.failed,
                 "requests": found.requests,
                 "waited_ms": round(run.allowance.spent * MILLISECONDS),
+                "duration_ms": duration,
+            },
+        )
+    if rate_history:
+        _logger.info(
+            _RATE_HISTORY_UPDATED,
+            extra={
+                "provider": fx_provider.descriptor.name,
+                "fetched": sum(each.years for each in rate_history),
+                "failed": sum(each.failed for each in rate_history),
                 "duration_ms": duration,
             },
         )

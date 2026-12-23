@@ -29,6 +29,7 @@ from agentic_investment_research.application.market_data import (
     MarketDataConfig,
     MarketDataSummary,
     PriceProvider,
+    ProviderDescriptor,
     Sleeper,
 )
 from agentic_investment_research.application.market_update import update_market_data
@@ -355,6 +356,18 @@ def make_price_providers(settings: Settings) -> dict[str, PriceProvider]:
     return {str(name): each for name, each in built.items()}
 
 
+def _price_descriptors(settings: Settings) -> dict[str, ProviderDescriptor]:
+    """The facts of each price provider, such as whether it can signal a split."""
+    from agentic_investment_research.infrastructure.market_data.registry import (
+        PRICE_ADAPTERS,
+    )
+
+    return {
+        str(name): adapter.create(getattr(settings.providers, name)).descriptor
+        for name, adapter in PRICE_ADAPTERS.items()
+    }
+
+
 def make_filings_update(
     settings: Settings,
     clock: Clock,
@@ -662,6 +675,7 @@ def read_status(loaded: LoadedSettings[Settings], clock: Clock) -> StatusReport:
         history=PostgresPriceHistoryStore(database),
         structure=PostgresStructureStore(database),
         calendars=ExchangeCalendars(),
+        price_providers=_price_descriptors(loaded.settings),
     )
     return assemble_status(loaded, sources, status_files(loaded), clock)
 

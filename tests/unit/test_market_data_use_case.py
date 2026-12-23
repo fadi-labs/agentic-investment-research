@@ -63,12 +63,12 @@ def test_the_documented_routing_prices_us_markets_at_massive_and_copenhagen_at_e
 
     summary = w.run()
 
-    assert [r.path for r in w.requests("eodhd")] == ["/eod/SYN.CO"]
-    assert [r.path.split("/range/")[0] for r in w.requests("massive")] == [
+    assert [r.path for r in w.price_requests("eodhd")] == ["/eod/SYN.CO"]
+    assert [r.path.split("/range/")[0] for r in w.price_requests("massive")] == [
         "/v2/aggs/ticker/SYNT",
         "/v2/aggs/ticker/SYNM",
     ]
-    assert w.requests("twelvedata") == []
+    assert w.price_requests("twelvedata") == []
     assert summary.sources["eodhd"].fetched == 1
     assert summary.sources["massive"].fetched == 2
     assert {(p.instrument_id, p.source) for p in w.store.prices} == {
@@ -103,12 +103,12 @@ def test_nyse_arca_and_american_are_priced_by_massive_on_the_nyse_calendar(
     assert w.config.routes("ARCX") == ("massive",)
     assert w.config.routes("XASE") == ("massive",)
     assert w.config.calendars["ARCX"] == w.config.calendars["XASE"] == "XNYS"
-    assert [r.path.split("/range/")[0] for r in w.requests("massive")] == [
+    assert [r.path.split("/range/")[0] for r in w.price_requests("massive")] == [
         "/v2/aggs/ticker/SYNA",
         "/v2/aggs/ticker/SYNB",
     ]
-    assert w.requests("twelvedata") == []
-    assert w.requests("eodhd") == []
+    assert w.price_requests("twelvedata") == []
+    assert w.price_requests("eodhd") == []
     assert summary.sources["massive"].fetched == 2
     assert {(p.instrument_id, p.source) for p in w.store.prices} == {
         (5, "massive"),
@@ -122,8 +122,8 @@ def test_each_market_is_priced_by_its_routed_source(documented: Documented) -> N
 
     summary = w.run()
 
-    assert [r.path for r in w.requests("eodhd")] == ["/eod/SYN.CO"]
-    assert [r.path for r in w.requests("twelvedata")] == ["/time_series"]
+    assert [r.path for r in w.price_requests("eodhd")] == ["/eod/SYN.CO"]
+    assert [r.path for r in w.price_requests("twelvedata")] == ["/time_series"]
     assert summary.sources["eodhd"].fetched == 1
     assert summary.sources["twelvedata"].fetched == 1
     prices = {p.instrument_id: p for p in w.store.prices}
@@ -165,7 +165,7 @@ def test_a_changed_fallback_sends_the_unrouted_market_to_that_provider(
 
     w.run()
 
-    assert [r.path for r in w.requests("eodhd")] == ["/eod/SYNE.XETRA"]
+    assert [r.path for r in w.price_requests("eodhd")] == ["/eod/SYNE.XETRA"]
 
 
 def test_the_holdings_export_source_makes_no_request(documented: Documented) -> None:
@@ -360,7 +360,8 @@ def test_one_attempt_is_saved_per_target_and_source(documented: Documented) -> N
     prices = {
         (a.subject, a.source)
         for a in w.store.saved_attempts
-        if a.source != "frankfurter"
+        # Split lists have their own subject (spec 034: fetched for holdings)
+        if a.source != "frankfurter" and not a.subject.startswith("splits:")
     }
     assert prices == {
         ("instrument:1", "eodhd"),
@@ -492,7 +493,7 @@ def test_a_search_gives_the_symbol_which_is_stored_and_used(
 
     summary = w.run()
 
-    assert [r.path for r in w.requests("eodhd")] == [
+    assert [r.path for r in w.price_requests("eodhd")] == [
         "/search/DK0000000019",
         "/eod/SYN.CO",
     ]
@@ -503,7 +504,8 @@ def test_a_search_gives_the_symbol_which_is_stored_and_used(
         "search",
     )
     assert summary.sources["eodhd"].fetched == 1
-    assert summary.sources["eodhd"].requests == 2  # the search is a request
+    # The search is a request, and so is the split list of a holding (spec 034)
+    assert summary.sources["eodhd"].requests == 3
 
 
 def test_a_stored_symbol_is_used_without_a_search(documented: Documented) -> None:
@@ -512,7 +514,7 @@ def test_a_stored_symbol_is_used_without_a_search(documented: Documented) -> Non
 
     w.run()
 
-    assert [r.path for r in w.requests("eodhd")] == ["/eod/SYN.CO"]
+    assert [r.path for r in w.price_requests("eodhd")] == ["/eod/SYN.CO"]
 
 
 def test_an_override_beats_a_stored_symbol_and_no_search_is_sent(
@@ -523,7 +525,7 @@ def test_an_override_beats_a_stored_symbol_and_no_search_is_sent(
 
     w.run()
 
-    assert [r.path for r in w.requests("eodhd")] == ["/eod/SYN.CO"]
+    assert [r.path for r in w.price_requests("eodhd")] == ["/eod/SYN.CO"]
 
 
 def test_removing_the_override_falls_back_to_the_stored_symbol(
@@ -534,7 +536,7 @@ def test_removing_the_override_falls_back_to_the_stored_symbol(
 
     w.run()
 
-    assert [r.path for r in w.requests("eodhd")] == ["/eod/OLD.CO"]
+    assert [r.path for r in w.price_requests("eodhd")] == ["/eod/OLD.CO"]
 
 
 def test_listings_elsewhere_give_symbol_not_found_and_nothing_is_stored(
@@ -619,7 +621,7 @@ def test_a_failed_search_is_not_repeated_until_the_reference_ttl_passes(
 def test_a_changed_override_ends_the_back_off(documented: Documented) -> None:
     w = searched(documented, BANK, answers=with_searches({"eodhd": "[]"}))
     w.run()
-    sent = len(w.requests("eodhd"))
+    sent = len(w.price_requests("eodhd"))
     w.config = MarketDataConfig.from_settings(
         settings_with(
             documented,
@@ -631,7 +633,7 @@ def test_a_changed_override_ends_the_back_off(documented: Documented) -> None:
 
     w.run()
 
-    assert [r.path for r in w.requests("eodhd")][sent:] == ["/eod/SYN.CO"]
+    assert [r.path for r in w.price_requests("eodhd")][sent:] == ["/eod/SYN.CO"]
 
 
 # `import --retry-failed` (REQ-016d, REQ-016e, US10-AS8 and US10-AS9)
@@ -996,14 +998,14 @@ def test_a_market_the_routed_provider_does_not_serve_is_not_fetched_and_the_rest
 
     summary = w.run()
 
-    assert w.requests("twelvedata") == []
+    assert w.price_requests("twelvedata") == []
     attempt = w.store.stored_attempts[("instrument:5", "twelvedata")]
     assert (attempt.state, attempt.reason) == (
         FetchState.NOT_FETCHED,
         Reason.NO_SOURCE,
     )
     assert summary.sources["twelvedata"].not_fetched == {Reason.NO_SOURCE: 1}
-    assert [r.path for r in w.requests("eodhd")] == ["/eod/SYN.CO"]
+    assert [r.path for r in w.price_requests("eodhd")] == ["/eod/SYN.CO"]
     assert {p.instrument_id for p in w.store.prices} == {1}
 
 
@@ -1381,7 +1383,7 @@ def test_a_full_history_stores_the_newest_260_sessions_as_given_and_is_complete(
 
     summary = w.run()
 
-    (request,) = w.requests("eodhd")
+    (request,) = w.price_requests("eodhd")
     assert dict(request.parameters) == parameters  # from the 260th session back
     stored = w.store.bars(1, "eodhd", None)
     assert len(stored) == 260
@@ -1429,7 +1431,7 @@ def test_the_same_answer_again_stores_nothing_and_asks_nothing(
 
     summary = w.run()
 
-    assert len(w.requests("eodhd")) == 1
+    assert len(w.price_requests("eodhd")) == 1
     assert len(w.store.prices) == stored
     assert summary.sources["eodhd"].unchanged == 1
     assert summary.history["eodhd"].backfilled == 0
@@ -1454,12 +1456,12 @@ def test_a_short_history_is_limited_and_never_asked_for_again(
 
     # Later: the price is not due, so nothing is sent for the older sessions
     w.run()
-    assert len(w.requests("eodhd")) == 1
+    assert len(w.price_requests("eodhd")) == 1
 
     # A later session asks for the whole window again, at the cost of the price request
     w.clock.advance(timedelta(days=3))
     w.run()
-    later = w.requests("eodhd")[1:]
+    later = w.price_requests("eodhd")[1:]
     assert len(later) == 1
     assert later[0].parameters["from"] > parameters["from"]
     state = w.history_store.states[(1, "eodhd")]
@@ -1558,8 +1560,30 @@ def test_a_market_with_no_calendar_asks_from_a_count_of_days(
 
     w.run()
 
-    (request,) = w.requests("eodhd")
+    (request,) = w.price_requests("eodhd")
     # 260 sessions are at most 260 * 7 / 5 days and two weeks to spare
     assert date.fromisoformat(request.parameters["from"]) == date(
         2026, 12, 10
     ) - timedelta(days=260 * 7 // 5 + 14)
+
+
+# The rate history step (spec 034, REQ-004)
+
+
+def test_a_failing_rate_history_leaves_the_rest_of_the_update_and_no_attention(
+    documented: Documented, caplog: pytest.LogCaptureFixture
+) -> None:
+    found = world(documented, BANK)
+
+    def broken() -> date:
+        raise RuntimeError("synthetic")
+
+    found.store.first_transaction_date = broken
+
+    with caplog.at_level(logging.INFO):
+        summary = found.run()
+
+    assert summary.rate_history_failed
+    assert summary.rate_history == ()
+    assert [f.source for f in found.store.prices] == ["eodhd"]
+    assert not summary.needs_attention

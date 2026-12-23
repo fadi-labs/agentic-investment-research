@@ -4,11 +4,12 @@ No rate is inverted, crossed or moved to another date: one request per currency,
 answer is stored as it came.
 """
 
-from datetime import date
+from datetime import date, timedelta
 
 from agentic_investment_research.application.market_data import (
     ProviderDescriptor,
     RateResult,
+    RateSeriesResult,
 )
 from agentic_investment_research.application.settings_models import ProviderSettings
 from agentic_investment_research.application.transport import ProviderRequest, Response
@@ -20,6 +21,8 @@ from agentic_investment_research.infrastructure.market_data.parsing import (
 )
 
 NAME = "frankfurter"
+# A range that starts on a holiday answers with the publication day before it first
+_BEFORE_RANGE = timedelta(days=14)  # not a setting: the longest run without one (R3)
 
 
 class FrankfurterRates:
@@ -60,3 +63,39 @@ class FrankfurterRates:
         if rate is None:
             return RateResult(reason=Reason.INVALID_RESPONSE)
         return RateResult(as_of=as_of, rate=rate)
+
+    def history(
+        self, currency: str, base: str, first: date, last: date
+    ) -> ProviderRequest:
+        path = f"/{first.isoformat()}..{last.isoformat()}"
+        return ProviderRequest(NAME, "GET", path, {"base": currency, "symbols": base})
+
+    def parse_history(
+        self,
+        response: Response,
+        currency: str,
+        base: str,
+        first: date,
+        last: date,
+        today: date,
+    ) -> RateSeriesResult:
+        invalid = RateSeriesResult(reason=Reason.INVALID_RESPONSE)
+        body = read_json(response.body)
+        if not isinstance(body, dict):
+            return invalid
+        rows = body.get("rates")
+        if body.get("base") != currency or not isinstance(rows, dict) or not rows:
+            return invalid
+        found = []
+        for key, row in rows.items():
+            as_of = as_date(key)
+            rate = as_positive(row.get(base)) if isinstance(row, dict) else None
+            if (
+                as_of is None
+                or rate is None
+                or as_of > min(last, today)
+                or first - as_of > _BEFORE_RANGE
+            ):
+                return invalid
+            found.append((as_of, rate))
+        return RateSeriesResult(rates=tuple(sorted(found)))

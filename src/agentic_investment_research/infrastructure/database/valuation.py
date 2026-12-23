@@ -1,4 +1,4 @@
-"""The reads that the valuation needs (spec 016, research R17).
+"""The reads that the valuation and the returns need (spec 016, research R17; spec 034).
 
 Each call reads in one read-only transaction and writes nothing. Prices and rates come
 back as the same `Decimal`. Nothing here logs or traces.
@@ -24,6 +24,7 @@ from agentic_investment_research.infrastructure.database.market_data import (
 )
 from agentic_investment_research.infrastructure.database.positions import account_id_of
 from agentic_investment_research.infrastructure.database.tables import (
+    benchmarks,
     fx_rates,
     instrument_links,
     instruments,
@@ -34,7 +35,44 @@ from agentic_investment_research.infrastructure.database.tables import (
 
 
 class PostgresValuationReader(Connected):
-    """A `ValuationReader`. Each call has its own connection and read-only transaction."""
+    """A `ValuationReader` and a `ReturnsReader`. Each call has its own connection and
+    read-only transaction."""
+
+    def price_points(
+        self, instrument_ids: Sequence[int], until: date
+    ) -> Mapping[int, tuple[PricePoint, ...]]:
+        if not instrument_ids:
+            return {}
+        columns = price_points.c
+        query = (
+            select(price_points)
+            .where(
+                columns.instrument_id.in_(list(instrument_ids))
+                & columns.adjusted.is_(False)
+                & (columns.as_of <= until)
+            )
+            .order_by(columns.instrument_id, columns.as_of, columns.id)
+        )
+        found: dict[int, list[PricePoint]] = defaultdict(list)
+        with self._connect() as connection, connection.begin():
+            connection.exec_driver_sql("set transaction read only")
+            for row in connection.execute(query):
+                found[row.instrument_id].append(price_point(row))
+        return {key: tuple(points) for key, points in found.items()}
+
+    def benchmarks(self) -> Mapping[str, Identity]:
+        query = select(
+            benchmarks.c.market,
+            instruments.c.isin,
+            instruments.c.mic,
+            instruments.c.currency,
+        ).join(instruments, instruments.c.id == benchmarks.c.instrument_id)
+        with self._connect() as connection, connection.begin():
+            connection.exec_driver_sql("set transaction read only")
+            return {
+                row.market: Identity(isin=row.isin, mic=row.mic, currency=row.currency)
+                for row in connection.execute(query)
+            }
 
     def instruments(self) -> Mapping[Identity, InstrumentInfo]:
         with self._connect() as connection, connection.begin():

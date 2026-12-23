@@ -127,7 +127,7 @@ def test_migration_0004_applies_on_the_instrument_migration(
     prepare_database(settings)
 
     # Slice 5 added 0005, which has its own tests; spec 023 added 0007
-    assert query(settings.name, "table alembic_version") == [("0010",)]
+    assert query(settings.name, "table alembic_version") == [("0011",)]
     tables = query(
         settings.name,
         "select tablename from pg_tables where schemaname = 'public' order by 1",
@@ -467,6 +467,7 @@ from tests.integration.test_ledger import (  # noqa: E402
     import_file,
     insert,
     snapshot,
+    transaction,
 )
 
 
@@ -1060,3 +1061,61 @@ def test_prune_removes_windows_older_than_two_days(migrated: DatabaseSettings) -
         datetime(2026, 12, 8, tzinfo=UTC),
         datetime(2026, 12, 9, tzinfo=UTC),
     ]
+
+
+def test_past_inputs_are_the_instruments_with_a_transaction_and_no_holding(
+    migrated: DatabaseSettings,
+) -> None:
+    # Spec 034, REQ-014: sold instruments get a split list
+    store = PostgresMarketDataStore(migrated)
+    with connected(migrated) as connection:
+        held = an_instrument(connection)
+        sold = int(add(connection, "instruments", **instrument(isin="DK0000000027")))
+        no_market = int(
+            add(
+                connection,
+                "instruments",
+                **instrument(isin="US0000000010", mic=None, exchange_source=None),
+            )
+        )
+        owner = holding_of(connection, held, as_of=date(2026, 12, 9))
+        imported = insert(
+            connection, "import_files", **import_file(owner, file_hash="b" * 64)
+        )
+        for number, (found, on) in enumerate(
+            (
+                (held, date(2026, 5, 1)),
+                (sold, date(2026, 3, 2)),
+                (sold, date(2026, 6, 2)),
+                (no_market, date(2026, 6, 2)),
+            ),
+            start=1,
+        ):
+            row = insert(
+                connection,
+                "transactions",
+                **transaction(
+                    owner,
+                    imported,
+                    row_number=number,
+                    dedup_key=f"k{number}",
+                    broker_txn_id=f"k{number}",
+                    trade_date=on,
+                ),
+            )
+            add(
+                connection,
+                "instrument_links",
+                transaction_id=row,
+                instrument_id=found,
+            )
+    store.add_price(point(sold, as_of=date(2026, 6, 1)))
+
+    (past,) = store.past_inputs()
+
+    assert (past.instrument_id, past.held, past.last_moved) == (
+        sold,
+        False,
+        date(2026, 6, 2),
+    )
+    assert past.as_of_by_source == {"eodhd": date(2026, 6, 1)}

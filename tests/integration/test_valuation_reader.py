@@ -322,3 +322,45 @@ def test_nothing_is_written(migrated: DatabaseSettings, query: Query) -> None:
     assert {
         t: query(migrated.name, f"select count(*) from {t}") for t in tables
     } == before
+
+
+# The reads of the returns (spec 034)
+
+
+def test_every_unadjusted_price_up_to_a_date_comes_back(
+    migrated: DatabaseSettings,
+) -> None:
+    first, second = seeded(migrated)
+    store = PostgresMarketDataStore(migrated)
+    for each in (
+        point(first, date(2025, 1, 2), "90"),
+        point(first, date(2026, 12, 11), "100"),
+        point(first, date(2026, 12, 12), "110"),  # after the date
+        point(first, date(2026, 12, 10), "1", adjusted=True),
+        point(second, date(2026, 12, 9), "5", currency="USD"),
+    ):
+        store.add_price(each)
+
+    found = reader(migrated).price_points([first, second], ON)
+
+    assert {
+        number: [(p.as_of, p.close) for p in points] for number, points in found.items()
+    } == {
+        first: [
+            (date(2025, 1, 2), Decimal("90")),
+            (date(2026, 12, 11), Decimal("100")),
+        ],
+        second: [(date(2026, 12, 9), Decimal("5"))],
+    }
+    assert reader(migrated).price_points([], ON) == {}
+
+
+def test_the_benchmarks_come_back_per_exchange(migrated: DatabaseSettings) -> None:
+    first, second = seeded(migrated)
+    with connected(migrated) as connection:
+        connection.execute(
+            "insert into benchmarks (market, instrument_id) values (%s, %s)",
+            ("XNAS", second),
+        )
+
+    assert reader(migrated).benchmarks() == {"XNAS": SECOND}

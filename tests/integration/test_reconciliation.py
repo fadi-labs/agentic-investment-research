@@ -184,10 +184,11 @@ def test_status_on_an_empty_database_says_nothing_to_reconcile_and_succeeds(
         "  nothing to value\n"
     ) in output
     assert (
-        "Current investment policy\n  Valued 2026-10-05; settings version 21; hash "
+        "Current investment policy\n  Valued 2026-10-05; settings version 23; hash "
         in output
     )
-    assert output.endswith("  nothing to check\n")
+    # Spec 034, US5-AS5: the returns follow the policy
+    assert output.endswith("  nothing to check\nReturns\n  Nothing to measure yet.\n")
 
 
 def reloaded(
@@ -266,6 +267,7 @@ def test_status_report_on_the_examplebroker_demo_writes_every_section(
         "## Needs attention",
         "## Valuation",
         "## Current investment policy",
+        "## Returns",
         "## Reconciliation",
         "## Market data",
         "## Price history and indicators",
