@@ -34,4 +34,11 @@ structure:
   zones:
     width_pct: 1.5
     min_touches: 2
-    strong: {min_touches: 3, max_age_sessions: 120}
+    strong:
+      min_touches: 3          # counted touches a strong zone needs
+      max_age_sessions: 120   # the newest touch since the last break is at most this old
+      min_gap_sessions: 10    # fewest sessions between two independent touches
+      break_margin_pct: 1.0   # a close this far beyond the zone breaks it
+      rejection_sessions: 10  # sessions after a touch in which the move away is measured
+      rejection_min_atr: 2.0  # smallest typical move away, in ATR
+      atr_sessions: 14        # sessions before a touch over which the ATR is averaged

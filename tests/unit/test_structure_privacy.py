@@ -8,6 +8,7 @@ in every record and span. The event holds only a provider, counts and a duration
 
 import json
 import logging
+from collections.abc import Callable
 from datetime import date, timedelta
 from typing import Any
 
@@ -89,24 +90,36 @@ def days(count: int) -> list[date]:
     return found[::-1]
 
 
-def answers(request: ProviderRequest) -> Response:
-    if request.provider == "eodhd" and request.path.startswith("/eod/"):
-        rows = [
-            f'{{"date":"{day.isoformat()}","close":{price},"high":{price},'
-            f'"low":{price},"volume":1000}}'
-            for day, price in zip(days(len(PATH)), PATH, strict=True)
-        ]
-        return ok("[" + ",".join(rows) + "]")
-    if request.provider == "eodhd" and request.path.startswith("/splits/"):
-        return ok("[]")
-    return good_answers(request)
+# The same path, then a fall through the zone of the lows (spec 032): the close 690.0001
+# is under 701.0001 * 0.99 = 693.99, a break, and the lows that count come before it
+BROKEN = [*PATH, "690.0001", "700.0001", "720.0001"]
 
 
-def world(documented: Documented, **more: Any) -> World:
+def answers_for(path: list[str]) -> Callable[[ProviderRequest], Response]:
+    def answers(request: ProviderRequest) -> Response:
+        if request.provider == "eodhd" and request.path.startswith("/eod/"):
+            rows = [
+                f'{{"date":"{day.isoformat()}","close":{price},"high":{price},'
+                f'"low":{price},"volume":1000}}'
+                for day, price in zip(days(len(path)), path, strict=True)
+            ]
+            return ok("[" + ",".join(rows) + "]")
+        if request.provider == "eodhd" and request.path.startswith("/splits/"):
+            return ok("[]")
+        return good_answers(request)
+
+    return answers
+
+
+def world(documented: Documented, path: list[str] | None = None, **more: Any) -> World:
     return World(
         documented,
         inputs=[instrument(BANK, name=SEEDED["name"])],
-        answers=answers,
+        answers=answers_for(path or PATH),
+        # Short windows, so that rejections are known on a path of 11 sessions
+        technicals__structure__zones__strong__min_gap_sessions=1,
+        technicals__structure__zones__strong__rejection_sessions=2,
+        technicals__structure__zones__strong__atr_sessions=3,
         instrument_overrides__instruments=[
             {"match": {"isin": SEEDED["isin"]}, "symbols": {"eodhd": SEEDED["symbol"]}}
         ],
@@ -118,10 +131,27 @@ def world(documented: Documented, **more: Any) -> World:
     )
 
 
-def secrets(w: World) -> set[str]:
+def assessed(zone: PriceZone) -> set[str]:
+    """What the assessment of a zone says (spec 032, REQ-013): the break date, the
+    sessions that count, the rejections and the reasons."""
+    found = zone.assessment
+    assert found is not None
+    values = {each.value for each in found.reasons}
+    if found.last_break is not None:
+        values |= {found.last_break.isoformat(), repr(found.last_break)}
+    for each in found.counted:
+        values |= {each.session.isoformat(), repr(each.session)}
+        # A short number, such as 8, is also a count in the event: only the long ones
+        # can be looked for
+        if each.rejection is not None and len(str(each.rejection)) >= 5:
+            values |= {str(each.rejection), format(each.rejection, "f")}
+    return values
+
+
+def secrets(w: World, path: list[str] = PATH) -> set[str]:
     """Everything private that the step knows: identifiers, prices and, from what it
     stored, the dates of swings, the bands and the labels."""
-    found = {*SEEDED.values(), *PATH, *LABELS}
+    found = {*SEEDED.values(), *path, *LABELS}
     for row in w.structure_store.results:
         content = row.result.content
         if isinstance(content, MarketState):
@@ -131,6 +161,7 @@ def secrets(w: World) -> set[str]:
                 points = [each] if isinstance(each, SwingPoint) else each.touches
                 if isinstance(each, PriceZone):
                     found |= {str(each.bottom), str(each.top)}
+                    found |= assessed(each)
                 for point in points:
                     found |= {
                         point.session.isoformat(),
@@ -191,6 +222,11 @@ def test_an_update_logs_counts_only(
 
     hidden = secrets(w)
     assert w.structure_store.results and "741.0001" in hidden  # something to look for
+    # and the words of the strength rule: reasons, and a rejection. At the touch of
+    # 711.0007 the true ranges of the 3 sessions before are 30, 10 and 10, and the
+    # best close of the 2 after is 731.0009: 20.0002 * 3 / 50 = 1.200012
+    assert hidden & {"too_few_touches", "rejection_unknown", "weak_rejection"}
+    assert "1.200012" in hidden
     check(caplog.records, spans, hidden)
     written(capsys, hidden)
     (event,) = [r for r in caplog.records if r.getMessage() == "structure_computed"]
@@ -223,3 +259,36 @@ def test_a_failed_update_logs_no_private_value(
     assert error["error_type"] == "RuntimeError"
     (event,) = [r for r in caplog.records if r.getMessage() == "structure_computed"]
     assert event.failed == 1  # type: ignore[attr-defined]
+
+
+def test_a_break_date_and_a_rejection_are_never_logged(
+    documented: Documented,
+    caplog: pytest.LogCaptureFixture,
+    capsys: pytest.CaptureFixture[str],
+    restored_process: None,
+) -> None:
+    # REQ-013: the series has a break, and the lows before it have known rejections
+    w = world(documented, BROKEN)
+    start_logging(w.settings.logging, "test-run")
+    logging.getLogger().addHandler(caplog.handler)  # removed by `start_logging`
+
+    with caplog.at_level(logging.DEBUG):
+        spans = run_traced(w)
+
+    hidden = secrets(w, BROKEN)
+    zones = [
+        zone
+        for row in w.structure_store.results
+        for zone in (row.result.content if row.result.kind == "zones" else ())  # type: ignore[union-attr]
+        if isinstance(zone, PriceZone)
+    ]
+    assert any(zone.assessment and zone.assessment.last_break for zone in zones)
+    # something of each kind to look for: a rejection that is too short is not in `hidden`
+    assert any(
+        each.rejection is not None and str(each.rejection) in hidden
+        for zone in zones
+        if zone.assessment
+        for each in zone.assessment.counted
+    )
+    check(caplog.records, spans, hidden)
+    written(capsys, hidden)

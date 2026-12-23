@@ -476,6 +476,19 @@ def rsi(bars: Sequence[Bar], period: int) -> IndicatorResult:
         return _ok("rsi", parameters, "", _PERCENT - _PERCENT / (1 + gain / loss))
 
 
+def true_range(before: Bar, bar: Bar) -> Decimal:
+    """The true range of `bar`: the largest of its high - low and the distances of its
+    high and of its low from the close of the session `before`. Both the ATR here and
+    the rejection of a zone (spec 032) use it. `bar` needs its high and low."""
+    assert bar.high is not None and bar.low is not None
+    with localcontext(CONTEXT):
+        return max(
+            bar.high - bar.low,
+            abs(bar.high - before.close),
+            abs(bar.low - before.close),
+        )
+
+
 def atr(bars: Sequence[Bar], period: int) -> IndicatorResult:
     """Wilder's average of the true ranges, from the second bar. Every bar of the window
     needs its high and low, because the smoothing carries every bar."""
@@ -485,16 +498,10 @@ def atr(bars: Sequence[Bar], period: int) -> IndicatorResult:
     if any(b.high is None or b.low is None for b in bars[1:]):
         return _gone("atr", parameters, "", Unavailable.MISSING_HIGH_LOW)
     with localcontext(CONTEXT):
-        ranges = []
-        for before, each in zip(bars, bars[1:], strict=False):
-            assert each.high is not None and each.low is not None
-            ranges.append(
-                max(
-                    each.high - each.low,
-                    abs(each.high - before.close),
-                    abs(each.low - before.close),
-                )
-            )
+        ranges = [
+            true_range(before, each)
+            for before, each in zip(bars, bars[1:], strict=False)
+        ]
         return _ok("atr", parameters, "", _wilder(ranges, period))
 
 

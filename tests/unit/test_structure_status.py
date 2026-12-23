@@ -23,6 +23,11 @@ from agentic_investment_research.domain.structure import (
     StructureResult,
     SwingPoint,
 )
+from agentic_investment_research.domain.zone_strength import (
+    CountedTouch,
+    StrengthReason,
+    ZoneAssessment,
+)
 from agentic_investment_research.interfaces.cli.formatting import ZONES_EXPLAINED
 from agentic_investment_research.interfaces.cli.render.status import print_status
 from agentic_investment_research.interfaces.cli.status_markdown import _structure
@@ -323,3 +328,225 @@ def test_no_section_without_a_structure_report(
     print_status(StatusReport((), 0, no_accounts=True))
 
     assert "Market structure" not in capsys.readouterr().out
+
+
+# The reasons and the last break (spec 032, REQ-011)
+
+R = StrengthReason
+HEADER = (
+    "| Instrument | State | Support (below) | At price | Resistance (above) "
+    "| As of | Confirmed | Note |"
+)
+
+
+def assessed(
+    bottom: str,
+    top: str,
+    role: str,
+    reasons: tuple[StrengthReason, ...] = (),
+    *,
+    broken: date | None = None,
+    touches: int = 3,
+) -> PriceZone:
+    """A zone with `touches` touches, one a day from 2026-11-02, and its assessment. The
+    counted touches are those after the break, at most two here."""
+    prices = [bottom] * (touches - 1) + [top]
+    points = tuple(
+        SwingPoint("low", date(2026, 11, 2 + each), Decimal(price), date(2026, 11, 9))
+        for each, price in enumerate(prices)
+    )
+    counted = tuple(CountedTouch(each.session) for each in points[:2])
+    return PriceZone(
+        Decimal(bottom),
+        Decimal(top),
+        points,
+        role,  # type: ignore[arg-type]
+        date(2026, 11, 3),
+        None if reasons else "strong",
+        ZoneAssessment(
+            broken,
+            counted,
+            Decimal("1.5") if R.WEAK_REJECTION in reasons else None,
+            reasons,
+        ),
+    )
+
+
+def put_zones(documented: Documented, *zones: PriceZone) -> StructureStatus:
+    w = World(documented, inputs=[BANK], technicals__use_adjusted_prices=True)
+    put(w, 1, StructureResult("market_state", UPTREND), StructureResult("zones", zones))
+    return status_of(w)
+
+
+def lines_of(status: StructureStatus, capsys: pytest.CaptureFixture[str]) -> list[str]:
+    """The zone lines of the terminal, with the white space of the columns squeezed."""
+    return [" ".join(line.split()) for line in terminal(status, capsys)[2:-1]]
+
+
+def test_a_strong_zone_reads_strong_with_no_reason_and_no_break(
+    documented: Documented, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # US4-AS1
+    status = put_zones(documented, assessed("100", "101", "support", touches=4))
+
+    assert lines_of(status, capsys) == ["support 100.00 – 101.00 4 touches strong"]
+    assert "| 100.00 – 101.00 (4 touches, strong) |" in "\n".join(_structure(status))
+
+
+def test_a_strong_zone_with_a_break_shows_the_date_last(
+    documented: Documented, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # US4-AS3
+    zone = assessed("90", "91", "support", broken=date(2026, 5, 6), touches=5)
+    status = put_zones(documented, zone)
+
+    assert lines_of(status, capsys) == [
+        "support 90.00 – 91.00 5 touches strong broken 2026-05-06"
+    ]
+    assert "| 90.00 – 91.00 (5 touches, strong, broken 2026-05-06) |" in "\n".join(
+        _structure(status)
+    )
+
+
+@pytest.mark.parametrize(
+    ("reasons", "words"),
+    [
+        ((R.TOO_FEW_TOUCHES,), "too few separate touches"),
+        ((R.TOO_OLD,), "too old"),
+        ((R.REJECTION_UNKNOWN,), "reaction not yet known"),
+        ((R.WEAK_REJECTION,), "weak reaction"),
+        # several reasons, in the order of the rule
+        ((R.TOO_OLD, R.WEAK_REJECTION), "too old, weak reaction"),
+        (
+            (R.TOO_FEW_TOUCHES, R.TOO_OLD),
+            "too few separate touches, too old",
+        ),
+    ],
+)
+def test_each_reason_is_said_in_plain_words_in_both_outputs(
+    documented: Documented,
+    capsys: pytest.CaptureFixture[str],
+    reasons: tuple[StrengthReason, ...],
+    words: str,
+) -> None:
+    # US4-AS2: a zone with no break
+    status = put_zones(documented, assessed("140", "142", "resistance", reasons))
+
+    assert lines_of(status, capsys) == [
+        f"resistance 140.00 – 142.00 3 touches not strong: {words}"
+    ]
+    assert f"| 140.00 – 142.00 (3 touches, not strong: {words}) |" in "\n".join(
+        _structure(status)
+    )
+
+
+def test_too_few_touches_says_since_the_break_after_a_break(
+    documented: Documented, capsys: pytest.CaptureFixture[str]
+) -> None:
+    zone = assessed(
+        "130", "131", "resistance", (R.TOO_FEW_TOUCHES,), broken=date(2026, 10, 14)
+    )
+    status = put_zones(documented, zone)
+
+    assert lines_of(status, capsys) == [
+        "resistance 130.00 – 131.00 3 touches not strong: too few separate touches "
+        "since the break broken 2026-10-14"
+    ]
+    assert (
+        "| 130.00 – 131.00 (3 touches, not strong: too few separate touches since "
+        "the break, broken 2026-10-14) |"
+    ) in "\n".join(_structure(status))
+
+
+def test_four_touches_of_which_two_are_separate_say_separate(
+    documented: Documented, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # US2-AS4: the touch count is all touches, the reason is about separate ones
+    zone = assessed("100", "101", "support", (R.TOO_FEW_TOUCHES,), touches=4)
+    status = put_zones(documented, zone)
+
+    assert zone.assessment is not None and len(zone.assessment.counted) == 2
+    (line,) = lines_of(status, capsys)
+    assert "4 touches" in line
+    assert "too few separate touches" in line
+
+
+def test_a_zone_without_an_assessment_shows_strong_or_nothing_as_before(
+    documented: Documented, capsys: pytest.CaptureFixture[str]
+) -> None:
+    status = put_zones(
+        documented,
+        zone("100", "101", "support"),
+        zone("130", "131", "resistance", strong=True),
+    )
+
+    assert lines_of(status, capsys) == [
+        "support 100.00 – 101.00 2 touches",
+        "resistance 130.00 – 131.00 3 touches strong",
+    ]
+
+
+def test_the_terminal_and_the_report_use_the_same_words_and_the_same_columns(
+    documented: Documented,
+) -> None:
+    # SC-002
+    status = put_zones(
+        documented,
+        assessed(
+            "90", "91", "support", (R.REJECTION_UNKNOWN,), broken=date(2026, 5, 6)
+        ),
+    )
+
+    text = "\n".join(_structure(status))
+
+    assert HEADER in text
+    assert "reaction not yet known, broken 2026-05-06" in text
+
+
+def test_the_line_that_explains_the_terms_says_what_makes_a_zone_strong() -> None:
+    # US4-AS4
+    assert (
+        "A strong zone was touched several separate times since the price last closed "
+        "through it, at least once recently, and the price moved clearly away."
+    ) in ZONES_EXPLAINED
+    assert ZONES_EXPLAINED.startswith("Zones are price bands where the price turned")
+    assert ZONES_EXPLAINED.endswith("This describes past prices and predicts nothing.")
+
+
+def test_only_results_of_the_old_rule_read_as_none_computed(
+    documented: Documented, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Edge case: before the first update under the new rule. The old rows have parameters
+    # without the five new values, so they are not the current result
+    w = World(documented, inputs=[BANK], technicals__use_adjusted_prices=True)
+    old = replace(
+        w.config.structure,
+        strong_min_gap_sessions=None,
+        strong_break_margin_pct=None,
+        strong_rejection_sessions=None,
+        strong_rejection_min_atr=None,
+        strong_atr_sessions=None,
+    )
+    w.structure_store.add_structure_results(
+        [
+            StructureRow(
+                1,
+                THURSDAY,
+                result,
+                old,
+                {"provider": "eodhd", "adjustment": "split"},
+                "a" * 64,
+                NOW,
+            )
+            for result in (
+                StructureResult("market_state", UPTREND),
+                StructureResult("zones", (zone("100", "101", "support", strong=True),)),
+            )
+        ]
+    )
+
+    status = status_of(w)
+
+    (row,) = status.rows
+    assert (row.state, row.zones, row.as_of) == (None, None, None)
+    assert "none computed" in terminal(status, capsys)[1]

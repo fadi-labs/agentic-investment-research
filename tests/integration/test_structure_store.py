@@ -23,6 +23,11 @@ from agentic_investment_research.domain.structure import (
     SwingPoint,
     structure_parameters_key,
 )
+from agentic_investment_research.domain.zone_strength import (
+    CountedTouch,
+    StrengthReason,
+    ZoneAssessment,
+)
 from agentic_investment_research.infrastructure.database.startup import (
     prepare_database,
 )
@@ -44,6 +49,11 @@ PARAMETERS = StructureParameters(
     zone_min_touches=2,
     strong_min_touches=3,
     strong_max_age_sessions=120,
+    strong_min_gap_sessions=10,
+    strong_break_margin_pct=Decimal("1.0"),
+    strong_rejection_sessions=10,
+    strong_rejection_min_atr=Decimal("2.0"),
+    strong_atr_sessions=14,
 )
 KEY = structure_parameters_key(PARAMETERS)
 DAY = date(2026, 12, 10)
@@ -52,14 +62,36 @@ PRICE = Decimal("101.0000000000000000000000000001")
 POINT = SwingPoint(
     "low", date(2026, 11, 2), PRICE, date(2026, 11, 9), label="equal_low"
 )
-ZONE = PriceZone(PRICE, PRICE, (POINT, POINT), "support", POINT.confirmed, "strong")
+# More digits than a float holds, a known rejection and an unknown one (spec 032)
+REJECTION = Decimal("2.5000000000000000000000000000001")
+ASSESSMENT = ZoneAssessment(
+    last_break=date(2026, 10, 14),
+    counted=(
+        CountedTouch(date(2026, 11, 2), REJECTION),
+        CountedTouch(date(2026, 11, 20), None),
+    ),
+    typical_rejection=REJECTION,
+    reasons=(),
+)
+ZONE = PriceZone(
+    PRICE, PRICE, (POINT, POINT), "support", POINT.confirmed, "strong", ASSESSMENT
+)
+NOT_STRONG = PriceZone(
+    PRICE,
+    PRICE,
+    (POINT,),
+    "support",
+    POINT.confirmed,
+    None,
+    ZoneAssessment(None, (), None, (StrengthReason.TOO_FEW_TOUCHES,)),
+)
 RESULTS = (
     StructureResult("swings", (POINT,)),
     StructureResult(
         "market_state",
         MarketState("range", DAY, (POINT.session,), top=PRICE * 2, bottom=PRICE),
     ),
-    StructureResult("zones", (ZONE,)),
+    StructureResult("zones", (ZONE, NOT_STRONG)),
 )
 
 
@@ -273,3 +305,186 @@ def test_the_current_result_matches_the_adjustment_and_the_settings(
     changed = current(store, parameters_key=structure_parameters_key(other))
     assert changed["swings"].parameters == other
     assert current(store, adjusted=False)["swings"].result == off
+
+
+# Spec 032: the assessment is stored inside the zone, and the old shape stays readable
+
+
+def test_the_assessment_is_stored_as_text_and_null_never_as_a_json_number(
+    migrated: DatabaseSettings, query: Query
+) -> None:
+    owner = an_instrument(migrated)
+    PostgresStructureStore(migrated).add_structure_results([row(owner, RESULTS[2])])
+
+    assert query(
+        migrated.name,
+        "select content->0->'assessment'->>'last_break', "
+        "jsonb_typeof(content->0->'assessment'->'counted'->0->'rejection'), "
+        "content->0->'assessment'->'counted'->0->>'rejection', "
+        "jsonb_typeof(content->0->'assessment'->'counted'->1->'rejection'), "
+        "content->0->'assessment'->>'typical_rejection', "
+        "content->0->'assessment'->'reasons', "
+        "content->1->'assessment'->'reasons', "
+        "jsonb_typeof(content->1->'assessment'->'last_break') "
+        "from structure_results where kind = 'zones'",
+    ) == [
+        (
+            "2026-10-14",
+            "string",
+            str(REJECTION),
+            "null",
+            str(REJECTION),
+            [],
+            ["too_few_touches"],
+            "null",
+        )
+    ]
+
+
+def test_the_zone_comes_back_with_its_assessment_and_exact_rejections(
+    migrated: DatabaseSettings,
+) -> None:
+    owner = an_instrument(migrated)
+    store = PostgresStructureStore(migrated)
+    store.add_structure_results([row(owner, RESULTS[2])])
+
+    (found,) = store.current_structure(adjusted=True, parameters_key=KEY)
+
+    assert found.result.content == (ZONE, NOT_STRONG)
+    assert isinstance(found.result.content, tuple)
+    zone = found.result.content[0]
+    assert isinstance(zone, PriceZone)
+    assert zone.assessment == ASSESSMENT
+    assert zone.assessment is not None
+    assert zone.assessment.counted[0].rejection == REJECTION
+    assert zone.assessment.counted[1].rejection is None
+
+
+# The key as stored before spec 032: the parameters had only the eleven first values
+OLD_PARAMETERS = {
+    "min_sessions": 60,
+    "left_bars": 5,
+    "right_bars": 5,
+    "equal_tolerance_pct": "1",
+    "swing_comparisons": 1,
+    "range_min_touches": 2,
+    "range_min_width_pct": "3",
+    "zone_width_pct": "1.5",
+    "zone_min_touches": 2,
+    "strong_min_touches": 3,
+    "strong_max_age_sessions": 120,
+}
+OLD_KEY = (
+    '{"equal_tolerance_pct":"1","left_bars":5,"min_sessions":60,'
+    '"range_min_touches":2,"range_min_width_pct":"3","right_bars":5,'
+    '"strong_max_age_sessions":120,"strong_min_touches":3,"swing_comparisons":1,'
+    '"zone_min_touches":2,"zone_width_pct":"1.5"}'
+)
+OLD_ZONE = {
+    "bottom": "101",
+    "top": "101",
+    "touch_count": 1,
+    "role": "support",
+    "strength": "strong",
+    "confirmed": "2026-11-09",
+    "touches": [
+        {
+            "kind": "low",
+            "session": "2026-11-02",
+            "price": "101",
+            "confirmed": "2026-11-09",
+            "label": "equal_low",
+        }
+    ],
+}
+
+
+def seed_old_row(db: DatabaseSettings, owner: int) -> None:
+    with connected(db) as connection:
+        add(
+            connection,
+            "structure_results",
+            instrument_id=owner,
+            as_of=DAY,
+            kind="zones",
+            status="ok",
+            parameters=Jsonb(OLD_PARAMETERS),
+            parameters_key=OLD_KEY,
+            content=Jsonb([OLD_ZONE]),
+            source_series=Jsonb({"provider": "eodhd", "adjustment": "split"}),
+            series_key="e" * 64,
+            computed_at=NOW,
+        )
+
+
+def test_a_row_of_the_old_rule_reads_with_no_assessment_under_its_own_key(
+    migrated: DatabaseSettings,
+) -> None:
+    owner = an_instrument(migrated)
+    seed_old_row(migrated, owner)
+    store = PostgresStructureStore(migrated)
+
+    (found,) = store.current_structure(adjusted=True, parameters_key=OLD_KEY)
+
+    assert found.parameters == replace(
+        PARAMETERS,
+        strong_min_gap_sessions=None,
+        strong_break_margin_pct=None,
+        strong_rejection_sessions=None,
+        strong_rejection_min_atr=None,
+        strong_atr_sessions=None,
+    )
+    assert structure_parameters_key(found.parameters) == OLD_KEY
+    assert isinstance(found.result.content, tuple)
+    (zone,) = found.result.content
+    assert isinstance(zone, PriceZone)
+    assert (zone.strength, zone.assessment) == ("strong", None)
+    assert zone.touches[0].price == Decimal(101)
+
+
+def test_a_row_of_the_old_rule_is_never_the_current_result(
+    migrated: DatabaseSettings,
+) -> None:
+    owner = an_instrument(migrated)
+    seed_old_row(migrated, owner)
+
+    assert current(PostgresStructureStore(migrated)) == {}
+
+
+def test_new_results_leave_a_row_of_the_old_rule_byte_for_byte_the_same(
+    migrated: DatabaseSettings, query: Query
+) -> None:
+    owner = an_instrument(migrated)
+    seed_old_row(migrated, owner)
+    select = (
+        "select id, instrument_id, as_of, kind, status, parameters::text, "
+        "parameters_key, content::text, source_series::text, series_key, computed_at "
+        "from structure_results where series_key = '" + "e" * 64 + "'"
+    )
+    before = query(migrated.name, select)
+    store = PostgresStructureStore(migrated)
+
+    assert store.add_structure_results([row(owner, result) for result in RESULTS]) == 3
+
+    assert query(migrated.name, select) == before
+    assert query(migrated.name, "select count(*) from structure_results") == [(4,)]
+    # Both are readable, each under its own key
+    assert set(current(store)) == {"swings", "market_state", "zones"}
+    assert set(
+        each.result.kind
+        for each in store.current_structure(adjusted=True, parameters_key=OLD_KEY)
+    ) == {"zones"}
+
+
+def test_a_result_with_the_new_assessment_is_stored_once(
+    migrated: DatabaseSettings, query: Query
+) -> None:
+    owner = an_instrument(migrated)
+    store = PostgresStructureStore(migrated)
+    rows = [row(owner, RESULTS[2])]
+    assert store.add_structure_results(rows) == 1
+
+    again = [replace(each, computed_at=NOW + timedelta(days=1)) for each in rows]
+
+    assert store.add_structure_results(again) == 0
+    assert query(migrated.name, "select count(*) from structure_results") == [(1,)]

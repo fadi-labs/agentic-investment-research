@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from psycopg.types.json import Jsonb
 
 from agentic_investment_research.application import structure
 from agentic_investment_research.application.settings import LoadedSettings
@@ -30,6 +31,7 @@ from tests.integration.demo_support import (
     give,
     loaded,  # noqa: F401  (a fixture of the demo tests)
 )
+from tests.integration.test_instrument_store import add
 from tests.integration.test_ledger import connected
 from tests.integration.test_market_data_import import (
     DEMO_FILES,
@@ -44,6 +46,7 @@ from tests.integration.test_market_data_update import (
     symbols_for,
     world,
 )
+from tests.integration.test_structure_store import OLD_KEY, OLD_PARAMETERS, OLD_ZONE
 from tests.market_data_fakes import ok
 from tests.market_data_harness import NOW, World, good_answers
 
@@ -164,6 +167,122 @@ def test_a_changed_setting_adds_results_and_sends_no_request(
     assert len(stored(settings)) == 2 * len(old)
     assert summary.structure["eodhd"].computed > 0
     assert stored(settings, "indicator_values") == indicators
+
+
+def old_rows(db: DatabaseSettings, owners: list[int]) -> None:
+    """Zones stored under the rule of spec 021, each with another series key."""
+    with connected(db) as connection:
+        for owner in owners:
+            add(
+                connection,
+                "structure_results",
+                instrument_id=owner,
+                as_of=THURSDAY,
+                kind="zones",
+                status="ok",
+                parameters=Jsonb(OLD_PARAMETERS),
+                parameters_key=OLD_KEY,
+                content=Jsonb([OLD_ZONE]),
+                source_series=Jsonb({"provider": "eodhd", "adjustment": "split"}),
+                series_key="e" * 64,
+                computed_at=IMPORT_NOW,
+            )
+
+
+def test_an_update_over_rows_of_the_old_rule_adds_current_results_and_keeps_them(
+    base: Settings,  # noqa: F811
+    settings: DatabaseSettings,
+) -> None:
+    # US5-AS1
+    ids = seed(settings, held=2)["holding"]
+    old_rows(settings, ids)
+    before = stored(settings)
+    w = build(base, settings, Answers())
+
+    summary = w.run()
+
+    assert summary.structure["eodhd"].computed == 6
+    after = stored(settings)
+    assert after[: len(before)] == before
+    assert len(after) == len(before) + 6
+    current = w.structure_store.current_structure(adjusted=True, parameters_key=_key(w))
+    assert len(current) == 6
+    assert all(each.parameters.strong_min_gap_sessions is not None for each in current)
+    # The old rows are still readable under their own key
+    assert (
+        len(w.structure_store.current_structure(adjusted=True, parameters_key=OLD_KEY))
+        == 2
+    )
+
+
+def shape(db: DatabaseSettings) -> list[Any]:
+    """What spec 021 stored, without what spec 032 adds: swings and market states as
+    they are, zones without their strength and assessment."""
+    with connected(db) as connection:
+        found = connection.execute(
+            "select instrument_id, as_of, kind, status, content from structure_results "
+            "where parameters_key <> %s order by id",
+            (OLD_KEY,),
+        ).fetchall()
+    return [
+        (
+            owner,
+            as_of,
+            kind,
+            status,
+            [
+                {k: v for k, v in each.items() if k not in ("strength", "assessment")}
+                for each in content
+            ]
+            if kind == "zones" and content is not None
+            else content,
+        )
+        for owner, as_of, kind, status, content in found
+    ]
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        ("min_gap_sessions", 5),
+        ("break_margin_pct", Decimal("2.0")),
+        ("rejection_sessions", 5),
+        ("rejection_min_atr", Decimal("1.0")),
+        ("atr_sessions", 7),
+    ],
+    ids=lambda found: found[0],
+)
+def test_a_changed_strength_setting_adds_results_and_sends_the_same_requests(
+    base: Settings,  # noqa: F811
+    settings: DatabaseSettings,
+    setting: tuple[str, object],
+) -> None:
+    # US5-AS3, SC-005, SC-006
+    seed(settings, held=2)
+    answers = Answers()
+    build(base, settings, answers).run()
+    old = stored(settings)
+    indicators = stored(settings, "indicator_values")
+    unchanged = shape(settings)
+
+    plain = build(base, settings, answers)
+    plain.run()
+    name, value = setting
+    changed = build(
+        base,
+        settings,
+        answers,
+        **{f"technicals__structure__zones__strong__{name}": value},
+    )
+    summary = changed.run()
+
+    assert sent(changed) == sent(plain) == []
+    assert stored(settings)[: len(old)] == old
+    assert len(stored(settings)) == 2 * len(old)
+    assert summary.structure["eodhd"].computed == 6
+    assert stored(settings, "indicator_values") == indicators
+    # Swings, market states, bands, touches and roles are the same under the new keys
+    assert shape(settings) == unchanged + unchanged
 
 
 def test_the_structure_step_sends_no_request(

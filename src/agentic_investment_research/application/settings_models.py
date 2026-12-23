@@ -1013,8 +1013,15 @@ class RangeSettings(SettingsModel):
 
 
 class StrongZoneSettings(SettingsModel):
+    """What makes a zone strong (spec 021 REQ-008, replaced by spec 032 REQ-002)."""
+
     min_touches: TwoOrMore
     max_age_sessions: Positive
+    min_gap_sessions: Positive
+    break_margin_pct: AtLeastZero
+    rejection_sessions: Positive
+    rejection_min_atr: AboveZero
+    atr_sessions: Positive
 
 
 class ZoneSettings(SettingsModel):
@@ -1046,6 +1053,11 @@ class StructureSettings(SettingsModel):
             zone_min_touches=self.zones.min_touches,
             strong_min_touches=self.zones.strong.min_touches,
             strong_max_age_sessions=self.zones.strong.max_age_sessions,
+            strong_min_gap_sessions=self.zones.strong.min_gap_sessions,
+            strong_break_margin_pct=self.zones.strong.break_margin_pct,
+            strong_rejection_sessions=self.zones.strong.rejection_sessions,
+            strong_rejection_min_atr=self.zones.strong.rejection_min_atr,
+            strong_atr_sessions=self.zones.strong.atr_sessions,
         )
 
 
