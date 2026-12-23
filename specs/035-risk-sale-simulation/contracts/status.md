@@ -25,7 +25,7 @@ Correlations    [1]    [2]
 - Marks: `stale`, `incomplete (n left out)`, `limited by <name>` when the window is short.
 - A holding whose first and last date differ from the portfolio's shows them as a mark.
 - A beta or a correlation to the rest computed on other returns than the figures beside it shows its own count and dates (`beta 70 of 252 returns, <first> to <last>`), as do the portfolio betas.
-- Below the matrix, each pair without a figure is listed with its reason, and each pair whose returns are not the portfolio's with its count, dates and `limited by`. The diagonal of a listing without a usable series is `-`.
+- The diagonal of a listing without a usable series is `-`. Below the matrix, those listings are named in one line (`[2] to [8]: no correlations, see the reasons above`). Then each other pair without a figure, or whose returns are not the portfolio's, is listed with its reason, or its count, dates and `limited by`; pairs that read the same share a line (`[9]-[10], [9]-[11]: 252 of 252 returns, <first> to <last>`).
 - An unavailable figure shows its reason only. Beta with no benchmark: `no_benchmark`.
 - Empty: `Nothing to measure.` Failed: `Risk could not be worked out.` The other sections are shown either way.
 - Log event `risk_computed`: counts of computed and unavailable figures, then one line per reason. No name, weight or figure.

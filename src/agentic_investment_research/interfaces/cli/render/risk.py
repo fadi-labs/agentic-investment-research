@@ -4,6 +4,7 @@ The lines are printed as they are; the report builds its tables from the same wo
 that both say the same. It names instruments: for the user's screen and report only.
 """
 
+import textwrap
 from collections import Counter
 from collections.abc import Sequence
 
@@ -36,6 +37,7 @@ HOLDING_HEADERS = (
 MATRIX_HEADER = "Correlations"
 NO_FIGURE = "-"  # a matrix cell without a figure
 _GAP = "   "
+_WRAP = 100  # not a setting: where a long line of pairs wraps in the terminal
 
 
 def basis_lines(base: str) -> tuple[str, str, str]:
@@ -103,29 +105,56 @@ def beta_window_lines(
     ]
 
 
+def _ranges(positions: Sequence[int]) -> str:
+    """`[2] to [8], [10]`: runs of neighbouring numbers written as one."""
+    runs: list[list[int]] = []
+    for each in positions:
+        if runs and each == runs[-1][-1] + 1:
+            runs[-1].append(each)
+        else:
+            runs.append([each])
+    return ", ".join(
+        f"[{run[0]}]" if len(run) == 1 else f"[{run[0]}] to [{run[-1]}]" for run in runs
+    )
+
+
 def pair_lines(result: RiskResult, names: dict[Identity, str]) -> list[str]:
-    """The pairs that have no figure, with why, and those whose returns are not the
-    portfolio's, with their count and dates."""
+    """What the grid does not say: the listings without a series of their own, in one
+    line, then the other pairs that have no figure or whose returns are not the
+    portfolio's, one line for all that read the same."""
     matrix = result.matrix
     shown = result.portfolio.window
-    found = []
+    unusable = [
+        position
+        for position, each in enumerate(matrix.instruments, start=1)
+        if isinstance(matrix.cells[(each, each)].figure, RiskGap)
+    ]
+    groups: dict[str, list[str]] = {}
     for position, first in enumerate(matrix.instruments, start=1):
         rest = enumerate(matrix.instruments[position:], start=position + 1)
         for other, second in rest:
-            cell = matrix.cells[(first, second)]
-            label = f"[{position}]-[{other}]  "
-            if isinstance(cell.figure, RiskGap):
-                found.append(f"{label}unavailable ({cell.figure.reason.value})")
+            if position in unusable or other in unusable:
                 continue
-            window = Window(
-                cell.returns_used,
-                matrix.window_asked,
-                cell.first,
-                cell.last,
-                cell.limited_by,
-            )
-            if _differs(window, shown):
-                found.append(f"{label}{window_words(window, names)}")
+            cell = matrix.cells[(first, second)]
+            if isinstance(cell.figure, RiskGap):
+                words = f"unavailable ({cell.figure.reason.value})"
+            else:
+                window = Window(
+                    cell.returns_used,
+                    matrix.window_asked,
+                    cell.first,
+                    cell.last,
+                    cell.limited_by,
+                )
+                if not _differs(window, shown):
+                    continue
+                words = window_words(window, names)
+            groups.setdefault(words, []).append(f"[{position}]-[{other}]")
+    found = []
+    if unusable:
+        reasons = "reason" if len(unusable) == 1 else "reasons"
+        found.append(f"{_ranges(unusable)}: no correlations, see the {reasons} above")
+    found += [f"{', '.join(pairs)}: {words}" for words, pairs in groups.items()]
     return found
 
 
@@ -287,7 +316,14 @@ def risk_lines(status: RiskStatus) -> list[str]:
         f"[{position}]" for position in range(1, len(result.matrix.instruments) + 1)
     ]
     body += _aligned([head, *matrix_rows(result)], right=True)
-    body += pair_lines(result, names)
+    for line in pair_lines(result, names):
+        body += textwrap.wrap(
+            line,
+            width=_WRAP,
+            subsequent_indent="  ",
+            break_long_words=False,
+            break_on_hyphens=False,
+        )
     return [*lines, *(f"  {line}" if line else "" for line in body)]
 
 

@@ -7,6 +7,7 @@ from decimal import Decimal
 
 from agentic_investment_research.application.risk import RiskStatus
 from agentic_investment_research.application.status import StatusReport
+from agentic_investment_research.domain.instruments import Identity
 from agentic_investment_research.domain.risk import (
     BenchmarkBeta,
     CorrelationCell,
@@ -19,12 +20,16 @@ from agentic_investment_research.domain.risk import (
     RiskResult,
     Window,
 )
-from agentic_investment_research.interfaces.cli.render.risk import risk_lines
+from agentic_investment_research.interfaces.cli.render.risk import (
+    pair_lines,
+    risk_lines,
+)
 from agentic_investment_research.interfaces.cli.status_markdown import (
     TerminalText,
     render,
 )
 from tests.ledger_helpers import A, B
+from tests.market_data_harness import make_isin
 
 FIRST = date(2025, 12, 1)
 LAST = date(2026, 12, 22)
@@ -171,11 +176,45 @@ def test_a_figure_with_its_own_window_says_its_count_and_dates() -> None:
     assert f"beta XNAS: {own}" in text
     assert f"(beta {own}, limited by Synthetic B)" in text
     assert f"(to rest {own}, limited by Synthetic B)" in text
-    assert f"[1]-[2]  {own}, limited by Synthetic B" in text
-    assert f"\\[1\\]-\\[2\\]  {own}" in document(changed)
+    assert f"[1]-[2]: {own}, limited by Synthetic B" in text
+    assert f"\\[1\\]-\\[2\\]: {own}" in document(changed)
 
 
 def test_an_unavailable_pair_says_why_below_the_matrix() -> None:
     text = "\n".join(risk_lines(example()))
 
-    assert "[1]-[2]  unavailable (splits_pending)" in text
+    assert "[1]-[2]: unavailable (splits_pending)" in text
+
+
+def test_the_list_below_the_matrix_is_short() -> None:
+    # One line for the listings without a series, and one per shared window
+    listings = [
+        Identity(isin=make_isin(f"DK00000010{n}"), mic="XCSE", currency="DKK")
+        for n in range(7)
+    ]
+    usable = listings[4:]
+    cells = {
+        (first, second): (
+            CorrelationCell(Decimal("0.5"), 252, None, FIRST, LAST)
+            if first in usable and second in usable
+            else CorrelationCell(PENDING, 0)
+        )
+        for first in listings
+        for second in listings
+    }
+    cells[(listings[0], listings[0])] = CorrelationCell(PENDING, 0)
+    found = example()
+    assert found.result is not None
+    portfolio = replace(found.result.portfolio, window=Window(70, 252, FIRST, LAST))
+    result = replace(
+        found.result,
+        portfolio=portfolio,
+        matrix=CorrelationMatrix(tuple(listings), cells, 252),
+    )
+
+    lines = pair_lines(result, {each: each.isin for each in listings})
+
+    assert lines == [
+        "[1] to [4]: no correlations, see the reasons above",
+        f"[5]-[6], [5]-[7], [6]-[7]: 252 of 252 returns, {FIRST} to {LAST}",
+    ]
