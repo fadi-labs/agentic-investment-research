@@ -21,7 +21,7 @@ The `run` workflow, the paper log and the track record. This also leaves out:
 
 | Phase 3 slice | Status | Effect on Phase 4 |
 | --- | --- | --- |
-| 9, live evaluations and model comparison | planned | Blocks slice 9. Until it runs, no agent has been measured on a live model |
+| 9, live evaluations and model comparison (optional) | in progress | Blocks slice 9. Until it runs, no agent has been measured on a live model |
 | 10, Danish annual reports (optional) | in progress | None. Danish fundamentals show as unavailable without it |
 
 ## Roadmap notes

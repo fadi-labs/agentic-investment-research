@@ -39,7 +39,7 @@ Portfolio recommendation. This also leaves out:
 | 6 | Research agent | FR-041, FR-044, FR-049 (schemas) | 2, 5 | done | [027](../../specs/027-research-agent/) |
 | 7 | Critic loop and research workflow | FR-042, FR-044, FR-048 (item outcome) | 6 | done | [029](../../specs/029-critic-research-workflow/) |
 | 8 | Golden set and replay evaluations | FR-041, FR-042, FR-044, FR-047, FR-048 (checked on every case) | 7 | done | [031](../../specs/031-golden-set-replay-evals/) |
-| 9 | Live evaluations and model comparison | FR-046, FR-047 (checked live), FR-098 (GitHub sign-in) | 1, 8 | planned | |
+| 9 (optional) | Live evaluations and model comparison | FR-046, FR-047 (checked live), FR-098 (GitHub sign-in) | 1, 8 | in progress | [033](../../specs/033-live-evals-model-comparison/) |
 | 10 (optional) | Danish annual reports and reported figures | FR-012 (filings, Danish) | 3, 4 | in progress | [030](../../specs/030-danish-annual-reports/) |
 | 11 | Price provider fallback chain | FR-014, FR-026, FR-085 (rate-limit order) | Phase 2 | done | [028](../../specs/028-price-provider-fallback/) |
 
@@ -246,9 +246,11 @@ Only slices 1, 2 and 9 need Azure. The maintainer runs every command that signs 
 /speckit-specify Phase 3, slice 8 "Golden set and replay evaluations" from docs/phases/phase-03-first-agents.md. Add a versioned golden set of 20 to 30 cases from public company events and a synthetic portfolio (normal, missing data, conflicting sources, irrelevant content, injection attempts, planted document attacks, normal Danish and English announcements), and a layer-1 runner that sends each case through the research workflow on recorded responses in CI and fails on any broken deterministic check. Follow the answer to open question 1 in the phase file. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-041, FR-042, FR-044, FR-047, FR-048, NFR-017, NFR-050, ADR-0010, ADR-0012.
 ```
 
-## Slice 9: Live evaluations and model comparison
+## Slice 9 (optional): Live evaluations and model comparison
 
-**Delivers:** `evals live` runs the golden set against Foundry, scores it with calibrated evaluators, and compares it with a stored baseline, for under 10 DKK a run.
+**Delivers:** `evals live` runs the golden set against Foundry, scores it with calibrated evaluators, and compares it with a stored baseline, for under 10 DKK a run. Not needed for Phase 3 to be done: without it, no agent has been measured on a live model, and the acceptance criteria that only this slice covers stay open.
+
+**Status:** the [spec, plan and tasks](../../specs/033-live-evals-model-comparison/) are approved (2026-12-23); nothing is built yet. They use Foundry cloud evaluation, run from CI only (ADR-0024), which replaces the SDK and local runs named below.
 
 **Refs:** FR-046, FR-047, FR-098, NFR-005, NFR-006, NFR-017, NFR-019, NFR-052, NFR-053, ADR-0010 (layer 2), ADR-0012, ADR-0014, ADR-0015, threat T12, brd/06
 
