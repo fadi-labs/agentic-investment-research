@@ -1,6 +1,6 @@
 # ADR-0014: Responses API with strict structured outputs
 
-- Status: Accepted (2026-12-07)
+- Status: Accepted (2026-12-07). [ADR-0024](ADR-0024-foundry-cloud-evaluation.md) replaces the Responses API rule for the evaluation judge.
 - Context: Agents call Foundry models through Microsoft Agent Framework. Two model APIs are available: Chat Completions, which is stateless and returns free text unless asked for JSON, and the Responses API, which Microsoft and Agent Framework recommend for new applications. Agent outputs are already versioned Pydantic schemas validated before the next step (FR-044). The pipeline keeps all state in PostgreSQL, so it needs no conversation state from the model service. By default the Responses API stores responses on the service for 30 days. Facts checked 2026-12-07:
   - Agent Framework's Python Responses client (`OpenAIChatClient`) is its recommended primary client, and it works with Azure endpoints and an Entra credential ([Agent Framework Responses agent](https://learn.microsoft.com/agent-framework/user-guide/agents/agent-types/openai-responses-agent)).
   - Agent Framework accepts a Pydantic model or JSON schema as `response_format` and returns the parsed object ([structured output](https://learn.microsoft.com/agent-framework/agents/structured-output)).
