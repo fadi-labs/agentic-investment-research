@@ -2,10 +2,10 @@
 
 ## Domain values (`domain/structure.py`, frozen dataclasses)
 
-- `StructureParameters`: `min_sessions`, `left_bars`, `right_bars`, `equal_tolerance_pct`, `swing_comparisons`, `range_min_touches`, `range_min_width_pct`, `zone_width_pct`, `zone_min_touches`, `strong_min_touches`, `strong_max_age_sessions`. Counts are `int`, percentages `Decimal`.
+- `StructureParameters`: `min_sessions`, `left_bars`, `right_bars`, `equal_tolerance_pct`, `swing_comparisons`, `range_min_touches`, `range_min_width_pct`, `zone_width_pct`, `zone_min_touches`, `strong_min_touches`, `strong_max_age_sessions`. Counts are `int`, percentages `Decimal`. Spec 032 adds five more, `strong_min_gap_sessions`, `strong_break_margin_pct`, `strong_rejection_sessions`, `strong_rejection_min_atr` and `strong_atr_sessions`; they are `None` only in a result stored before it (`specs/032-zone-strength/data-model.md`).
 - `SwingPoint`: `kind` (`high`, `low`), `session`, `price`, `confirmed` (date), `label?` (`higher_high`, `lower_high`, `equal_high`, `higher_low`, `lower_low`, `equal_low`). The first of each kind has no label.
 - `MarketState`: `label` (`uptrend`, `downtrend`, `range`, `undetermined`), `confirmed?`, `sessions` (of the swings it rests on), `top?`, `bottom?` (range only). `undetermined` has no date and no sessions.
-- `PriceZone`: `bottom`, `top`, `touches` (swing points; the count is their number), `role` (`support`, `resistance`, `at_price`), `strength?` (`strong`), `confirmed`.
+- `PriceZone`: `bottom`, `top`, `touches` (swing points; the count is their number), `role` (`support`, `resistance`, `at_price`), `strength?` (`strong`, by the rule of spec 032, which replaces REQ-008), `confirmed`, `assessment?` (spec 032: last break, counted touches, rejections, reasons).
 - `StructureResult`: `kind` (`swings`, `market_state`, `zones`), `status`, `reason?`, `needed?`, `available?`, `content?`.
 
 `ok` has content and no reason; `unavailable` has a reason and no content. An `ok` result may hold an empty list of swings or zones.

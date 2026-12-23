@@ -21,6 +21,12 @@ from agentic_investment_research.domain.technicals import (
     SplitEvent,
     canonical_number,
 )
+from agentic_investment_research.domain.zone_strength import (
+    StrengthRule,
+    Touch,
+    ZoneAssessment,
+    assess_zone,
+)
 
 SwingKind = Literal["high", "low"]
 SwingLabel = Literal[
@@ -69,6 +75,37 @@ class StructureParameters:
     zone_min_touches: int
     strong_min_touches: int
     strong_max_age_sessions: int
+    # Spec 032 (REQ-002). `None` only in a row stored under the rule of spec 021: no
+    # default, so a caller that forgets them fails to type-check (research R3)
+    strong_min_gap_sessions: int | None
+    strong_break_margin_pct: Decimal | None
+    strong_rejection_sessions: int | None
+    strong_rejection_min_atr: Decimal | None
+    strong_atr_sessions: int | None
+
+    def strength_rule(self) -> StrengthRule:
+        """The rule of spec 032. It fails for a result of the rule of spec 021, whose
+        values are `None`: such a result is read, never computed again."""
+        gap, margin = self.strong_min_gap_sessions, self.strong_break_margin_pct
+        sessions, atr = self.strong_rejection_sessions, self.strong_atr_sessions
+        smallest = self.strong_rejection_min_atr
+        if (
+            gap is None
+            or margin is None
+            or sessions is None
+            or atr is None
+            or (smallest is None)
+        ):
+            raise ValueError("these parameters hold no values for the strength rule")
+        return StrengthRule(
+            min_touches=self.strong_min_touches,
+            max_age_sessions=self.strong_max_age_sessions,
+            min_gap_sessions=gap,
+            break_margin_pct=margin,
+            rejection_sessions=sessions,
+            rejection_min_atr=smallest,
+            atr_sessions=atr,
+        )
 
 
 @dataclass(frozen=True)
@@ -126,6 +163,8 @@ class PriceZone:
     role: ZoneRole
     confirmed: date
     strength: Strength | None = None
+    # `None` only for a zone stored under the rule of spec 021, or made up by a test
+    assessment: ZoneAssessment | None = None
 
     def __post_init__(self) -> None:
         prices = [each.price for each in self.touches]
@@ -135,6 +174,10 @@ class PriceZone:
             raise ValueError("unknown role")
         if self.strength not in (None, "strong"):
             raise ValueError("a zone is strong or has no strength")
+        if self.assessment is not None and (self.strength == "strong") != (
+            not self.assessment.reasons
+        ):
+            raise ValueError("a zone is strong exactly when it has no reason not to be")
 
 
 type Content = tuple[SwingPoint, ...] | MarketState | tuple[PriceZone, ...]
@@ -345,9 +388,10 @@ def find_zones(
     bars: Sequence[Bar],
 ) -> tuple[PriceZone, ...]:
     """The zones of the swing points of `bars`, lowest first. Their role and strength
-    are judged at the newest bar."""
+    are judged at the newest bar, strength by the rule of spec 032."""
     if not bars:
         return ()
+    rule = parameters.strength_rule()
     close = bars[-1].close
     index = {bar.as_of: position for position, bar in enumerate(bars)}
     zones = []
@@ -357,10 +401,12 @@ def find_zones(
                 continue
             touches = tuple(sorted(group, key=lambda p: (p.session, p.kind)))
             bottom, top = group[0].price, group[-1].price
-            age = len(bars) - 1 - index[touches[-1].session]
-            strong = (
-                len(touches) >= parameters.strong_min_touches
-                and age <= parameters.strong_max_age_sessions
+            assessment = assess_zone(
+                rule,
+                bottom,
+                top,
+                [Touch(index[each.session], each.kind, each.price) for each in touches],
+                bars,
             )
             confirmations = sorted(each.confirmed for each in touches)
             zones.append(
@@ -370,7 +416,8 @@ def find_zones(
                     touches=touches,
                     role=_role(close, bottom, top),
                     confirmed=confirmations[parameters.zone_min_touches - 1],
-                    strength="strong" if strong else None,
+                    strength=None if assessment.reasons else "strong",
+                    assessment=assessment,
                 )
             )
     return tuple(zones)
@@ -480,9 +527,12 @@ def structure_series_key(
 
 
 def structure_parameters_key(parameters: StructureParameters) -> str:
-    """All the settings as canonical JSON: `1.0` and `1` are the same."""
+    """All the settings as canonical JSON: `1.0` and `1` are the same. A value that is
+    `None` is left out, so a result of the rule of spec 021 keeps the key it was stored
+    with (research R3)."""
     document = {
         name: canonical_number(value) if isinstance(value, Decimal) else value
         for name, value in asdict(parameters).items()
+        if value is not None
     }
     return json.dumps(document, sort_keys=True, separators=(",", ":"))

@@ -34,6 +34,11 @@ DEFAULTS = StructureParameters(
     zone_min_touches=2,
     strong_min_touches=3,
     strong_max_age_sessions=120,
+    strong_min_gap_sessions=10,
+    strong_break_margin_pct=Decimal("1.0"),
+    strong_rejection_sessions=10,
+    strong_rejection_min_atr=Decimal("2.0"),
+    strong_atr_sessions=14,
 )
 
 

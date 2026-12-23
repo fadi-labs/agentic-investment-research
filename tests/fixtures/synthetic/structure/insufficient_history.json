@@ -3,7 +3,7 @@
   "steps": [
       "9 sessions with min_sessions 10: all three results are unavailable, needed 10, available 9."
   ],
-  "parameters": {"min_sessions": 10, "left_bars": 2, "right_bars": 2, "equal_tolerance_pct": "1.0", "swing_comparisons": 1, "range_min_touches": 2, "range_min_width_pct": "3.0", "zone_width_pct": "1.5", "zone_min_touches": 2, "strong_min_touches": 3, "strong_max_age_sessions": 120},
+  "parameters": {"min_sessions": 10, "left_bars": 2, "right_bars": 2, "equal_tolerance_pct": "1.0", "swing_comparisons": 1, "range_min_touches": 2, "range_min_width_pct": "3.0", "zone_width_pct": "1.5", "zone_min_touches": 2, "strong_min_touches": 3, "strong_max_age_sessions": 120, "strong_min_gap_sessions": 3, "strong_break_margin_pct": "1.0", "strong_rejection_sessions": 2, "strong_rejection_min_atr": "1.0", "strong_atr_sessions": 1},
   "bars": [
     ["2026-01-05", "100", "100", "100"],
     ["2026-01-06", "105", "105", "105"],

@@ -510,6 +510,7 @@ from agentic_investment_research.domain.technicals import (  # noqa: E402
     relative_strength,
     rsi,
     sma,
+    true_range,
     volume_ratio,
 )
 
@@ -643,6 +644,28 @@ def test_atr_uses_the_previous_close_for_a_gap() -> None:
     )  # true range of the last is 10
 
     assert atr(bars, 5).value == (D(0) * 4 + D(10)) / D(5)
+
+
+@pytest.mark.parametrize(
+    ("before_close", "high", "low", "expected"),
+    [
+        # inside the previous close: high - low = 4 beats |12 - 10| = 2 and |8 - 10| = 2
+        ("10", "12", "8", "4"),
+        # a gap up: |30 - 10| = 20 beats high - low = 2 and |28 - 10| = 18
+        ("10", "30", "28", "20"),
+        # a gap down from 22: |10 - 22| = 12 beats |12 - 22| = 10 and high - low = 2
+        ("22", "12", "10", "12"),
+    ],
+)
+def test_the_true_range_is_the_largest_of_its_three_distances(
+    before_close: str, high: str, low: str, expected: str
+) -> None:
+    found = true_range(
+        bar(0, before_close),
+        bar(1, "11", high=high, low=low),  # the close is no input
+    )
+
+    assert found == D(expected)
 
 
 def test_the_52_week_range_needs_a_bar_on_or_before_364_days_back() -> None:

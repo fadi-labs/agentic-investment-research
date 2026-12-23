@@ -2,6 +2,7 @@
 SC-003). Every name and value is made up; the values are chosen so that no code of the
 app could compute them from the bars: a tool that computed would give something else."""
 
+import json
 from datetime import date
 from typing import Any
 
@@ -9,12 +10,27 @@ import pytest
 
 from agentic_investment_research.application.market_data import MarketDataConfig
 from agentic_investment_research.application.settings_models import DatabaseSettings
+from agentic_investment_research.application.structure import StructureRow
+from agentic_investment_research.domain.structure import (
+    PriceZone,
+    StructureResult,
+    SwingPoint,
+)
 from agentic_investment_research.domain.technicals import result_keys
+from agentic_investment_research.domain.zone_strength import (
+    CountedTouch,
+    StrengthReason,
+    ZoneAssessment,
+)
+from agentic_investment_research.infrastructure.database.structure import (
+    PostgresStructureStore,
+)
 from tests.integration.research_support import (
     make_tools,
     migrated,  # noqa: F401
     result_of,
 )
+from tests.integration.test_structure_store import seed_old_row
 from tests.market_data_harness import NOW
 from tests.research_fakes import ISIN, OTHER_ISIN, shipped_settings
 from tests.research_seed import (
@@ -207,6 +223,70 @@ def test_technicals_come_back_as_stored_with_their_dates_and_sources(
     assert len(zone["touches"]) == 2
     assert zone["touches"][0]["confirmed"] == "2026-11-09"
     assert data["zones"]["source_ref"] == f"structure:zones:eodhd:{ISIN}:2026-12-10"
+
+
+def test_a_zone_item_has_the_six_fields_and_none_of_the_assessment(
+    migrated: DatabaseSettings,  # noqa: F811
+) -> None:
+    # REQ-012: the break date, the rejections and the reasons stay out of the tool
+    key = add_instrument(migrated)
+    low = SwingPoint("low", date(2026, 11, 2), ZONE_BOTTOM, date(2026, 11, 9))
+    assessment = ZoneAssessment(
+        last_break=date(2026, 10, 14),
+        counted=(CountedTouch(date(2026, 11, 2), None),),
+        typical_rejection=None,
+        reasons=(StrengthReason.TOO_FEW_TOUCHES,),
+    )
+    zone = PriceZone(
+        ZONE_BOTTOM, ZONE_BOTTOM, (low,), "support", date(2026, 11, 9), None, assessment
+    )
+    result = StructureResult("zones", (zone,))
+    PostgresStructureStore(migrated).add_structure_results(
+        [
+            StructureRow(
+                instrument_id=key,
+                as_of=date(2026, 12, 10),
+                result=result,
+                parameters=structure_parameters(),
+                source_series={"provider": "eodhd", "adjustment": "split"},
+                series_key="f" * 64,
+                computed_at=NOW,
+            )
+        ]
+    )
+
+    data = data_of(migrated)
+
+    (item,) = data["zones"]["items"]
+    assert set(item) == {"bottom", "top", "role", "strength", "confirmed", "touches"}
+    assert item["strength"] is None
+    text = json.dumps(data)
+    for word in ("2026-10-14", "too_few_touches", "typical_rejection", "reasons"):
+        assert word not in text
+    # The five new settings are listed among the parameters of the result
+    names = {each["name"] for each in data["zones"]["parameters"]}
+    assert {
+        "strong_min_gap_sessions",
+        "strong_break_margin_pct",
+        "strong_rejection_sessions",
+        "strong_rejection_min_atr",
+        "strong_atr_sessions",
+    } <= names
+
+
+def test_a_result_of_the_old_rule_is_reported_as_not_stored(
+    migrated: DatabaseSettings,  # noqa: F811
+) -> None:
+    # REQ-012: it is never returned as current
+    key = add_instrument(migrated)
+    seed_old_row(migrated, key)
+
+    data = data_of(migrated)
+
+    assert data["zones"] == {
+        "freshness": "missing",
+        "unavailable": {"reason": "not_stored", "needed": None, "available": None},
+    }
 
 
 def test_an_indicator_with_too_little_history_is_unavailable_beside_the_others(

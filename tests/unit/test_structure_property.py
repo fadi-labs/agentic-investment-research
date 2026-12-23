@@ -39,6 +39,11 @@ def parameters(draw: st.DrawFn) -> StructureParameters:
         zone_min_touches=2,
         strong_min_touches=3,
         strong_max_age_sessions=draw(st.integers(1, 20)),
+        strong_min_gap_sessions=draw(st.integers(1, 6)),
+        strong_break_margin_pct=draw(percent),
+        strong_rejection_sessions=draw(st.integers(1, 4)),
+        strong_rejection_min_atr=Decimal(draw(st.integers(1, 30))) / 10,
+        strong_atr_sessions=draw(st.integers(1, 4)),
     )
 
 
@@ -86,6 +91,36 @@ def test_zones_are_no_wider_than_the_width_and_share_no_swing(
         assert (zone.top - zone.bottom) * 100 <= values.zone_width_pct * zone.bottom
 
 
+def zones_of(values: StructureParameters, bars: tuple[Bar, ...]) -> list[PriceZone]:
+    content = compute_structure(values, bars, splits_pending=False, adjusted=True)[
+        2
+    ].content
+    return [each for each in content or () if isinstance(each, PriceZone)]
+
+
+@given(parameters(), series())
+def test_strong_exactly_when_there_is_no_reason_and_the_counted_touches_are_apart(
+    values: StructureParameters, bars: tuple[Bar, ...]
+) -> None:
+    # SC-001 and REQ-004: nothing counts on or before the last break, and counted
+    # touches are at least the gap apart in stored bars
+    index = {bar.as_of: n for n, bar in enumerate(bars)}
+
+    for zone in zones_of(values, bars):
+        found = zone.assessment
+        assert found is not None
+        assert (zone.strength == "strong") == (not found.reasons)
+        counted = [index[each.session] for each in found.counted]
+        if found.last_break is not None:
+            assert all(each > index[found.last_break] for each in counted)
+        assert all(
+            later - earlier >= values.strong_min_gap_sessions
+            for earlier, later in zip(counted, counted[1:], strict=False)
+        )
+        touched = {index[each.session] for each in zone.touches}
+        assert set(counted) <= touched
+
+
 @st.composite
 def cut_series(draw: st.DrawFn) -> tuple[list[PricePoint], int, date]:
     points = as_points(draw(series()), volume_adjusted=True)
@@ -112,3 +147,9 @@ def test_later_bars_and_splits_change_no_result(
     now = computed(split_adjust(points, known)[:end])
 
     assert then == now
+    # SC-004: and so is each zone's assessment, break date and rejections included
+    assert [
+        each.assessment for each in zones_of(values, split_adjust(points[:end], ()))
+    ] == [
+        each.assessment for each in zones_of(values, split_adjust(points, known)[:end])
+    ]

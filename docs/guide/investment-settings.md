@@ -204,8 +204,17 @@ structure:
   zones:
     width_pct: 1.5          # widest a zone may be, from its lowest price
     min_touches: 2
-    strong: {min_touches: 3, max_age_sessions: 120}
+    strong:
+      min_touches: 3          # separate touches a strong zone needs
+      max_age_sessions: 120   # the newest touch since the last break is at most this old
+      min_gap_sessions: 10    # fewest sessions between two separate touches
+      break_margin_pct: 1.0   # a close this far beyond the zone breaks it
+      rejection_sessions: 10  # sessions after a touch in which the move away is measured
+      rejection_min_atr: 2.0  # smallest typical move away, in ATR (above 0)
+      atr_sessions: 14        # sessions before a touch over which the ATR is averaged
 ```
+
+A zone is `strong` when it has `min_touches` separate touches since the price last closed through it, the newest is at most `max_age_sessions` old, and the typical move away after them reaches `rejection_min_atr`. Touches closer than `min_gap_sessions` count once. Otherwise `status` says what the zone lacks. Fewer zones are strong than with a plain count of touches, and a year of prices may give none: that is the intended result. The rule describes past prices and predicts nothing.
 
 A change takes effect on the next `import`: new results are stored, the old ones are kept, and no extra request is sent. Start-up fails if the values do not fit together, for example if `min_sessions` is above `history_days`.
 

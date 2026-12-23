@@ -3,9 +3,10 @@
   "steps": [
       "110 at indexes 2 and 4: index 2 is at or above the 2 after it, so it is a high; index 4 is not strictly above index 2, so it is not.",
       "110 at index 8 is more than 2 sessions from them and everything between is lower: a second high, equal_high. One low, 100 at index 6.",
-      "One low is too few for the state. A zone 110 to 110 with 2 touches, the close 100 below it: resistance, confirmed at index 10."
+      "One low is too few for the state. A zone 110 to 110 with 2 touches, the close 100 below it: resistance, confirmed at index 10.",
+      "Strength (spec 032), gap 3, margin 1%, rejection over 2 sessions, ATR over 1 session. The side starts below and no close is over 111.1: no break. Highs at 2 and 8 count: too_few_touches. Rejection at 2: true range of index 1 = 5, lowest close of 3 and 4 is 105, 5 / 5 = 1.0. At 8: true range of index 7 = 5, lowest close of 9 and 10 is 100, 10 / 5 = 2.0."
   ],
-  "parameters": {"min_sessions": 5, "left_bars": 2, "right_bars": 2, "equal_tolerance_pct": "1.0", "swing_comparisons": 1, "range_min_touches": 2, "range_min_width_pct": "3.0", "zone_width_pct": "1.5", "zone_min_touches": 2, "strong_min_touches": 3, "strong_max_age_sessions": 120},
+  "parameters": {"min_sessions": 5, "left_bars": 2, "right_bars": 2, "equal_tolerance_pct": "1.0", "swing_comparisons": 1, "range_min_touches": 2, "range_min_width_pct": "3.0", "zone_width_pct": "1.5", "zone_min_touches": 2, "strong_min_touches": 3, "strong_max_age_sessions": 120, "strong_min_gap_sessions": 3, "strong_break_margin_pct": "1.0", "strong_rejection_sessions": 2, "strong_rejection_min_atr": "1.0", "strong_atr_sessions": 1},
   "bars": [
     ["2026-01-05", "100", "100", "100"],
     ["2026-01-06", "105", "105", "105"],
@@ -53,6 +54,23 @@
         "role": "resistance",
         "strength": null,
         "confirmed": "2026-01-19",
+        "assessment": {
+          "last_break": null,
+          "counted": [
+            {
+              "session": "2026-01-07",
+              "rejection": "1.0"
+            },
+            {
+              "session": "2026-01-15",
+              "rejection": "2.0"
+            }
+          ],
+          "typical_rejection": null,
+          "reasons": [
+            "too_few_touches"
+          ]
+        },
         "touches": [
           {
             "kind": "high",

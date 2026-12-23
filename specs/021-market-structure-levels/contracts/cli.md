@@ -38,6 +38,7 @@ Market structure
 - Zones are listed by role: support, at price, resistance, the nearest to the price first. One line below the section explains the terms.
 - When the zones are unavailable for the same reason as the state, the reason is shown once; another reason has its own `zones unavailable (<reason>)`. `insufficient_swings` affects the state only.
 - Swing points are stored but not listed.
+- Spec 032 changes what follows a zone's touch count: `strong`, or `not strong:` and its reasons, and the date of its last break (`specs/032-zone-strength/contracts/cli.md`), and the sentence on strong zones in the line that explains the terms.
 - With no targets: the heading, then `  none yet`.
 - The report has the same content, without the market, as a `## Market structure` section in Markdown: a table with the columns `Support (below)`, `At price` and `Resistance (above)`, one line per zone such as `130.00 – 131.00 (3 touches, strong)`. Long instrument names wrap over several lines.
 - `status` never fetches, computes or writes.

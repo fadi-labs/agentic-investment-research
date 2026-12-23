@@ -5,9 +5,10 @@
       "101 is at most 101.5: one zone of 3 touches. 124 is above 120 * 1.015 = 121.8: the highs form no zone.",
       "The newest touch is 2 sessions before the as-of session (index 12), at most 4, and there are 3 touches: strong.",
       "The zone is confirmed by its 2nd confirmed touch (zone_min_touches), at index 8.",
-      "Not a range (the highs differ) and no trend (the lows are equal): undetermined."
+      "Not a range (the highs differ) and no trend (the lows are equal): undetermined.",
+      "Strength (spec 032), gap 3, margin 1%, rejection over 2 sessions, ATR over 1 session. The side starts above and no close is under 99: no break. Lows at 2, 6 and 10 are 4 apart: 3 counted touches. The newest is 2 sessions old, at most 4. Rejections: at 2, true range of index 1 = 10, highest close of 3 and 4 is 120, 20 / 10 = 2.0. At 6, true range of index 5 = 10, highest close of 7 and 8 is 124, 23.5 / 10 = 2.35. At 10, true range of index 9 = 12, highest close of 11 and 12 is 118, 17 / 12 = 1.41667. All 3 known; the median is 2.0, at least 1.0: strong, no reason."
   ],
-  "parameters": {"min_sessions": 5, "left_bars": 2, "right_bars": 2, "equal_tolerance_pct": "1.0", "swing_comparisons": 1, "range_min_touches": 2, "range_min_width_pct": "3.0", "zone_width_pct": "1.5", "zone_min_touches": 2, "strong_min_touches": 3, "strong_max_age_sessions": 4},
+  "parameters": {"min_sessions": 5, "left_bars": 2, "right_bars": 2, "equal_tolerance_pct": "1.0", "swing_comparisons": 1, "range_min_touches": 2, "range_min_width_pct": "3.0", "zone_width_pct": "1.5", "zone_min_touches": 2, "strong_min_touches": 3, "strong_max_age_sessions": 4, "strong_min_gap_sessions": 3, "strong_break_margin_pct": "1.0", "strong_rejection_sessions": 2, "strong_rejection_min_atr": "1.0", "strong_atr_sessions": 1},
   "bars": [
     ["2026-01-05", "120", "120", "120"],
     ["2026-01-06", "110", "110", "110"],
@@ -75,6 +76,25 @@
         "role": "support",
         "strength": "strong",
         "confirmed": "2026-01-15",
+        "assessment": {
+          "last_break": null,
+          "counted": [
+            {
+              "session": "2026-01-07",
+              "rejection": "2.0"
+            },
+            {
+              "session": "2026-01-13",
+              "rejection": "2.35"
+            },
+            {
+              "session": "2026-01-19",
+              "rejection": "1.416666666666666666666666666666667"
+            }
+          ],
+          "typical_rejection": "2.0",
+          "reasons": []
+        },
         "touches": [
           {
             "kind": "low",

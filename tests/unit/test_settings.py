@@ -23,7 +23,7 @@ from agentic_investment_research.application.settings_models import (
 from agentic_investment_research.infrastructure.settings.loader import load
 from tests.brokers import changed as changed_mapping
 from tests.brokers import nordnet
-from tests.unit.conftest import VALID_ACCOUNT_INLINE
+from tests.unit.conftest import VALID_ACCOUNT_INLINE, write_one_account_override
 
 type Values = dict[str, dict[str, Any]]
 
@@ -187,7 +187,8 @@ def test_the_settings_version_counts_the_structure_settings() -> None:
     # `evidence.enabled_providers`, `feed_max_response_bytes` and `feed_title_limit_chars`;
     # spec 026 added the five `research_tools.*` limits
     # Spec 029 added the log fields of the research run, at version 20
-    assert SETTINGS_VERSION == 20
+    # Spec 032 added five keys to `technicals.structure.zones.strong`
+    assert SETTINGS_VERSION == 21
 
 
 def test_the_shipped_logging_file_allows_the_valuation_counts() -> None:
@@ -510,7 +511,15 @@ SMALL_STRUCTURE: dict[str, object] = {
     "zones": {
         "width_pct": Decimal("1.5"),
         "min_touches": 2,
-        "strong": {"min_touches": 3, "max_age_sessions": 120},
+        "strong": {
+            "min_touches": 3,
+            "max_age_sessions": 120,
+            "min_gap_sessions": 10,
+            "break_margin_pct": Decimal("1.0"),
+            "rejection_sessions": 10,
+            "rejection_min_atr": Decimal("2.0"),
+            "atr_sessions": 14,
+        },
     },
 }
 
@@ -2262,6 +2271,9 @@ STRUCTURE = "technicals.structure"
         "swing.right_bars",
         "state.swing_comparisons",
         "zones.strong.max_age_sessions",
+        "zones.strong.min_gap_sessions",
+        "zones.strong.rejection_sessions",
+        "zones.strong.atr_sessions",
     ],
 )
 @pytest.mark.parametrize("value", [0, -1])
@@ -2291,7 +2303,12 @@ def test_a_structure_touch_count_below_two_is_refused(
 
 @pytest.mark.parametrize(
     "setting",
-    ["swing.equal_tolerance_pct", "range.min_width_pct", "zones.width_pct"],
+    [
+        "swing.equal_tolerance_pct",
+        "range.min_width_pct",
+        "zones.width_pct",
+        "zones.strong.break_margin_pct",
+    ],
 )
 def test_a_structure_percentage_may_be_zero_and_not_negative(
     documented: Values, setting: str
@@ -2305,6 +2322,106 @@ def test_a_structure_percentage_may_be_zero_and_not_negative(
 
     (details,) = error.value.errors()
     assert details["loc"] == ("technicals", "structure", *setting.split("."))
+
+
+@pytest.mark.parametrize("value", [Decimal(0), Decimal("-0.5")])
+def test_the_smallest_typical_rejection_must_be_above_zero(
+    documented: Values, value: Decimal
+) -> None:
+    setting = "zones.strong.rejection_min_atr"
+    with pytest.raises(ValidationError) as error:
+        Settings.model_validate(changed(documented, f"{STRUCTURE}.{setting}", value))
+
+    (details,) = error.value.errors()
+    assert details["loc"] == ("technicals", "structure", *setting.split("."))
+    assert details["msg"] == "must be a number above 0"  # no value in it
+
+
+@pytest.mark.parametrize(
+    ("setting", "value"),
+    [
+        ("zones.strong.min_gap_sessions", 1),
+        ("zones.strong.rejection_sessions", 1),
+        ("zones.strong.atr_sessions", 1),
+        ("zones.strong.break_margin_pct", Decimal(0)),
+        ("zones.strong.rejection_min_atr", Decimal("0.01")),
+    ],
+)
+def test_the_new_strength_keys_are_accepted_at_their_boundaries(
+    documented: Values, setting: str, value: object
+) -> None:
+    found = Settings.model_validate(
+        changed(documented, f"{STRUCTURE}.{setting}", value)
+    )
+
+    assert found.technicals.structure.zones.strong is not None
+
+
+def test_the_strength_keys_reach_the_structure_parameters(documented: Values) -> None:
+    found = Settings.model_validate(documented).technicals.structure.parameters()
+
+    assert found.strong_min_gap_sessions == 10
+    assert found.strong_break_margin_pct == Decimal("1.0")
+    assert found.strong_rejection_sessions == 10
+    assert found.strong_rejection_min_atr == Decimal("2.0")
+    assert found.strong_atr_sessions == 14
+
+
+def test_the_shipped_file_gives_the_documented_strength_defaults(root: Path) -> None:
+    write_one_account_override(root)
+
+    found = load(Settings, root, {}).settings.technicals.structure.zones.strong
+
+    assert found.model_dump() == {
+        "min_touches": 3,
+        "max_age_sessions": 120,
+        "min_gap_sessions": 10,
+        "break_margin_pct": Decimal("1.0"),
+        "rejection_sessions": 10,
+        "rejection_min_atr": Decimal("2.0"),
+        "atr_sessions": 14,
+    }
+
+
+def test_a_local_file_with_only_the_two_old_strong_keys_still_loads(
+    root: Path,
+) -> None:
+    # SC-007: the five new keys take the shipped values
+    local = root / "config/local/technicals.yaml"
+    local.parent.mkdir(parents=True, exist_ok=True)
+    local.write_text(
+        "structure: {zones: {strong: {min_touches: 4, max_age_sessions: 100}}}",
+        encoding="utf-8",
+    )
+    write_one_account_override(root)
+
+    found = load(Settings, root, {}).settings.technicals.structure.zones.strong
+
+    assert (found.min_touches, found.max_age_sessions) == (4, 100)
+    assert found.min_gap_sessions == 10
+    assert found.break_margin_pct == Decimal("1.0")
+    assert found.rejection_sessions == 10
+    assert found.rejection_min_atr == Decimal("2.0")
+    assert found.atr_sessions == 14
+
+
+def test_a_local_file_can_change_each_new_strength_key(root: Path) -> None:
+    local = root / "config/local/technicals.yaml"
+    local.parent.mkdir(parents=True, exist_ok=True)
+    local.write_text(
+        "structure: {zones: {strong: {min_gap_sessions: 5, break_margin_pct: 2.0, "
+        "rejection_sessions: 7, rejection_min_atr: 1.5, atr_sessions: 20}}}",
+        encoding="utf-8",
+    )
+    write_one_account_override(root)
+
+    found = load(Settings, root, {}).settings.technicals.structure.parameters()
+
+    assert found.strong_min_gap_sessions == 5
+    assert found.strong_break_margin_pct == Decimal("2.0")
+    assert found.strong_rejection_sessions == 7
+    assert found.strong_rejection_min_atr == Decimal("1.5")
+    assert found.strong_atr_sessions == 20
 
 
 @pytest.mark.parametrize(
