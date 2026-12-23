@@ -15,6 +15,7 @@ from agentic_investment_research.application.market_data import (
     today_of,
 )
 from agentic_investment_research.application.market_fetch import FetchRun
+from agentic_investment_research.application.progress import Step
 from agentic_investment_research.domain.market_data import (
     FetchState,
     FxRate,
@@ -94,7 +95,9 @@ def fetch_prices(run: FetchRun, targets: Sequence[Target]) -> None:
     """Serve each target once, in the fetch order (holdings, benchmarks, watchlist),
     whichever provider ends up serving it, so that a limit that binds leaves the
     watchlist without a price and never a holding (spec 028, REQ-007)."""
-    for target in targets:  # already in the fetch order
+    # already in the fetch order
+    for number, target in enumerate(targets, start=1):
+        run.on_progress(Step.PRICES, number, len(targets))
         _serve(run, target)
 
 

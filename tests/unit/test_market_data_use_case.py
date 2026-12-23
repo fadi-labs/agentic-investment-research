@@ -19,6 +19,7 @@ from agentic_investment_research.application.market_data import (
     MarketDataConfig,
     build_targets,
 )
+from agentic_investment_research.application.progress import Step
 from agentic_investment_research.application.transport import (
     ProviderRequest,
     Response,
@@ -79,6 +80,26 @@ def test_the_documented_routing_prices_us_markets_at_massive_and_copenhagen_at_e
     assert {p.close for p in w.store.prices if p.source == "massive"} == {
         Decimal("215.30")
     }
+
+
+def test_each_step_is_reported_with_the_item_it_works_on(
+    documented: Documented,
+) -> None:
+    w = world(documented, BANK, TECH)
+
+    w.run()
+
+    steps = [step for step, _, _ in w.steps]
+    assert list(dict.fromkeys(steps)) == [
+        Step.FX_RATES,
+        Step.PRICES,
+        Step.HISTORIES,
+        Step.INDICATORS,
+    ]
+    assert [(n, of) for step, n, of in w.steps if step is Step.PRICES] == [
+        (1, 2),
+        (2, 2),
+    ]
 
 
 def test_nyse_arca_and_american_are_priced_by_massive_on_the_nyse_calendar(

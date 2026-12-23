@@ -30,6 +30,7 @@ from agentic_investment_research.application.market_data import (
     subject_of_instrument,
 )
 from agentic_investment_research.application.market_fetch import FetchRun
+from agentic_investment_research.application.progress import Step
 from agentic_investment_research.domain.market_data import (
     FetchState,
     Group,
@@ -299,7 +300,8 @@ def history_pass(
         candidates,
         key=lambda t: (t.group, sessions[t.instrument_id], t.instrument_id),
     )
-    for target in ordered:
+    for number, target in enumerate(ordered, start=1):
+        run.on_progress(Step.HISTORIES, number, len(ordered))
         source = target.source
         calendar = run.config.calendars.get(target.market)
         latest = None if calendar is None else run.latest_session(calendar)

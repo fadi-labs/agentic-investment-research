@@ -58,6 +58,7 @@ from agentic_investment_research.application.positions import (
     NotAppliedDetail,
     ReconciliationStatus,
 )
+from agentic_investment_research.application.progress import Progress, no_progress
 from agentic_investment_research.application.settings import LoadedSettings, masked
 from agentic_investment_research.application.settings_models import (
     LoggingSettings,
@@ -210,6 +211,7 @@ class ImportStep:
         self.calls = 0
         self.on_wait: Callable[[str, int], None] | None = None
         self.retry_failed: bool | None = None
+        self.on_progress: Progress = no_progress
 
     def __call__(
         self,
@@ -218,10 +220,13 @@ class ImportStep:
         clock: object,
         *,
         on_wait: Callable[[str, int], None] | None = None,
+        sleeper: object = None,
         retry_failed: bool = False,
+        on_progress: Progress = no_progress,
     ) -> ImportSummary:
         self.calls += 1
         self.on_wait = on_wait
+        self.on_progress = on_progress
         self.retry_failed = retry_failed
         if self.error is not None:
             raise self.error

@@ -26,6 +26,7 @@ from agentic_investment_research.application.health import variable_name
 from agentic_investment_research.application.instruments import ResolutionSummary
 from agentic_investment_research.application.log_fields import Event
 from agentic_investment_research.application.market_data import MarketDataSummary
+from agentic_investment_research.application.progress import Progress, Step, no_progress
 from agentic_investment_research.application.settings import LoadedMapping
 from agentic_investment_research.application.settings_models import AccountSettings
 from agentic_investment_research.domain.broker_export import (
@@ -369,6 +370,7 @@ def import_exports(
     imports_days: int,
     overrides: Sequence[OverrideEntry],
     markets: Mapping[str, Mapping[str, str]],
+    on_progress: Progress = no_progress,
 ) -> ImportSummary:
     """Import every file in the import folder, each in its own unit of work, then
     delete old exports (research R4, R12). Call it while holding `store.exclusive()`.
@@ -389,6 +391,7 @@ def import_exports(
         max_file_mb,
         overrides,
         markets,
+        on_progress,
     )
     outcomes = importer.run(folder.files())
     retention = folder.delete_old(clock.now(), imports_days, importer.moved)
@@ -473,6 +476,7 @@ class _Importer:
         max_file_mb: int,
         overrides: Sequence[OverrideEntry],
         markets: Mapping[str, Mapping[str, str]],
+        on_progress: Progress,
     ) -> None:
         self._folder = folder
         self._reader = reader
@@ -484,6 +488,7 @@ class _Importer:
         self._max_file_mb = max_file_mb
         self._overrides = overrides
         self._markets = markets
+        self._on_progress = on_progress
         self._known = _Known()
         # Where each file this run moved went, and its name there
         self.moved: list[tuple[Destination, str]] = []
@@ -491,12 +496,16 @@ class _Importer:
     def run(self, names: Sequence[str]) -> tuple[FileOutcome, ...]:
         """Read every file, find the ISIN gaps of the batch, then store the rest."""
         # 1. Each file on its own up to its parsed rows. Nothing is written
-        slots = [self._read_guarded(name) for name in names]
+        slots = []
+        for number, name in enumerate(names, start=1):
+            self._on_progress(Step.READING_FILES, number, len(names))
+            slots.append(self._read_guarded(name))
         # 2. The gaps of every parsed file, as a batch
         gaps = self._isin_gaps([s for s in slots if isinstance(s, _Parsed)])
         # 3. In folder order: hold the files with gaps and settle the others
         outcomes = []
-        for slot in slots:
+        for number, slot in enumerate(slots, start=1):
+            self._on_progress(Step.SAVING_FILES, number, len(slots))
             found = gaps.get(slot.read.name) if isinstance(slot, _Parsed) else None
             if found:
                 assert isinstance(slot, _Parsed)

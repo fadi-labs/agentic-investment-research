@@ -24,6 +24,7 @@ from agentic_investment_research.application.market_update import (
     update_market_data,
 )
 from agentic_investment_research.application.price_history import PriceHistoryStore
+from agentic_investment_research.application.progress import Step
 from agentic_investment_research.application.settings_models import Settings
 from agentic_investment_research.application.structure import StructureStore
 from agentic_investment_research.application.transport import (
@@ -273,6 +274,7 @@ class World:
         }
         self.fx = FrankfurterRates(providers.frankfurter)
         self.waited: list[tuple[str, int]] = []
+        self.steps: list[tuple[Step, int, int]] = []
 
     def run(self, *, retry_failed: bool = False) -> MarketDataSummary:
         return update_market_data(
@@ -288,6 +290,7 @@ class World:
             history_store=self.history_store,
             structure_store=self.structure_store,
             retry_failed=retry_failed,
+            on_progress=lambda *step: self.steps.append(step),
             on_wait=lambda provider, seconds: self.waited.append((provider, seconds)),
         )
 

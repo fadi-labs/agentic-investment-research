@@ -23,6 +23,8 @@ How to get your broker's exports into the app, check them with `status` and fix 
     uv run agentic-investment-research import
     ```
 
+While it works, one line shows the current step, such as `Updating prices 7/23...`. `status` shows its step the same way. The line is written to standard error, only on a terminal, and is removed before any other output. During a wait for a rate limit it counts down, such as `Updating prices 7/23, resuming in 42 s...`.
+
 It prints one line per file, then a summary. Imported files move to `data/imports/processed/`. A file that fails moves to `data/imports/failed/`, with `<name>.error.txt` next to it, which names each bad row and column but never a value; nothing from it is stored. A file of a broker with no account, or of another account, is held back and stays in `data/imports/`. Exporting a period that overlaps the last export is fine: rows already stored are skipped. Files in `processed/` and `failed/` are deleted after `retention.imports_days`; what was imported stays.
 
 Nordnet's holdings export has no date. The import asks for one, with the file's date as the default. Give it with `--as-of 2026-12-08`, or accept each file's date with `--yes`, to run without questions.
