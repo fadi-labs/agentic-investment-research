@@ -30,6 +30,7 @@ from tests.integration.test_import import (
     NOW,
     accept_file_date,  # noqa: F401
     configured,
+    no_fx_wait,
     put,
     run_import,
     use,
@@ -46,14 +47,15 @@ MARKETS = """markets:
 @pytest.fixture
 def loaded(
     root: Path,
-    settings: DatabaseSettings,
+    migrated: DatabaseSettings,
     monkeypatch: pytest.MonkeyPatch,
     restored_process: None,
 ) -> LoadedSettings[Settings]:
     """The real settings with one Nordnet account and no override: unlike the other
     importers of the samples, these tests look at the gaps themselves."""
     monkeypatch.chdir(root)
-    use(settings, monkeypatch)
+    use(migrated, monkeypatch)
+    no_fx_wait(monkeypatch)
     return configured([NORDNET])
 
 

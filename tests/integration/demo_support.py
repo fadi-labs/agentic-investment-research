@@ -95,6 +95,7 @@ def export_only_xetra(monkeypatch: pytest.MonkeyPatch) -> None:
 def load_demo(
     root: Path,
     settings: DatabaseSettings,
+    template_database: str,
     monkeypatch: pytest.MonkeyPatch,
     query: "Query",
     request: pytest.FixtureRequest,
@@ -114,6 +115,10 @@ def load_demo(
     request.addfinalizer(
         lambda: query("postgres", f"drop database if exists {name} with (force)")
     )
+    # Already migrated, so the start-up step below only checks it
+    query("postgres", f"create database {name} template {template_database}")
+    # A busy CI runner can take longer than the shipped limit to answer
+    monkeypatch.setenv("AIR_DATABASE__CONNECT_TIMEOUT_SECONDS", "30")
     demo = root / "config/profiles/demo.yaml"
     text = demo.read_text(encoding="utf-8")
     marker = "    # Examplebroker-only entries begin here. The broker tests load them separately.\n"
@@ -149,26 +154,38 @@ def load_demo(
 def loaded(
     root: Path,
     settings: DatabaseSettings,
+    template_database: str,
     monkeypatch: pytest.MonkeyPatch,
     restored_process: None,
     query: "Query",
     request: pytest.FixtureRequest,
 ) -> LoadedSettings[Settings]:
     """The Nordnet demo in its own valid single-broker installation."""
-    return load_demo(root, settings, monkeypatch, query, request, "nordnet")
+    return load_demo(
+        root, settings, template_database, monkeypatch, query, request, "nordnet"
+    )
 
 
 @pytest.fixture
 def example_loaded(
     root: Path,
     settings: DatabaseSettings,
+    template_database: str,
     monkeypatch: pytest.MonkeyPatch,
     restored_process: None,
     query: "Query",
     request: pytest.FixtureRequest,
 ) -> LoadedSettings[Settings]:
     """The example broker in its own valid installation and empty database."""
-    return load_demo(root, settings, monkeypatch, query, request, "examplebroker")
+    return load_demo(
+        root,
+        settings,
+        template_database,
+        monkeypatch,
+        query,
+        request,
+        "examplebroker",
+    )
 
 
 def give(root: Path, *files: Path) -> None:

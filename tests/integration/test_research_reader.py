@@ -18,7 +18,6 @@ from agentic_investment_research.domain.market_data import FetchState
 from agentic_investment_research.infrastructure.database.research import (
     PostgresResearchReader,
 )
-from agentic_investment_research.infrastructure.database.startup import prepare_database
 from tests.integration.test_evidence_store import item_row as filing_row
 from tests.integration.test_feeds_store import SOURCE as FEED_SOURCE
 from tests.integration.test_feeds_store import (
@@ -30,12 +29,6 @@ from tests.integration.test_ledger import NOW, connected
 PROVIDERS = {"dk": FEED_SOURCE}
 DAY = timedelta(days=1)
 EDGE = datetime(2026, 12, 17, 7, 30, tzinfo=UTC)
-
-
-@pytest.fixture
-def migrated(settings: DatabaseSettings) -> DatabaseSettings:
-    prepare_database(settings)
-    return settings
 
 
 @pytest.fixture

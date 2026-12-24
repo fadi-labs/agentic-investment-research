@@ -74,12 +74,6 @@ COLUMNS = {
 }
 
 
-@pytest.fixture
-def migrated(settings: DatabaseSettings) -> DatabaseSettings:
-    prepare_database(settings)
-    return settings
-
-
 def price(instrument_id: int, **changes: Any) -> dict[str, Any]:
     """The columns of a price point, as a base for bad rows."""
     return {

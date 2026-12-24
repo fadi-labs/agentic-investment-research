@@ -28,7 +28,6 @@ from agentic_investment_research.application.settings_models import DatabaseSett
 from tests.integration.research_support import (
     arguments_of,
     make_tools,
-    migrated,  # noqa: F401
 )
 from tests.network_guard import attempts
 from tests.research_fakes import ISIN, shipped_settings

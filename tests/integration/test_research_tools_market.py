@@ -27,7 +27,6 @@ from agentic_investment_research.infrastructure.database.structure import (
 )
 from tests.integration.research_support import (
     make_tools,
-    migrated,  # noqa: F401
     result_of,
 )
 from tests.integration.test_structure_store import seed_old_row

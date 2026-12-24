@@ -28,7 +28,6 @@ from tests.integration.assessor_support import (
     seed,
     tools_for,
 )
-from tests.integration.research_support import migrated  # noqa: F401
 from tests.integration.test_research_tools_readonly import row_counts
 from tests.network_guard import attempts
 from tests.returns_app import NOW

@@ -47,7 +47,6 @@ from agentic_investment_research.infrastructure.database.ledger import (
 )
 from agentic_investment_research.infrastructure.database.startup import (
     MIGRATIONS,
-    prepare_database,
 )
 
 type Query = Callable[..., list[tuple[object, ...]]]
@@ -173,12 +172,6 @@ def transaction(account_id: int, file_id: int, **changes: Any) -> dict[str, Any]
         "text": "Synthetic purchase",
         **changes,
     }
-
-
-@pytest.fixture
-def migrated(settings: DatabaseSettings) -> DatabaseSettings:
-    prepare_database(settings)
-    return settings
 
 
 class Stored:

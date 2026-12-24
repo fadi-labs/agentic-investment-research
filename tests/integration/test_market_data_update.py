@@ -72,13 +72,13 @@ EODHD_LIMIT = "providers__eodhd__rate_limit"
 @pytest.fixture
 def base(
     root: Path,
-    settings: DatabaseSettings,
+    migrated: DatabaseSettings,
     monkeypatch: pytest.MonkeyPatch,
     restored_process: None,
 ) -> Settings:
     """The real default settings, in a temporary folder, with the test database."""
     monkeypatch.chdir(root)
-    use(settings, monkeypatch)
+    use(migrated, monkeypatch)
     composition.prepare_database(composition.load_settings())
     return composition.load_settings().settings
 

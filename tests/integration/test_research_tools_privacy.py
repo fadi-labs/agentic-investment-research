@@ -22,7 +22,6 @@ from agentic_investment_research.application.settings_models import DatabaseSett
 from tests.integration.research_support import (
     keys_of,
     make_tools,
-    migrated,  # noqa: F401
     result_of,
     text_of,
 )

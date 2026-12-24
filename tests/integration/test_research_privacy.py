@@ -25,7 +25,6 @@ from agentic_investment_research.domain.research import (
 )
 from tests.integration.research_support import (
     make_tools,
-    migrated,  # noqa: F401
     settings_for,
 )
 from tests.research_agent_cases import (

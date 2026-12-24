@@ -58,12 +58,6 @@ from tests.integration.test_ledger import (
 ISIN = "DK0000000019"
 
 
-@pytest.fixture
-def migrated(settings: DatabaseSettings) -> DatabaseSettings:
-    prepare_database(settings)
-    return settings
-
-
 def instrument(**changes: Any) -> dict[str, Any]:
     """The columns of a listed instrument, as a base for bad rows."""
     return {

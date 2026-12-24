@@ -72,12 +72,6 @@ COLUMNS = {
 }
 
 
-@pytest.fixture
-def migrated(settings: DatabaseSettings) -> DatabaseSettings:
-    prepare_database(settings)
-    return settings
-
-
 def key_of(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 

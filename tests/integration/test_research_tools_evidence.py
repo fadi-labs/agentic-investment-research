@@ -20,7 +20,6 @@ from agentic_investment_research.domain.filings import (
 from agentic_investment_research.domain.market_data import FetchState
 from tests.integration.research_support import (
     make_tools,
-    migrated,  # noqa: F401
     result_of,
 )
 from tests.integration.test_instrument_store import add
