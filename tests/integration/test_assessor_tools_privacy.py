@@ -24,7 +24,6 @@ from tests.integration.assessor_support import (
     seed,
     tools_for,
 )
-from tests.integration.research_support import migrated  # noqa: F401
 from tests.returns_app import NOW
 
 # The names that brd/09 never allows, as keys of a result

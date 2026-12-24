@@ -29,6 +29,7 @@ from tests.integration.test_import import (
     NORDNET,
     accept_file_date,  # noqa: F401
     configured,
+    no_fx_wait,
     parsed,
     put,
     run_import,
@@ -44,14 +45,15 @@ OVERRIDES = "config/instrument_overrides.yaml"  # of the test profile
 @pytest.fixture
 def loaded(
     root: Path,
-    settings: DatabaseSettings,
+    migrated: DatabaseSettings,
     monkeypatch: pytest.MonkeyPatch,
     restored_process: None,
 ) -> LoadedSettings[Settings]:
     """The real settings with one Nordnet account, and no override: the samples keep
     their planted gaps."""
     monkeypatch.chdir(root)
-    use(settings, monkeypatch)
+    use(migrated, monkeypatch)
+    no_fx_wait(monkeypatch)
     return configured([NORDNET])
 
 

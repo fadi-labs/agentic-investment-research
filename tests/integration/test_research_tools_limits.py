@@ -19,7 +19,6 @@ from agentic_investment_research.infrastructure.database.evidence import (
 )
 from tests.integration.research_support import (
     make_tools,
-    migrated,  # noqa: F401
     result_of,
 )
 from tests.research_fakes import ISIN, OTHER_ISIN

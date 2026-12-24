@@ -71,7 +71,7 @@ The whole of `tests/evaluations` takes about ten seconds in parallel (success cr
 
 **Setup**
 
-- PostgreSQL in a container (GitHub Actions service container; Testcontainers locally), fresh database per test session, migrations applied.
+- PostgreSQL in a container (GitHub Actions service container; Testcontainers locally), each worker migrates one template database, and each test that needs the schema gets its own copy of it. Tests of the start-up step migrate an empty database themselves.
 - `demo` profile: synthetic Nordnet exports in `tests/fixtures/synthetic/brokers/`, copied into a temporary import folder. The made-up second broker's sample is used only by the parse and contract tests.
 - Recorded data-provider responses (prices, FX, filings, announcements, news) served by replay adapters.
 - Recorded model responses for all four agents served by a replay model client (same mechanism as evaluation layer 1).

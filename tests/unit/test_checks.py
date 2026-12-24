@@ -73,6 +73,8 @@ class Project:
 
     def run(self, check: tuple[str, ...]) -> tuple[int, str]:
         """Return the exit code and the output with whitespace collapsed."""
+        if check == TYPES:
+            self._seed_type_cache()
         # Not through `uv run`, which could use the network
         tool = shutil.which(check[0], path=Path(sys.executable).parent)
         assert tool, f"{check[0]} is not installed"
@@ -91,6 +93,18 @@ class Project:
             timeout=60,
         )
         return result.returncode, " ".join((result.stdout + result.stderr).split())
+
+    def _seed_type_cache(self) -> None:
+        """Start mypy from the project's own cache, when there is one.
+
+        Without it each copy type-checks every library again, which takes long enough
+        to pass the timeout on a busy machine. mypy compares each cached file with the
+        source, so a stale cache costs time and never changes the result.
+        """
+        version = f"{sys.version_info.major}.{sys.version_info.minor}"
+        cache = ROOT / ".mypy_cache" / version
+        if cache.is_dir():
+            shutil.copytree(cache, self.root / ".mypy_cache" / version)
 
 
 @pytest.fixture

@@ -5,8 +5,6 @@ from collections.abc import Iterator
 from datetime import datetime
 from typing import Any
 
-import pytest
-
 from agentic_investment_research.application.research_tool_names import (
     TOOL_NAMES,
     ToolName,
@@ -21,18 +19,11 @@ from agentic_investment_research.application.settings_models import (
     Settings,
 )
 from agentic_investment_research.infrastructure.clock import FrozenClock
-from agentic_investment_research.infrastructure.database.startup import prepare_database
 from agentic_investment_research.interfaces.composition import make_research_tools
 from tests.market_data_harness import NOW
 from tests.research_fakes import ISIN, shipped_settings
 
 NO_PERIOD = ("get_technicals", "get_fundamentals_summary")
-
-
-@pytest.fixture
-def migrated(settings: DatabaseSettings) -> DatabaseSettings:
-    prepare_database(settings)
-    return settings
 
 
 def settings_for(db: DatabaseSettings, **edits: Any) -> Settings:

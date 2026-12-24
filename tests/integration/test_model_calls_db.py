@@ -63,12 +63,6 @@ INPUT_HASH = "d" * 64
 START = datetime(2026, 12, 18, 10, 0, tzinfo=UTC)
 
 
-@pytest.fixture
-def migrated(settings: DatabaseSettings) -> DatabaseSettings:
-    prepare_database(settings)
-    return settings
-
-
 def refused(
     connection: psycopg.Connection[Any], statement: str, values: dict[str, Any]
 ) -> psycopg.Error:

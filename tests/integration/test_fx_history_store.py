@@ -15,9 +15,6 @@ from agentic_investment_research.application.settings_models import DatabaseSett
 from agentic_investment_research.infrastructure.database.market_data import (
     PostgresMarketDataStore,
 )
-from agentic_investment_research.infrastructure.database.startup import (
-    prepare_database,
-)
 from tests.integration.conftest import Query
 from tests.integration.test_ledger import (
     account,
@@ -30,12 +27,6 @@ from tests.integration.test_valuation_reader import moment, rate
 
 FIRST = date(2025, 1, 2)
 SECOND = date(2025, 1, 3)
-
-
-@pytest.fixture
-def migrated(settings: DatabaseSettings) -> DatabaseSettings:
-    prepare_database(settings)
-    return settings
 
 
 def fetched(**changes: Any) -> HistoryFetch:

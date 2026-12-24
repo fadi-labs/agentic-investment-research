@@ -3,6 +3,7 @@ import os
 import shutil
 import subprocess
 from collections.abc import Callable, Iterator
+from functools import partial
 from pathlib import Path
 from uuid import uuid4
 
@@ -14,6 +15,9 @@ from pydantic import SecretStr
 from agentic_investment_research.application.settings_models import DatabaseSettings
 from agentic_investment_research.infrastructure.database import (
     migrations as migrations_package,
+)
+from agentic_investment_research.infrastructure.database.startup import (
+    prepare_database,
 )
 from tests.integration.demo_support import (  # noqa: F401
     example_loaded,
@@ -46,23 +50,26 @@ def postgres_port() -> int:
     return int(port)
 
 
+def run_statement(
+    port: int, database: str, statement: str | sql.Composed
+) -> list[tuple[object, ...]]:
+    with psycopg.connect(
+        host="127.0.0.1",
+        port=port,
+        user="test",
+        password="test",
+        dbname=database,
+        autocommit=True,
+    ) as connection:
+        cursor = connection.execute(statement)  # type: ignore[arg-type]
+        return cursor.fetchall() if cursor.description else []
+
+
 @pytest.fixture
 def query(postgres_port: int) -> Query:
     """Run one statement in a database of the throwaway server, as its owner."""
 
-    def run(database: str, statement: str | sql.Composed) -> list[tuple[object, ...]]:
-        with psycopg.connect(
-            host="127.0.0.1",
-            port=postgres_port,
-            user="test",
-            password="test",
-            dbname=database,
-            autocommit=True,
-        ) as connection:
-            cursor = connection.execute(statement)  # type: ignore[arg-type]
-            return cursor.fetchall() if cursor.description else []
-
-    return run
+    return partial(run_statement, postgres_port)
 
 
 @pytest.fixture
@@ -79,18 +86,44 @@ def new_name(query: Query) -> Iterator[Callable[[], str]]:
         query("postgres", f"drop database if exists {name} with (force)")
 
 
-@pytest.fixture
-def settings(postgres_port: int, new_name: Callable[[], str]) -> DatabaseSettings:
-    """Settings with a new database name, which never come from the repository's .env."""
+def database_settings(port: int, name: str) -> DatabaseSettings:
     return DatabaseSettings(
         host="127.0.0.1",
-        port=postgres_port,
-        name=new_name(),
+        port=port,
+        name=name,
         connect_timeout_seconds=5,
         migration_timeout_seconds=30,
         user=SecretStr("test"),
         password=SecretStr("test"),
     )
+
+
+@pytest.fixture
+def settings(postgres_port: int, new_name: Callable[[], str]) -> DatabaseSettings:
+    """Settings with a new database name, which never come from the repository's .env."""
+    return database_settings(postgres_port, new_name())
+
+
+@pytest.fixture(scope="session")
+def template_database(postgres_port: int) -> Iterator[str]:
+    """A migrated database, made once by each worker. Nothing connects to it again."""
+    name = f"test_template_{uuid4().hex}"
+    prepare_database(database_settings(postgres_port, name))
+    yield name
+    run_statement(postgres_port, "postgres", f"drop database {name} with (force)")
+
+
+@pytest.fixture
+def migrated(
+    settings: DatabaseSettings, template_database: str, query: Query
+) -> DatabaseSettings:
+    """`settings`, with its database already migrated.
+
+    A copy of the template, because migrating each test's database took most of the
+    run. Tests of the start-up step use `settings` and migrate for themselves.
+    """
+    query("postgres", f"create database {settings.name} template {template_database}")
+    return settings
 
 
 MIGRATIONS = Path(migrations_package.__file__).parent

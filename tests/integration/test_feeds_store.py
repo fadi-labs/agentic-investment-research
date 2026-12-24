@@ -38,12 +38,6 @@ DANISH = "Meddelelse: Synthetic M\u00e6lk A/S \u00e6\u00f8\u00e5 \u00c6\u00d8\u0
 
 
 @pytest.fixture
-def migrated(settings: DatabaseSettings) -> DatabaseSettings:
-    prepare_database(settings)
-    return settings
-
-
-@pytest.fixture
 def store(migrated: DatabaseSettings) -> PostgresFeedStore:
     return PostgresFeedStore(migrated)
 

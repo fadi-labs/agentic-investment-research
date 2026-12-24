@@ -26,9 +26,6 @@ from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.database.evidence import (
     PostgresFeedStore,
 )
-from agentic_investment_research.infrastructure.database.startup import (
-    prepare_database,
-)
 from agentic_investment_research.infrastructure.feeds.finnhub import FinnhubNews
 from agentic_investment_research.infrastructure.feeds.nasdaq_nordic_rss import (
     NasdaqNordicRss,
@@ -47,12 +44,6 @@ from tests.market_data_contract import PROVIDERS, settings
 from tests.secrets import FAKE_SECRETS
 
 NASDAQ = "nasdaq_nordic_rss"
-
-
-@pytest.fixture
-def migrated(settings: DatabaseSettings) -> DatabaseSettings:
-    prepare_database(settings)
-    return settings
 
 
 def an_instrument(

@@ -8,16 +8,11 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
-import pytest
-
 from agentic_investment_research.application.settings_models import DatabaseSettings
 from agentic_investment_research.domain.instruments import Identity
 from agentic_investment_research.domain.market_data import FxRate, PricePoint
 from agentic_investment_research.infrastructure.database.market_data import (
     PostgresMarketDataStore,
-)
-from agentic_investment_research.infrastructure.database.startup import (
-    prepare_database,
 )
 from agentic_investment_research.infrastructure.database.valuation import (
     PostgresValuationReader,
@@ -36,12 +31,6 @@ from tests.integration.test_ledger import (
 ON = date(2026, 12, 11)
 FIRST = Identity(isin="DK0000000019", mic="XCSE", currency="DKK")
 SECOND = Identity(isin="US0000000010", mic="XNAS", currency="USD")
-
-
-@pytest.fixture
-def migrated(settings: DatabaseSettings) -> DatabaseSettings:
-    prepare_database(settings)
-    return settings
 
 
 def moment(day: date, hour: int = 12) -> datetime:

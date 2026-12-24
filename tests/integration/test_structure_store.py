@@ -95,12 +95,6 @@ RESULTS = (
 )
 
 
-@pytest.fixture
-def migrated(settings: DatabaseSettings) -> DatabaseSettings:
-    prepare_database(settings)
-    return settings
-
-
 def an_instrument(db: DatabaseSettings) -> int:
     with connected(db) as connection:
         return int(add(connection, "instruments", **instrument()))

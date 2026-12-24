@@ -148,27 +148,27 @@ def load_demo(
 @pytest.fixture
 def loaded(
     root: Path,
-    settings: DatabaseSettings,
+    migrated: DatabaseSettings,
     monkeypatch: pytest.MonkeyPatch,
     restored_process: None,
     query: "Query",
     request: pytest.FixtureRequest,
 ) -> LoadedSettings[Settings]:
     """The Nordnet demo in its own valid single-broker installation."""
-    return load_demo(root, settings, monkeypatch, query, request, "nordnet")
+    return load_demo(root, migrated, monkeypatch, query, request, "nordnet")
 
 
 @pytest.fixture
 def example_loaded(
     root: Path,
-    settings: DatabaseSettings,
+    migrated: DatabaseSettings,
     monkeypatch: pytest.MonkeyPatch,
     restored_process: None,
     query: "Query",
     request: pytest.FixtureRequest,
 ) -> LoadedSettings[Settings]:
     """The example broker in its own valid installation and empty database."""
-    return load_demo(root, settings, monkeypatch, query, request, "examplebroker")
+    return load_demo(root, migrated, monkeypatch, query, request, "examplebroker")
 
 
 def give(root: Path, *files: Path) -> None:

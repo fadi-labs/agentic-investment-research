@@ -94,16 +94,28 @@ def use(settings: DatabaseSettings, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AIR_PROFILE", "test")
 
 
+def no_fx_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every `import` asks for FX rates. The requests are refused without a network,
+    but each takes a slot of the real limit, so a test that imports several times
+    would sleep until the next minute. For tests that are not about that limit."""
+    monkeypatch.setenv(
+        "AIR_PROVIDERS__FRANKFURTER",
+        "{rate_limit: {requests: 100000, per: minute}, timeout_seconds: 15,"
+        " max_retries: 3}",
+    )
+
+
 @pytest.fixture
 def loaded(
     root: Path,
-    settings: DatabaseSettings,
+    migrated: DatabaseSettings,
     monkeypatch: pytest.MonkeyPatch,
     restored_process: None,
 ) -> LoadedSettings[Settings]:
     """The real settings with one Nordnet account, in a temporary folder."""
     monkeypatch.chdir(root)
-    use(settings, monkeypatch)
+    use(migrated, monkeypatch)
+    no_fx_wait(monkeypatch)
     # The samples keep their gaps, which spec 011 holds back unless an override closes
     # them: these tests import the samples for other reasons
     write_overrides(root)

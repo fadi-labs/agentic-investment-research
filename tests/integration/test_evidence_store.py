@@ -120,12 +120,6 @@ ACCEPTED = datetime(2026, 11, 3, 21, 30, tzinfo=UTC)
 
 
 @pytest.fixture
-def migrated(settings: DatabaseSettings) -> DatabaseSettings:
-    prepare_database(settings)
-    return settings
-
-
-@pytest.fixture
 def store(migrated: DatabaseSettings) -> PostgresFilingsStore:
     return PostgresFilingsStore(migrated)
 
