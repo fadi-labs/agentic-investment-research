@@ -16,6 +16,10 @@ The language model needs to know **which instrument**, its **public market data*
 
 Average purchase price per share is allowed because it can be derived from gain % and the public price, and it reveals nothing about position size.
 
+A result may also say when and how far its figures hold. This result metadata says nothing about size or identity: dates (`as_of`, the `first` and `last` date of a window), marks (`stale`, `incomplete`, `failed`), reason codes (`reason`, `unavailable`, `status`), counts (`omitted_count`, `returns_used`, `window_asked`, `shortened`) and the listings the figures leave out (`left_out`).
+
+The assessor tools (spec 036) are narrower than the table: they return no price per share and no days held.
+
 ## Never sent
 
 | Category | Examples |
@@ -27,7 +31,7 @@ Average purchase price per share is allowed because it can be derived from gain 
 
 ## How it is enforced
 
-- **Allowlist in code:** prompt builders and tool serializers emit only fields on the allowlist above. Any other field fails a unit test. The allowlist is a security control in code (`src/agentic_investment_research/domain/allowlist.py`, spec 026); the setting `privacy.share_with_models` can only narrow it (for example, turn off purchase price or days held), never widen it.
+- **Allowlist in code:** prompt builders and tool serializers emit only fields on the allowlist above. Any other field fails a unit test. The allowlist is a security control in code (`src/agentic_investment_research/domain/allowlist.py`, spec 026); the setting `privacy.share_with_models` can only narrow it (for example, turn off purchase price or days held), never widen it. In the results of the assessor tools (spec 036) the setting also covers a figure that repeats a turned-off one under another name: with `weights` off, no holding, exposure, before or after, top-N or left-out weight, no policy value that is a weight and no part of a holding to sell is returned (rule, status, reason and the configured limit are); with `unrealised_gain_pct` off, neither the gain nor the review drop is. The exception is outside those tools: the research trigger (spec 027, `application/research_trigger.py`) writes its value, a weight or a drop, as `portfolio.policy.results[].pct`, which the setting does not remove. No production code builds such a trigger yet.
 - **Percentages, not amounts:** amounts in currency are converted to % of portfolio in code before any agent or tool result sees them (for example, `allocate 20000` becomes "about 6% of portfolio").
 - **Tests:** unit tests seed a fake account number, quantities and amounts and assert none appears in any prompt or tool result; the end-to-end workflow test inspects every captured prompt.
 - **Run records:** prompts are stored only as hashes in `AgentCall`; full prompts are kept only in local debug mode and never contain disallowed fields anyway.

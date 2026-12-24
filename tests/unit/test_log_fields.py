@@ -175,6 +175,8 @@ FITTING = {
         "filings_update",
         # spec 026: one per research tool call, with the tool and counts only
         "research_tool_call",
+        # spec 036: one per assessor tool call, with the tool and counts only
+        "assessor_tool_call",
     ],
     "tool": [
         "get_price_history",
@@ -183,6 +185,11 @@ FITTING = {
         "get_recent_filings",
         "get_announcements",
         "get_news",
+        "get_exposure",
+        "check_policy",
+        "get_risk",
+        "simulate_purchase",
+        "simulate_sale",
     ],
     "provider": ["twelvedata", "eodhd", "frankfurter", "holdings_export", "sec_edgar"],
     "reason": [
@@ -406,9 +413,12 @@ def test_a_path_is_left_out_when_the_list_does_not_allow_it() -> None:
 
 
 def test_the_research_tool_names_are_those_of_the_tools() -> None:
+    from agentic_investment_research.application.assessor_tool_names import (
+        ASSESSOR_TOOL_NAMES,
+    )
     from agentic_investment_research.application.research_tool_names import TOOL_NAMES
 
-    assert tuple(FITTING["tool"]) == TOOL_NAMES
+    assert tuple(FITTING["tool"]) == (*TOOL_NAMES, *ASSESSOR_TOOL_NAMES)
 
 
 def test_the_logged_provider_names_include_the_shared_holdings_export_name() -> None:

@@ -36,7 +36,7 @@ The assessor agent reads what is held, how the portfolio is spread and which pol
 2. **Given** R, **When** `check_policy` is called for N without `weight_pct`, **Then** it returns the current results that concern N and the portfolio-wide ones, each with rule, status, value %, limit %, reason and as-of date, equal to what `status` computes.
 3. **Given** R and a candidate not held, **When** `check_policy` is called with `weight_pct`, **Then** it returns the results as they would be after buying that much, equal to the after results of `simulate_purchase` for the same arguments.
 4. **Given** two listings of one ISIN, **When** `get_exposure` is called, **Then** they count as one holding with the combined weight.
-5. **Given** a holding with no sector or no usable price, **When** `get_exposure` is called, **Then** it is shown as unknown or unavailable with its reason, and the result says the figures are incomplete.
+5. **Given** a holding with no sector or no usable price, **When** `get_exposure` is called, **Then** a missing sector is shown as `unknown`, and a missing price is shown as unavailable with its reason and the result says the figures are incomplete.
 6. **Given** an empty portfolio, **When** either tool is called, **Then** the result says there is nothing to measure, without an error or a division by zero.
 
 ---
@@ -54,7 +54,7 @@ The assessor asks what a trade of a given percentage would do to the policy resu
 1. **Given** R and a candidate not held, **When** `simulate_purchase` is called with `weight_pct` 10, **Then** code buys 10,000 in the base currency, the candidate's after weight is 9.09%, and no result field holds 10,000.
 2. **Given** R, **When** `simulate_sale` of D is called with `weight_pct` 5, **Then** half of D is sold, D's after weight is 5.26%, and the result gives the part of the holding sold as 50.00% and of the portfolio as 5.00%.
 3. **Given** R, **When** `simulate_sale` of N is called with `weight_pct` 16.00, its weight as shown, **Then** all of N is sold and N has no after results.
-4. **Given** R, **When** `simulate_sale` of D is called with `weight_pct` above D's weight, or for an instrument not held, **Then** it is a tool error that names the argument and nothing is evaluated.
+4. **Given** R, **When** `simulate_sale` of D is called with `weight_pct` above D's weight as shown, or for an instrument not held, **Then** it is a tool error that names the argument and nothing is evaluated.
 5. **Given** any simulation, **Then** it returns before and after volatility, top-N weight, effective number of holdings and the instrument's correlation to the portfolio, or each one's reason.
 6. **Given** a highly correlated candidate on the fixture, **When** its purchase is simulated, **Then** after volatility is higher than before.
 7. **Given** that the risk figures cannot be worked out, **When** a trade is simulated, **Then** the policy results are still returned and the risk part says it failed.
@@ -113,13 +113,14 @@ A wrong call gets a clear tool error, and no call can write or fetch.
 ### Edge Cases
 
 - A `weight_pct` of 0, below 0, above 100, not a finite number or given as text is a tool error.
-- A sale `weight_pct` that equals the holding's weight rounded to two decimals sells all of it, so that a shown weight never leaves a remainder or is refused.
+- A sale `weight_pct` from the listing's exact weight up to that weight rounded to two decimals sells all of it, so that a shown weight never leaves a remainder or is refused.
 - A candidate the app knows but has no stored price or rate for: the policy results and risk figures that need it are unavailable with their reason; nothing is fetched.
 - One ISIN with more than one listing: exposure and position caps combine them; a sale or risk call that does not say which listing is meant gets a tool error asking for the exchange.
 - No portfolio value: a `weight_pct` cannot be turned into an amount, so the simulation is unavailable with `no_portfolio_value`.
 - Stale prices or rates: the value is returned with its as-of date and marked stale.
 - Names of instruments are text from outside and are escaped, as in spec 026.
 - More holdings than a result limit: the result is cut in a stable order and says how many were left out.
+- With `share_with_models.weights` off, holding rows, risk rows and correlation pairs are ordered by ISIN and exchange, so that their order does not show which is largest. Which holdings a result limit keeps does not change.
 
 ## Requirements *(mandatory)*
 
@@ -128,7 +129,7 @@ A wrong call gets a clear tool error, and no call can write or fetch.
 - **REQ-001** (FR-057, FR-028): System MUST offer `check_policy(instrument, weight_pct?)`, `get_exposure()`, `get_risk(instrument?)`, `simulate_purchase(instrument, weight_pct)` and `simulate_sale(instrument, weight_pct)`, as in `docs/architecture/agents.md`. They are a tool set for the assessor, apart from the research tools.
 - **REQ-002** (FR-057, ADR-0005): The tools MUST get every figure from the existing policy, valuation, risk and simulation services, so that a tool result and `status` agree on the same stored data. They add no policy rule and no risk measure, and no model computes a number.
 - **REQ-003** (FR-028, ADR-0005): The tools MUST read stored data only. No tool writes, fetches, takes an address, places an order or stores a result.
-- **REQ-004** (NFR-015, FR-028): Code MUST convert `weight_pct` to a base-currency amount (purchase) or a share of the holding (sale), and every amount in a service result to a percentage, before a result exists. `weight_pct` MUST be above 0 and at most 100, and for a sale at most the holding's weight.
+- **REQ-004** (NFR-015, FR-028): Code MUST convert `weight_pct` to a base-currency amount (purchase) or a share of the holding (sale), and every amount in a service result to a percentage, before a result exists. `weight_pct` MUST be above 0 and at most 100, and for a sale at most the weight of the listing sold, as shown.
 - **REQ-005** (FR-028, NFR-015): No tool argument, result or error MUST hold a size. Average purchase price per share, days held, entry dates and the price levels of the review flag are left out, although brd/09 allows some of them elsewhere.
 - **REQ-006** (FR-057): `get_risk` MUST return the measures of spec 035, and both simulations MUST also return before and after volatility, top-N weight, effective number of holdings and the instrument's correlation to the portfolio. Percentages, betas and correlations have two decimals.
 - **REQ-007** (FR-057): Every value MUST carry an as-of date. Stale, incomplete and unavailable data MUST be marked with their reason, never estimated.
@@ -158,7 +159,7 @@ A wrong call gets a clear tool error, and no call can write or fetch.
 - **Sensitive data**: holdings and results stay in the database and in memory. Fixtures are synthetic. No real portfolio data is read, logged or committed.
 - **Sent to models**: nothing in this slice calls a model. The results are built for one: instrument identity, sleeve, held or not, weight %, unrealised gain %, exposure %, policy limits and results in %, simulated before and after weights, volatility, drawdown, beta, correlations, top-N weight and effective holdings, and the part to sell in %, all "Allowed" in brd/09.
 - **Provenance**: each value keeps its as-of date, price and rate staleness and the settings provenance of the policy results.
-- **Settings**: uses `privacy.share_with_models`, `policy.*`, `analytics.*`, `portfolio.base_currency`, `markets.benchmark_per_market` and the existing result-size limits. No new setting is expected.
+- **Settings**: uses `privacy.share_with_models`, `policy.*`, `analytics.*`, `portfolio.base_currency`, `markets.benchmark_per_market` and the existing result-size limits. One new setting: `research_tools.max_holdings`, the most holdings in one result (research R9).
 - **Running cost**: none. The tools read the database.
 
 ## Success Criteria *(mandatory)*

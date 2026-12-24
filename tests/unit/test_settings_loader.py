@@ -715,7 +715,7 @@ def test_every_removed_default_is_reported(
         write(root, f"config/{area}.yaml", original)
     # 121 top-level settings and 129 below them, 17 of `technicals.structure` and the 5
     # of spec 032 under `technicals.structure.zones.strong`
-    assert removed == 283
+    assert removed == 284
 
 
 def test_empty_default_file_reports_each_setting(root: Path) -> None:

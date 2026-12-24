@@ -1224,7 +1224,8 @@ class EvidenceSettings(SettingsModel):
 
 
 class ResearchToolsSettings(SettingsModel):
-    """Size limits of the research tools (spec 026)."""
+    """Size limits of the research tools (spec 026) and of the assessor tools
+    (spec 036)."""
 
     max_price_bars: Positive  # most bars one get_price_history returns
     max_documents: Positive  # most documents one evidence tool returns
@@ -1246,6 +1247,9 @@ class ResearchToolsSettings(SettingsModel):
                 "max_period_days",
             )
         return value
+
+    # Most holding rows of an assessor result, and most listings in its matrix
+    max_holdings: Positive
 
 
 class ReportsSettings(SettingsModel):

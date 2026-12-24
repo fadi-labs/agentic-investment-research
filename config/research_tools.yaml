@@ -5,3 +5,4 @@ max_fundamental_periods: 8 # most periods per concept and period type in get_fun
 max_document_chars: 4000 # most characters of text per document, before escaping
 max_period_days: 90 # the largest `days` a tool accepts
 default_period_days: 30 # the period when a tool's `days` is null; not above the largest
+max_holdings: 50 # most holding rows and correlation listings of an assessor tool

@@ -11,8 +11,9 @@ Nothing is stored. These are the shapes of a result. Percentages, betas and corr
 | Field | Content |
 | --- | --- |
 | `incomplete`, `omitted_count` | the valuation's marks |
+| `stale` | true when a price or rate behind the portfolio value is stale, also that of a holding cut from the result: every weight depends on it |
 | `unavailable` | `reason`, when nothing can be measured |
-| `exposure.by_currency`, `by_sector`, `by_region` | `name`, `weight_pct` |
+| `exposure.by_currency`, `by_sector`, `by_region` | `name`, `weight_pct`, `stale` (a holding of the group is stale) |
 | `holdings[]` | `isin`, `name` (escaped), `sector`, `weight_pct` (all listings of the ISIN), `listings[]` |
 | `holdings[].listings[]` | `exchange`, `currency`, `held`, `sleeve`, `weight_pct`, `unrealised_gain_pct`, `as_of`, `stale`, `reason` |
 | `policy.results[]` | `rule`, `isin`, `exchange`, `status`, `weight_pct` or `drop_pct`, `limit_pct`, `reason`, `stale`, `as_of` |
@@ -21,7 +22,20 @@ Nothing is stored. These are the shapes of a result. Percentages, betas and corr
 | `analytics.before`, `analytics.after` | `volatility_pct`, `to_portfolio`, `top_n_weight_pct`, `effective_holdings`, `weight_left_out_pct`, `stale` |
 | `analytics.failed` | true when the trade effect could not be worked out |
 
-A figure is either its value or `unavailable` with the reason code of spec 035, never both.
+`analytics.stale`, and `before.stale` and `after.stale` of a trade, are true when a return series behind the risk figures, or a value behind `top_n_weight_pct` and `effective_holdings`, is stale. No policy result of an assessor tool has `name` or `pct`.
+
+A figure is either its value or `unavailable` with the reason code of spec 035, never both: the field is left out, and the object that would hold it names it under `unavailable`, as `{"unavailable": {"volatility_pct": "insufficient_history"}}`.
+
+The rows of `analytics` are:
+
+| Field | Content |
+| --- | --- |
+| `betas[]` | `exchange`, `beta`, `window` |
+| `left_out[]` | `isin`, `exchange`, `reason` |
+| `holdings[]` | `isin`, `exchange`, `volatility_pct`, `max_drawdown_pct`, `beta`, `to_rest` (correlation to the rest of the portfolio), `window`, `stale` |
+| `correlations[]` | `first` and `second` (`isin`, `exchange`), `value`, `returns_used` |
+
+With a named instrument, `holdings[]` holds its row only and there is no `correlations[]`.
 
 ## `journeys.journey_c` (sale only)
 

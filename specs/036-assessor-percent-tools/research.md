@@ -13,7 +13,7 @@
 
 ## R3 From `weight_pct` to a trade
 
-**Decision**: purchase amount = portfolio value × `weight_pct` / 100. Sale share = portfolio value × `weight_pct` / 100 / listing value. When `weight_pct` equals the listing's weight rounded half up to two decimals, the share is 1; above that it is an error. The argument is a JSON number, converted to `Decimal` from its text; booleans, text, NaN and infinity are refused.
+**Decision**: purchase amount = portfolio value × `weight_pct` / 100. Sale share = portfolio value × `weight_pct` / 100 / listing value. When `weight_pct` equals the listing's weight rounded half up to two decimals, the share is 1; so it is for a value above the exact weight and below the rounded one. A value above the rounded one is an error, even when it is below the exact weight. Every percentage of a result is rounded half up, so that the shown weight is the one compared. The argument is a JSON number, converted to `Decimal` from its text; booleans, text, NaN and infinity are refused.
 **Rationale**: a shown weight must sell the whole holding (spec, edge cases).
 
 ## R4 Naming a listing
@@ -49,7 +49,7 @@
 
 ## R9 Result limit
 
-**Decision**: `research_tools.max_holdings`, default 50, limits holding rows and the matrix, largest weight first, with `shortened` saying how many were left out. The matrix holds each pair once.
+**Decision**: `research_tools.max_holdings`, default 50, limits holding rows and the matrix, largest weight first, with `shortened` saying how many were left out. The matrix holds each pair once. With `weights` off, the rows kept, their listings and the pairs are written in ISIN and exchange order, so the order shows no size; the limit still keeps the largest.
 **Rationale**: the existing limits are for bars, documents and text. The spec expected no new setting, but none of them fits.
 
 ## R10 Logs and spans

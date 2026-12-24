@@ -426,6 +426,7 @@ def documented() -> dict[str, dict[str, Any]]:
             "max_document_chars": 4000,
             "max_period_days": 90,
             "default_period_days": 30,
+            "max_holdings": 50,
         },
         "reports": {
             "folder": "data/reports",

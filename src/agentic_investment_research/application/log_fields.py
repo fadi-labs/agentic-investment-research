@@ -9,6 +9,9 @@ from collections.abc import Collection, Mapping
 from enum import StrEnum
 from typing import Literal, get_args
 
+from agentic_investment_research.application.assessor_tool_names import (
+    ASSESSOR_TOOL_NAMES,
+)
 from agentic_investment_research.application.research_tool_names import TOOL_NAMES
 from agentic_investment_research.application.settings import PROFILES
 from agentic_investment_research.application.settings_models import (
@@ -67,6 +70,8 @@ Event = Literal[
     "news_update",
     # Spec 026: one per research tool call, with the tool and counts only
     "research_tool_call",
+    # Spec 036: one per assessor tool call, with the tool, outcome and a count only
+    "assessor_tool_call",
     # Spec 027: one per research item, or one per reason of an item that ends as
     # "Insufficient evidence", with its outcome, reason and a count
     "research_item",
@@ -120,7 +125,7 @@ _UNKNOWN_EVENT: Event = "unknown_event"
 # means, so a new one needs a fixed list too.
 _ACCEPTED: dict[LogFieldName, tuple[str, ...]] = {
     "event": get_args(Event),
-    "tool": TOOL_NAMES,
+    "tool": (*TOOL_NAMES, *ASSESSOR_TOOL_NAMES),
     "command": COMMANDS,
     "profile": PROFILES,
     "outcome": get_args(Outcome),

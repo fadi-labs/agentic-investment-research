@@ -17,6 +17,7 @@ The project is built in phases ([roadmap](../roadmap.md)). The foundation and th
 | Live evaluations (Phase 3, slice 9) | Planned |
 | Exchange-rate history and time-weighted and money-weighted returns (Phase 4, slice 1) | Works |
 | Risk measures in `status`, and sale simulation with risk and concentration before and after (Phase 4, slice 2) | Works; the simulations have no command |
+| Percent-only portfolio tools for the assessor (Phase 4, slice 3) | Built; reached by tests, not by a command |
 | Portfolio-aware assessment, `run` workflow, reports, track record (Phases 4 and 5) | Planned |
 
 Instrument exposure, top-N concentration, effective holdings, and single-stock/ETF
@@ -105,7 +106,7 @@ API keys and passwords go only in `.env`. Any mistake stops every command with a
 | `analytics` | Cost-basis method, risk window, return periods | average cost; 252 days | Cost basis, reconciliation, concentration, return periods and risk measures |
 | `rules` | Events that make a holding worth a look, and the filing types fetched | 5% daily move; 8-K, 10-Q, 10-K | Filing types; event triggers planned |
 | `evidence` | Limits for fetched filings, announcements and news, and which feed adapters may send requests | 200,000 characters per filing; announcement and news adapters off | Yes |
-| `research_tools` | Size limits of the six research tools | 120 price bars, 10 documents | Yes |
+| `research_tools` | Size limits of the six research tools and the five assessor tools | 120 price bars, 10 documents, 50 holdings | Yes |
 | `models` | Azure AI Foundry models per agent, limits, sign-in, prices | `gpt-5-mini` for research | Model client, research and critic, `health`, Foundry setup |
 | `privacy` | Which relative position data models may see (can only be narrowed) | all allowed fields | Yes, in the allowlist |
 | `guardrails` | Content filters and prompt-attack protection | medium severity; attacks blocked | Foundry setup and model client |
