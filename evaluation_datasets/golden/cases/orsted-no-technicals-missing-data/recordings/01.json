@@ -18,7 +18,7 @@
           "content": [
             {
               "type": "input_text",
-              "text": "{\"generated_at\": \"2026-12-11T08:00:00+00:00\", \"instrument\": {\"currency\": \"DKK\", \"exchange\": \"XCSE\", \"instrument_type\": \"stock\", \"isin\": \"DK0000001033\", \"name\": \"Ørsted A/S\", \"source_ref\": \"instrument:DK0000001033\"}, \"notes\": [\"The item was triggered by the rule review_drop. Its values carry the source reference trigger:t-1.\"], \"portfolio\": {\"policy\": {\"limits\": [{\"name\": \"review_drop\", \"pct\": \"-10\"}], \"results\": [{\"name\": \"review_drop\", \"pct\": \"-12.7\", \"status\": \"breach\"}]}}, \"position\": {\"held\": false}}"
+              "text": "{\"generated_at\": \"2026-12-11T08:00:00+00:00\", \"instrument\": {\"currency\": \"DKK\", \"exchange\": \"XCSE\", \"instrument_type\": \"stock\", \"isin\": \"DK0000001033\", \"name\": \"Ørsted A/S\", \"source_ref\": \"instrument:DK0000001033\"}, \"notes\": [\"The item was triggered by the rule review_drop. Its values carry the source reference trigger:t-1.\"], \"portfolio\": {\"policy\": {\"limits\": [{\"name\": \"review_drop\", \"pct\": \"-10\"}], \"results\": [{\"drop_pct\": \"-12.7\", \"name\": \"review_drop\", \"status\": \"breach\"}]}}, \"position\": {\"held\": false}}"
             }
           ]
         }

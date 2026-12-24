@@ -142,9 +142,9 @@ _SIMULATED_RESULT = _group(
     "stale",
     "as_of",
 )
-# The research trigger writes its one result with `name` and `pct` (spec 027). The
-# assessor tools are held to `allowed_for_assessor`, which refuses both
-_POLICY_RESULT = _group("name", "pct", *_SIMULATED_RESULT)
+# The research trigger names its one result with `name` (spec 027). The assessor tools
+# are held to `allowed_for_assessor`, which refuses it
+_POLICY_RESULT = _group("name", *_SIMULATED_RESULT)
 _SIMULATED = {
     "results": _SIMULATED_RESULT,
     "unavailable": _group("before_weight_pct", "after_weight_pct"),
@@ -391,13 +391,13 @@ def allowed_for(narrowing: Narrowing) -> Allowed:
     return {name: child for name, child in tree.items()}
 
 
-# The shared fields of a policy result, which no assessor tool writes (spec 036, research
-# R6): a value is `weight_pct` or `drop_pct`, so that each can be turned off
-_NOT_OF_THE_ASSESSOR = ("portfolio.policy.results.name", "portfolio.policy.results.pct")
+# The field of a policy result that only the research trigger writes (spec 036,
+# research R6)
+_NOT_OF_THE_ASSESSOR = ("portfolio.policy.results.name",)
 
 
 def allowed_for_assessor(narrowing: Narrowing) -> Allowed:
-    """`allowed_for` without the shared fields of a policy result."""
+    """`allowed_for` without the research trigger's field of a policy result."""
     tree = allowed_for(narrowing)
     for path in _NOT_OF_THE_ASSESSOR:
         tree = _without(tree, path.split("."))

@@ -18,7 +18,7 @@
           "content": [
             {
               "type": "input_text",
-              "text": "{\"generated_at\": \"2026-12-11T08:00:00+00:00\", \"instrument\": {\"currency\": \"DKK\", \"exchange\": \"XCSE\", \"instrument_type\": \"stock\", \"isin\": \"DK0000001041\", \"name\": \"Vestas Wind Systems A/S\", \"source_ref\": \"instrument:DK0000001041\"}, \"notes\": [\"The item was triggered by the rule review_drop. Its values carry the source reference trigger:t-1.\"], \"portfolio\": {\"policy\": {\"limits\": [{\"name\": \"review_drop\", \"pct\": \"-8\"}], \"results\": [{\"name\": \"review_drop\", \"pct\": \"-9.4\", \"status\": \"breach\"}]}}, \"position\": {\"held\": true}}"
+              "text": "{\"generated_at\": \"2026-12-11T08:00:00+00:00\", \"instrument\": {\"currency\": \"DKK\", \"exchange\": \"XCSE\", \"instrument_type\": \"stock\", \"isin\": \"DK0000001041\", \"name\": \"Vestas Wind Systems A/S\", \"source_ref\": \"instrument:DK0000001041\"}, \"notes\": [\"The item was triggered by the rule review_drop. Its values carry the source reference trigger:t-1.\"], \"portfolio\": {\"policy\": {\"limits\": [{\"name\": \"review_drop\", \"pct\": \"-8\"}], \"results\": [{\"drop_pct\": \"-9.4\", \"name\": \"review_drop\", \"status\": \"breach\"}]}}, \"position\": {\"held\": true}}"
             }
           ]
         }
