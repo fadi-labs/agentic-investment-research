@@ -2,7 +2,8 @@ import json
 import os
 import shutil
 import subprocess
-from collections.abc import Callable, Iterator
+import traceback
+from collections.abc import Callable, Generator, Iterator
 from functools import partial
 from pathlib import Path
 from uuid import uuid4
@@ -16,6 +17,7 @@ from agentic_investment_research.application.settings_models import DatabaseSett
 from agentic_investment_research.infrastructure.database import (
     migrations as migrations_package,
 )
+from agentic_investment_research.infrastructure.database import startup
 from agentic_investment_research.infrastructure.database.startup import (
     prepare_database,
 )
@@ -27,6 +29,46 @@ from tests.integration.demo_support import (  # noqa: F401
 from tests.integration.stack import Compose, copy_project, docker
 
 type Query = Callable[..., list[tuple[object, ...]]]
+
+
+START_UP_ERRORS = pytest.StashKey[list[str]]()
+
+
+@pytest.fixture(autouse=True)
+def keep_start_up_errors(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Keep what the start-up step hides, for the report of a test that fails.
+
+    The app shows only a fixed text, which leaves a failure in CI without a cause.
+    Nothing is printed, so tests that read the output see no difference.
+    """
+    found = request.node.stash.setdefault(START_UP_ERRORS, [])
+    prepare = startup._Step._prepare
+
+    def keeping(step: startup._Step) -> None:
+        try:
+            prepare(step)
+        except BaseException as error:
+            # `from None` hides the first error from a traceback, but keeps it here
+            cause: BaseException | None = error
+            while cause is not None:
+                found.append("".join(traceback.format_exception_only(cause)))
+                cause = cause.__context__
+            raise
+
+    monkeypatch.setattr(startup._Step, "_prepare", keeping)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(
+    item: pytest.Item, call: pytest.CallInfo[None]
+) -> Generator[None, pytest.TestReport, pytest.TestReport]:
+    report = yield
+    errors = item.stash.get(START_UP_ERRORS, [])
+    if report.failed and errors:
+        report.sections.append(("Errors of the start-up step", "".join(errors)))
+    return report
 
 
 @pytest.fixture(autouse=True)
