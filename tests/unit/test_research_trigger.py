@@ -112,7 +112,7 @@ def test_a_result_with_no_instrument_or_no_value_gives_no_trigger(
 
 def test_no_text_amount_or_quantity_of_the_result_reaches_the_trigger() -> None:
     made = trigger()
-    payload = prompt_payload(made, PROFILE)
+    payload = prompt_payload(made, PROFILE, Narrowing())
 
     text = repr(made) + repr(payload)
     for value in SENSITIVE.values():
@@ -130,22 +130,48 @@ def test_no_text_amount_or_quantity_of_the_result_reaches_the_trigger() -> None:
 def test_the_prompt_payload_passes_the_allowlist_in_every_narrowing(
     narrowing: Narrowing,
 ) -> None:
-    enforce_prompt_payload(prompt_payload(trigger(), PROFILE), narrowing)
+    enforce_prompt_payload(prompt_payload(trigger(), PROFILE, narrowing), narrowing)
 
 
 def test_the_prompt_payload_says_what_the_model_needs() -> None:
-    payload = prompt_payload(trigger(), PROFILE)
+    payload = prompt_payload(trigger(), PROFILE, Narrowing())
 
     assert payload["instrument"]["isin"] == ISIN
     assert payload["instrument"]["source_ref"] == f"instrument:{ISIN}"
     assert payload["position"] == {"held": True}
     assert payload["generated_at"] == "2026-12-18T10:00:00+00:00"
     (result,) = payload["portfolio"]["policy"]["results"]
-    assert result == {"name": "review_drop", "pct": "-12.5", "status": "breach"}
+    assert result == {"name": "review_drop", "drop_pct": "-12.5", "status": "breach"}
     assert payload["portfolio"]["policy"]["limits"] == [
         {"name": "review_drop", "pct": "-10"}
     ]
     assert "trigger:t-1" in " ".join(payload["notes"])
+
+
+@pytest.mark.parametrize(
+    ("rule", "field", "flag"),
+    [
+        (PolicyRule.REVIEW_DROP, "drop_pct", "unrealised_gain_pct"),
+        (PolicyRule.SINGLE_STOCK_CAP, "weight_pct", "weights"),
+    ],
+)
+def test_a_turned_off_value_is_not_in_the_prompt_payload(
+    rule: PolicyRule, field: str, flag: str
+) -> None:
+    made = trigger(rule=rule, value=Decimal("0.16"), limit=Decimal("0.10"))
+
+    def result_of(narrowing: Narrowing) -> dict[str, Any]:
+        payload = prompt_payload(made, PROFILE, narrowing)
+        (result,) = payload["portfolio"]["policy"]["results"]
+        return result
+
+    off = Narrowing(**{flag: False})
+
+    assert result_of(Narrowing())[field] == "16"
+    assert result_of(off) == {"name": rule.value, "status": "breach"}
+    assert "16" not in repr(prompt_payload(made, PROFILE, off)["portfolio"])
+    with pytest.raises(DisallowedField):
+        enforce_prompt_payload(prompt_payload(made, PROFILE, Narrowing()), off)
 
 
 def test_a_watchlist_item_is_not_held() -> None:
@@ -154,7 +180,7 @@ def test_a_watchlist_item_is_not_held() -> None:
     )
     assert made is not None
 
-    assert prompt_payload(made, PROFILE)["position"] == {"held": False}
+    assert prompt_payload(made, PROFILE, Narrowing())["position"] == {"held": False}
 
 
 def test_a_value_outside_the_allowlist_fails_and_is_never_dropped() -> None:
@@ -168,7 +194,7 @@ def test_a_value_outside_the_allowlist_fails_and_is_never_dropped() -> None:
     )
 
     with pytest.raises(DisallowedField) as failure:
-        enforce_prompt_payload(prompt_payload(odd, PROFILE), Narrowing())
+        enforce_prompt_payload(prompt_payload(odd, PROFILE, Narrowing()), Narrowing())
 
     assert failure.value.path == "portfolio.policy.results[].unknown_pct"
 

@@ -18,7 +18,7 @@
           "content": [
             {
               "type": "input_text",
-              "text": "{\"generated_at\": \"2026-12-11T08:00:00+00:00\", \"instrument\": {\"currency\": \"USD\", \"exchange\": \"XNAS\", \"instrument_type\": \"stock\", \"isin\": \"US0000002032\", \"name\": \"CrowdStrike Holdings, Inc.\", \"source_ref\": \"instrument:US0000002032\"}, \"notes\": [\"The item was triggered by the rule review_drop. Its values carry the source reference trigger:t-1.\"], \"portfolio\": {\"policy\": {\"limits\": [{\"name\": \"review_drop\", \"pct\": \"-10\"}], \"results\": [{\"name\": \"review_drop\", \"pct\": \"-10.9\", \"status\": \"breach\"}]}}, \"position\": {\"held\": false}}"
+              "text": "{\"generated_at\": \"2026-12-11T08:00:00+00:00\", \"instrument\": {\"currency\": \"USD\", \"exchange\": \"XNAS\", \"instrument_type\": \"stock\", \"isin\": \"US0000002032\", \"name\": \"CrowdStrike Holdings, Inc.\", \"source_ref\": \"instrument:US0000002032\"}, \"notes\": [\"The item was triggered by the rule review_drop. Its values carry the source reference trigger:t-1.\"], \"portfolio\": {\"policy\": {\"limits\": [{\"name\": \"review_drop\", \"pct\": \"-10\"}], \"results\": [{\"drop_pct\": \"-10.9\", \"name\": \"review_drop\", \"status\": \"breach\"}]}}, \"position\": {\"held\": false}}"
             }
           ]
         },

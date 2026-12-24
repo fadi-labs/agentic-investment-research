@@ -285,7 +285,7 @@ def enforce_prompt_payload(payload: object, narrowing: Narrowing) -> None:
     enforce(payload, allowed_for(narrowing))
 
 
-def _identity(who: InstrumentIdentity) -> Json:
+def identity_payload(who: InstrumentIdentity) -> Json:
     """The allowlisted identity as stored. A field that is not stored is `null` and is
     named in `missing`. Words from outside are escaped like any retrieved text."""
     named = {
@@ -402,7 +402,7 @@ class ResearchTools:
         output = HANDLERS[tool](context, who, parsed)
         payload: Json = {
             "tool": tool,
-            "instrument": _identity(who),
+            "instrument": identity_payload(who),
             "generated_at": iso(now),
             "data": output.data,
             "notes": output.notes,

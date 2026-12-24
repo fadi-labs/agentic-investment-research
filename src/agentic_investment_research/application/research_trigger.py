@@ -10,6 +10,10 @@ already has (`portfolio.policy`, `position.held`, `instrument`, `generated_at`),
 adding a field to the allowlist is not part of this slice. A value that has no place
 there stays in the payload under its own name, so the allowlist refuses it and it is
 never dropped quietly.
+
+The rule's value is `drop_pct` for the review rule and `weight_pct` for a cap, the
+names the allowlist can turn off, and it is left out when `privacy.share_with_models`
+turns it off.
 """
 
 from datetime import UTC, datetime
@@ -17,8 +21,12 @@ from decimal import Decimal
 from typing import Any
 
 from agentic_investment_research.application.research_reader import InstrumentIdentity
+from agentic_investment_research.domain.allowlist import Narrowing
 from agentic_investment_research.domain.documents import escape_text
-from agentic_investment_research.domain.investment_policy import PolicyResult
+from agentic_investment_research.domain.investment_policy import (
+    PolicyResult,
+    PolicyRule,
+)
 from agentic_investment_research.domain.research import (
     HoldingKind,
     InstrumentProfile,
@@ -75,13 +83,20 @@ def _text(value: Decimal | str) -> str:
     return f"{value:f}" if isinstance(value, Decimal) else value
 
 
-def prompt_payload(trigger: Trigger, profile: InstrumentProfile) -> dict[str, Any]:
+def prompt_payload(
+    trigger: Trigger, profile: InstrumentProfile, narrowing: Narrowing
+) -> dict[str, Any]:
     """The trigger and the profile in the shape of the allowlist."""
     result: dict[str, Any] = {"name": trigger.rule}
     limits: list[dict[str, Any]] = []
+    if trigger.rule == PolicyRule.REVIEW_DROP.value:
+        value_field, share = "drop_pct", narrowing.unrealised_gain_pct
+    else:
+        value_field, share = "weight_pct", narrowing.weights
     for key, value in trigger.values.items():
         if key == VALUE_KEY:
-            result["pct"] = _text(value)
+            if share:
+                result[value_field] = _text(value)
         elif key == STATUS_KEY:
             result[STATUS_KEY] = _text(value)
         elif key == LIMIT_KEY:

@@ -49,7 +49,7 @@ FLAGS = (
 # What each flag turns off, by the names it has in the allowlist
 TURNED_OFF = {
     "purchase_price_per_share": ("average_purchase_price",),
-    "unrealised_gain_pct": ("unrealised_gain_pct",),
+    "unrealised_gain_pct": ("unrealised_gain_pct", "drop_pct"),
     "days_held": ("days_held",),
     "weights": ("weight_pct", "exposure", "simulation"),
 }

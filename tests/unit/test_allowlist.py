@@ -156,7 +156,7 @@ def test_every_allowed_category_names_paths_of_the_tree_and_every_group_is_in_on
         assert set(where) <= every, category
         covered |= set(where)
     # The groups are the top-level keys that are not part of a result's envelope
-    envelope = {"tool", "generated_at", "notes", "shortened", "data"}
+    envelope = {"tool", "generated_at", "as_of", "notes", "shortened", "data"}
     groups = {name for name in ALLOWED if name not in envelope}
     assert groups <= {path.split(".")[0] for path in covered}
 
@@ -171,11 +171,42 @@ def test_no_tool_field_carries_an_amount_or_a_quantity_name() -> None:
 # US1-AS3, REQ-005: the setting only narrows
 
 
+_RESULT_LISTS = (
+    "portfolio.policy.results",
+    "portfolio.simulation.before.results",
+    "portfolio.simulation.after.results",
+)
+# Every field each value turns off (spec 036, research R6). Listed by hand, so that a
+# path the code forgets fails here
 REMOVED_BY = {
     "purchase_price_per_share": {"position.average_purchase_price"},
-    "unrealised_gain_pct": {"position.unrealised_gain_pct"},
+    "unrealised_gain_pct": {
+        "position.unrealised_gain_pct",
+        "portfolio.holdings.listings.unrealised_gain_pct",
+        *(f"{where}.drop_pct" for where in _RESULT_LISTS),
+    },
     "days_held": {"position.days_held"},
-    "weights": {"position.weight_pct"},
+    "weights": {
+        "position.weight_pct",
+        "portfolio.exposure",
+        "portfolio.holdings.weight_pct",
+        "portfolio.holdings.listings.weight_pct",
+        *(f"{where}.weight_pct" for where in _RESULT_LISTS),
+        "portfolio.simulation.before.pct",
+        "portfolio.simulation.before.before_weight_pct",
+        "portfolio.simulation.after.pct",
+        "portfolio.simulation.after.after_weight_pct",
+        "portfolio.analytics.top5_weight_pct",
+        "portfolio.analytics.top_n_weight_pct",
+        "portfolio.analytics.weight_left_out_pct",
+        "portfolio.analytics.before.top5_weight_pct",
+        "portfolio.analytics.before.top_n_weight_pct",
+        "portfolio.analytics.before.weight_left_out_pct",
+        "portfolio.analytics.after.top5_weight_pct",
+        "portfolio.analytics.after.top_n_weight_pct",
+        "portfolio.analytics.after.weight_left_out_pct",
+        "journeys.journey_c.part_of_holding_pct",
+    },
 }
 
 
@@ -195,28 +226,23 @@ def test_every_combination_gives_a_subset_that_loses_only_its_fields(
     result = set(paths(allowed_for(narrowing)))
     full = set(paths(ALLOWED))
 
-    assert result <= full
+    assert result <= full  # no value of the setting adds a field
     off = [flag for flag in FLAGS if not getattr(narrowing, flag)]
-    removed = set().union(
-        *(below(REMOVED_BY[flag]) | WEIGHT_GROUPS[flag] for flag in off)
-    )
+    removed = set().union(*(below(REMOVED_BY[flag]) for flag in off))
     assert full - result == removed
 
 
-# The weights flag also turns off the groups made of weights
-WEIGHT_GROUPS = {
-    "purchase_price_per_share": set(),
-    "unrealised_gain_pct": set(),
-    "days_held": set(),
-    "weights": {
-        p
-        for p in paths(ALLOWED)
-        if p == "portfolio.exposure"
-        or p.startswith("portfolio.exposure.")
-        or p == "portfolio.simulation"
-        or p.startswith("portfolio.simulation.")
-    },
-}
+@pytest.mark.parametrize("flag", FLAGS)
+def test_every_turned_off_path_is_in_the_tree_and_refused(flag: str) -> None:
+    narrowed = allowed_for(Narrowing(**{flag: False}))
+
+    for path in REMOVED_BY[flag]:
+        assert path in set(paths(ALLOWED)), path
+        payload: object = "1.00"
+        for name in reversed(path.split(".")):
+            payload = {name: payload}
+        with pytest.raises(DisallowedField):
+            enforce(payload, narrowed)
 
 
 def test_the_full_setting_gives_the_whole_tree() -> None:
@@ -303,3 +329,163 @@ def test_a_settings_object_with_a_value_off_changes_the_allowed_tree(flag: str) 
     assert getattr(narrowing, flag) is False
     assert set(paths(allowed_for(narrowing))) < set(paths(ALLOWED))
     assert set(paths(ALLOWED)) - set(paths(allowed_for(narrowing))) >= REMOVED_BY[flag]
+
+
+# Spec 036, data-model.md: the fields of the assessor tools. Written out here, so that
+# a field the tree lacks fails
+_WINDOW = ("returns_used", "window_asked", "first", "last")
+_RESULT_FIELDS = (
+    "rule",
+    "isin",
+    "exchange",
+    "status",
+    "weight_pct",
+    "drop_pct",
+    "limit_pct",
+    "reason",
+    "stale",
+    "as_of",
+)
+_SIDE = (
+    "volatility_pct",
+    "to_portfolio",
+    "top_n_weight_pct",
+    "effective_holdings",
+    "weight_left_out_pct",
+    "stale",
+)
+_HOLDING_RISK = ("volatility_pct", "max_drawdown_pct", "beta", "to_rest")
+ASSESSOR_PATHS = (
+    "as_of",
+    "portfolio.incomplete",
+    "portfolio.omitted_count",
+    "portfolio.unavailable.reason",
+    *(
+        f"portfolio.exposure.{group}.{name}"
+        for group in ("by_currency", "by_sector", "by_region")
+        for name in ("name", "weight_pct")
+    ),
+    *(f"portfolio.holdings.{name}" for name in ("isin", "name", "sector")),
+    "portfolio.holdings.weight_pct",
+    *(
+        f"portfolio.holdings.listings.{name}"
+        for name in (
+            "exchange",
+            "currency",
+            "held",
+            "sleeve",
+            "weight_pct",
+            "unrealised_gain_pct",
+            "as_of",
+            "stale",
+            "reason",
+        )
+    ),
+    *(f"{where}.{name}" for where in _RESULT_LISTS for name in _RESULT_FIELDS),
+    "portfolio.simulation.kind",
+    "portfolio.simulation.before.before_weight_pct",
+    "portfolio.simulation.before.unavailable.before_weight_pct",
+    "portfolio.simulation.after.after_weight_pct",
+    "portfolio.simulation.after.unavailable.after_weight_pct",
+    *(
+        f"portfolio.analytics.{name}"
+        for name in (
+            "top_n",
+            "top_n_weight_pct",
+            "effective_holdings",
+            "volatility_pct",
+            "max_drawdown_pct",
+            "weight_left_out_pct",
+            "stale",
+            "failed",
+        )
+    ),
+    *(f"portfolio.analytics.window.{name}" for name in _WINDOW),
+    *(
+        f"portfolio.analytics.unavailable.{name}"
+        for name in (
+            "top_n_weight_pct",
+            "effective_holdings",
+            "volatility_pct",
+            "max_drawdown_pct",
+        )
+    ),
+    "portfolio.analytics.betas.exchange",
+    "portfolio.analytics.betas.beta",
+    "portfolio.analytics.betas.unavailable.beta",
+    *(f"portfolio.analytics.betas.window.{name}" for name in _WINDOW),
+    *(
+        f"portfolio.analytics.left_out.{name}"
+        for name in ("isin", "exchange", "reason")
+    ),
+    *(
+        f"portfolio.analytics.holdings.{name}"
+        for name in ("isin", "exchange", "stale", *_HOLDING_RISK)
+    ),
+    *(f"portfolio.analytics.holdings.unavailable.{name}" for name in _HOLDING_RISK),
+    *(f"portfolio.analytics.holdings.window.{name}" for name in _WINDOW),
+    *(
+        f"portfolio.analytics.correlations.{side}.{name}"
+        for side in ("first", "second")
+        for name in ("isin", "exchange")
+    ),
+    "portfolio.analytics.correlations.value",
+    "portfolio.analytics.correlations.returns_used",
+    "portfolio.analytics.correlations.unavailable.value",
+    *(
+        f"portfolio.analytics.{side}.{name}"
+        for side in ("before", "after")
+        for name in _SIDE
+    ),
+    *(
+        f"portfolio.analytics.{side}.unavailable.{name}"
+        for side in ("before", "after")
+        for name in ("volatility_pct", "to_portfolio", "effective_holdings")
+    ),
+    "journeys.journey_c.part_of_holding_pct",
+    "journeys.journey_c.part_of_portfolio_pct",
+)
+
+
+def test_the_tree_holds_every_field_of_the_assessor_tools() -> None:
+    missing = set(ASSESSOR_PATHS) - set(paths(ALLOWED))
+
+    assert not missing
+
+
+def test_the_never_sent_names_are_refused_in_the_assessor_groups() -> None:
+    groups = {path.rsplit(".", 1)[0] for path in ASSESSOR_PATHS if "." in path}
+    for group in groups:
+        for names in NEVER_SENT.values():
+            for name in names:
+                payload: object = "x"
+                for part in reversed(f"{group}.{name}".split(".")):
+                    payload = {part: payload}
+                with pytest.raises(DisallowedField):
+                    enforce(payload, ALLOWED)
+
+
+def test_the_data_page_names_the_result_metadata() -> None:
+    page = BRD.read_text(encoding="utf-8")
+
+    for name in (
+        "as_of",
+        "stale",
+        "reason",
+        "incomplete",
+        "omitted_count",
+        "left_out",
+        "returns_used",
+        "window_asked",
+        "failed",
+    ):
+        assert f"`{name}`" in page, name
+
+
+@pytest.mark.parametrize("name", ["pct", "name"])
+@pytest.mark.parametrize("side", ["before", "after"])
+def test_a_simulated_policy_result_has_no_shared_field(side: str, name: str) -> None:
+    payload = {"portfolio": {"simulation": {side: {"results": [{name: "1"}]}}}}
+
+    with pytest.raises(DisallowedField):
+        enforce(payload, allowed_for(Narrowing()))

@@ -173,7 +173,7 @@ class ResearchAgent:
     def _first_input(
         self, trigger: Trigger, profile: InstrumentProfile
     ) -> str | Finding:
-        payload = prompt_payload(trigger, profile)
+        payload = prompt_payload(trigger, profile, self._tools.narrowing)
         try:
             enforce_prompt_payload(payload, self._tools.narrowing)
         except DisallowedField as refused:

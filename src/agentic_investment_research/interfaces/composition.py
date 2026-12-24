@@ -13,6 +13,7 @@ from agentic_investment_research.agents.research.agent import ResearchAgent
 from agentic_investment_research.application.announcements_update import (
     AnnouncementsUpdate,
 )
+from agentic_investment_research.application.assessor_tools import AssessorTools
 from agentic_investment_research.application.clock import Clock
 from agentic_investment_research.application.feeds import FeedConfig
 from agentic_investment_research.application.filings import FilingsConfig
@@ -110,6 +111,7 @@ if TYPE_CHECKING:
 __all__ = [
     "CommandSpan",
     "load_settings",
+    "make_assessor_tools",
     "make_call_store",
     "make_clock",
     "make_critic_agent",
@@ -628,6 +630,25 @@ def make_research_tools(settings: Settings, clock: Clock) -> ResearchTools:
         limits=ResearchLimits.from_settings(settings),
         clock=clock,
         narrowing=Narrowing(**dict(settings.privacy.share_with_models)),
+    )
+
+
+def make_assessor_tools(
+    loaded: LoadedSettings[Settings], clock: Clock
+) -> AssessorTools:
+    """The assessor tools over stored data (spec 036), with the same stored-only
+    sources as a simulation. Objects only: nothing here connects."""
+    from agentic_investment_research.infrastructure.database.research import (
+        PostgresResearchReader,
+    )
+
+    settings = loaded.settings
+    return AssessorTools(
+        loaded,
+        _simulation_sources(loaded, clock),
+        PostgresResearchReader(
+            settings.database, dict(settings.providers.announcements)
+        ),
     )
 
 

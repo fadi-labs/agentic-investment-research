@@ -57,28 +57,32 @@ class PostgresResearchReader(Connected):
         return self._connect().execution_options(postgresql_readonly=True)
 
     def instrument(self, isin: str) -> InstrumentIdentity | None:
+        return next(iter(self.listings(isin)), None)
+
+    def listings(self, isin: str) -> tuple[InstrumentIdentity, ...]:
+        """Every listing of the ISIN (spec 036): a listed one (it has an exchange)
+        first, then the oldest."""
         query = (
             select(instruments)
             .where(instruments.c.isin == isin)
-            # A listed instrument (it has an exchange) first, then the oldest
             .order_by(instruments.c.mic.is_(None), instruments.c.id)
-            .limit(1)
         )
         with self.read_only_connection() as connection:
-            row = connection.execute(query).first()
-        if row is None:
-            return None
-        return InstrumentIdentity(
-            instrument_id=row.id,
-            isin=row.isin,
-            name=row.name,
-            ticker=row.ticker,
-            exchange=row.mic,
-            instrument_type=row.type,
-            sector=row.sector,
-            country=row.country,
-            currency=row.currency,
-            updated_at=_utc(row.updated_at),
+            rows = connection.execute(query).all()
+        return tuple(
+            InstrumentIdentity(
+                instrument_id=row.id,
+                isin=row.isin,
+                name=row.name,
+                ticker=row.ticker,
+                exchange=row.mic,
+                instrument_type=row.type,
+                sector=row.sector,
+                country=row.country,
+                currency=row.currency,
+                updated_at=_utc(row.updated_at),
+            )
+            for row in rows
         )
 
     def evidence(

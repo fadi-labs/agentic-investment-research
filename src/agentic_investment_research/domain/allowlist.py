@@ -117,6 +117,7 @@ _MARKET_DATA = _group(
 )
 
 _ENTRY = _group("name", "pct")
+_EXPOSURE = _group("name", "pct", "weight_pct", "stale")
 _ANALYTICS = (
     "twr_pct",
     "mwr_pct",
@@ -126,13 +127,58 @@ _ANALYTICS = (
     "top5_weight_pct",
     "effective_holdings",
 )
-_CORRELATIONS = _group("with", "value")
-_ANALYTICS_VALUES = _group(*_ANALYTICS, correlations=_CORRELATIONS)
+# The shapes of the assessor tools (spec 036). A policy value is `weight_pct` for a cap
+# and `drop_pct` for the review rule, so that each can be turned off by its field. A
+# figure that cannot be worked out is left out and named in `unavailable`
+_SIMULATED_RESULT = _group(
+    "status",
+    "rule",
+    "isin",
+    "exchange",
+    "weight_pct",
+    "drop_pct",
+    "limit_pct",
+    "reason",
+    "stale",
+    "as_of",
+)
+# The research trigger names its one result with `name` (spec 027). The assessor tools
+# are held to `allowed_for_assessor`, which refuses it
+_POLICY_RESULT = _group("name", *_SIMULATED_RESULT)
+_SIMULATED = {
+    "results": _SIMULATED_RESULT,
+    "unavailable": _group("before_weight_pct", "after_weight_pct"),
+}
+_WINDOW = _group("returns_used", "window_asked", "first", "last")
+_LISTING = _group("isin", "exchange")
+_HOLDING_FIGURES = ("volatility_pct", "max_drawdown_pct", "beta", "to_rest")
+_SIDE_FIGURES = (
+    "to_portfolio",
+    "top_n_weight_pct",
+    "effective_holdings",
+    "weight_left_out_pct",
+)
+_CORRELATIONS = _group(
+    "with",
+    "value",
+    "returns_used",
+    first=_LISTING,
+    second=_LISTING,
+    unavailable=_group("value"),
+)
+_ANALYTICS_VALUES = _group(
+    *_ANALYTICS,
+    *_SIDE_FIGURES,
+    "stale",
+    correlations=_CORRELATIONS,
+    unavailable=_group(*_ANALYTICS, *_SIDE_FIGURES),
+)
 
 ALLOWED: Allowed = _group(
     # The envelope of a tool result
     "tool",
     "generated_at",
+    "as_of",  # the valuation date of an assessor result (spec 036)
     "notes",
     shortened=_group("left_out", "limit", "unit"),
     data=_MARKET_DATA,
@@ -163,18 +209,62 @@ ALLOWED: Allowed = _group(
     ),
     # Portfolio context and analytics, in percent
     portfolio=_group(
+        "incomplete",
+        "omitted_count",
+        "stale",
+        unavailable=_group("reason"),
         exposure=_group(
-            by_currency=_ENTRY,
-            by_sector=_ENTRY,
-            by_region=_ENTRY,
+            by_currency=_EXPOSURE,
+            by_sector=_EXPOSURE,
+            by_region=_EXPOSURE,
+        ),
+        holdings=_group(
+            "isin",
+            "name",
+            "sector",
+            "weight_pct",
+            listings=_group(
+                "exchange",
+                "currency",
+                "held",
+                "sleeve",
+                "weight_pct",
+                "unrealised_gain_pct",
+                "as_of",
+                "stale",
+                "reason",
+            ),
         ),
         policy=_group(
             limits=_group("name", "pct"),
-            results=_group("name", "pct", "status"),
+            results=_POLICY_RESULT,
         ),
-        simulation=_group(before=_ENTRY, after=_ENTRY),
+        simulation=_group(
+            "kind",
+            before=_group("name", "pct", "before_weight_pct", **_SIMULATED),
+            after=_group("name", "pct", "after_weight_pct", **_SIMULATED),
+        ),
         analytics=_group(
             *_ANALYTICS,
+            "top_n",
+            "top_n_weight_pct",
+            "weight_left_out_pct",
+            "stale",
+            "failed",
+            window=_WINDOW,
+            unavailable=_group(*_ANALYTICS, "top_n_weight_pct", "weight_left_out_pct"),
+            betas=_group(
+                "exchange", "beta", window=_WINDOW, unavailable=_group("beta")
+            ),
+            left_out=_group("isin", "exchange", "reason"),
+            holdings=_group(
+                "isin",
+                "exchange",
+                "stale",
+                *_HOLDING_FIGURES,
+                window=_WINDOW,
+                unavailable=_group(*_HOLDING_FIGURES),
+            ),
             correlations=_CORRELATIONS,
             before=_ANALYTICS_VALUES,
             after=_ANALYTICS_VALUES,
@@ -191,7 +281,7 @@ ALLOWED: Allowed = _group(
 ALLOWED_CATEGORIES: Mapping[str, tuple[str, ...]] = {
     "Instrument identity": ("instrument",),
     "Public market data": ("market_data",),
-    "Position, per instrument": ("position",),
+    "Position, per instrument": ("position", "portfolio.holdings"),
     "Portfolio context": (
         "portfolio.exposure",
         "portfolio.policy",
@@ -236,16 +326,44 @@ class Narrowing:
     weights: bool = True
 
 
-# What each value turns off, as paths of the tree. `weights` takes the weight of the
-# position and the two groups made of weights of the portfolio.
+_RESULT_LISTS = (
+    "portfolio.policy.results",
+    "portfolio.simulation.before.results",
+    "portfolio.simulation.after.results",
+)
+
+# What each value turns off, as paths of the tree. `weights` takes every weight: of the
+# position, the exposure, the holdings, the policy results of caps, the simulations and
+# the concentration, and the part of a holding to sell, from which a weight follows.
+# The statuses and limits stay (spec 036, research R6)
 _TURNED_OFF: Mapping[str, tuple[str, ...]] = {
     "purchase_price_per_share": ("position.average_purchase_price",),
-    "unrealised_gain_pct": ("position.unrealised_gain_pct",),
+    "unrealised_gain_pct": (
+        "position.unrealised_gain_pct",
+        "portfolio.holdings.listings.unrealised_gain_pct",
+        *(f"{results}.drop_pct" for results in _RESULT_LISTS),
+    ),
     "days_held": ("position.days_held",),
     "weights": (
         "position.weight_pct",
         "portfolio.exposure",
-        "portfolio.simulation",
+        "portfolio.holdings.weight_pct",
+        "portfolio.holdings.listings.weight_pct",
+        *(f"{results}.weight_pct" for results in _RESULT_LISTS),
+        "portfolio.simulation.before.pct",
+        "portfolio.simulation.before.before_weight_pct",
+        "portfolio.simulation.after.pct",
+        "portfolio.simulation.after.after_weight_pct",
+        *(
+            f"portfolio.analytics{side}.{name}"
+            for side in ("", ".before", ".after")
+            for name in (
+                "top5_weight_pct",
+                "top_n_weight_pct",
+                "weight_left_out_pct",
+            )
+        ),
+        "journeys.journey_c.part_of_holding_pct",
     ),
 }
 
@@ -271,6 +389,19 @@ def allowed_for(narrowing: Narrowing) -> Allowed:
             for path in paths:
                 tree = _without(tree, path.split("."))
     return {name: child for name, child in tree.items()}
+
+
+# The field of a policy result that only the research trigger writes (spec 036,
+# research R6)
+_NOT_OF_THE_ASSESSOR = ("portfolio.policy.results.name",)
+
+
+def allowed_for_assessor(narrowing: Narrowing) -> Allowed:
+    """`allowed_for` without the research trigger's field of a policy result."""
+    tree = allowed_for(narrowing)
+    for path in _NOT_OF_THE_ASSESSOR:
+        tree = _without(tree, path.split("."))
+    return tree
 
 
 class DisallowedField(Exception):

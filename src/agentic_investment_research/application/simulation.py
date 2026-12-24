@@ -111,7 +111,7 @@ class SimulatedSale:
     effect: TradeEffect | EffectFailed
 
 
-def _inputs(
+def portfolio_inputs(
     loaded: LoadedSettings[Settings], sources: SimulationSources
 ) -> tuple[PolicyEvaluationInput, Sequence[AccountRebuild], Valuation]:
     """The policy inputs of the portfolio as held today, from stored data only."""
@@ -279,7 +279,7 @@ def simulate_sale_with_effect(
     held is refused before anything is evaluated. Nothing is stored.
     """
     _refuse_share(share)
-    inputs, rebuilds, valuation = _inputs(loaded, sources)
+    inputs, rebuilds, valuation = portfolio_inputs(loaded, sources)
     policy = simulate_sale(inputs, listing, share)
     try:
         effect: TradeEffect | EffectFailed = _effect(
@@ -307,7 +307,7 @@ def simulate_purchase_with_effect(
     listing. A bad amount is refused before anything is read. Nothing is stored."""
     _refuse_amount(amount)
     settings = loaded.settings
-    inputs, rebuilds, valuation = _inputs(loaded, sources)
+    inputs, rebuilds, valuation = portfolio_inputs(loaded, sources)
     policy = simulate_policy_purchase(
         settings,
         inputs,

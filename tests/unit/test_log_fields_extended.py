@@ -117,7 +117,7 @@ def test_a_field_that_is_not_allowed_is_not_written() -> None:
 
 
 def test_the_settings_version_counts_the_new_fields() -> None:
-    assert SETTINGS_VERSION == 23
+    assert SETTINGS_VERSION == 24
 
 
 def test_a_logging_list_can_only_name_fields_of_the_table() -> None:
@@ -139,3 +139,27 @@ def test_a_logging_list_can_only_name_fields_of_the_table() -> None:
     ]
     logging["allowed_fields"] = narrowed
     assert type(settings.logging).model_validate(logging).allowed_fields == narrowed
+
+
+# Spec 036, REQ-012: the assessor tools' event and names, and nothing else
+
+
+def test_the_assessor_tool_event_and_names_are_accepted() -> None:
+    from agentic_investment_research.application.assessor_tool_names import (
+        ASSESSOR_TOOL_NAMES,
+    )
+    from agentic_investment_research.application.log_fields import safe_fields
+
+    assert ASSESSOR_TOOL_NAMES == (
+        "get_exposure",
+        "check_policy",
+        "get_risk",
+        "simulate_purchase",
+        "simulate_sale",
+    )
+    for name in ASSESSOR_TOOL_NAMES:
+        assert safe_fields(
+            {"event": "assessor_tool_call", "tool": name}, ("event", "tool")
+        ) == {"event": "assessor_tool_call", "tool": name}
+    for other in ("sell_check", "get_exposure ", "DK0000000019"):
+        assert safe_fields({"tool": other}, ("tool",)) == {}

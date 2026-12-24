@@ -18,7 +18,7 @@
           "content": [
             {
               "type": "input_text",
-              "text": "{\"generated_at\": \"2026-12-11T09:00:00+00:00\", \"instrument\": {\"currency\": \"DKK\", \"exchange\": \"XCSE\", \"instrument_type\": \"stock\", \"isin\": \"DK0000000019\", \"name\": \"Synthetic Bank A/S\", \"source_ref\": \"instrument:DK0000000019\"}, \"notes\": [\"The item was triggered by the rule review_drop. Its values carry the source reference trigger:t-2.\"], \"portfolio\": {\"policy\": {\"limits\": [{\"name\": \"review_drop\", \"pct\": \"-10\"}], \"results\": [{\"name\": \"review_drop\", \"pct\": \"-12.5\", \"status\": \"breach\"}]}}, \"position\": {\"held\": true}}"
+              "text": "{\"generated_at\": \"2026-12-11T09:00:00+00:00\", \"instrument\": {\"currency\": \"DKK\", \"exchange\": \"XCSE\", \"instrument_type\": \"stock\", \"isin\": \"DK0000000019\", \"name\": \"Synthetic Bank A/S\", \"source_ref\": \"instrument:DK0000000019\"}, \"notes\": [\"The item was triggered by the rule review_drop. Its values carry the source reference trigger:t-2.\"], \"portfolio\": {\"policy\": {\"limits\": [{\"name\": \"review_drop\", \"pct\": \"-10\"}], \"results\": [{\"drop_pct\": \"-12.5\", \"name\": \"review_drop\", \"status\": \"breach\"}]}}, \"position\": {\"held\": true}}"
             }
           ]
         }

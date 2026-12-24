@@ -188,7 +188,8 @@ def test_the_settings_version_counts_the_structure_settings() -> None:
     # spec 026 added the five `research_tools.*` limits
     # Spec 029 added the log fields of the research run, at version 20
     # Spec 032 added five keys to `technicals.structure.zones.strong`
-    assert SETTINGS_VERSION == 23
+    # Spec 036 added `research_tools.max_holdings`
+    assert SETTINGS_VERSION == 24
 
 
 def test_the_shipped_logging_file_allows_the_valuation_counts() -> None:
@@ -338,6 +339,7 @@ POSITIVE = [
     "evidence.lookback_days",
     "evidence.feed_max_response_bytes",
     "evidence.feed_title_limit_chars",
+    "research_tools.max_holdings",
     "research_tools.max_price_bars",
     "research_tools.max_documents",
     "research_tools.max_fundamental_periods",
@@ -1168,7 +1170,7 @@ def test_every_setting_is_required(documented: Values) -> None:
         for key in documented[area]
         if f"{area}.{key}" not in SECRETS
     ]
-    assert len(missing) == 132
+    assert len(missing) == 133
 
 
 @pytest.mark.parametrize(
