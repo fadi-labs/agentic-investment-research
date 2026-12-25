@@ -77,7 +77,7 @@ The whole of `tests/evaluations` takes about ten seconds in parallel (success cr
 - Recorded model responses for all four agents served by a replay model client (same mechanism as evaluation layer 1).
 - Frozen clock (fixed "today" in Europe/Copenhagen) so trading-day logic is deterministic.
 
-**First end-to-end test (spec 029).** `tests/integration/test_research_run_e2e.py` is the first piece of this test (NFR-054): it imports the synthetic demo portfolio, evaluates the Phase 2 policy, builds the trigger of a rule that fired, and runs research and critic over the real tools with a scripted model transport and a span sink. It asserts both end states (accepted, `critic_rejected`) with facts and links, and that no seeded value or never-sent name is in any request, log line or span. Triage, the assessor and the report are not part of it yet.
+**First end-to-end test (spec 029).** `tests/integration/research/test_research_run_e2e.py` is the first piece of this test (NFR-054): it imports the synthetic demo portfolio, evaluates the Phase 2 policy, builds the trigger of a rule that fired, and runs research and critic over the real tools with a scripted model transport and a span sink. It asserts both end states (accepted, `critic_rejected`) with facts and links, and that no seeded value or never-sent name is in any request, log line or span. Triage, the assessor and the report are not part of it yet.
 
 **Scenario 1: normal day.** Synthetic exports are dropped in the import folder, then `run` is started once, after the US close.
 

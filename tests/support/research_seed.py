@@ -50,8 +50,8 @@ from agentic_investment_research.infrastructure.database.price_history import (
 from agentic_investment_research.infrastructure.database.structure import (
     PostgresStructureStore,
 )
-from tests.integration.test_instrument_store import add, instrument
-from tests.integration.test_ledger import (
+from tests.integration.portfolio.test_instrument_store import add, instrument
+from tests.integration.portfolio.test_ledger import (
     account,
     connected,
     holding,

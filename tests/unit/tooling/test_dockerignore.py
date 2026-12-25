@@ -1,4 +1,4 @@
-"""Read `.dockerignore`. `tests/integration/test_image.py` builds the image with it."""
+"""Read `.dockerignore`. `tests/integration/platform/test_image.py` builds the image with it."""
 
 from tests.paths import ROOT
 

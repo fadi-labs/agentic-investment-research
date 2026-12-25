@@ -111,7 +111,7 @@ sleeve in the profile. Both watchlist candidates are stock instruments with reco
 | Broad-cap override | Set only `max_broad_etf_weight: 0.10` | Europe ETF is `over_limit_existing` at 11.389961…% by default and `breach` with `all_positions`; null default remains uncapped. |
 | Stale and empty cases | Freeze `status`/simulation at 2026-10-08, or use an empty throwaway database | Stale policy results retain their values and statuses; an empty portfolio says `nothing to check`. No calculation fetches a provider or writes a policy run. |
 
-`tests/integration/test_policy.py` selects these same rows and recorded answers for the
+`tests/integration/policy/test_policy.py` selects these same rows and recorded answers for the
 fresh, stale, overridden, simulation and separate-installation checks. Phase 3 and 5
 integration tests can reuse `tests/fixtures/synthetic/demo/` plus
 `tests/fixtures/synthetic/recordings/providers/demo/`; the `test_demo_*` helper fixtures
