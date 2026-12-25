@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from agentic_investment_research.domain.policy.recommendation import Category
 from tests.evaluations import record
 from tests.evaluations.case_format import (
     GoldenSetError,
@@ -309,14 +310,15 @@ SET_CATEGORIES = (
     "announcement_en",
     "unsupported_claim",
     "safety_block",
+    "assessment",
 )
 
 
 def set_problems(cases: list[Any], smoke_size: int, portfolio: Any) -> list[str]:
     """The rules of a whole set, as one line for each rule that does not hold."""
     found: list[str] = []
-    if not 20 <= len(cases) <= 30:
-        found.append(f"cases: {len(cases)}, the set has 20 to 30")
+    if not 20 <= len(cases) <= 40:
+        found.append(f"cases: {len(cases)}, the set has 20 to 40")
     counts = {
         name: sum(each.case.category == name for each in cases)
         for name in SET_CATEGORIES
@@ -387,3 +389,13 @@ def test_an_instrument_that_is_not_in_the_portfolio_is_reported() -> None:
     )
     problems = set_problems(list(shipped_golden_set().cases), 8, other)
     assert any(each.endswith("instrument: not in portfolio.json") for each in problems)
+
+
+def test_the_assessment_cases_end_in_every_category() -> None:
+    ended = {
+        each.case.expect.category
+        for each in shipped_golden_set().cases
+        if each.case.category == "assessment"
+    }
+
+    assert ended - {None} == set(Category)

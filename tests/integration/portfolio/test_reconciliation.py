@@ -184,7 +184,7 @@ def test_status_on_an_empty_database_says_nothing_to_reconcile_and_succeeds(
         "  nothing to value\n"
     ) in output
     assert (
-        "Current investment policy\n  Valued 2026-10-05; settings version 25; hash "
+        "Current investment policy\n  Valued 2026-10-05; settings version 26; hash "
         in output
     )
     # Spec 034, US5-AS5: the returns follow the policy

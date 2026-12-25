@@ -59,6 +59,8 @@ def expand(answer: Answer) -> tuple[int, dict[str, Any]]:
         return says_result(answer.research)
     if answer.critique is not None:
         return says_result(answer.critique)
+    if answer.assessment is not None:
+        return says_result(answer.assessment)
     if answer.blocked is not None:
         return blocked(answer.blocked)
     return filtered()
@@ -182,6 +184,8 @@ def refs_lines(loaded: LoadedCase) -> list[str]:
     """For each tool, the references it returns with their as-of and main values, so that
     answers can be written as literal JSON. The trigger's own reference comes first."""
     stand = build_stand_ins(loaded.case)
+    context = stand.context.context(stand.profile, None)
+    policy = context.payload["portfolio"]["policy"]["results"]
     lines = [
         f"trigger: trigger:{stand.trigger.id}  as_of {stand.trigger.detected_at.isoformat()}"
     ]
@@ -194,6 +198,8 @@ def refs_lines(loaded: LoadedCase) -> list[str]:
                 f"{key}={node[key]}" for key in _SHOWN if isinstance(node.get(key), str)
             )
             lines.append(f"  {node['source_ref']}  as_of {as_of}  [{path}] {shown}")
+    lines.append("policy results (the assessor copies them):")
+    lines.extend(f"  {json.dumps(each)}" for each in policy)
     return lines
 
 

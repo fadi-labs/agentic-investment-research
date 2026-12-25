@@ -2,10 +2,14 @@
 
 import dataclasses
 import typing
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from agentic_investment_research.application.log_fields import safe_fields
+from agentic_investment_research.domain.policy.recommendation import (
+    Category,
+    CategoryDecision,
+)
 from agentic_investment_research.domain.research.critic_loop import (
     Issue,
     IssueType,
@@ -67,7 +71,18 @@ def critique() -> Critique:
 
 def every_result() -> list[ItemResult]:
     return [
-        ItemAccepted("t-1", object(), (critique(),), 1, (meta(),), facts()),
+        ItemAccepted(
+            "t-1",
+            object(),
+            (critique(),),
+            1,
+            (meta(),),
+            facts(),
+            object(),
+            CategoryDecision(Category.WATCH, Category.WATCH, (), (), ()),
+            (),
+            date(2026, 12, 11),
+        ),
         ItemInsufficient(
             "t-1",
             Stage.CRITIC,
@@ -91,7 +106,12 @@ def test_the_result_set_is_closed() -> None:
         ItemInsufficient,
         ItemBlocked,
     }
-    assert {each.value for each in Stage} == {"research", "critic", "workflow"}
+    assert {each.value for each in Stage} == {
+        "research",
+        "critic",
+        "assessor",
+        "workflow",
+    }
 
 
 def test_no_field_of_a_non_accepted_result_can_hold_model_text() -> None:

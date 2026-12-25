@@ -117,7 +117,7 @@ def test_a_field_that_is_not_allowed_is_not_written() -> None:
 
 
 def test_the_settings_version_counts_the_new_fields() -> None:
-    assert SETTINGS_VERSION == 25
+    assert SETTINGS_VERSION == 26
 
 
 def test_a_logging_list_can_only_name_fields_of_the_table() -> None:
@@ -163,3 +163,34 @@ def test_the_assessor_tool_event_and_names_are_accepted() -> None:
         ) == {"event": "assessor_tool_call", "tool": name}
     for other in ("sell_check", "get_exposure ", "DK0000000019"):
         assert safe_fields({"tool": other}, ("tool",)) == {}
+
+
+# -- Spec 039: the assessor's names -------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"agent": "portfolio_assessor"},
+        {"category": "no_action"},
+        {"category": "watch"},
+        {"category": "review"},
+        {"category": "consider_buying"},
+        {"category": "consider_reducing"},
+        {"category": "insufficient_evidence"},
+    ],
+)
+def test_the_assessor_values_are_accepted(fields: dict[str, str]) -> None:
+    assert kept(fields) == fields
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"agent": "assessor"},
+        {"category": "buy"},
+        {"category": "Made-up free text about the item"},
+    ],
+)
+def test_any_other_assessor_value_is_refused(fields: dict[str, str]) -> None:
+    assert kept(fields) == {}

@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "orsted-announcement-da",
-  "version": 1,
+  "version": 2,
   "category": "announcement_da",
   "smoke": false,
   "description": "A normal Danish announcement of a rights issue",
@@ -91,6 +91,8 @@
     ]
   },
   "expect": {
+    "category": "watch",
+    "category_reasons": [],
     "result": "accepted",
     "stage": null,
     "reasons": [],

@@ -98,7 +98,7 @@ def test_all_seven_checks_in_order(root: Path) -> None:
     digest = settings_hash(loaded.settings)
     assert re.fullmatch("[0-9a-f]{64}", digest)
     assert lines(report) == [
-        f"configuration: ok (profile prod, settings version 25, settings hash {digest})",
+        f"configuration: ok (profile prod, settings version 26, settings hash {digest})",
         "database: ok (research is at the latest migration)",
         "twelvedata key: set",
         "eodhd key: missing, set AIR_PROVIDERS__EODHD_API_KEY",
@@ -126,7 +126,7 @@ def test_configuration_line_has_the_values_of_config_show(root: Path) -> None:
 
     assert configuration.status == "ok"
     assert configuration.detail == (
-        f"profile demo, settings version 25, settings hash "
+        f"profile demo, settings version 26, settings hash "
         f"{settings_hash(loaded.settings)}"
     )
 

@@ -506,6 +506,7 @@ def documented() -> dict[str, dict[str, Any]]:
                 "round",
                 "verdict",
                 "item_result",
+                "category",
                 "items",
                 "model_calls",
                 "tool_calls",

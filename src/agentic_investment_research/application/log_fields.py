@@ -26,6 +26,7 @@ from agentic_investment_research.domain.evidence.filings import FilingsReason
 from agentic_investment_research.domain.market.market_data import Reason
 from agentic_investment_research.domain.performance.returns import ReturnReason
 from agentic_investment_research.domain.performance.risk import RiskReason
+from agentic_investment_research.domain.policy.recommendation import Category
 from agentic_investment_research.domain.research.critic_loop import Verdict
 from agentic_investment_research.domain.research.research import (
     Reason as ResearchReason,
@@ -117,6 +118,7 @@ class AgentName(StrEnum):
 
     RESEARCH = "research"
     CRITIC = "critic"
+    PORTFOLIO_ASSESSOR = "portfolio_assessor"
 
 
 AGENT_NAMES: tuple[str, ...] = tuple(each.value for each in AgentName)
@@ -135,6 +137,7 @@ _ACCEPTED: dict[LogFieldName, tuple[str, ...]] = {
     "agent": AGENT_NAMES,
     "verdict": tuple(verdict.value for verdict in Verdict),
     "item_result": get_args(ItemResultName),
+    "category": tuple(each.value for each in Category),
     "reason": (
         *(reason.value for reason in Reason),
         *(reason.value for reason in FilingsReason),

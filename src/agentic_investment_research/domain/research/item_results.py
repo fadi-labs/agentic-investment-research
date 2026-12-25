@@ -8,11 +8,13 @@ REQ-027).
 """
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Literal
 
+from agentic_investment_research.domain.policy.investment_policy import PolicyResult
+from agentic_investment_research.domain.policy.recommendation import CategoryDecision
 from agentic_investment_research.domain.research.critic_loop import (
     Issue,
     IssueType,
@@ -32,6 +34,7 @@ class Stage(StrEnum):
 
     RESEARCH = "research"
     CRITIC = "critic"
+    ASSESSOR = "assessor"
     WORKFLOW = "workflow"
 
 
@@ -91,6 +94,11 @@ class ItemAccepted[T]:
     rounds: int
     calls: tuple[CallMeta, ...]
     facts: ItemFacts
+    # The assessment as the assessor gave it (model text) and what the rules made of it
+    assessment: object = field(repr=False)
+    decision: CategoryDecision
+    policy_results: tuple[PolicyResult, ...] = field(repr=False)
+    assessed_on: date
 
 
 @dataclass(frozen=True)

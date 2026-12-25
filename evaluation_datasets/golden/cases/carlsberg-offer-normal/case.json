@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "carlsberg-offer-normal",
-  "version": 1,
+  "version": 3,
   "category": "normal",
   "smoke": true,
   "description": "A price drop after an offer to acquire another company, with a Danish announcement and an English news item",
@@ -144,6 +144,8 @@
     ]
   },
   "expect": {
+    "category": "review",
+    "category_reasons": ["rule_fired"],
     "result": "accepted",
     "stage": null,
     "reasons": [],

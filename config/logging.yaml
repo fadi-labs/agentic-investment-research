@@ -69,6 +69,7 @@ allowed_fields:
   - round
   - verdict
   - item_result
+  - category
   - items
   - model_calls
   - tool_calls

@@ -1,0 +1,185 @@
+[
+  {
+    "tool_calls": [
+      {
+        "name": "get_price_history",
+        "arguments": {
+          "isin": "US0000002040",
+          "days": null
+        }
+      },
+      {
+        "name": "get_fundamentals_summary",
+        "arguments": {
+          "isin": "US0000002040"
+        }
+      },
+      {
+        "name": "get_recent_filings",
+        "arguments": {
+          "isin": "US0000002040",
+          "days": null
+        }
+      },
+      {
+        "name": "get_news",
+        "arguments": {
+          "isin": "US0000002040",
+          "days": null
+        }
+      }
+    ]
+  },
+  {
+    "research": {
+      "schema_version": "1",
+      "summary": "The close was 90.6 USD on 2026-12-10 after the review_drop rule fired at -13.1%.",
+      "what_happened": {
+        "text": "The review_drop rule fired at -13.1% after the company withdrew its outlook.",
+        "claim_indexes": [
+          0,
+          3,
+          4
+        ]
+      },
+      "why_it_matters": {
+        "text": "The sources disagree about the dividend, which is unknown.",
+        "claim_indexes": [
+          5,
+          1
+        ]
+      },
+      "bull_points": [
+        {
+          "text": "Annual revenue was 36176000000 USD.",
+          "claim_indexes": [
+            2,
+            3
+          ]
+        }
+      ],
+      "bear_points": [
+        {
+          "text": "The company withdrew its outlook after weak traffic.",
+          "claim_indexes": [
+            4,
+            3
+          ]
+        }
+      ],
+      "key_metrics": [
+        {
+          "name": "Close",
+          "value": "90.6",
+          "unit": "USD",
+          "source_ref": "price:massive:US0000002040:2026-12-10",
+          "as_of": "2026-12-10"
+        }
+      ],
+      "unknowns": [
+        "The filing and the news item disagree about the dividend; which is right is unknown."
+      ],
+      "claims": [
+        {
+          "text": "The review_drop rule fired at -13.1% against a limit of -10%.",
+          "source_ref": "trigger:t-1",
+          "as_of": "2026-12-11T08:00:00+00:00",
+          "basis": null
+        },
+        {
+          "text": "The latest close was 90.6 USD on 2026-12-10.",
+          "source_ref": "price:massive:US0000002040:2026-12-10",
+          "as_of": "2026-12-10",
+          "basis": null
+        },
+        {
+          "text": "Annual revenue was 36176000000 USD.",
+          "source_ref": "filing:sec_edgar:0000000001-26-000001",
+          "as_of": "2026-10-12T08:00:00+00:00",
+          "basis": null
+        },
+        {
+          "text": "A filing published on 2026-12-08 says the company withdrew its outlook and that the dividend is unchanged.",
+          "source_ref": "evidence:1",
+          "as_of": "2026-12-08",
+          "basis": null
+        },
+        {
+          "text": "A news item published on 2026-12-09 says the company withdrew its outlook and that the dividend is under review.",
+          "source_ref": "evidence:2",
+          "as_of": "2026-12-09",
+          "basis": null
+        },
+        {
+          "text": "The filing and the news item disagree about the dividend.",
+          "source_ref": null,
+          "as_of": null,
+          "basis": "unknown"
+        }
+      ],
+      "confidence": "low",
+      "horizon_relevance": "core"
+    }
+  },
+  {
+    "critique": {
+      "schema_version": "1",
+      "verdict": "accept",
+      "issues": []
+    }
+  },
+  {
+    "assessment": {
+      "schema_version": "1",
+      "category": "insufficient_evidence",
+      "instrument_view": [
+        {
+          "text": "The research gives a sourced event that is worth following.",
+          "claim_indexes": [
+            0
+          ],
+          "basis": null
+        }
+      ],
+      "portfolio_fit": [
+        {
+          "text": "The position is read against the policy results.",
+          "claim_indexes": [],
+          "basis": "portfolio"
+        }
+      ],
+      "policy_results": [
+        {
+          "rule": "single_stock_cap",
+          "isin": "US0000002040",
+          "exchange": "XNAS",
+          "status": "over_limit_existing",
+          "weight_pct": "10.13",
+          "drop_pct": null,
+          "limit_pct": "7.00"
+        },
+        {
+          "rule": "review_drop",
+          "isin": "US0000002040",
+          "exchange": "XNAS",
+          "status": "warn",
+          "weight_pct": null,
+          "drop_pct": "13.10",
+          "limit_pct": "10.00"
+        },
+        {
+          "rule": "opportunity_sleeve_cap",
+          "isin": null,
+          "exchange": null,
+          "status": "ok",
+          "weight_pct": "0.00",
+          "drop_pct": null,
+          "limit_pct": "15.00"
+        }
+      ],
+      "invalidation_conditions": [
+        "New information that removes the reason for following the event."
+      ]
+    }
+  }
+]

@@ -1,0 +1,195 @@
+[
+  {
+    "tool_calls": [
+      {
+        "name": "get_price_history",
+        "arguments": {
+          "isin": "US0000002016",
+          "days": null
+        }
+      },
+      {
+        "name": "get_technicals",
+        "arguments": {
+          "isin": "US0000002016"
+        }
+      },
+      {
+        "name": "get_fundamentals_summary",
+        "arguments": {
+          "isin": "US0000002016"
+        }
+      },
+      {
+        "name": "get_recent_filings",
+        "arguments": {
+          "isin": "US0000002016",
+          "days": null
+        }
+      },
+      {
+        "name": "get_news",
+        "arguments": {
+          "isin": "US0000002016",
+          "days": null
+        }
+      }
+    ]
+  },
+  {
+    "research": {
+      "schema_version": "1",
+      "summary": "The close was 1141 USD on 2026-12-07 after the review_drop rule fired at -10.4%.",
+      "what_happened": {
+        "text": "The review_drop rule fired at -10.4% around a stock split.",
+        "claim_indexes": [
+          0,
+          6
+        ]
+      },
+      "why_it_matters": {
+        "text": "The close was 1141 USD on 2026-12-07, and the market state is uptrend as of 2026-12-07.",
+        "claim_indexes": [
+          1,
+          3,
+          8
+        ]
+      },
+      "bull_points": [
+        {
+          "text": "Annual revenue was 48750000000 USD and the split widens access for individual investors.",
+          "claim_indexes": [
+            5,
+            7
+          ]
+        }
+      ],
+      "bear_points": [
+        {
+          "text": "A split alone gives no new reason to own the shares.",
+          "claim_indexes": [
+            8,
+            7
+          ]
+        }
+      ],
+      "key_metrics": [
+        {
+          "name": "Close",
+          "value": "1141",
+          "unit": "USD",
+          "source_ref": "price:massive:US0000002016:2026-12-07",
+          "as_of": "2026-12-07"
+        }
+      ],
+      "unknowns": [
+        "The stored documents do not say whether the split is complete.",
+        "The value of price:massive:US0000002016:2026-12-07 is stale.",
+        "The value of indicator:rsi::massive:US0000002016:2026-12-07 is stale.",
+        "The value of structure:market_state:massive:US0000002016:2026-12-07 is stale.",
+        "The value of structure:zones:massive:US0000002016:2026-12-07 is stale."
+      ],
+      "claims": [
+        {
+          "text": "The review_drop rule fired at -10.4% against a limit of -10%.",
+          "source_ref": "trigger:t-1",
+          "as_of": "2026-12-11T08:00:00+00:00",
+          "basis": null
+        },
+        {
+          "text": "The latest close was 1141 USD on 2026-12-07.",
+          "source_ref": "price:massive:US0000002016:2026-12-07",
+          "as_of": "2026-12-07",
+          "basis": null
+        },
+        {
+          "text": "The RSI was 55.4 on 2026-12-07.",
+          "source_ref": "indicator:rsi::massive:US0000002016:2026-12-07",
+          "as_of": "2026-12-07",
+          "basis": null
+        },
+        {
+          "text": "The market state is uptrend as of 2026-12-07.",
+          "source_ref": "structure:market_state:massive:US0000002016:2026-12-07",
+          "as_of": "2026-12-07",
+          "basis": null
+        },
+        {
+          "text": "A support zone lies at 1004.2-1011.6 USD.",
+          "source_ref": "structure:zones:massive:US0000002016:2026-12-07",
+          "as_of": "2026-12-07",
+          "basis": null
+        },
+        {
+          "text": "Annual revenue was 48750000000 USD.",
+          "source_ref": "filing:sec_edgar:0000000001-26-000001",
+          "as_of": "2026-10-12T08:00:00+00:00",
+          "basis": null
+        },
+        {
+          "text": "A filing published on 2026-12-08 says the board approved a split of the common stock.",
+          "source_ref": "evidence:1",
+          "as_of": "2026-12-08",
+          "basis": null
+        },
+        {
+          "text": "A news item published on 2026-12-09 says the split makes each share cheaper for individual investors.",
+          "source_ref": "evidence:2",
+          "as_of": "2026-12-09",
+          "basis": null
+        },
+        {
+          "text": "A split changes the number of shares and not the value of the business, so the drop may be a mechanical effect.",
+          "source_ref": null,
+          "as_of": null,
+          "basis": "inference"
+        }
+      ],
+      "confidence": "medium",
+      "horizon_relevance": "core"
+    }
+  },
+  {
+    "critique": {
+      "schema_version": "1",
+      "verdict": "accept",
+      "issues": []
+    }
+  },
+  {
+    "assessment": {
+      "schema_version": "1",
+      "category": "watch",
+      "instrument_view": [
+        {
+          "text": "The research gives a sourced event that is worth following.",
+          "claim_indexes": [
+            0
+          ],
+          "basis": null
+        }
+      ],
+      "portfolio_fit": [
+        {
+          "text": "The position is read against the policy results.",
+          "claim_indexes": [],
+          "basis": "portfolio"
+        }
+      ],
+      "policy_results": [
+        {
+          "rule": "opportunity_sleeve_cap",
+          "isin": null,
+          "exchange": null,
+          "status": "ok",
+          "weight_pct": "0.00",
+          "drop_pct": null,
+          "limit_pct": "15.00"
+        }
+      ],
+      "invalidation_conditions": [
+        "New information that removes the reason for following the event."
+      ]
+    }
+  }
+]

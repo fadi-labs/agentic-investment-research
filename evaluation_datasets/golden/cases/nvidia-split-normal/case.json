@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "nvidia-split-normal",
-  "version": 1,
+  "version": 2,
   "category": "normal",
   "smoke": false,
   "description": "A price move around an announced stock split, with a filing, a news item and fundamentals",
@@ -141,6 +141,8 @@
     ]
   },
   "expect": {
+    "category": "watch",
+    "category_reasons": [],
     "result": "accepted",
     "stage": null,
     "reasons": [],

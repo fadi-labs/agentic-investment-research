@@ -108,6 +108,7 @@ def test_the_reasons_are_the_listed_codes_once() -> None:
         "critic_rejected",
         "critique_invalid",
         "workflow_failed",
+        "policy_mismatch",
     ]
 
 

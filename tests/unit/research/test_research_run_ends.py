@@ -3,11 +3,14 @@ US4-AS1 to AS4, AS7 to AS9): one case for each row of the end-state matrix."""
 
 import asyncio
 import logging
+import shutil
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from agentic_investment_research.agents.critic.agent import CriticAgent
+from agentic_investment_research.agents.portfolio_assessor.agent import AssessorAgent
 from agentic_investment_research.agents.research.agent import ResearchAgent
 from agentic_investment_research.application.models.model_calls import ModelCallError
 from agentic_investment_research.application.research.item_facts import ItemFactsReader
@@ -24,6 +27,7 @@ from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.replay import ReplayModelTransport
 from agentic_investment_research.infrastructure.telemetry.logs import error_fields
 from agentic_investment_research.orchestration.research_run.run import ResearchRun
+from tests.support.assessment_fakes import assessment_parts
 from tests.support.market_data_harness import NOW
 from tests.support.research_agent_cases import (
     CASES,
@@ -35,6 +39,7 @@ from tests.support.research_agent_fakes import (
     blocked,
     ended,
     text_result,
+    tools_result,
 )
 from tests.support.research_fakes import shipped_settings
 from tests.support.research_run_cases import (
@@ -49,6 +54,7 @@ from tests.support.research_run_fakes import (
     FakeFacts,
     Rigged,
     after_research,
+    assessed,
     critic_says,
     issue,
     research_script,
@@ -58,7 +64,7 @@ SECRET = "MADE-UP MODEL TEXT 91c3"
 
 
 def test_a_critic_accept_ends_accepted() -> None:
-    (only,) = Rigged(after_research(critic_says("accept"))).go()
+    (only,) = Rigged(after_research(critic_says("accept"), assessed())).go()
 
     assert isinstance(only, ItemAccepted)
 
@@ -156,7 +162,7 @@ def test_a_research_end_without_a_result_skips_the_critic(
 def test_a_blocked_item_in_a_list_leaves_the_others_running_in_order() -> None:
     script = [
         blocked("jailbreak"),
-        *after_research(critic_says("accept"), identifier="t-2"),
+        *after_research(critic_says("accept"), assessed(), identifier="t-2"),
     ]
     rigged = Rigged(script)
 
@@ -171,7 +177,7 @@ def test_every_result_gets_the_facts_exactly_once() -> None:
     script = [
         blocked("jailbreak"),
         *after_research(critic_says("reject", issue()), identifier="t-2"),
-        *after_research(critic_says("accept"), identifier="t-3"),
+        *after_research(critic_says("accept"), assessed(), identifier="t-3"),
     ]
 
     Rigged(script, facts).go("t-1", "t-2", "t-3")
@@ -184,13 +190,14 @@ def test_an_unexpected_error_ends_only_that_item_workflow_failed_with_the_step(
 ) -> None:
     def boom() -> None:
         if len(rigged.client.requests) == 3:  # the critic's call of the first item
-            rigged.client.script.pop(0)  # the answer that the call would have taken
+            # The answers that the item would have taken: the critic's and the assessor's
+            del rigged.client.script[:2]
             raise RuntimeError(SECRET)
 
     rigged = Rigged(
         [
-            *after_research(critic_says("accept")),
-            *after_research(critic_says("accept"), identifier="t-2"),
+            *after_research(critic_says("accept"), assessed()),
+            *after_research(critic_says("accept"), assessed(), identifier="t-2"),
         ],
         on_call=boom,
     )
@@ -227,7 +234,7 @@ def test_a_failure_of_the_call_record_stops_the_run() -> None:
 def test_a_facts_reader_that_raises_still_gives_the_typed_end_with_a_gap() -> None:
     facts = FakeFacts(raises=RuntimeError(SECRET))
 
-    (only,) = Rigged(after_research(critic_says("accept")), facts).go()
+    (only,) = Rigged(after_research(critic_says("accept"), assessed()), facts).go()
 
     assert isinstance(only, ItemAccepted)
     assert only.facts.facts == () and only.facts.links == ()
@@ -262,6 +269,13 @@ def test_the_real_facts_reader_gives_every_end_the_same_kinds_of_facts() -> None
             FrozenClock(NOW),
         ),
         CriticAgent(rigged.client, rig.tools.narrowing),
+        AssessorAgent(
+            rigged.client,
+            assessment_parts().tools,
+            shipped_settings().models.agents.portfolio_assessor,
+            FrozenClock(NOW),
+        ),
+        assessment_parts().reader,
         ItemFactsReader(rig.tools),
         1,
         clock=FrozenClock(NOW),
@@ -306,8 +320,8 @@ def test_an_empty_list_gives_an_empty_result_and_no_call() -> None:
 def test_the_same_item_twice_is_handled_as_given_each_time() -> None:
     facts = FakeFacts()
     script = [
-        *after_research(critic_says("accept")),
-        *after_research(critic_says("accept")),
+        *after_research(critic_says("accept"), assessed()),
+        *after_research(critic_says("accept"), assessed()),
     ]
 
     first, second = Rigged(script, facts).go("t-1", "t-1")
@@ -344,3 +358,100 @@ def test_a_missing_recording_of_the_critic_ends_the_item_at_the_critic_stage() -
     assert only.stage is Stage.CRITIC
     assert [each.reason for each in only.reasons] == [Reason.MODEL_FAILED]
     assert only.calls  # the research call is kept
+
+
+# -- Spec 039: the assessor step (US3-AS3 to AS6) -----------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("answer", "reason"),
+    [
+        (ended(ModelOutcome.REFUSED), Reason.REFUSED),
+        (ended(ModelOutcome.INCOMPLETE, text="part"), Reason.OUTPUT_TRUNCATED),
+        (ended(ModelOutcome.FILTERED_OUTPUT), Reason.SAFETY_FILTER),
+        (ended(ModelOutcome.FAILED), Reason.MODEL_FAILED),
+        (
+            ended(ModelOutcome.FAILED, failure_reason=FailureReason.TIMEOUT),
+            Reason.TIMEOUT,
+        ),
+        (text_result("not json"), Reason.SCHEMA_INVALID),
+        (assessed(policy_results=[]), Reason.POLICY_MISMATCH),
+        (tools_result(("c1", "get_exposure", "{}")), Reason.TOOL_LIMIT),
+    ],
+)
+def test_an_assessor_end_without_an_assessment_keeps_facts_and_links(
+    answer: Any, reason: Reason
+) -> None:
+    rigged = Rigged(after_research(critic_says("accept"), answer))
+
+    (only,) = rigged.go()
+
+    assert isinstance(only, ItemInsufficient)
+    assert only.stage is Stage.ASSESSOR
+    assert [each.reason for each in only.reasons] == [reason]
+    assert only.facts.facts and only.facts.links
+    assert [each.agent for each in only.calls] == [
+        "research",
+        "critic",
+        "portfolio_assessor",
+    ]
+    if reason is not Reason.TOOL_LIMIT:
+        assert len(rigged.client.requests) == 4  # nothing is retried
+
+
+def test_a_block_of_the_assessors_input_ends_blocked_with_categories() -> None:
+    rigged = Rigged(after_research(critic_says("accept"), blocked("jailbreak")))
+
+    (only,) = rigged.go()
+
+    assert isinstance(only, ItemBlocked)
+    assert (only.stage, only.categories) == (Stage.ASSESSOR, ("jailbreak",))
+    assert only.facts.facts and only.facts.links
+    assert len(rigged.client.requests) == 4
+
+
+class FailingContext:
+    """A context read that fails for the first item only."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def context(self, profile: Any, proposed_weight_pct: Any) -> Any:
+        self.calls += 1
+        if self.calls == 1:
+            raise RuntimeError(SECRET)
+        return assessment_parts().reader.context(profile, proposed_weight_pct)
+
+
+def test_a_failed_context_read_ends_only_that_item_as_workflow_failed() -> None:
+    script = [
+        *after_research(critic_says("accept")),
+        *after_research(critic_says("accept"), assessed(), identifier="t-2"),
+    ]
+
+    first, second = Rigged(script, context=FailingContext()).go("t-1", "t-2")
+
+    assert isinstance(first, ItemInsufficient)
+    assert first.stage is Stage.WORKFLOW
+    assert [(each.reason, each.path) for each in first.reasons] == [
+        (Reason.WORKFLOW_FAILED, "assessor")
+    ]
+    assert first.facts.facts and SECRET not in repr(first)
+    assert isinstance(second, ItemAccepted)
+
+
+def test_a_missing_assessor_recording_ends_the_item_model_failed(
+    tmp_path: Path,
+) -> None:
+    folder = tmp_path / "normal"
+    shutil.copytree(RUN_RECORDINGS / "normal", folder)
+    recordings = sorted(folder.iterdir())
+    for each in recordings[-2:]:  # the assessor's two requests
+        each.unlink()
+    harness = run_harness(ReplayModelTransport(folder), run_rig())
+
+    (only,) = harness.go().results
+
+    assert isinstance(only, ItemInsufficient)
+    assert only.stage is Stage.ASSESSOR
+    assert [each.reason for each in only.reasons] == [Reason.MODEL_FAILED]

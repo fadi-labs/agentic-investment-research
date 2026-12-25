@@ -399,7 +399,7 @@ def _day(value: date | datetime) -> date:
     return value.astimezone(UTC).date() if isinstance(value, datetime) else value
 
 
-def _days(*texts: str | None) -> frozenset[date]:
+def days_of(*texts: str | None) -> frozenset[date]:
     """The days of the as-of texts that are dates or times."""
     found: set[date] = set()
     for text in texts:
@@ -456,7 +456,7 @@ def _zones_of(
 ) -> tuple[ZoneEvidence, ...]:
     """The stored zones whose own as-of is one of the days that the text is about: a zone
     with another as-of is not the returned one (REQ-009), as a label is judged."""
-    return tuple(each for each in evidence.zones if _days(each.as_of) & days)
+    return tuple(each for each in evidence.zones if days_of(each.as_of) & days)
 
 
 def _is_zone(low: Figure, high: Figure, zones: Sequence[ZoneEvidence]) -> bool:
@@ -544,6 +544,20 @@ def _text_findings(
     return found
 
 
+def check_texts(
+    texts: Sequence[tuple[str, str, frozenset[date]]], evidence: ToolEvidence
+) -> tuple[Finding, ...]:
+    """Every number, date, structure label and price zone of each text is in the
+    evidence. A text is given with its path and the days that it cites."""
+    return tuple(
+        dict.fromkeys(
+            finding
+            for path, text, cited in texts
+            for finding in _text_findings(path, text, evidence, cited)
+        )
+    )
+
+
 def _metric_findings(
     metric: MetricShape, evidence: ToolEvidence, path: str
 ) -> list[Finding]:
@@ -565,13 +579,13 @@ def _metric_findings(
 def _texts(shape: ResultShape) -> list[tuple[str, str, frozenset[date]]]:
     """Each text of the result with the days that it cites: its own claim's as-of, the
     as-of of the claims a point lists, and for the free texts every as-of of the result."""
-    every = _days(
+    every = days_of(
         *(each.as_of for each in shape.claims),
         *(each.as_of for each in shape.key_metrics),
     )
 
     def of_point(each: PointShape) -> frozenset[date]:
-        return _days(
+        return days_of(
             *(
                 shape.claims[index].as_of
                 for index in each.claim_indexes
@@ -583,12 +597,12 @@ def _texts(shape: ResultShape) -> list[tuple[str, str, frozenset[date]]]:
         ("summary", shape.summary, every),
         *((f"{path}.text", each.text, of_point(each)) for path, each in _points(shape)),
         *(
-            (f"claims[{i}].text", each.text, _days(each.as_of))
+            (f"claims[{i}].text", each.text, days_of(each.as_of))
             for i, each in enumerate(shape.claims)
         ),
         *((f"unknowns[{i}]", each, every) for i, each in enumerate(shape.unknowns)),
         *(
-            (f"key_metrics[{i}].name", each.name, _days(each.as_of))
+            (f"key_metrics[{i}].name", each.name, days_of(each.as_of))
             for i, each in enumerate(shape.key_metrics)
         ),
     ]
@@ -598,9 +612,7 @@ def check_figures(shape: ResultShape, evidence: ToolEvidence) -> tuple[Finding, 
     """Every number, date, structure label and price zone in every text of the result
     matches a tool value under the one rule of `domain/research/written_figures.py`. No field is
     exempt, and the findings name the field and never the figure."""
-    found: list[Finding] = []
-    for path, text, cited in _texts(shape):
-        found.extend(_text_findings(path, text, evidence, cited))
+    found: list[Finding] = list(check_texts(_texts(shape), evidence))
     for index, metric in enumerate(shape.key_metrics):
         found.extend(_metric_findings(metric, evidence, f"key_metrics[{index}]"))
     return tuple(dict.fromkeys(found))
@@ -660,6 +672,15 @@ FORWARD_PATTERNS: Final = tuple(
 )
 
 
+def check_predictions(texts: Sequence[tuple[str, str]]) -> tuple[Finding, ...]:
+    """A price prediction in any of the texts, each given with its path."""
+    return tuple(
+        Finding(Reason.PRICE_PREDICTION, path)
+        for path, text in texts
+        if any(pattern.search(text) for pattern in FORWARD_PATTERNS)
+    )
+
+
 def check_forward_looking(
     shape: ResultShape, evidence: ToolEvidence
 ) -> tuple[Finding, ...]:
@@ -670,11 +691,7 @@ def check_forward_looking(
         *((f"{path}.text", each.text) for path, each in _points(shape)),
         *((f"claims[{i}].text", each.text) for i, each in enumerate(shape.claims)),
     ]
-    return tuple(
-        Finding(Reason.PRICE_PREDICTION, path)
-        for path, text in prose
-        if any(pattern.search(text) for pattern in FORWARD_PATTERNS)
-    )
+    return check_predictions(prose)
 
 
 CHECKS.append(("forward_looking", check_forward_looking))

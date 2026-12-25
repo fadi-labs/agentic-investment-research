@@ -33,19 +33,29 @@ from agentic_investment_research.application.settings.settings_models import (
 )
 from agentic_investment_research.domain.allowlist import NEVER_SENT
 from agentic_investment_research.domain.policy.investment_policy import evaluate_policy
+from agentic_investment_research.domain.policy.recommendation import Category
 from agentic_investment_research.domain.research.item_results import (
     ItemAccepted,
     ItemInsufficient,
 )
 from agentic_investment_research.domain.research.research import HoldingKind, Reason
+from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.database.valuation import (
     PostgresValuationReader,
 )
 from agentic_investment_research.infrastructure.models.framework import (
     FrameworkModelClient,
 )
-from agentic_investment_research.interfaces.composition import make_research_run
+from agentic_investment_research.interfaces.cli.render.item_report import (
+    item_report_lines,
+)
+from agentic_investment_research.interfaces.composition import (
+    make_assessment_context_reader,
+    make_assessor_tools,
+    make_research_run,
+)
 from agentic_investment_research.orchestration.research_run.steps import ResearchItem
+from tests.support.assessment_fakes import assessment_json
 from tests.support.demo_support import NOW as DEMO_NOW
 from tests.support.demo_support import policy_inputs
 from tests.support.model_fakes import make_rig
@@ -88,6 +98,7 @@ class Scene:
     db: DatabaseSettings
     item: ResearchItem
     isin: str
+    loaded: Any  # the demo's settings, as the assessor's context reads them
 
 
 @pytest.fixture
@@ -128,7 +139,7 @@ def scene(imported_policy_demo: Any) -> Scene:
             currency=identity.currency,
         )
     )
-    return Scene(db, ResearchItem(trigger, profile), identity.isin)
+    return Scene(db, ResearchItem(trigger, profile), identity.isin, loaded)
 
 
 def result_for(scene: Scene) -> dict[str, Any]:
@@ -169,6 +180,20 @@ def ask_for(isin: str) -> tuple[int, dict[str, Any]]:
     )
 
 
+def assessor_parts(scene: Scene) -> tuple[Any, Any]:
+    """The assessor's tools and context reader over this database."""
+    clock = FrozenClock(DEMO_NOW)
+    tools = make_assessor_tools(scene.loaded, clock)
+    return tools, make_assessment_context_reader(scene.loaded, clock, tools)
+
+
+def assessed(scene: Scene) -> tuple[int, dict[str, Any]]:
+    """A sound answer of the assessor: it copies the policy results of its input."""
+    _, reader = assessor_parts(scene)
+    payload = reader.context(scene.item.profile, None).payload
+    return says(assessment_json(payload))
+
+
 def run_case(
     scene: Scene, *after_research: tuple[int, dict[str, Any]]
 ) -> tuple[Any, Capture, Sink]:
@@ -182,8 +207,15 @@ def run_case(
     client = FrameworkModelClient(settings, model.guard, ENDPOINT)
     sink = Sink()
     command = command_span(sink)
+    assessor_tools, reader = assessor_parts(scene)
     run = make_research_run(
-        settings, client, make_tools(scene.db), model.clock, command.spans
+        settings,
+        client,
+        make_tools(scene.db),
+        assessor_tools,
+        reader,
+        model.clock,
+        command.spans,
     )
     with command.activate():
         result = asyncio.run(run.run([scene.item], model.run_id))
@@ -238,13 +270,16 @@ def test_a_fired_rule_ends_accepted_with_facts_and_links(
     scene: Scene, caplog: pytest.LogCaptureFixture
 ) -> None:
     with caplog.at_level(logging.DEBUG):
-        result, capture, sink = run_case(scene, says(critique_json("accept")))
+        result, capture, sink = run_case(
+            scene, says(critique_json("accept")), assessed(scene)
+        )
 
     (item,) = result.results
     assert isinstance(item, ItemAccepted)
     assert item.rounds == 1
     assert item.facts.facts and item.facts.links
-    assert len(capture.bodies) == 3  # research (two requests) and the critic
+    # research (two requests), the critic and the assessor
+    assert len(capture.bodies) == 4
     assert_clean(everything(capture, sink, caplog))
     assert_no_instrument(telemetry(sink, caplog), scene.isin)
     assert_table_fields_only(scene, sink, caplog)
@@ -260,6 +295,7 @@ def test_a_revision_then_an_accept_sends_no_sensitive_value_in_any_request(
         ask_for(scene.isin),
         says_result(revised),
         says(critique_json("accept")),
+        assessed(scene),
     ]
 
     with caplog.at_level(logging.DEBUG):
@@ -268,8 +304,9 @@ def test_a_revision_then_an_accept_sends_no_sensitive_value_in_any_request(
     (item,) = result.results
     assert isinstance(item, ItemAccepted)
     assert item.rounds == 2
-    # Research (two requests), the critic, the send-back research (two) and the critic
-    assert len(capture.bodies) == 6
+    # Research (two requests), the critic, the send-back research (two), the critic and
+    # the assessor
+    assert len(capture.bodies) == 7
     send_back = capture.bodies[3]
     assert len(send_back["input"]) == 2  # the item and the review note
     assert "overconfidence" in json.dumps(send_back)
@@ -337,6 +374,40 @@ def test_no_network_call_is_made(scene: Scene, monkeypatch: pytest.MonkeyPatch) 
 
     monkeypatch.setattr(socket.socket, "connect", local_only)
 
-    result, _, _ = run_case(scene, says(critique_json("accept")))
+    result, _, _ = run_case(scene, says(critique_json("accept")), assessed(scene))
 
     assert isinstance(result.results[0], ItemAccepted)
+
+
+def test_an_item_goes_from_import_through_the_assessor_to_its_report(
+    scene: Scene, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Spec 039, US5-AS4."""
+    _, reader = assessor_parts(scene)
+    payload = reader.context(scene.item.profile, None).payload
+    dropped = any(
+        each["rule"] == "review_drop" and each["status"] == "warn"
+        for each in payload["portfolio"]["policy"]["results"]
+    )
+    # The assessor proposes "watch" and the research has a sourced event: the rules
+    # keep it, unless the review drop has fired, which raises it to "review"
+    expected = Category.REVIEW if dropped else Category.WATCH
+
+    with caplog.at_level(logging.DEBUG):
+        result, capture, sink = run_case(
+            scene, says(critique_json("accept")), assessed(scene)
+        )
+        (item,) = result.results
+        lines = item_report_lines(item, scene.loaded.settings.reports.disclaimer)
+
+    assert isinstance(item, ItemAccepted)
+    assert item.decision.category is expected
+    report = "\n".join(lines)
+    names = {Category.WATCH: "Watch", Category.REVIEW: "Review"}
+    assert f"## Category\n- {names[expected]}" in report
+    assert FIRED_NAME in report
+    assert_clean(report)
+    assert_clean(everything(capture, sink, caplog))
+    assert_no_instrument(telemetry(sink, caplog), scene.isin)
+    assert_table_fields_only(scene, sink, caplog)
+    assert "assessor" in [each.name for each in sink.spans]

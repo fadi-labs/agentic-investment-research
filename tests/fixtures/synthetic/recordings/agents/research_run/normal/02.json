@@ -2,7 +2,7 @@
   "format": 1,
   "synthetic": true,
   "kind": "model",
-  "description": "Research gives a valid result and the critic accepts it (request 2)",
+  "description": "Research gives a valid result, the critic accepts it, the assessor answers (request 2)",
   "request": {
     "deployment": "gpt-5-mini",
     "json": {

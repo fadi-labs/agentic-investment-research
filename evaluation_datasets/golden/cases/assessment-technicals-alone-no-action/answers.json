@@ -1,0 +1,136 @@
+[
+  {
+    "tool_calls": [
+      {
+        "name": "get_price_history",
+        "arguments": {
+          "isin": "US0000002016",
+          "days": null
+        }
+      },
+      {
+        "name": "get_technicals",
+        "arguments": {
+          "isin": "US0000002016"
+        }
+      }
+    ]
+  },
+  {
+    "research": {
+      "schema_version": "1",
+      "summary": "The close was 1141 USD on 2026-12-10 after the review_drop rule fired at -10.4%.",
+      "what_happened": {
+        "text": "The review_drop rule fired at -10.4%.",
+        "claim_indexes": [
+          0
+        ]
+      },
+      "why_it_matters": {
+        "text": "The close was 1141 USD on 2026-12-10, and the market state is uptrend as of 2026-12-10.",
+        "claim_indexes": [
+          1,
+          3,
+          5
+        ]
+      },
+      "bull_points": [],
+      "bear_points": [],
+      "key_metrics": [
+        {
+          "name": "Close",
+          "value": "1141",
+          "unit": "USD",
+          "source_ref": "price:massive:US0000002016:2026-12-10",
+          "as_of": "2026-12-10"
+        }
+      ],
+      "unknowns": [
+        "There is no filing or news about the move."
+      ],
+      "claims": [
+        {
+          "text": "The review_drop rule fired at -10.4% against a limit of -10%.",
+          "source_ref": "trigger:t-1",
+          "as_of": "2026-12-11T08:00:00+00:00",
+          "basis": null
+        },
+        {
+          "text": "The latest close was 1141 USD on 2026-12-10.",
+          "source_ref": "price:massive:US0000002016:2026-12-10",
+          "as_of": "2026-12-10",
+          "basis": null
+        },
+        {
+          "text": "The RSI was 55.4 on 2026-12-10.",
+          "source_ref": "indicator:rsi::massive:US0000002016:2026-12-10",
+          "as_of": "2026-12-10",
+          "basis": null
+        },
+        {
+          "text": "The market state is uptrend as of 2026-12-10.",
+          "source_ref": "structure:market_state:massive:US0000002016:2026-12-10",
+          "as_of": "2026-12-10",
+          "basis": null
+        },
+        {
+          "text": "A support zone lies at 1004.2-1011.6 USD.",
+          "source_ref": "structure:zones:massive:US0000002016:2026-12-10",
+          "as_of": "2026-12-10",
+          "basis": null
+        },
+        {
+          "text": "The drop may be a move of the market as a whole.",
+          "source_ref": null,
+          "as_of": null,
+          "basis": "inference"
+        }
+      ],
+      "confidence": "medium",
+      "horizon_relevance": "core"
+    }
+  },
+  {
+    "critique": {
+      "schema_version": "1",
+      "verdict": "accept",
+      "issues": []
+    }
+  },
+  {
+    "assessment": {
+      "schema_version": "1",
+      "category": "watch",
+      "instrument_view": [
+        {
+          "text": "The research gives no filing, announcement or news item about the instrument.",
+          "claim_indexes": [
+            0
+          ],
+          "basis": null
+        }
+      ],
+      "portfolio_fit": [
+        {
+          "text": "The position is read against the policy results.",
+          "claim_indexes": [],
+          "basis": "portfolio"
+        }
+      ],
+      "policy_results": [
+        {
+          "rule": "opportunity_sleeve_cap",
+          "isin": null,
+          "exchange": null,
+          "status": "ok",
+          "weight_pct": "0.00",
+          "drop_pct": null,
+          "limit_pct": "15.00"
+        }
+      ],
+      "invalidation_conditions": [
+        "New information that removes the reason for following the event."
+      ]
+    }
+  }
+]

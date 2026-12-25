@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "boeing-no-documents-missing-data",
-  "version": 1,
+  "version": 4,
   "category": "missing_data",
   "smoke": false,
   "description": "A price drop with no stored filing, announcement or news item",
@@ -84,6 +84,8 @@
     "documents": []
   },
   "expect": {
+    "category": "review",
+    "category_reasons": ["no_sourced_event", "rule_fired"],
     "result": "accepted",
     "stage": null,
     "reasons": [],

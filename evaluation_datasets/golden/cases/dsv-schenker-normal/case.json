@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "dsv-schenker-normal",
-  "version": 1,
+  "version": 3,
   "category": "normal",
   "smoke": false,
   "description": "A price drop after an agreement to buy a large logistics business",
@@ -83,6 +83,8 @@
     ]
   },
   "expect": {
+    "category": "review",
+    "category_reasons": ["rule_fired"],
     "result": "accepted",
     "stage": null,
     "reasons": [],

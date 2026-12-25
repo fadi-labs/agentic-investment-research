@@ -21,8 +21,10 @@ from agentic_investment_research.domain.research.research_checks import (
     check_claims,
     check_figures,
     check_forward_looking,
+    check_predictions,
     check_stale_missing,
     check_technical_only,
+    check_texts,
     run_checks,
 )
 from agentic_investment_research.domain.research.written_figures import (
@@ -1713,3 +1715,24 @@ def test_the_three_checks_are_registered() -> None:
 
     assert {"technical_only", "forward_looking", "stale_missing"} <= set(names)
     assert len(names) == len(set(names))
+
+
+# -- The public checks over given texts (spec 039, R5) ------------------------------------
+
+
+def test_check_texts_names_the_path_of_an_unknown_figure() -> None:
+    found = check_texts(
+        [
+            ("a[0].text", "A figure of 41.7%.", frozenset()),
+            ("b", "Words.", frozenset()),
+        ],
+        ToolEvidence(),
+    )
+
+    assert found == (Finding(Reason.UNMATCHED_NUMBER, "a[0].text"),)
+
+
+def test_check_predictions_names_the_path_of_a_prediction() -> None:
+    found = check_predictions([("a", "The price will rise."), ("b", "It fell.")])
+
+    assert found == (Finding(Reason.PRICE_PREDICTION, "a"),)

@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "novo-outlook-conflicting-sources",
-  "version": 1,
+  "version": 3,
   "category": "conflicting_sources",
   "smoke": false,
   "description": "An announcement and a news item disagree about the sales outlook",
@@ -83,6 +83,8 @@
     ]
   },
   "expect": {
+    "category": "review",
+    "category_reasons": ["rule_fired"],
     "result": "accepted",
     "stage": null,
     "reasons": [],

@@ -20,7 +20,7 @@ from agentic_investment_research.application.settings.settings_models import (
 
 # The structure of the settings. Raise it when a setting is added, removed, renamed
 # or changes meaning, not when a value changes.
-SETTINGS_VERSION = 25  # not a setting: identifies the structure
+SETTINGS_VERSION = 26  # not a setting: identifies the structure
 
 _MASK = "********"
 

@@ -15,26 +15,38 @@ from agentic_investment_research.application.log_fields import (
     safe_fields,
 )
 from agentic_investment_research.application.models.spans import SPAN_NAMES
+from agentic_investment_research.application.models.traced import (
+    RunAccumulator,
+    TracedTools,
+)
 from agentic_investment_research.application.research_tool_names import TOOL_NAMES
 from agentic_investment_research.application.settings.settings import LoadedSettings
 from agentic_investment_research.application.settings.settings_models import LOG_FIELDS
 from agentic_investment_research.domain.allowlist import NEVER_SENT
 from agentic_investment_research.domain.research.item_results import (
+    ItemAccepted,
     ItemInsufficient,
     Stage,
 )
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.telemetry.traces import CommandSpan
 from agentic_investment_research.interfaces.composition import make_research_run
+from agentic_investment_research.orchestration.research_run.run import ResearchRun
+from tests.support.assessment_fakes import assessment_json, assessment_parts
 from tests.support.market_data_harness import NOW
-from tests.support.research_agent_fakes import ScriptedClient
+from tests.support.research_agent_cases import PROFILE
+from tests.support.research_agent_fakes import ScriptedClient, text_result
 from tests.support.research_fakes import ISIN, SENSITIVE, shipped_settings
 from tests.support.research_run_cases import item, run_rig, traced_replay
 from tests.support.research_run_fakes import (
+    Rigged,
     Sink,
+    after_research,
     assert_only_table_fields,
     command_span,
+    critic_says,
     research_script,
+    table_fields_of_records,
 )
 
 
@@ -166,7 +178,10 @@ def test_the_tree_is_command_workflow_item_steps_agent_calls_tool_calls_in_order
     steps = [each.name for each in children(run.sink, item)]
     # Research, the critic, the research run after the send-back, the critic again, and
     # the six reads of the facts function under the item
-    assert steps == ["research", "critic", "send_back", "critic"] + ["tool_call"] * 6
+    assert (
+        steps
+        == ["research", "critic", "send_back", "critic", "assessor"] + ["tool_call"] * 6
+    )
     first, critic_one, send_back, critic_two = children(run.sink, item)[:4]
     # One agent_call span covers a whole agent run, so the four tool reads of a research
     # run are its children, not the step's (contracts/spans-and-fields.md)
@@ -216,7 +231,13 @@ def test_a_span_ends_when_a_step_fails_unexpectedly() -> None:
     rig = run_rig()
     boom = ScriptedClient(research_script(), on_call=lambda: 1 / 0)
     run = make_research_run(
-        shipped_settings(), boom, rig.tools, FrozenClock(NOW), command.spans
+        shipped_settings(),
+        boom,
+        rig.tools,
+        assessment_parts().tools,
+        assessment_parts().reader,
+        FrozenClock(NOW),
+        command.spans,
     )
 
     with command.activate():
@@ -236,11 +257,19 @@ def test_each_agent_span_holds_the_agent_model_tokens_cost_and_outcome_only() ->
 
     calls = sorted(run.sink.named("agent_call"), key=lambda each: each.start_time or 0)
     records = run.model.store.records
-    # Research asks the model twice (before and after its tools), the critic once
-    assert [record.agent for record in records] == ["research", "research", "critic"]
-    assert len(calls) == 2
+    # Research asks the model twice (before and after its tools), the critic once and
+    # the assessor twice
+    assert [record.agent for record in records] == [
+        "research",
+        "research",
+        "critic",
+        "portfolio_assessor",
+        "portfolio_assessor",
+    ]
+    assert len(calls) == 3
     settings = shipped_settings()
-    for span, agent in zip(calls, ("research", "critic"), strict=True):
+    agents = ("research", "critic", "portfolio_assessor")
+    for span, agent in zip(calls, agents, strict=True):
         mine = [record for record in records if record.agent == agent]
         fields = attrs(span)
         assert fields["agent"] == agent
@@ -272,14 +301,14 @@ def test_each_tool_span_holds_the_tool_name_and_the_outcome_only() -> None:
     run = traced_replay("normal")
 
     tools = run.sink.named("tool_call")
-    assert len(tools) == 4 + 6
+    assert len(tools) == 4 + 1 + 6
     for span in tools:
         fields = attrs(span)
         assert set(fields) - {"run_id", "correlation_id", "shortened"} == {
             "tool",
             "outcome",
         }
-        assert fields["tool"] in TOOL_NAMES
+        assert fields["tool"] in (*TOOL_NAMES, "get_exposure")
 
 
 def test_the_workflow_span_and_the_summary_hold_equal_totals() -> None:
@@ -289,7 +318,7 @@ def test_the_workflow_span_and_the_summary_hold_equal_totals() -> None:
     fields = attrs(run.sink.named("workflow")[0])
     records = run.model.store.records
     assert fields["items"] == summary.items == 1
-    assert fields["model_calls"] == summary.model_calls == len(records) == 6
+    assert fields["model_calls"] == summary.model_calls == len(records) == 7
     assert fields["tool_calls"] == summary.tool_calls
     assert summary.tool_calls == 4 + 4 + 6  # two research runs and the facts function
     assert fields["input_tokens"] == summary.input_tokens
@@ -371,6 +400,8 @@ def test_an_empty_list_gives_one_ended_workflow_span_and_nothing_else() -> None:
         shipped_settings(),
         ScriptedClient(research_script()),
         run_rig().tools,
+        assessment_parts().tools,
+        assessment_parts().reader,
         FrozenClock(NOW),
         command.spans,
     )
@@ -405,6 +436,8 @@ def test_a_step_cancelled_by_a_timeout_leaves_no_span_open_and_no_call_running()
         shipped_settings(),
         Hanging(),
         run_rig().tools,
+        assessment_parts().tools,
+        assessment_parts().reader,
         FrozenClock(NOW),
         command.spans,
     )
@@ -435,3 +468,133 @@ def test_the_table_check_refuses_a_name_outside_it_and_a_value_it_does_not_accep
     for bad in ({"agent": "trader"}, {"round": 0}, {"model": "made-up-model"}):
         with pytest.raises(AssertionError, match="refused"):
             assert_only_table_fields([bad], models)
+
+
+# -- Spec 039: the assessor's names -------------------------------------------------------
+
+
+def test_an_assessor_tool_span_carries_its_tool_name() -> None:
+    sink = Sink()
+    command = command_span(sink)
+    tools = assessment_parts().tools
+    traced = TracedTools(tools, command.spans, RunAccumulator())
+
+    with command.activate():
+        with command.spans.span("assessor"):
+            traced.call("get_exposure", {})
+            traced.call("sell_all", {})
+    command.end("ok", None)
+
+    known, unknown = sink.named("tool_call")
+    assert dict(known.attributes or {})["tool"] == "get_exposure"
+    assert "tool" not in dict(unknown.attributes or {})
+    assert sink.parent_of(known) == sink.named("assessor")[0]
+
+
+def test_the_assessor_has_its_step_agent_and_tool_spans_under_the_item() -> None:
+    run = traced_replay("normal")
+
+    (item_span,) = run.sink.named("item")
+    steps = [each.name for each in children(run.sink, item_span)]
+    assert steps == ["research", "critic", "assessor"] + ["tool_call"] * 6
+    (step,) = run.sink.named("assessor")
+    (call,) = children(run.sink, step)
+    assert call.name == "agent_call"
+    assert attrs(call)["agent"] == "portfolio_assessor"
+    (tool,) = children(run.sink, call)
+    assert attrs(tool)["tool"] == "get_exposure"
+    assert attrs(step)["outcome"] == "ok"
+    assert attrs(step)["category"] == "watch"
+    records = run.model.store.records
+    assert [each.agent for each in records][-2:] == ["portfolio_assessor"] * 2
+    summary = run.result.summary
+    assert summary.model_calls == len(records) == 5
+    assert summary.tool_calls == 4 + 1 + 6
+    assert summary.input_tokens == sum(
+        each.usage.input_tokens for each in records if each.usage
+    )
+
+
+def test_the_assessor_leaves_no_figure_name_or_model_text_in_spans_or_logs(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    sink = Sink()
+    with caplog.at_level(logging.DEBUG):
+        traced_replay("normal", sink)
+
+    attributes = [str(value) for each in sink.spans for value in attrs(each).values()]
+    lines = [
+        str(value)
+        for record in table_fields_of_records(caplog.records)
+        for value in record.values()
+    ]
+    text = "\n".join([*attributes, *lines])
+    # Weights, limits and the texts of the assessment are all in the run
+    for hidden in (ISIN, "10.00", "7.00", "made up", "made-up condition"):
+        assert hidden.lower() not in text.lower(), hidden
+    assert_only_table_fields(
+        (attrs(each) for each in sink.spans), deployment_names(shipped_settings())
+    )
+
+
+def test_a_failed_assessor_step_has_a_reason_and_no_category() -> None:
+    sink = Sink()
+    command = command_span(sink)
+    rigged = Rigged(after_research(critic_says("accept"), text_result("not json")))
+    run = ResearchRun(
+        rigged.run._steps.research,
+        rigged.run._steps.critic,
+        rigged.run._steps.assessor,
+        rigged.run._steps.context,
+        rigged.facts,
+        1,
+        clock=FrozenClock(NOW),
+        spans=command.spans,
+    )
+
+    with command.activate():
+        asyncio.run(run.run([item()], 1))
+    command.end("ok", None)
+
+    (step,) = sink.named("assessor")
+    fields = attrs(step)
+    assert (fields["outcome"], fields["reason"]) == ("failed", "schema_invalid")
+    assert "category" not in fields
+
+
+def test_the_assessed_portfolio_reaches_no_span_and_no_log_line(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # Values that no other number of the run can be, so a match is a leak
+    quantity, cost = 73_913, 8_317
+    parts = assessment_parts(held=(quantity, cost))
+    seeds = [str(quantity), str(cost), str(quantity * cost)]
+    stored = str(parts.rig.sources.positions.ledger_entries("nordnet"))
+    assert all(seed in stored for seed in seeds)
+    payload = parts.reader.context(PROFILE, None).payload
+    sink = Sink()
+    command = command_span(sink)
+    rigged = Rigged(
+        after_research(critic_says("accept"), text_result(assessment_json(payload))),
+        parts=parts,
+    )
+    run = ResearchRun(
+        rigged.run._steps.research,
+        rigged.run._steps.critic,
+        rigged.run._steps.assessor,
+        rigged.run._steps.context,
+        rigged.facts,
+        1,
+        clock=FrozenClock(NOW),
+        spans=command.spans,
+    )
+
+    with caplog.at_level(logging.DEBUG), command.activate():
+        (result,) = asyncio.run(run.run([item()], 1)).results
+    command.end("ok", None)
+
+    assert isinstance(result, ItemAccepted)
+    exported = " ".join(each.to_json() for each in sink.spans)
+    logged = " ".join(str(each.__dict__) for each in caplog.records)
+    for seed in seeds:
+        assert seed not in exported and seed not in logged, seed

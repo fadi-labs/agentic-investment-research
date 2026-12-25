@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "vestas-announcement-en",
-  "version": 1,
+  "version": 3,
   "category": "announcement_en",
   "smoke": true,
   "description": "A normal English announcement that narrows the outlook",
@@ -82,6 +82,8 @@
     ]
   },
   "expect": {
+    "category": "watch",
+    "category_reasons": [],
     "result": "accepted",
     "stage": null,
     "reasons": [],

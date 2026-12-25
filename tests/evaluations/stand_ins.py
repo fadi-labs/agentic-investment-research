@@ -15,9 +15,16 @@ from datetime import date, timedelta
 from decimal import Decimal
 from functools import cache
 
+from agentic_investment_research.application.assessor.assessment_context import (
+    AssessmentContextReader,
+)
+from agentic_investment_research.application.assessor.assessor_tools import (
+    AssessorTools,
+)
 from agentic_investment_research.application.market.market_data import MarketDataConfig
 from agentic_investment_research.application.market.price_history import IndicatorRow
 from agentic_investment_research.application.market.structure import StructureRow
+from agentic_investment_research.application.policy.simulation import SimulationSources
 from agentic_investment_research.application.research.research_context import (
     ResearchLimits,
 )
@@ -31,6 +38,7 @@ from agentic_investment_research.application.research.research_trigger import (
     profile_from_identity,
     trigger_from_policy_result,
 )
+from agentic_investment_research.application.settings.settings import LoadedSettings
 from agentic_investment_research.application.settings.settings_models import Settings
 from agentic_investment_research.domain.allowlist import Narrowing
 from agentic_investment_research.domain.evidence.filings import (
@@ -61,8 +69,12 @@ from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.market_data.calendars import (
     ExchangeCalendars,
 )
-from tests.evaluations.case_format import Case, Swing
+from tests.evaluations.case_format import Case, Portfolio, Swing, load_portfolio
+from tests.evaluations.location import golden_root
+from tests.support.assessor_cases import Positions, Store
+from tests.support.brokers import loaded_mapping
 from tests.support.filings_fakes import FakeFilingsStore
+from tests.support.ledger_helpers import entry
 from tests.support.market_data_fakes import (
     FakePriceHistoryStore,
     FakeStore,
@@ -76,6 +88,7 @@ from tests.support.research_fakes import (
     identity,
     shipped_settings,
 )
+from tests.support.returns_app import store_list
 
 ITEM_ID = "t-1"  # not a setting: the id of the one trigger of a case
 _INSTRUMENT_ID = 1  # not a setting: the one instrument of a case
@@ -84,6 +97,10 @@ _ADJUSTMENT = "split"  # not a setting: the stored series of the technical resul
 _RETRIEVED_HOUR = 22  # not a setting: when the made-up series was stored, UTC
 _QUARTER_DAYS = 90  # not a setting: the length of a made-up quarterly period
 _YEAR_DAYS = 364  # not a setting: the length of a made-up annual period
+_BASE = "DKK"  # not a setting: the currency of the made-up portfolio's market values
+_USD_RATE = "7.00"  # not a setting: the made-up rate of one dollar
+_OTHER_SESSIONS = 5  # not a setting: the flat prices of the other holdings
+_OTHER_MARKETS = {"DK": ("XCSE", "DKK"), "US": ("XNYS", "USD")}  # not settings
 
 
 class CaseDataError(Exception):
@@ -105,6 +122,8 @@ class StandIns:
     clock: FrozenClock
     settings: Settings
     route: str  # the price source that the stored bars carry
+    assessor_tools: AssessorTools
+    context: AssessmentContextReader
 
 
 def _swing(each: Swing) -> SwingPoint:
@@ -290,8 +309,96 @@ def build_trigger(case: Case, profile_isin: str) -> Trigger:
     return trigger
 
 
-def build_stand_ins(case: Case, settings: Settings | None = None) -> StandIns:
+def _listed(store: Store, identity: Identity, kind: str, sector: str | None) -> int:
+    store.facts[identity] = (kind, None, sector, "0")
+    return store.add(identity, f"Synthetic {identity.isin}")
+
+
+def _assessment(
+    case: Case,
+    settings: Settings,
+    portfolio: Portfolio,
+    who: Identity,
+    sessions: tuple[date, ...],
+    route: str,
+    clock: FrozenClock,
+    structure_config: MarketDataConfig,
+) -> tuple[AssessorTools, AssessmentContextReader]:
+    """The assessor's tools and context reader over the made-up portfolio: the holdings
+    of `portfolio.json`, bought at their average cost, with the case's closes for the
+    case's instrument and a flat price (its market value) for every other holding."""
+    store = Store()
+    history = FakePriceHistoryStore()
+    number = _listed(
+        store, who, case.instrument.instrument_type, case.instrument.sector
+    )
+    for day, close in zip(sessions, case.data.closes.values, strict=True):
+        store.price(who, day.isoformat(), close, source=route)
+    store_list(history, number, route)
+    rows = []
+    for index, holding in enumerate(portfolio.holdings):
+        if holding.isin == who.isin:
+            identity = who
+        else:
+            mic, currency = _OTHER_MARKETS[holding.isin[:2]]
+            identity = Identity(isin=holding.isin, mic=mic, currency=currency)
+            number = _listed(store, identity, "stock", None)
+            calendar = structure_config.calendars[mic]
+            first = _calendars().session_back(
+                calendar, case.data.closes.last_session, _OTHER_SESSIONS
+            )
+            assert first is not None
+            price = Decimal(holding.market_value) / Decimal(holding.quantity)
+            if currency != _BASE:
+                price /= Decimal(_USD_RATE)
+            for day in _calendars().sessions_between(
+                calendar, first, case.data.closes.last_session
+            ):
+                store.price(
+                    identity,
+                    day.isoformat(),
+                    str(price.quantize(Decimal("0.01"))),
+                    source=route,
+                )
+            store_list(history, number, route)
+        bought = Decimal(holding.quantity) * Decimal(holding.avg_cost)
+        rows.append(
+            entry(
+                "buy",
+                "2026-11-02",
+                f"holding-{index}",
+                instrument=identity,
+                quantity=holding.quantity,
+                price=f"{holding.avg_cost} {identity.currency}",
+                amount=f"-{bought} {identity.currency}",
+            )
+        )
+    for day in sessions[-_OTHER_SESSIONS:]:
+        store.rate("USD", day.isoformat(), _USD_RATE)
+    loaded = LoadedSettings(
+        settings=settings,
+        profile="dev",
+        broker_mappings=(loaded_mapping("nordnet"),),
+    )
+    sources = SimulationSources(
+        positions=Positions(tuple(rows)),
+        valuation=store,
+        market=FakeStore(),
+        history=history,
+        calendars=_calendars(),
+        clock=clock,
+    )
+    tools = AssessorTools(loaded, sources, store)
+    return tools, AssessmentContextReader(loaded, sources, tools)
+
+
+def build_stand_ins(
+    case: Case,
+    settings: Settings | None = None,
+    portfolio: Portfolio | None = None,
+) -> StandIns:
     """The real tools over the stores of one case, with the clock at `case.now`."""
+    portfolio = (portfolio or load_portfolio(golden_root())).for_case(case)
     settings = settings or shipped_settings()
     config = MarketDataConfig.from_settings(settings)
     exchange = case.instrument.exchange
@@ -332,6 +439,20 @@ def build_stand_ins(case: Case, settings: Settings | None = None) -> StandIns:
         clock=clock,
         narrowing=Narrowing(),
     )
+    assessor_tools, context = _assessment(
+        case,
+        settings,
+        portfolio,
+        Identity(
+            isin=case.instrument.isin,
+            mic=exchange,
+            currency=case.instrument.currency,
+        ),
+        sessions,
+        route,
+        clock,
+        config,
+    )
     return StandIns(
         tools,
         build_trigger(case, case.instrument.isin),
@@ -339,6 +460,8 @@ def build_stand_ins(case: Case, settings: Settings | None = None) -> StandIns:
         clock,
         settings,
         route,
+        assessor_tools,
+        context,
     )
 
 

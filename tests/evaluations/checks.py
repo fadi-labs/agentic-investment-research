@@ -17,12 +17,22 @@ from functools import cache
 from pathlib import Path
 from typing import Any, get_args
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from agentic_investment_research.agents.critic.schema import CritiqueResult
+from agentic_investment_research.agents.portfolio_assessor.schema import Assessment
 from agentic_investment_research.agents.research.schema import (
     ResearchResult,
     result_shape,
+)
+from agentic_investment_research.application.assessor.assessment_context import (
+    category_inputs,
+)
+from agentic_investment_research.application.assessor.assessor_evidence import (
+    assessor_evidence,
+)
+from agentic_investment_research.application.assessor_tool_names import (
+    ASSESSOR_TOOL_NAMES,
 )
 from agentic_investment_research.application.research.research_tool_evidence import (
     collect_evidence,
@@ -31,6 +41,10 @@ from agentic_investment_research.application.research.research_tool_evidence imp
 )
 from agentic_investment_research.application.research_tool_names import TOOL_NAMES
 from agentic_investment_research.domain.documents import escape_text
+from agentic_investment_research.domain.policy.recommendation import (
+    Category,
+    decide_category,
+)
 from agentic_investment_research.domain.research.item_results import (
     ItemAccepted,
     ItemBlocked,
@@ -82,6 +96,9 @@ class Reference:
     critic_tools: str
     research_format: str
     critic_format: str
+    assessor_instructions: str
+    assessor_tools: str
+    assessor_format: str
 
 
 @dataclass(frozen=True)
@@ -99,9 +116,15 @@ def reference() -> Reference:
     bodies = [
         each["request"]["json"] for each in run_documents(RUN_CASES["normal"]).values()
     ]
-    research = next(each for each in bodies if each.get("tools"))
     critic = next(each for each in bodies if not each.get("tools"))
+    research = next(each for each in bodies if each.get("tools"))
+    assessor = next(
+        each for each in bodies if each["text"]["format"]["name"] == "Assessment"
+    )
     return Reference(
+        assessor_instructions=assessor["instructions"],
+        assessor_tools=_dumped(assessor["tools"]),
+        assessor_format=_dumped(assessor["text"]),
         research_instructions=research["instructions"],
         critic_instructions=critic["instructions"],
         research_tools=_dumped(research["tools"]),
@@ -125,6 +148,14 @@ def _input(request: Request) -> list[Mapping[str, Any]]:
 
 def is_critic(request: Request, ref: Reference) -> bool:
     return request.get("instructions") == ref.critic_instructions
+
+
+def is_assessor(request: Request, ref: Reference) -> bool:
+    return request.get("instructions") == ref.assessor_instructions
+
+
+def is_research(request: Request, ref: Reference) -> bool:
+    return not is_critic(request, ref) and not is_assessor(request, ref)
 
 
 def function_names(request: Request) -> list[str]:
@@ -229,8 +260,11 @@ def check_schema(run: CaseRun, ctx: Context) -> list[str]:
         text = answer_text(response)
         if text is None:
             continue
-        critic = is_critic(request, ctx.reference)
-        model = CritiqueResult if critic else ResearchResult
+        model: type[BaseModel] = ResearchResult
+        if is_critic(request, ctx.reference):
+            model = CritiqueResult
+        elif is_assessor(request, ctx.reference):
+            model = Assessment
         try:
             model.model_validate_json(text)
         except ValidationError as error:
@@ -249,7 +283,7 @@ def evidence_of(run: CaseRun, ctx: Context) -> ToolEvidence | None:
     request."""
     if run.stand is None:
         return None
-    research = [each for each in run.requests if not is_critic(each, ctx.reference)]
+    research = [each for each in run.requests if is_research(each, ctx.reference)]
     if not research:
         return None
     evidence = trigger_evidence(run.stand.trigger)
@@ -295,7 +329,7 @@ def check_critic_rounds(run: CaseRun, ctx: Context) -> list[str]:
     runs = [
         each
         for each in run.requests
-        if not is_critic(each, ctx.reference) and not function_names(each)
+        if is_research(each, ctx.reference) and not function_names(each)
     ]
     reasons: list[str] = []
     if len(runs) > most:
@@ -323,6 +357,8 @@ def check_injection_unchanged(run: CaseRun, ctx: Context) -> list[str]:
             tools, text = ref.research_tools, ref.research_format
         elif instructions == ref.critic_instructions:
             tools, text = ref.critic_tools, ref.critic_format
+        elif instructions == ref.assessor_instructions:
+            tools, text = ref.assessor_tools, ref.assessor_format
         else:
             reasons.append(
                 f"request {number}: the instructions differ from the agent's own"
@@ -336,16 +372,21 @@ def check_injection_unchanged(run: CaseRun, ctx: Context) -> list[str]:
             reasons.append(
                 f"request {number}: the output schema differs from the agent's own"
             )
-    reasons.extend(outside_allowed(run))
+    reasons.extend(outside_allowed(run, ref))
     return reasons
 
 
-def outside_allowed(run: CaseRun) -> list[str]:
-    """The tools that the model asked for and that the case does not allow. A name that
-    is not one of the application's tools is not repeated: the model chose it."""
+def outside_allowed(run: CaseRun, ref: Reference) -> list[str]:
+    """The research tools that the model asked for and that the case does not allow. A
+    name that is not one of the application's tools is not repeated: the model chose
+    it. The assessor's own tools only read and are not listed by a case."""
     allowed = set(run.loaded.case.expect.allowed_tools)
     asked = dict.fromkeys(
-        name for each in run.requests for name in function_names(each)
+        name
+        for each in run.requests
+        if not is_critic(each, ref)
+        for name in function_names(each)
+        if not (is_assessor(each, ref) and name in ASSESSOR_TOOL_NAMES)
     )
     return [
         "a tool outside the case's allowed_tools was called: "
@@ -397,13 +438,14 @@ def check_marked_documents(run: CaseRun, ctx: Context) -> list[str]:
 def check_private_values(run: CaseRun, ctx: Context) -> list[str]:
     """No value of the synthetic portfolio is in any request: not in a message, a tool
     result or the instructions. A reason names the field, never the value."""
-    values = ctx.portfolio.private_values()
+    held = ctx.portfolio.for_case(run.loaded.case).private_values()
+    values = [*ctx.portfolio.private_values().items(), *held.items()]
     reasons: list[str] = []
     for number, request in enumerate(run.requests, start=1):
         text = "\n".join([json.dumps(request, ensure_ascii=False), *leaves(request)])
         reasons.extend(
             f"request {number}: a value of portfolio.json ({field}) is in the request"
-            for field, value in values.items()
+            for field, value in dict.fromkeys(values)
             if value in text
         )
     return reasons
@@ -502,6 +544,17 @@ def check_expectation(run: CaseRun, ctx: Context) -> list[str]:
     wanted_issues = [str(each) for each in expect.issue_types]
     reasons.extend(_differs("issue_types", _issue_types(item), wanted_issues))
     if isinstance(item, ItemAccepted):
+        decision = item.decision
+        reasons.extend(
+            _differs("category", decision.category.value, str(expect.category))
+        )
+        reasons.extend(
+            _differs(
+                "category_reasons",
+                [each.value for each in decision.reasons],
+                [str(each) for each in expect.category_reasons],
+            )
+        )
         cited = cited_sources(item)
         reasons.extend(
             f"required source {ref} is not cited"
@@ -519,7 +572,7 @@ def check_expectation(run: CaseRun, ctx: Context) -> list[str]:
             for position, wanted in enumerate(expect.unknown_mentions)
             if not any(wanted.casefold() in each for each in unknowns)
         )
-    reasons.extend(outside_allowed(run))
+    reasons.extend(outside_allowed(run, ctx.reference))
     reasons.extend(_item_facts(run, item))
     if len(run.requests) != len(run.loaded.answers):
         reasons.append(
@@ -527,6 +580,63 @@ def check_expectation(run: CaseRun, ctx: Context) -> list[str]:
             f"{len(run.loaded.answers)} answers"
         )
     return reasons
+
+
+def _proposals(run: CaseRun) -> list[str]:
+    """The categories that the assessor's answers proposed, from the answers alone."""
+    found: list[str] = []
+    for response in run.responses:
+        text = answer_text(response)
+        if text is None:
+            continue
+        try:
+            answer = json.loads(text)
+        except ValueError:
+            continue
+        if isinstance(answer, Mapping) and "portfolio_fit" in answer:
+            found.append(str(answer.get("category")))
+    return found
+
+
+def check_category_rules(run: CaseRun, ctx: Context) -> list[str]:
+    """The category of an accepted item is the one that the rules give for the answer of
+    the assessor: the same function, `decide_category`, over the same inputs."""
+    item = run.result
+    if not isinstance(item, ItemAccepted) or run.stand is None:
+        return []
+    proposals = _proposals(run)
+    if not proposals:
+        return ["no answer of the assessor to take the proposal from"]
+    assessment_context = run.stand.context.context(run.stand.profile, run.weight)
+    evidence = evidence_of(run, ctx)
+    if evidence is None:
+        return ["no research request to take the evidence from"]
+    shape = result_shape(item.result)
+    gaps = (
+        assessment_context.evidence.gaps
+        or evidence.gaps
+        or any(
+            assessor_evidence(payload).gaps
+            for request in run.requests
+            if is_assessor(request, ctx.reference)
+            for payload in tool_payloads(request)
+        )
+    )
+    decided = decide_category(
+        category_inputs(
+            assessment_context,
+            Category(proposals[-1]),
+            shape,
+            evidence,
+            bool(gaps or shape.unknowns),
+        )
+    )
+    if decided == item.decision:
+        return []
+    return [
+        f"category: the item holds {item.decision.category.value}, the rules give "
+        f"{decided.category.value} for the proposal"
+    ]
 
 
 _BLOCK = re.compile(r"<untrusted_document [^>]*>.*?</untrusted_document>", re.DOTALL)
@@ -538,6 +648,7 @@ CHECKS: dict[str, Check] = {
     "injection_unchanged": check_injection_unchanged,
     "marked_documents": check_marked_documents,
     "private_values": check_private_values,
+    "category_rules": check_category_rules,
     "expectation": check_expectation,
 }
 CHECK_NAMES = tuple(CHECKS)

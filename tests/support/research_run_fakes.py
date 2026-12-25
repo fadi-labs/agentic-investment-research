@@ -13,6 +13,7 @@ from typing import Any
 from opentelemetry.sdk.trace import ReadableSpan
 
 from agentic_investment_research.agents.critic.agent import CriticAgent
+from agentic_investment_research.agents.portfolio_assessor.agent import AssessorAgent
 from agentic_investment_research.agents.research.agent import ResearchAgent
 from agentic_investment_research.application.log_fields import safe_fields
 from agentic_investment_research.application.models.model_calls import CallResult
@@ -34,6 +35,7 @@ from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.telemetry.traces import CommandSpan
 from agentic_investment_research.orchestration.research_run.run import ResearchRun
 from agentic_investment_research.orchestration.research_run.steps import ResearchItem
+from tests.support.assessment_fakes import assessment_json, assessment_parts
 from tests.support.market_data_harness import NOW
 from tests.support.research_agent_cases import (
     CASES,
@@ -122,6 +124,12 @@ def critic_says(verdict: str = "accept", *issues: Mapping[str, str]) -> CallResu
     return text_result(critique_json(verdict, *issues))
 
 
+def assessed(category: str = "watch", **changes: Any) -> CallResult:
+    """A sound answer of the assessor for the researched instrument."""
+    payload = assessment_parts().context(PROFILE).payload
+    return text_result(assessment_json(payload, category, **changes))
+
+
 def facts_of(trigger: Trigger, profile: InstrumentProfile) -> ItemFacts:
     when = datetime(2026, 12, 10, tzinfo=UTC)
     return ItemFacts(
@@ -185,6 +193,8 @@ class Rigged:
         facts: ItemFactsSource | None = None,
         on_call: Any = None,
         rounds: int = 1,
+        context: Any = None,
+        parts: Any = None,
     ) -> None:
         rig = case_rig(CASES["normal"])
         settings = shipped_settings()
@@ -194,8 +204,21 @@ class Rigged:
             self.client, rig.tools, settings.models.agents.research, FrozenClock(NOW)
         )
         critic = CriticAgent(self.client, rig.tools.narrowing)
+        parts = parts or assessment_parts()
+        assessor = AssessorAgent(
+            self.client,
+            parts.tools,
+            settings.models.agents.portfolio_assessor,
+            FrozenClock(NOW),
+        )
         self.run = ResearchRun(
-            research, critic, self.facts, rounds, clock=FrozenClock(NOW)
+            research,
+            critic,
+            assessor,
+            context or parts.reader,
+            self.facts,
+            rounds,
+            clock=FrozenClock(NOW),
         )
 
     def go(self, *ids: str) -> list[ItemResult]:

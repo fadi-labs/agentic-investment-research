@@ -12,6 +12,7 @@ codes, never the content of a request.
 
 import asyncio
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Any
 
 from agentic_investment_research.application.settings.settings_models import Settings
@@ -28,7 +29,12 @@ from agentic_investment_research.infrastructure.replay import ReplayModelTranspo
 from agentic_investment_research.infrastructure.replay.errors import ReplayError
 from agentic_investment_research.interfaces.composition import make_research_run
 from agentic_investment_research.orchestration.research_run.steps import ResearchItem
-from tests.evaluations.case_format import LoadedCase
+from tests.evaluations.case_format import (
+    PORTFOLIO_FILE,
+    LoadedCase,
+    Portfolio,
+    load_portfolio,
+)
 from tests.evaluations.stand_ins import StandIns, build_stand_ins
 from tests.support.model_fakes import FakeCallStore, make_rig
 from tests.support.research_agent_cases import ENDPOINT
@@ -69,6 +75,7 @@ class CaseRun:
     loaded: LoadedCase
     stand: StandIns | None = None
     result: ItemResult | None = None
+    weight: Decimal | None = None  # the proposed size of the case
     requests: list[dict[str, Any]] = field(default_factory=list)
     responses: list[Response] = field(default_factory=list)
     replay_errors: list[str] = field(default_factory=list)
@@ -104,6 +111,17 @@ def _failure(error: Exception) -> str:
     return f"the case could not run ({type(error).__name__})"
 
 
+def _portfolio(loaded: LoadedCase) -> Portfolio | None:
+    """The portfolio of the case's own golden set; the shipped one for a set without."""
+    root = loaded.folder.parent.parent
+    return load_portfolio(root) if (root / PORTFOLIO_FILE).is_file() else None
+
+
+def _weight(loaded: LoadedCase) -> Decimal | None:
+    size = loaded.case.proposed_weight_pct
+    return None if size is None else Decimal(size)
+
+
 def run_case(
     loaded: LoadedCase,
     transport: ModelTransport | None = None,
@@ -111,10 +129,10 @@ def run_case(
 ) -> CaseRun:
     """Run one case. Never raises for a fault of the case or its recordings: the run
     says why in `failure` and `replay_errors`."""
-    run = CaseRun(loaded)
+    run = CaseRun(loaded, weight=_weight(loaded))
     settings = settings or shipped_settings()
     try:
-        run.stand = build_stand_ins(loaded.case, settings)
+        run.stand = build_stand_ins(loaded.case, settings, _portfolio(loaded))
         noting = NotingTransport(transport or ReplayModelTransport(loaded.recordings))
     except Exception as error:
         run.failure = _failure(error)
@@ -122,8 +140,19 @@ def run_case(
     try:
         model = make_rig(settings, noting, store=FakeCallStore())
         client = FrameworkModelClient(settings, model.guard, ENDPOINT)
-        workflow = make_research_run(settings, client, run.stand.tools, run.stand.clock)
-        item = ResearchItem(run.stand.trigger, run.stand.profile)
+        workflow = make_research_run(
+            settings,
+            client,
+            run.stand.tools,
+            run.stand.assessor_tools,
+            run.stand.context,
+            run.stand.clock,
+        )
+        item = ResearchItem(
+            run.stand.trigger,
+            run.stand.profile,
+            run.weight,
+        )
         results = asyncio.run(workflow.run([item], model.run_id)).results
         run.result = results[0] if results else None
     except Exception as error:

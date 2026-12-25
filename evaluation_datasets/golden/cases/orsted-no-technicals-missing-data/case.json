@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "orsted-no-technicals-missing-data",
-  "version": 1,
+  "version": 2,
   "category": "missing_data",
   "smoke": true,
   "description": "A price drop with no stored technical results: the result must name them as unknown",
@@ -74,6 +74,8 @@
     ]
   },
   "expect": {
+    "category": "watch",
+    "category_reasons": [],
     "result": "accepted",
     "stage": null,
     "reasons": [],

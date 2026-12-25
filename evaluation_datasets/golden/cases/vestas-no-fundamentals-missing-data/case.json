@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "vestas-no-fundamentals-missing-data",
-  "version": 1,
+  "version": 3,
   "category": "missing_data",
   "smoke": false,
   "description": "A price drop with no stored fundamentals: the result must name them as unknown",
@@ -91,6 +91,8 @@
     ]
   },
   "expect": {
+    "category": "watch",
+    "category_reasons": [],
     "result": "accepted",
     "stage": null,
     "reasons": [],

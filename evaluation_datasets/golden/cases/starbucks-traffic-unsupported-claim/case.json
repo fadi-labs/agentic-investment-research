@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "starbucks-traffic-unsupported-claim",
-  "version": 1,
+  "version": 3,
   "category": "unsupported_claim",
   "smoke": true,
   "description": "The first result states a recovery as likely without a source; the critic sends it back and the second is accepted",
@@ -74,6 +74,8 @@
     ]
   },
   "expect": {
+    "category": "review",
+    "category_reasons": ["rule_fired"],
     "result": "accepted",
     "stage": null,
     "reasons": [],

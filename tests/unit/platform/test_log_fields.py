@@ -75,6 +75,7 @@ TABLE = [
     "round",
     "verdict",
     "item_result",
+    "category",  # spec 039
     "items",
     "model_calls",
     "tool_calls",
@@ -140,6 +141,7 @@ RUN_FIELDS = [
     "round",
     "verdict",
     "item_result",
+    "category",  # spec 039
     "items",
     "model_calls",
     "tool_calls",

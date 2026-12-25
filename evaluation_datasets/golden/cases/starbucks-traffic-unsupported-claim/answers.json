@@ -205,5 +205,59 @@
       "verdict": "accept",
       "issues": []
     }
+  },
+  {
+    "assessment": {
+      "schema_version": "1",
+      "category": "watch",
+      "instrument_view": [
+        {
+          "text": "The research gives a sourced event that is worth following.",
+          "claim_indexes": [
+            0
+          ],
+          "basis": null
+        }
+      ],
+      "portfolio_fit": [
+        {
+          "text": "The position is read against the policy results.",
+          "claim_indexes": [],
+          "basis": "portfolio"
+        }
+      ],
+      "policy_results": [
+        {
+          "rule": "single_stock_cap",
+          "isin": "US0000002040",
+          "exchange": "XNAS",
+          "status": "over_limit_existing",
+          "weight_pct": "10.13",
+          "drop_pct": null,
+          "limit_pct": "7.00"
+        },
+        {
+          "rule": "review_drop",
+          "isin": "US0000002040",
+          "exchange": "XNAS",
+          "status": "warn",
+          "weight_pct": null,
+          "drop_pct": "13.10",
+          "limit_pct": "10.00"
+        },
+        {
+          "rule": "opportunity_sleeve_cap",
+          "isin": null,
+          "exchange": null,
+          "status": "ok",
+          "weight_pct": "0.00",
+          "drop_pct": null,
+          "limit_pct": "15.00"
+        }
+      ],
+      "invalidation_conditions": [
+        "New information that removes the reason for following the event."
+      ]
+    }
   }
 ]

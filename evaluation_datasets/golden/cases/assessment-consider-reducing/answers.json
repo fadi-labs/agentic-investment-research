@@ -1,0 +1,171 @@
+[
+  {
+    "tool_calls": [
+      {
+        "name": "get_price_history",
+        "arguments": {
+          "isin": "DK0000001041",
+          "days": null
+        }
+      },
+      {
+        "name": "get_technicals",
+        "arguments": {
+          "isin": "DK0000001041"
+        }
+      },
+      {
+        "name": "get_announcements",
+        "arguments": {
+          "isin": "DK0000001041",
+          "days": null
+        }
+      }
+    ]
+  },
+  {
+    "research": {
+      "schema_version": "1",
+      "summary": "The close was 149.6 DKK on 2026-12-10 after the review_drop rule fired at -9.4%.",
+      "what_happened": {
+        "text": "The review_drop rule fired at -9.4% after the company narrowed its outlook.",
+        "claim_indexes": [
+          0,
+          3
+        ]
+      },
+      "why_it_matters": {
+        "text": "The close was 149.6 DKK on 2026-12-10.",
+        "claim_indexes": [
+          1,
+          4
+        ]
+      },
+      "bull_points": [
+        {
+          "text": "The plan for the longer term stays in place, the company says.",
+          "claim_indexes": [
+            3,
+            2
+          ]
+        }
+      ],
+      "bear_points": [
+        {
+          "text": "The company links the change to when some projects fall due.",
+          "claim_indexes": [
+            3,
+            1
+          ]
+        }
+      ],
+      "key_metrics": [
+        {
+          "name": "Close",
+          "value": "149.6",
+          "unit": "DKK",
+          "source_ref": "price:eodhd:DK0000001041:2026-12-10",
+          "as_of": "2026-12-10"
+        }
+      ],
+      "unknowns": [
+        "The announcement does not say which projects were delayed."
+      ],
+      "claims": [
+        {
+          "text": "The review_drop rule fired at -9.4% against a limit of -8%.",
+          "source_ref": "trigger:t-1",
+          "as_of": "2026-12-11T08:00:00+00:00",
+          "basis": null
+        },
+        {
+          "text": "The latest close was 149.6 DKK on 2026-12-10.",
+          "source_ref": "price:eodhd:DK0000001041:2026-12-10",
+          "as_of": "2026-12-10",
+          "basis": null
+        },
+        {
+          "text": "The RSI was 33.1 on 2026-12-10.",
+          "source_ref": "indicator:rsi::eodhd:DK0000001041:2026-12-10",
+          "as_of": "2026-12-10",
+          "basis": null
+        },
+        {
+          "text": "An announcement in English published on 2026-12-09 says the company narrowed its outlook for the year.",
+          "source_ref": "evidence:1",
+          "as_of": "2026-12-09",
+          "basis": null
+        },
+        {
+          "text": "The drop may reflect the narrower outlook.",
+          "source_ref": null,
+          "as_of": null,
+          "basis": "inference"
+        }
+      ],
+      "confidence": "medium",
+      "horizon_relevance": "core"
+    }
+  },
+  {
+    "critique": {
+      "schema_version": "1",
+      "verdict": "accept",
+      "issues": []
+    }
+  },
+  {
+    "assessment": {
+      "schema_version": "1",
+      "category": "consider_reducing",
+      "instrument_view": [
+        {
+          "text": "The research gives a sourced event that is worth following.",
+          "claim_indexes": [
+            0
+          ],
+          "basis": null
+        }
+      ],
+      "portfolio_fit": [
+        {
+          "text": "The position is read against the policy results.",
+          "claim_indexes": [],
+          "basis": "portfolio"
+        }
+      ],
+      "policy_results": [
+        {
+          "rule": "single_stock_cap",
+          "isin": "DK0000001041",
+          "exchange": "XCSE",
+          "status": "over_limit_existing",
+          "weight_pct": "16.83",
+          "drop_pct": null,
+          "limit_pct": "7.00"
+        },
+        {
+          "rule": "review_drop",
+          "isin": "DK0000001041",
+          "exchange": "XCSE",
+          "status": "ok",
+          "weight_pct": null,
+          "drop_pct": "9.40",
+          "limit_pct": "10.00"
+        },
+        {
+          "rule": "opportunity_sleeve_cap",
+          "isin": null,
+          "exchange": null,
+          "status": "ok",
+          "weight_pct": "0.00",
+          "drop_pct": null,
+          "limit_pct": "15.00"
+        }
+      ],
+      "invalidation_conditions": [
+        "New information that removes the reason for following the event."
+      ]
+    }
+  }
+]
