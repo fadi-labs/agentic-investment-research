@@ -7,9 +7,7 @@ import sys
 
 from tests.paths import ROOT
 
-INTEGRATION_TEST = (
-    "tests/integration/test_database_startup.py::test_second_run_changes_nothing"
-)
+INTEGRATION_TEST = "tests/integration/platform/test_database_startup.py::test_second_run_changes_nothing"
 UNIT_TEST = "tests/unit/tooling/test_compose.py::test_health_check_uses_tcp"
 
 

@@ -23,12 +23,12 @@ from agentic_investment_research.infrastructure.database import startup
 from agentic_investment_research.infrastructure.database.startup import (
     prepare_database,
 )
-from tests.integration.demo_support import (  # noqa: F401
+from tests.support.demo_support import (  # noqa: F401
     example_loaded,
     imported_policy_demo,
     loaded,
 )
-from tests.integration.stack import Compose, copy_project, docker
+from tests.support.stack import Compose, copy_project, docker
 
 type Query = Callable[..., list[tuple[object, ...]]]
 

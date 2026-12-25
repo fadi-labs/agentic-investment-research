@@ -1,4 +1,4 @@
-"""Read `docker-compose.yml`. `tests/integration/test_compose.py` runs it."""
+"""Read `docker-compose.yml`. `tests/integration/platform/test_compose.py` runs it."""
 
 import re
 from typing import Any
