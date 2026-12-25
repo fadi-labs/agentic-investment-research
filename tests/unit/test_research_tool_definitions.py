@@ -6,8 +6,10 @@ from pathlib import Path
 
 import pytest
 
+from agentic_investment_research.application.research.research_tools import (
+    ToolDefinition,
+)
 from agentic_investment_research.application.research_tool_names import TOOL_NAMES
-from agentic_investment_research.application.research_tools import ToolDefinition
 from tests.research_fakes import Rig, build_rig, shipped_settings
 
 WITH_DAYS = {"get_price_history", "get_recent_filings", "get_announcements", "get_news"}

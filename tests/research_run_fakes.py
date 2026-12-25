@@ -14,18 +14,18 @@ from opentelemetry.sdk.trace import ReadableSpan
 
 from agentic_investment_research.agents.critic.agent import CriticAgent
 from agentic_investment_research.agents.research.agent import ResearchAgent
-from agentic_investment_research.application.item_facts import ItemFactsSource
 from agentic_investment_research.application.log_fields import safe_fields
-from agentic_investment_research.application.model_calls import CallResult
-from agentic_investment_research.application.settings import LoadedSettings
-from agentic_investment_research.application.settings_models import LOG_FIELDS
-from agentic_investment_research.domain.item_results import (
+from agentic_investment_research.application.models.model_calls import CallResult
+from agentic_investment_research.application.research.item_facts import ItemFactsSource
+from agentic_investment_research.application.settings.settings import LoadedSettings
+from agentic_investment_research.application.settings.settings_models import LOG_FIELDS
+from agentic_investment_research.domain.research.item_results import (
     Fact,
     ItemFacts,
     ItemResult,
     SourceLink,
 )
-from agentic_investment_research.domain.research import (
+from agentic_investment_research.domain.research.research import (
     Gap,
     InstrumentProfile,
     Trigger,

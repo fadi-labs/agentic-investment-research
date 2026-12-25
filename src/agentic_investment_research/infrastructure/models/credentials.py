@@ -15,7 +15,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Any, Protocol
 
 from agentic_investment_research.application.clock import Clock
-from agentic_investment_research.application.model_calls import (
+from agentic_investment_research.application.models.model_calls import (
     CLI_MISSING,
     LOGIN_EXPIRED,
     NO_ACCESS,
@@ -24,7 +24,9 @@ from agentic_investment_research.application.model_calls import (
     UNKNOWN_CAUSE,
     TokenResult,
 )
-from agentic_investment_research.application.settings_models import ModelsSettings
+from agentic_investment_research.application.settings.settings_models import (
+    ModelsSettings,
+)
 
 if TYPE_CHECKING:
     from azure.core.credentials import AccessToken

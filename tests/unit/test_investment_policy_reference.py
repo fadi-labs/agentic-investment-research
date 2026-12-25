@@ -7,14 +7,20 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.figures import (
+from agentic_investment_research.domain.market.market_data import Freshness
+from agentic_investment_research.domain.market.technicals import SplitEvent
+from agentic_investment_research.domain.performance.figures import (
     Missing,
     PriceUsed,
     ValuationReason,
 )
-from agentic_investment_research.domain.instruments import Identity, ReferenceFields
-from agentic_investment_research.domain.investment_policy import (
+from agentic_investment_research.domain.performance.valuation import (
+    AccountPosition,
+    HoldingInput,
+    ValuationInput,
+    value_portfolio,
+)
+from agentic_investment_research.domain.policy.investment_policy import (
     InvestmentPolicy,
     PolicyEvaluationInput,
     PolicyRule,
@@ -23,14 +29,15 @@ from agentic_investment_research.domain.investment_policy import (
     evaluate_policy,
     simulate_purchase,
 )
-from agentic_investment_research.domain.ledger import CONTEXT, Lot, PositionState
-from agentic_investment_research.domain.market_data import Freshness
-from agentic_investment_research.domain.technicals import SplitEvent
-from agentic_investment_research.domain.valuation import (
-    AccountPosition,
-    HoldingInput,
-    ValuationInput,
-    value_portfolio,
+from agentic_investment_research.domain.portfolio.broker_export import Amount
+from agentic_investment_research.domain.portfolio.instruments import (
+    Identity,
+    ReferenceFields,
+)
+from agentic_investment_research.domain.portfolio.ledger import (
+    CONTEXT,
+    Lot,
+    PositionState,
 )
 from tests.market_data_harness import make_isin
 

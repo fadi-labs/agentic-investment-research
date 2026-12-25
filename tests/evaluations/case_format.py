@@ -29,13 +29,13 @@ from pydantic import (
 )
 
 from agentic_investment_research.application.research_tool_names import ToolName
-from agentic_investment_research.domain.critic_loop import IssueType, Verdict
-from agentic_investment_research.domain.instruments import isin_is_valid
-from agentic_investment_research.domain.investment_policy import (
+from agentic_investment_research.domain.policy.investment_policy import (
     PolicyRule,
     PolicyStatus,
 )
-from agentic_investment_research.domain.research import Reason
+from agentic_investment_research.domain.portfolio.instruments import isin_is_valid
+from agentic_investment_research.domain.research.critic_loop import IssueType, Verdict
+from agentic_investment_research.domain.research.research import Reason
 
 CASE_FORMAT = 1
 CASE_FILE = "case.json"

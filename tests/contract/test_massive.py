@@ -10,18 +10,18 @@ from decimal import Decimal
 
 import pytest
 
-from agentic_investment_research.application.market_data import (
+from agentic_investment_research.application.market.market_data import (
     InstrumentRef,
     ParsedBar,
     PriceResult,
 )
-from agentic_investment_research.application.market_requests import SendResult
+from agentic_investment_research.application.market.market_requests import SendResult
 from agentic_investment_research.application.transport import (
     ProviderRequest,
     Response,
 )
-from agentic_investment_research.domain.market_data import Note, Reason
-from agentic_investment_research.domain.technicals import SplitEvent
+from agentic_investment_research.domain.market.market_data import Note, Reason
+from agentic_investment_research.domain.market.technicals import SplitEvent
 from agentic_investment_research.infrastructure.market_data.massive import (
     MassivePrices,
 )
@@ -404,7 +404,7 @@ def test_a_403_is_unauthorised_and_is_not_tried_again() -> None:
 
 
 def send_status(code: int, body: str = "") -> SendResult:
-    from agentic_investment_research.application.market_requests import (
+    from agentic_investment_research.application.market.market_requests import (
         send_with_retries,
     )
     from agentic_investment_research.infrastructure.clock import FrozenClock

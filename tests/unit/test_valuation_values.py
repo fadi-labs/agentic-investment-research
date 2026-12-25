@@ -7,14 +7,14 @@ from decimal import Decimal
 
 import pytest
 
-from agentic_investment_research.domain.ledger import NotAppliedReason
-from agentic_investment_research.domain.valuation import (
+from agentic_investment_research.domain.performance.valuation import (
     Coverage,
     Missing,
     ValuationReason,
     round_money,
     round_percent,
 )
+from agentic_investment_research.domain.portfolio.ledger import NotAppliedReason
 
 
 def test_missing_with_a_detail_is_allowed_only_for_cost_unavailable() -> None:

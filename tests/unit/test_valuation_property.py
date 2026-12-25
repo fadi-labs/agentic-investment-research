@@ -12,10 +12,8 @@ from decimal import Decimal
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.conversion import RateBook
-from agentic_investment_research.domain.ledger import EXACT
-from agentic_investment_research.domain.valuation import (
+from agentic_investment_research.domain.performance.conversion import RateBook
+from agentic_investment_research.domain.performance.valuation import (
     Exposure,
     HoldingValue,
     Missing,
@@ -24,6 +22,8 @@ from agentic_investment_research.domain.valuation import (
     group_exposures,
     value_portfolio,
 )
+from agentic_investment_research.domain.portfolio.broker_export import Amount
+from agentic_investment_research.domain.portfolio.ledger import EXACT
 from tests.valuation_helpers import (
     BASE,
     TOLERANCE,

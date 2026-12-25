@@ -16,7 +16,7 @@ from agentic_investment_research.infrastructure.settings.yaml_values import pars
 ROOT = Path(__file__).parents[2]
 PACKAGE = ROOT / "src/agentic_investment_research"
 # Defines which values the settings accept, so it has to name them
-SKIPPED = "application/settings_models.py"
+SKIPPED = "application/settings/settings_models.py"
 
 
 MARKER = re.compile(r"# not a setting:\s*\S")

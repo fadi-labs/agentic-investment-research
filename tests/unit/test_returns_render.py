@@ -5,10 +5,9 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
-from agentic_investment_research.application.returns import ReturnsStatus
-from agentic_investment_research.application.status import StatusReport
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.returns import (
+from agentic_investment_research.application.performance.returns import ReturnsStatus
+from agentic_investment_research.application.status.status import StatusReport
+from agentic_investment_research.domain.performance.returns import (
     BenchmarkReturn,
     Gap,
     PeriodBlock,
@@ -16,6 +15,7 @@ from agentic_investment_research.domain.returns import (
     ReturnReason,
     Xirr,
 )
+from agentic_investment_research.domain.portfolio.instruments import Identity
 from agentic_investment_research.interfaces.cli.render.returns import returns_lines
 from agentic_investment_research.interfaces.cli.status_markdown import (
     TerminalText,

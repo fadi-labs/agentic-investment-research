@@ -11,21 +11,21 @@ from datetime import datetime
 from agentic_investment_research.agents.critic.agent import CriticAgent
 from agentic_investment_research.agents.research.agent import ResearchAgent
 from agentic_investment_research.application.clock import Clock
-from agentic_investment_research.application.item_facts import ItemFactsSource
 from agentic_investment_research.application.log_fields import Event, Outcome
-from agentic_investment_research.application.model_calls import (
+from agentic_investment_research.application.models.model_calls import (
     ModelCallError,
     ModelUnavailable,
 )
-from agentic_investment_research.application.spans import (
+from agentic_investment_research.application.models.spans import (
     AgentRuns,
     NoAgentRuns,
     NoSpans,
     SpanHandle,
     Spans,
 )
-from agentic_investment_research.application.traced import RunAccumulator
-from agentic_investment_research.domain.item_results import (
+from agentic_investment_research.application.models.traced import RunAccumulator
+from agentic_investment_research.application.research.item_facts import ItemFactsSource
+from agentic_investment_research.domain.research.item_results import (
     ItemAccepted,
     ItemBlocked,
     ItemInsufficient,

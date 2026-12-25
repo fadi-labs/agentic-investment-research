@@ -279,7 +279,7 @@ def test_the_narrowing_is_a_copy_and_leaves_the_tree_alone() -> None:
 def test_the_tools_and_the_prompt_helper_call_one_allowlist_function(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from agentic_investment_research.application import research_tools
+    from agentic_investment_research.application.research import research_tools
     from tests.research_fakes import ISIN, build_rig, shipped_settings
 
     narrowing = Narrowing(days_held=False)
@@ -299,7 +299,7 @@ def test_the_tools_and_the_prompt_helper_call_one_allowlist_function(
 
 
 def test_the_prompt_helper_refuses_what_the_tools_refuse() -> None:
-    from agentic_investment_research.application.research_tools import (
+    from agentic_investment_research.application.research.research_tools import (
         enforce_prompt_payload,
     )
 
@@ -318,7 +318,7 @@ def test_the_prompt_helper_refuses_what_the_tools_refuse() -> None:
 
 @pytest.mark.parametrize("flag", FLAGS)
 def test_a_settings_object_with_a_value_off_changes_the_allowed_tree(flag: str) -> None:
-    from agentic_investment_research.application.settings_models import (
+    from agentic_investment_research.application.settings.settings_models import (
         ShareWithModels,
     )
 

@@ -12,14 +12,19 @@ from pathlib import Path
 import pytest
 from pydantic import SecretStr
 
-from agentic_investment_research.application.broker_mapping import BrokerMapping
-from agentic_investment_research.domain.broker_export import (
+from agentic_investment_research.application.settings.broker_mapping import (
+    BrokerMapping,
+)
+from agentic_investment_research.domain.portfolio.broker_export import (
     Amount,
     ExportKind,
     FxDirection,
 )
-from agentic_investment_research.domain.instruments import Identity, Unresolved
-from agentic_investment_research.domain.ledger import (
+from agentic_investment_research.domain.portfolio.instruments import (
+    Identity,
+    Unresolved,
+)
+from agentic_investment_research.domain.portfolio.ledger import (
     CostAllocation,
     LedgerEntry,
     NotAppliedReason,

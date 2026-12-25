@@ -10,12 +10,12 @@ from time import perf_counter
 
 import pytest
 
-from agentic_investment_research.domain.structure import (
+from agentic_investment_research.domain.market.structure import (
     StructureParameters,
     compute_structure,
     structure_series_key,
 )
-from agentic_investment_research.domain.technicals import Bar
+from agentic_investment_research.domain.market.technicals import Bar
 
 pytestmark = pytest.mark.slow
 

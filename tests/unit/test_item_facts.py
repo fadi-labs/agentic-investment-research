@@ -5,8 +5,11 @@ from decimal import Decimal
 
 import pytest
 
-from agentic_investment_research.application.item_facts import ItemFactsReader
-from agentic_investment_research.application.research_tools import ToolError, ToolResult
+from agentic_investment_research.application.research.item_facts import ItemFactsReader
+from agentic_investment_research.application.research.research_tools import (
+    ToolError,
+    ToolResult,
+)
 from tests.research_agent_cases import PROFILE, TRIGGER, plant_news, refs_of
 from tests.research_agent_fakes import FakeTools, populated_rig, tool_payload
 

@@ -11,13 +11,13 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application.market_data import (
+from agentic_investment_research.application.market.market_data import (
     HOLDINGS_EXPORT,
 )
-from agentic_investment_research.application.market_status import (
+from agentic_investment_research.application.market.market_status import (
     market_data_status,
 )
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.settings.settings_models import (
     DatabaseSettings,
     Settings,
 )
@@ -26,7 +26,7 @@ from agentic_investment_research.application.transport import (
     Response,
     TransportTimeout,
 )
-from agentic_investment_research.domain.market_data import (
+from agentic_investment_research.domain.market.market_data import (
     FetchState,
     Freshness,
     Reason,

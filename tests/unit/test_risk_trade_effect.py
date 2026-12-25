@@ -6,16 +6,16 @@ from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.ledger import CONTEXT
-from agentic_investment_research.domain.risk import (
+from agentic_investment_research.domain.performance.risk import (
     RiskGap,
     RiskInput,
     RiskReason,
     RiskSeries,
     trade_effect,
 )
-from agentic_investment_research.domain.valuation import round_percent
+from agentic_investment_research.domain.performance.valuation import round_percent
+from agentic_investment_research.domain.portfolio.instruments import Identity
+from agentic_investment_research.domain.portfolio.ledger import CONTEXT
 from tests.ledger_helpers import A, B, C, D
 from tests.market_data_harness import make_isin
 

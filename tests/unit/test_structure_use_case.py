@@ -11,12 +11,12 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application.structure import StructureRow
+from agentic_investment_research.application.market.structure import StructureRow
 from agentic_investment_research.application.transport import (
     ProviderRequest,
     Response,
 )
-from agentic_investment_research.domain.structure import StructureReason
+from agentic_investment_research.domain.market.structure import StructureReason
 from tests.market_data_fakes import FakeStructureStore, ok
 from tests.market_data_harness import (
     BANK,
@@ -259,7 +259,7 @@ def test_a_failing_step_is_reported_and_the_prices_stay_stored(
         raise RuntimeError("broken")
 
     monkeypatch.setattr(
-        "agentic_investment_research.application.structure.compute_and_store_structure",
+        "agentic_investment_research.application.market.structure.compute_and_store_structure",
         broken,
     )
     w = world(documented, BANK)
@@ -278,7 +278,7 @@ def test_the_update_sends_the_same_requests_with_and_without_the_step(
     with_step = world(documented, BANK, WATCHED)
     with_step.run()
     monkeypatch.setattr(
-        "agentic_investment_research.application.structure.compute_and_store_structure",
+        "agentic_investment_research.application.market.structure.compute_and_store_structure",
         lambda *args: {},
     )
     without = world(documented, BANK, WATCHED)

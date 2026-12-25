@@ -8,30 +8,33 @@ from decimal import Decimal
 
 import pytest
 
-from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.figures import (
+from agentic_investment_research.domain.market.market_data import Freshness
+from agentic_investment_research.domain.performance.figures import (
     Coverage,
     Missing,
     PriceUsed,
     ValuationReason,
 )
-from agentic_investment_research.domain.instruments import Identity, ReferenceFields
-from agentic_investment_research.domain.investment_policy import (
-    PolicyEvaluationInput,
-    PolicyRule,
-    RecentHighInput,
-    evaluate_policy,
-)
-from agentic_investment_research.domain.ledger import CONTEXT, LedgerEntry
-from agentic_investment_research.domain.market_data import Freshness
-from agentic_investment_research.domain.sale_simulation import simulate_sale
-from agentic_investment_research.domain.valuation import (
+from agentic_investment_research.domain.performance.valuation import (
     AccountPosition,
     HoldingInput,
     ValuationInput,
     concentration_after_trade,
     value_portfolio,
 )
+from agentic_investment_research.domain.policy.investment_policy import (
+    PolicyEvaluationInput,
+    PolicyRule,
+    RecentHighInput,
+    evaluate_policy,
+)
+from agentic_investment_research.domain.policy.sale_simulation import simulate_sale
+from agentic_investment_research.domain.portfolio.broker_export import Amount
+from agentic_investment_research.domain.portfolio.instruments import (
+    Identity,
+    ReferenceFields,
+)
+from agentic_investment_research.domain.portfolio.ledger import CONTEXT, LedgerEntry
 from tests.ledger_helpers import build, entry
 from tests.market_data_harness import make_isin
 from tests.unit.test_investment_policy_reference import (

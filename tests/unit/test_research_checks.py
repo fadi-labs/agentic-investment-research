@@ -7,8 +7,8 @@ from decimal import Decimal
 
 import pytest
 
-from agentic_investment_research.domain.research import Finding, Reason
-from agentic_investment_research.domain.research_checks import (
+from agentic_investment_research.domain.research.research import Finding, Reason
+from agentic_investment_research.domain.research.research_checks import (
     CHECKS,
     ClaimShape,
     Evidenced,
@@ -25,7 +25,7 @@ from agentic_investment_research.domain.research_checks import (
     check_technical_only,
     run_checks,
 )
-from agentic_investment_research.domain.written_figures import (
+from agentic_investment_research.domain.research.written_figures import (
     COUNT,
     PERCENT,
     PLAIN,

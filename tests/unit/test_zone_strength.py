@@ -10,8 +10,8 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.domain.technicals import Bar
-from agentic_investment_research.domain.zone_strength import (
+from agentic_investment_research.domain.market.technicals import Bar
+from agentic_investment_research.domain.market.zone_strength import (
     CountedTouch,
     StrengthReason,
     StrengthRule,

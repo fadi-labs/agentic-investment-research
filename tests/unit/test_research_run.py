@@ -10,9 +10,9 @@ from pathlib import Path
 import pytest
 
 import agentic_investment_research.agents.critic.agent as critic_module
-from agentic_investment_research.application.settings_models import Settings
-from agentic_investment_research.domain.critic_loop import IssueType
-from agentic_investment_research.domain.item_results import (
+from agentic_investment_research.application.settings.settings_models import Settings
+from agentic_investment_research.domain.research.critic_loop import IssueType
+from agentic_investment_research.domain.research.item_results import (
     ItemAccepted,
     ItemBlocked,
     ItemInsufficient,
@@ -20,7 +20,7 @@ from agentic_investment_research.domain.item_results import (
     RunSummary,
     Stage,
 )
-from agentic_investment_research.domain.research import Reason
+from agentic_investment_research.domain.research.research import Reason
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.interfaces.composition import make_research_run
 from tests.market_data_harness import NOW

@@ -6,8 +6,8 @@ One row for each of the seven outcomes of spec 023, so a new outcome fails here.
 import pytest
 
 from agentic_investment_research.domain.model_calls import FailureReason, ModelOutcome
-from agentic_investment_research.domain.research import Finding, Gap, Reason
-from agentic_investment_research.domain.research_checks import (
+from agentic_investment_research.domain.research.research import Finding, Gap, Reason
+from agentic_investment_research.domain.research.research_checks import (
     EndKind,
     ResultShape,
     ToolEvidence,

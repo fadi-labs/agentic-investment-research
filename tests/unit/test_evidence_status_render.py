@@ -7,14 +7,16 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from agentic_investment_research.application.evidence_status import (
+from agentic_investment_research.application.evidence.evidence_status import (
     EvidenceRow,
     EvidenceStatus,
     ItemSummary,
 )
-from agentic_investment_research.application.evidence_update import EvidenceKind
-from agentic_investment_research.application.status import StatusReport
-from agentic_investment_research.domain.evidence_status import EvidenceState
+from agentic_investment_research.application.evidence.evidence_update import (
+    EvidenceKind,
+)
+from agentic_investment_research.application.status.status import StatusReport
+from agentic_investment_research.domain.evidence.evidence_status import EvidenceState
 from agentic_investment_research.interfaces.cli.render.evidence_status import (
     evidence_status_lines,
 )

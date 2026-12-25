@@ -18,12 +18,15 @@ from typing import Any
 import pytest
 from pydantic import SecretStr
 
-from agentic_investment_research.application.broker_mapping import (
+from agentic_investment_research.application.settings.broker_mapping import (
     BrokerMapping,
     TransactionsMapping,
     type_key,
 )
-from agentic_investment_research.domain.broker_export import ExportKind, ParseResult
+from agentic_investment_research.domain.portfolio.broker_export import (
+    ExportKind,
+    ParseResult,
+)
 from agentic_investment_research.infrastructure.brokers.mapping_importer.parser import (
     parse_export,
 )

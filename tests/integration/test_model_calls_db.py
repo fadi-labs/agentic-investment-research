@@ -17,8 +17,8 @@ import pytest
 from psycopg import errors
 from sqlalchemy.exc import IntegrityError
 
-from agentic_investment_research.application.model_calls import CallRecord
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.models.model_calls import CallRecord
+from agentic_investment_research.application.settings.settings_models import (
     DatabaseSettings,
     Settings,
 )

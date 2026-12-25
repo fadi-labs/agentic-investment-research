@@ -11,13 +11,15 @@ from typing import Any
 import httpx
 import pytest
 
-from agentic_investment_research.application.assessor_results import (
+from agentic_investment_research.application.assessor.assessor_results import (
     percent,
     policy_result,
     shown,
 )
-from agentic_investment_research.application.settings_models import DatabaseSettings
-from agentic_investment_research.application.status import StatusReport
+from agentic_investment_research.application.settings.settings_models import (
+    DatabaseSettings,
+)
+from agentic_investment_research.application.status.status import StatusReport
 from agentic_investment_research.domain.allowlist import Narrowing
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.interfaces import composition

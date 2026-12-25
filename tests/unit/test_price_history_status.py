@@ -6,18 +6,18 @@ Every instrument is made up. Nothing is fetched or computed.
 from datetime import date
 from typing import Any
 
-from agentic_investment_research.application.market_data import (
+from agentic_investment_research.application.market.market_data import (
     FetchAttempt,
     first_session,
     subject_of_instrument,
 )
-from agentic_investment_research.application.price_history import (
+from agentic_investment_research.application.market.price_history import (
     PriceHistoryRow,
     StoredHistory,
     price_history_status,
 )
-from agentic_investment_research.domain.market_data import FetchState, Reason
-from agentic_investment_research.domain.technicals import HistoryState
+from agentic_investment_research.domain.market.market_data import FetchState, Reason
+from agentic_investment_research.domain.market.technicals import HistoryState
 from tests.market_data_harness import BANK, NOW, UNROUTED, World, euronext, instrument
 
 Documented = dict[str, dict[str, Any]]

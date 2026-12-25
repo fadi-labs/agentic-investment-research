@@ -16,11 +16,11 @@ from agentic_investment_research.application.health import (
     HealthReport,
     check_health,
 )
-from agentic_investment_research.application.settings import (
+from agentic_investment_research.application.settings.settings import (
     LoadedSettings,
     settings_hash,
 )
-from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.application.settings.settings_models import Settings
 from agentic_investment_research.infrastructure.settings.loader import load
 from tests.secrets import ENDPOINT
 

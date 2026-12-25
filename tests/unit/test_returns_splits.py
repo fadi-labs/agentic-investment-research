@@ -7,14 +7,14 @@ from decimal import Decimal
 
 import pytest
 
-from agentic_investment_research.application.market_data import FetchAttempt
-from agentic_investment_research.application.returns import ReturnsStatus
-from agentic_investment_research.application.valuation import SnapshotPrice
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.ledger import LedgerEntry
-from agentic_investment_research.domain.market_data import FetchState, Reason
-from agentic_investment_research.domain.returns import splits_pending
-from agentic_investment_research.domain.technicals import SplitEvent
+from agentic_investment_research.application.market.market_data import FetchAttempt
+from agentic_investment_research.application.performance.returns import ReturnsStatus
+from agentic_investment_research.application.performance.valuation import SnapshotPrice
+from agentic_investment_research.domain.market.market_data import FetchState, Reason
+from agentic_investment_research.domain.market.technicals import SplitEvent
+from agentic_investment_research.domain.performance.returns import splits_pending
+from agentic_investment_research.domain.portfolio.instruments import Identity
+from agentic_investment_research.domain.portfolio.ledger import LedgerEntry
 from tests.ledger_helpers import A, D, entry
 from tests.market_data_fakes import FakePriceHistoryStore, FakeStore
 from tests.returns_app import NOW, Reader, moment, status, store_list

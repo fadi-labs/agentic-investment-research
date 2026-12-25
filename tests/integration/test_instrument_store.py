@@ -15,13 +15,15 @@ import sqlalchemy.exc
 from psycopg import errors, sql
 from psycopg.types.json import Jsonb
 
-from agentic_investment_research.application.instruments import (
+from agentic_investment_research.application.portfolio.instruments import (
     ResolutionConfig,
     RunMarker,
     resolve_instruments,
 )
-from agentic_investment_research.application.settings_models import DatabaseSettings
-from agentic_investment_research.domain.instruments import (
+from agentic_investment_research.application.settings.settings_models import (
+    DatabaseSettings,
+)
+from agentic_investment_research.domain.portfolio.instruments import (
     BenchmarkEntry,
     HoldingRef,
     Identity,

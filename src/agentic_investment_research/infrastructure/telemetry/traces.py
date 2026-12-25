@@ -20,22 +20,22 @@ from agentic_investment_research.application.log_fields import (
     deployment_names,
     safe_fields,
 )
-from agentic_investment_research.application.settings import (
-    SETTINGS_VERSION,
-    LoadedSettings,
-    settings_hash,
-)
-from agentic_investment_research.application.settings_models import (
-    LogFieldName,
-    LoggingSettings,
-    Settings,
-    TracingSettings,
-)
-from agentic_investment_research.application.spans import (
+from agentic_investment_research.application.models.spans import (
     SPAN_NAMES,
     FieldValue,
     SpanHandle,
     SpanName,
+)
+from agentic_investment_research.application.settings.settings import (
+    SETTINGS_VERSION,
+    LoadedSettings,
+    settings_hash,
+)
+from agentic_investment_research.application.settings.settings_models import (
+    LogFieldName,
+    LoggingSettings,
+    Settings,
+    TracingSettings,
 )
 from agentic_investment_research.infrastructure.telemetry.logs import (
     chosen_fields,

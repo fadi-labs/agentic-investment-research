@@ -10,13 +10,13 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from agentic_investment_research.application.market_data import RateHistory
+from agentic_investment_research.application.market.market_data import RateHistory
 from agentic_investment_research.application.transport import (
     ProviderRequest,
     Response,
     TransportTimeout,
 )
-from agentic_investment_research.domain.market_data import Reason
+from agentic_investment_research.domain.market.market_data import Reason
 from agentic_investment_research.interfaces.cli.render.import_summary import (
     rate_history_line,
 )

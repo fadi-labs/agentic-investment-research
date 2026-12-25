@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 
-from agentic_investment_research.application.instruments import (
+from agentic_investment_research.application.portfolio.instruments import (
     InstrumentLine,
     InstrumentStatus,
     StatusFiles,

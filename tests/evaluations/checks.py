@@ -24,20 +24,20 @@ from agentic_investment_research.agents.research.schema import (
     ResearchResult,
     result_shape,
 )
-from agentic_investment_research.application.research_tool_evidence import (
+from agentic_investment_research.application.research.research_tool_evidence import (
     collect_evidence,
     payload_isin,
     trigger_evidence,
 )
 from agentic_investment_research.application.research_tool_names import TOOL_NAMES
 from agentic_investment_research.domain.documents import escape_text
-from agentic_investment_research.domain.item_results import (
+from agentic_investment_research.domain.research.item_results import (
     ItemAccepted,
     ItemBlocked,
     ItemInsufficient,
     ItemResult,
 )
-from agentic_investment_research.domain.research_checks import (
+from agentic_investment_research.domain.research.research_checks import (
     ToolEvidence,
     check_claims,
     check_figures,

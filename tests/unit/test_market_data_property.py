@@ -10,7 +10,11 @@ from datetime import date, timedelta
 from hypothesis import given
 from hypothesis import strategies as st
 
-from agentic_investment_research.domain.market_data import Group, Target, fetch_order
+from agentic_investment_research.domain.market.market_data import (
+    Group,
+    Target,
+    fetch_order,
+)
 
 _DAY = date(2026, 12, 1)
 

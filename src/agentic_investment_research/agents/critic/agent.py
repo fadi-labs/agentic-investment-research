@@ -27,9 +27,8 @@ from agentic_investment_research.agents.critic.schema import (
 )
 from agentic_investment_research.agents.research.schema import ResearchResult
 from agentic_investment_research.agents.schema_contract import strict_schema
-from agentic_investment_research.application.critic_input import critic_payload
 from agentic_investment_research.application.log_fields import AgentName, Event
-from agentic_investment_research.application.model_calls import (
+from agentic_investment_research.application.models.model_calls import (
     CallContext,
     CallResult,
     ChatMessage,
@@ -38,21 +37,25 @@ from agentic_investment_research.application.model_calls import (
     OutputSchema,
     canonical_hash,
 )
+from agentic_investment_research.application.research.critic_input import critic_payload
 from agentic_investment_research.domain.allowlist import DisallowedField, Narrowing
-from agentic_investment_research.domain.critic_loop import (
+from agentic_investment_research.domain.model_calls import ModelOutcome
+from agentic_investment_research.domain.research.critic_loop import (
     IssueType,
     Verdict,
     validate_issues,
 )
-from agentic_investment_research.domain.model_calls import ModelOutcome
-from agentic_investment_research.domain.research import (
+from agentic_investment_research.domain.research.research import (
     Blocked,
     CallMeta,
     Finding,
     InsufficientEvidence,
     Reason,
 )
-from agentic_investment_research.domain.research_checks import EndKind, end_state
+from agentic_investment_research.domain.research.research_checks import (
+    EndKind,
+    end_state,
+)
 
 AGENT_NAME = AgentName.CRITIC.value
 _ITEM: Event = "research_item"

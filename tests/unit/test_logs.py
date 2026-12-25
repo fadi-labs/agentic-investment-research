@@ -13,11 +13,11 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from agentic_investment_research.application.importing import import_exports
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.settings.settings_models import (
     AccountSettings,
     LoggingSettings,
 )
+from agentic_investment_research.application.update.importing import import_exports
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.telemetry.logs import (
     silence,
@@ -444,7 +444,7 @@ import sys
 
 # First, as in the app: the order of imports decides what Python clears first
 import agentic_investment_research.interfaces.cli.main
-from agentic_investment_research.application.settings_models import LoggingSettings
+from agentic_investment_research.application.settings.settings_models import LoggingSettings
 from agentic_investment_research.infrastructure.telemetry.logs import (
     silence,
     start_logging,

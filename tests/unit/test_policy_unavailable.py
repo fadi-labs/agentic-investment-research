@@ -3,20 +3,26 @@
 from dataclasses import replace
 from decimal import Decimal
 
-from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.figures import (
+from agentic_investment_research.domain.market.market_data import Freshness
+from agentic_investment_research.domain.performance.figures import (
     Coverage,
     Missing,
     PriceUsed,
     ValuationReason,
 )
-from agentic_investment_research.domain.instruments import Identity, ReferenceFields
-from agentic_investment_research.domain.investment_policy import (
+from agentic_investment_research.domain.policy.investment_policy import (
     evaluate_policy,
     simulate_purchase,
 )
-from agentic_investment_research.domain.ledger import NotAppliedReason, Unavailable
-from agentic_investment_research.domain.market_data import Freshness
+from agentic_investment_research.domain.portfolio.broker_export import Amount
+from agentic_investment_research.domain.portfolio.instruments import (
+    Identity,
+    ReferenceFields,
+)
+from agentic_investment_research.domain.portfolio.ledger import (
+    NotAppliedReason,
+    Unavailable,
+)
 from tests.market_data_harness import make_isin
 from tests.unit.test_investment_policy_reference import reference_input, result_by_name
 
@@ -144,7 +150,7 @@ def test_missing_portfolio_denominator_still_returns_candidate_results() -> None
 def test_empty_sleeveless_candidate_has_unavailable_dependent_results() -> None:
     inputs, _ = reference_input()
     candidate = Identity(isin=make_isin("DK000000032"), mic="XCSE", currency="DKK")
-    from agentic_investment_research.domain.valuation import (
+    from agentic_investment_research.domain.performance.valuation import (
         ValuationInput,
         value_portfolio,
     )

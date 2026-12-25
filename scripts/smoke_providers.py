@@ -29,17 +29,17 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 
 from agentic_investment_research.application.clock import Clock
-from agentic_investment_research.application.feeds import (
+from agentic_investment_research.application.evidence.feeds import (
     AnnouncementsProvider,
     FeedInstrument,
     FeedLimits,
     NewsProvider,
 )
-from agentic_investment_research.application.filings import (
+from agentic_investment_research.application.evidence.filings import (
     FilingsInstrument,
     FilingsProvider,
 )
-from agentic_investment_research.application.market_data import (
+from agentic_investment_research.application.market.market_data import (
     InstrumentRef,
     PriceProvider,
     RequestBudget,
@@ -47,8 +47,10 @@ from agentic_investment_research.application.market_data import (
     window_end,
     window_start,
 )
-from agentic_investment_research.application.market_requests import send_with_retries
-from agentic_investment_research.application.settings_models import RateLimit
+from agentic_investment_research.application.market.market_requests import (
+    send_with_retries,
+)
+from agentic_investment_research.application.settings.settings_models import RateLimit
 from agentic_investment_research.application.transport import (
     ProviderRequest,
     ProviderTransport,
@@ -671,7 +673,7 @@ def check_nasdaq(
 ) -> list[NasdaqFeedResult]:
     """Both notice feeds through the real transport and the adapter's own parser. Counts,
     times and sizes only: no instrument name, no matching, no title or address."""
-    from agentic_investment_research.domain.feeds import normalise_name
+    from agentic_investment_research.domain.evidence.feeds import normalise_name
 
     descriptor = adapter.descriptor
     results = []

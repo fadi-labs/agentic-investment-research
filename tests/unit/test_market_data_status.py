@@ -10,14 +10,14 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application.market_data import (
+from agentic_investment_research.application.market.market_data import (
     FetchAttempt,
     value_freshness,
 )
-from agentic_investment_research.application.market_status import (
+from agentic_investment_research.application.market.market_status import (
     market_data_status,
 )
-from agentic_investment_research.domain.market_data import (
+from agentic_investment_research.domain.market.market_data import (
     FetchState,
     Freshness,
     FxRate,
@@ -404,7 +404,7 @@ def test_status_sends_nothing_and_writes_nothing(documented: Documented) -> None
 
 
 def test_the_status_report_carries_the_market_data_part(documented: Documented) -> None:
-    from agentic_investment_research.application.status import StatusReport
+    from agentic_investment_research.application.status.status import StatusReport
 
     w = World(documented, inputs=[BANK])
 

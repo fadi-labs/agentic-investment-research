@@ -16,12 +16,14 @@ from zoneinfo import ZoneInfo
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from agentic_investment_research.application.importing import (
+from agentic_investment_research.application.settings.settings_models import (
+    AccountSettings,
+)
+from agentic_investment_research.application.update.importing import (
     AsOfAnswer,
     import_exports,
 )
-from agentic_investment_research.application.settings_models import AccountSettings
-from agentic_investment_research.domain.broker_export import (
+from agentic_investment_research.domain.portfolio.broker_export import (
     Amount,
     ExportKind,
     ParseResult,

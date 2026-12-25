@@ -19,8 +19,8 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from agentic_investment_research.application.research.research_tools import ToolResult
 from agentic_investment_research.application.research_tool_names import TOOL_NAMES
-from agentic_investment_research.application.research_tools import ToolResult
 from tests.evaluations.case_format import (
     Answer,
     GoldenSet,

@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from agentic_investment_research.application.filings import (
+from agentic_investment_research.application.evidence.filings import (
     DirectoryEntry,
     DirectoryResult,
     DocumentResult,
@@ -26,9 +26,11 @@ from agentic_investment_research.application.filings import (
     OlderList,
     ParsedFundamental,
 )
-from agentic_investment_research.application.settings_models import ProviderSettings
+from agentic_investment_research.application.settings.settings_models import (
+    ProviderSettings,
+)
 from agentic_investment_research.application.transport import ProviderRequest, Response
-from agentic_investment_research.domain.filings import (
+from agentic_investment_research.domain.evidence.filings import (
     Concept,
     Filing,
     FilingsReason,
@@ -37,7 +39,7 @@ from agentic_investment_research.domain.filings import (
     cut_text,
     in_period,
 )
-from agentic_investment_research.domain.market_data import Reason
+from agentic_investment_research.domain.market.market_data import Reason
 from agentic_investment_research.infrastructure.plain_text import to_plain_text
 
 NAME = "sec_edgar"

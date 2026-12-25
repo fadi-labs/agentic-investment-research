@@ -14,9 +14,9 @@ from pathlib import Path
 
 import pytest
 
-from agentic_investment_research.application.settings import LoadedSettings
-from agentic_investment_research.application.settings_models import Settings
-from agentic_investment_research.domain.market_data import PricePoint
+from agentic_investment_research.application.settings.settings import LoadedSettings
+from agentic_investment_research.application.settings.settings_models import Settings
+from agentic_investment_research.domain.market.market_data import PricePoint
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.database.market_data import (
     PostgresMarketDataStore,

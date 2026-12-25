@@ -8,10 +8,13 @@ from decimal import Decimal
 
 import pytest
 
-from agentic_investment_research.application.settings import LoadedSettings
-from agentic_investment_research.application.settings_models import Settings
-from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.instruments import Identity, Unresolved
+from agentic_investment_research.application.settings.settings import LoadedSettings
+from agentic_investment_research.application.settings.settings_models import Settings
+from agentic_investment_research.domain.portfolio.broker_export import Amount
+from agentic_investment_research.domain.portfolio.instruments import (
+    Identity,
+    Unresolved,
+)
 from agentic_investment_research.infrastructure.database.ledger import PostgresLedger
 from agentic_investment_research.infrastructure.database.positions import (
     PostgresPositionsReader,

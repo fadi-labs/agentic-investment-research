@@ -11,14 +11,16 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application import research_tools
-from agentic_investment_research.application.research_context import Output
+from agentic_investment_research.application.research import research_tools
+from agentic_investment_research.application.research.research_context import Output
+from agentic_investment_research.application.research.research_tools import ToolError
 from agentic_investment_research.application.research_tool_names import (
     TOOL_NAMES,
     ToolName,
 )
-from agentic_investment_research.application.research_tools import ToolError
-from agentic_investment_research.application.settings_models import DatabaseSettings
+from agentic_investment_research.application.settings.settings_models import (
+    DatabaseSettings,
+)
 from tests.integration.research_support import (
     keys_of,
     make_tools,

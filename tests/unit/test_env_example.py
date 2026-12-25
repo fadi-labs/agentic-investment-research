@@ -3,7 +3,7 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.settings.settings_models import (
     Settings,
     fields_of,
     is_secret,

@@ -7,9 +7,11 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application.research_tools import ToolError
-from agentic_investment_research.application.settings_models import DatabaseSettings
-from agentic_investment_research.domain.filings import (
+from agentic_investment_research.application.research.research_tools import ToolError
+from agentic_investment_research.application.settings.settings_models import (
+    DatabaseSettings,
+)
+from agentic_investment_research.domain.evidence.filings import (
     Concept,
     Fundamental,
     PeriodType,

@@ -13,7 +13,9 @@ import pytest
 from psycopg import sql
 from pydantic import SecretStr
 
-from agentic_investment_research.application.settings_models import DatabaseSettings
+from agentic_investment_research.application.settings.settings_models import (
+    DatabaseSettings,
+)
 from agentic_investment_research.infrastructure.database import (
     migrations as migrations_package,
 )

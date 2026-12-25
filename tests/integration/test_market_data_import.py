@@ -10,13 +10,9 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application.importing import (
-    AsOfAnswer,
-    ImportSummary,
-)
-from agentic_investment_research.application.market_data import HOLDINGS_EXPORT
-from agentic_investment_research.application.settings import LoadedSettings
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.market.market_data import HOLDINGS_EXPORT
+from agentic_investment_research.application.settings.settings import LoadedSettings
+from agentic_investment_research.application.settings.settings_models import (
     RateLimit,
     Settings,
 )
@@ -24,7 +20,11 @@ from agentic_investment_research.application.transport import (
     ProviderRequest,
     Response,
 )
-from agentic_investment_research.domain.portfolio import AsOfSource
+from agentic_investment_research.application.update.importing import (
+    AsOfAnswer,
+    ImportSummary,
+)
+from agentic_investment_research.domain.portfolio.portfolio import AsOfSource
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.database.market_data import (
     PostgresMarketDataStore,
@@ -298,11 +298,11 @@ def test_a_failing_history_step_is_reported_and_does_not_fail_the_import(
         raise RuntimeError("secret-looking text 5647382910")
 
     monkeypatch.setattr(
-        "agentic_investment_research.application.price_history.finish_histories",
+        "agentic_investment_research.application.market.price_history.finish_histories",
         broken,
     )
     monkeypatch.setattr(
-        "agentic_investment_research.application.price_history."
+        "agentic_investment_research.application.market.price_history."
         "compute_and_store_indicators",
         broken,
     )

@@ -3,38 +3,38 @@
 from collections.abc import Mapping, Sequence
 from decimal import Decimal
 
-from agentic_investment_research.application.positions import (
-    NOT_TAX,
-)
-from agentic_investment_research.application.valuation import (
+from agentic_investment_research.application.performance.valuation import (
     COST_IS_ZERO,
     COST_IS_ZERO_IN_BASE,
     COST_SETTLEMENT_IS_ZERO,
     COST_TRADING_IS_ZERO,
     ValuationStatus,
 )
-from agentic_investment_research.application.valuation import (
+from agentic_investment_research.application.performance.valuation import (
     FixItem as ValuationFixItem,
 )
-from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.figures import (
+from agentic_investment_research.application.portfolio.positions import (
+    NOT_TAX,
+)
+from agentic_investment_research.domain.market.market_data import (
+    Freshness,
+)
+from agentic_investment_research.domain.performance.figures import (
     Coverage,
     Missing,
     PriceUsed,
     RateUsed,
     ValuationReason,
 )
-from agentic_investment_research.domain.income import IncomeLine
-from agentic_investment_research.domain.ledger import (
-    identity_key,
-)
-from agentic_investment_research.domain.market_data import (
-    Freshness,
-)
-from agentic_investment_research.domain.valuation import (
+from agentic_investment_research.domain.performance.income import IncomeLine
+from agentic_investment_research.domain.performance.valuation import (
     HoldingValue,
     Valuation,
     display_weights,
+)
+from agentic_investment_research.domain.portfolio.broker_export import Amount
+from agentic_investment_research.domain.portfolio.ledger import (
+    identity_key,
 )
 from agentic_investment_research.interfaces.cli import formatting as fmt
 from agentic_investment_research.interfaces.cli.render.output import say

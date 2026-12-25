@@ -4,14 +4,14 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application.item_facts import ItemFactsReader
-from agentic_investment_research.domain.item_results import (
+from agentic_investment_research.application.research.item_facts import ItemFactsReader
+from agentic_investment_research.domain.model_calls import ModelOutcome
+from agentic_investment_research.domain.research.item_results import (
     ItemAccepted,
     ItemInsufficient,
     Stage,
 )
-from agentic_investment_research.domain.model_calls import ModelOutcome
-from agentic_investment_research.domain.research import Reason
+from agentic_investment_research.domain.research.research import Reason
 from tests.research_agent_cases import CASES, case_rig
 from tests.research_agent_fakes import ended
 from tests.research_run_cases import item, replay_run

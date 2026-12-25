@@ -6,12 +6,12 @@ from typing import Any
 import pytest
 import yaml
 
-from agentic_investment_research.application.settings import (
+from agentic_investment_research.application.settings.settings import (
     LoadedMapping,
     Profile,
     SettingsError,
 )
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.settings.settings_models import (
     BrokersSettings,
     Settings,
 )
@@ -416,7 +416,7 @@ def test_yml_file_in_the_local_folder_is_an_error(root: Path) -> None:
 
 
 def test_hash_changes_when_a_local_mapping_is_enabled(root: Path) -> None:
-    from agentic_investment_research.application.settings import settings_hash
+    from agentic_investment_research.application.settings.settings import settings_hash
 
     add_example(root)
     settings = load(Settings, root, {}).settings

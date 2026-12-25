@@ -14,12 +14,15 @@ from agentic_investment_research.application.log_fields import (
     deployment_names,
     safe_fields,
 )
+from agentic_investment_research.application.models.spans import SPAN_NAMES
 from agentic_investment_research.application.research_tool_names import TOOL_NAMES
-from agentic_investment_research.application.settings import LoadedSettings
-from agentic_investment_research.application.settings_models import LOG_FIELDS
-from agentic_investment_research.application.spans import SPAN_NAMES
+from agentic_investment_research.application.settings.settings import LoadedSettings
+from agentic_investment_research.application.settings.settings_models import LOG_FIELDS
 from agentic_investment_research.domain.allowlist import NEVER_SENT
-from agentic_investment_research.domain.item_results import ItemInsufficient, Stage
+from agentic_investment_research.domain.research.item_results import (
+    ItemInsufficient,
+    Stage,
+)
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.telemetry.traces import CommandSpan
 from agentic_investment_research.interfaces.composition import make_research_run

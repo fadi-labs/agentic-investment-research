@@ -12,13 +12,15 @@ import psycopg
 import pytest
 from psycopg import errors
 
-from agentic_investment_research.application.filings import (
+from agentic_investment_research.application.evidence.filings import (
     DirectoryEntry,
     Section,
     SectionAttempt,
 )
-from agentic_investment_research.application.settings_models import DatabaseSettings
-from agentic_investment_research.domain.filings import (
+from agentic_investment_research.application.settings.settings_models import (
+    DatabaseSettings,
+)
+from agentic_investment_research.domain.evidence.filings import (
     CompanyMatch,
     Concept,
     EvidenceItem,
@@ -28,7 +30,7 @@ from agentic_investment_research.domain.filings import (
     PeriodType,
     Unavailable,
 )
-from agentic_investment_research.domain.market_data import FetchState, Reason
+from agentic_investment_research.domain.market.market_data import FetchState, Reason
 from agentic_investment_research.infrastructure.database.evidence import (
     PostgresFilingsStore,
 )
@@ -804,7 +806,9 @@ def test_a_run_stores_filings_and_figures_and_a_second_run_adds_nothing(
 ) -> None:
     from datetime import date as day
 
-    from agentic_investment_research.application.filings import FilingsInstrument
+    from agentic_investment_research.application.evidence.filings import (
+        FilingsInstrument,
+    )
     from tests.unit.test_filings_update import replay
 
     with connected(migrated) as connection:
@@ -847,7 +851,9 @@ def test_a_run_records_why_a_figure_is_missing_and_a_read_gives_it_back(
 ) -> None:
     from datetime import date as day
 
-    from agentic_investment_research.application.filings import FilingsInstrument
+    from agentic_investment_research.application.evidence.filings import (
+        FilingsInstrument,
+    )
     from tests.unit.test_filings_update import replay
 
     with connected(migrated) as connection:
@@ -869,7 +875,9 @@ def test_a_run_records_why_a_figure_is_missing_and_a_read_gives_it_back(
 def test_a_changed_ticker_makes_the_match_again_on_the_real_store(
     migrated: DatabaseSettings,
 ) -> None:
-    from agentic_investment_research.application.filings import FilingsInstrument
+    from agentic_investment_research.application.evidence.filings import (
+        FilingsInstrument,
+    )
     from tests.unit.test_filings_update import matching
 
     with connected(migrated) as connection:
@@ -903,8 +911,10 @@ def test_no_table_row_holds_the_contact_after_a_run_on_the_real_transport(
 
     from pydantic import SecretStr
 
-    from agentic_investment_research.application.filings import FilingsInstrument
-    from agentic_investment_research.application.settings_models import (
+    from agentic_investment_research.application.evidence.filings import (
+        FilingsInstrument,
+    )
+    from agentic_investment_research.application.settings.settings_models import (
         ProviderSettings,
         ProvidersSettings,
         RateLimit,

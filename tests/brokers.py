@@ -8,8 +8,10 @@ import copy
 from pathlib import Path
 from typing import Any
 
-from agentic_investment_research.application.broker_mapping import BrokerMapping
-from agentic_investment_research.application.settings import LoadedMapping
+from agentic_investment_research.application.settings.broker_mapping import (
+    BrokerMapping,
+)
+from agentic_investment_research.application.settings.settings import LoadedMapping
 from agentic_investment_research.infrastructure.settings.yaml_values import parse_yaml
 
 HASH_KEY = "synthetic-hash-key-for-tests-only-0001"

@@ -15,21 +15,31 @@ from typing import Any
 
 from hypothesis import strategies as st
 
-from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.conversion import (
+from agentic_investment_research.domain.market.market_data import Freshness, FxRate
+from agentic_investment_research.domain.performance.conversion import (
     PriceCandidate,
     RateBook,
     RateQuote,
     choose_price,
 )
-from agentic_investment_research.domain.figures import (
+from agentic_investment_research.domain.performance.figures import (
     Missing,
     PriceUsed,
     RateUsed,
     ValuationReason,
 )
-from agentic_investment_research.domain.instruments import Identity, ReferenceFields
-from agentic_investment_research.domain.ledger import (
+from agentic_investment_research.domain.performance.valuation import (
+    AccountPosition,
+    CashInput,
+    HoldingInput,
+    ValuationInput,
+)
+from agentic_investment_research.domain.portfolio.broker_export import Amount
+from agentic_investment_research.domain.portfolio.instruments import (
+    Identity,
+    ReferenceFields,
+)
+from agentic_investment_research.domain.portfolio.ledger import (
     CashBalance,
     LedgerEntry,
     NotAppliedReason,
@@ -37,13 +47,6 @@ from agentic_investment_research.domain.ledger import (
     Rebuild,
     Unavailable,
     rebuild,
-)
-from agentic_investment_research.domain.market_data import Freshness, FxRate
-from agentic_investment_research.domain.valuation import (
-    AccountPosition,
-    CashInput,
-    HoldingInput,
-    ValuationInput,
 )
 from tests.ledger_helpers import config, entry
 from tests.market_data_harness import make_isin

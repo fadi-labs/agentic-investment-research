@@ -10,23 +10,27 @@ from typing import TYPE_CHECKING
 
 from agentic_investment_research.agents.critic.agent import CriticAgent
 from agentic_investment_research.agents.research.agent import ResearchAgent
-from agentic_investment_research.application.announcements_update import (
+from agentic_investment_research.application.assessor.assessor_tools import (
+    AssessorTools,
+)
+from agentic_investment_research.application.clock import Clock
+from agentic_investment_research.application.evidence.announcements_update import (
     AnnouncementsUpdate,
 )
-from agentic_investment_research.application.assessor_tools import AssessorTools
-from agentic_investment_research.application.clock import Clock
-from agentic_investment_research.application.evidence_status import EvidenceSources
-from agentic_investment_research.application.evidence_update import (
+from agentic_investment_research.application.evidence.evidence_status import (
+    EvidenceSources,
+)
+from agentic_investment_research.application.evidence.evidence_update import (
     update_evidence,
 )
-from agentic_investment_research.application.feeds import FeedConfig
-from agentic_investment_research.application.filings import FilingsConfig
-from agentic_investment_research.application.filings_update import FilingsUpdate
-from agentic_investment_research.application.importing import ConfirmAsOf, ImportSummary
-from agentic_investment_research.application.instruments import StatusFiles
-from agentic_investment_research.application.item_facts import ItemFactsReader
+from agentic_investment_research.application.evidence.feeds import FeedConfig
+from agentic_investment_research.application.evidence.filings import FilingsConfig
+from agentic_investment_research.application.evidence.filings_update import (
+    FilingsUpdate,
+)
+from agentic_investment_research.application.evidence.news_update import NewsUpdate
 from agentic_investment_research.application.log_fields import AGENT_NAMES, Command
-from agentic_investment_research.application.market_data import (
+from agentic_investment_research.application.market.market_data import (
     HOLDINGS_EXPORT,
     MarketDataConfig,
     MarketDataSummary,
@@ -34,8 +38,10 @@ from agentic_investment_research.application.market_data import (
     ProviderDescriptor,
     Sleeper,
 )
-from agentic_investment_research.application.market_update import update_market_data
-from agentic_investment_research.application.model_calls import (
+from agentic_investment_research.application.market.market_update import (
+    update_market_data,
+)
+from agentic_investment_research.application.models.model_calls import (
     CallStore,
     ModelClient,
     ModelGuard,
@@ -43,54 +49,63 @@ from agentic_investment_research.application.model_calls import (
     Sleep,
     TokenCheck,
 )
-from agentic_investment_research.application.news_update import NewsUpdate
-from agentic_investment_research.application.progress import Progress, no_progress
-from agentic_investment_research.application.research_context import ResearchLimits
-from agentic_investment_research.application.research_tool_evidence import (
-    ResearchToolsPort,
+from agentic_investment_research.application.models.spans import NoSpans, Spans
+from agentic_investment_research.application.models.traced import (
+    RunAccumulator,
+    TracedModelClient,
+    TracedTools,
 )
-from agentic_investment_research.application.research_tools import ResearchTools
-from agentic_investment_research.application.settings import (
-    RECORDED_PROFILES,
-    LoadedSettings,
-    SettingsError,
-)
-from agentic_investment_research.application.settings_models import (
-    FOUNDRY_ENDPOINT,
-    Settings,
-)
-from agentic_investment_research.application.simulation import (
+from agentic_investment_research.application.policy.simulation import (
     SimulatedPurchase,
     SimulatedSale,
     SimulationSources,
 )
-from agentic_investment_research.application.simulation import (
+from agentic_investment_research.application.policy.simulation import (
     simulate_purchase_with_effect as _simulate_purchase_with_effect,
 )
-from agentic_investment_research.application.simulation import (
+from agentic_investment_research.application.policy.simulation import (
     simulate_sale_with_effect as _simulate_sale_with_effect,
 )
-from agentic_investment_research.application.spans import NoSpans, Spans
-from agentic_investment_research.application.status import StatusReport
-from agentic_investment_research.application.status_report import StatusSources
-from agentic_investment_research.application.status_report import (
-    read_status as assemble_status,
+from agentic_investment_research.application.portfolio.instruments import StatusFiles
+from agentic_investment_research.application.progress import Progress, no_progress
+from agentic_investment_research.application.research.item_facts import ItemFactsReader
+from agentic_investment_research.application.research.research_context import (
+    ResearchLimits,
 )
-from agentic_investment_research.application.traced import (
-    RunAccumulator,
-    TracedModelClient,
-    TracedTools,
+from agentic_investment_research.application.research.research_tool_evidence import (
+    ResearchToolsPort,
+)
+from agentic_investment_research.application.research.research_tools import (
+    ResearchTools,
+)
+from agentic_investment_research.application.settings.settings import (
+    RECORDED_PROFILES,
+    LoadedSettings,
+    SettingsError,
+)
+from agentic_investment_research.application.settings.settings_models import (
+    FOUNDRY_ENDPOINT,
+    Settings,
+)
+from agentic_investment_research.application.status.status import StatusReport
+from agentic_investment_research.application.status.status_report import StatusSources
+from agentic_investment_research.application.status.status_report import (
+    read_status as assemble_status,
 )
 from agentic_investment_research.application.transport import (
     ModelTransport,
     ProviderTransport,
 )
-from agentic_investment_research.application.update_step import (
+from agentic_investment_research.application.update.importing import (
+    ConfirmAsOf,
+    ImportSummary,
+)
+from agentic_investment_research.application.update.update_step import (
     run_update as import_and_update,
 )
 from agentic_investment_research.domain.allowlist import Narrowing
-from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.instruments import Identity
+from agentic_investment_research.domain.portfolio.broker_export import Amount
+from agentic_investment_research.domain.portfolio.instruments import Identity
 from agentic_investment_research.infrastructure import reports
 from agentic_investment_research.infrastructure.brokers.export_reader import (
     MappingExportReader,

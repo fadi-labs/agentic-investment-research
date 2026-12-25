@@ -10,12 +10,15 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application import assessor_results, assessor_tools
-from agentic_investment_research.application.assessor_tools import ToolResult
+from agentic_investment_research.application.assessor import (
+    assessor_results,
+    assessor_tools,
+)
+from agentic_investment_research.application.assessor.assessor_tools import ToolResult
 from agentic_investment_research.application.research_tool_names import TOOL_NAMES
-from agentic_investment_research.application.settings_models import Settings
-from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.instruments import Identity
+from agentic_investment_research.application.settings.settings_models import Settings
+from agentic_investment_research.domain.portfolio.broker_export import Amount
+from agentic_investment_research.domain.portfolio.instruments import Identity
 from tests.assessor_cases import D2, HELD, C, D, N, Rig, U, build_rig
 
 Documented = dict[str, dict[str, Any]]

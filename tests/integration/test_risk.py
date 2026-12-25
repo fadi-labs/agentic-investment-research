@@ -12,12 +12,14 @@ from pathlib import Path
 
 import pytest
 
-from agentic_investment_research.application.settings import LoadedSettings
-from agentic_investment_research.application.settings_models import Settings
-from agentic_investment_research.application.valuation import ValuationConfig
-from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.market_data import PricePoint
-from agentic_investment_research.domain.risk import TradeEffect
+from agentic_investment_research.application.performance.valuation import (
+    ValuationConfig,
+)
+from agentic_investment_research.application.settings.settings import LoadedSettings
+from agentic_investment_research.application.settings.settings_models import Settings
+from agentic_investment_research.domain.market.market_data import PricePoint
+from agentic_investment_research.domain.performance.risk import TradeEffect
+from agentic_investment_research.domain.portfolio.broker_export import Amount
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.database.market_data import (
     PostgresMarketDataStore,

@@ -10,7 +10,7 @@ from time import perf_counter
 
 import pytest
 
-from agentic_investment_research.domain.technicals import (
+from agentic_investment_research.domain.market.technicals import (
     Bar,
     IndicatorSpec,
     compute_indicators,

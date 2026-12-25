@@ -22,11 +22,13 @@ from agentic_investment_research.agents.critic.instructions import (
 )
 from agentic_investment_research.agents.critic.schema import SCHEMA_VERSION
 from agentic_investment_research.agents.research.schema import ResearchResult
-from agentic_investment_research.application.critic_input import cited_references
+from agentic_investment_research.application.research.critic_input import (
+    cited_references,
+)
 from agentic_investment_research.domain.allowlist import Narrowing
-from agentic_investment_research.domain.critic_loop import IssueType, Verdict
 from agentic_investment_research.domain.model_calls import FailureReason, ModelOutcome
-from agentic_investment_research.domain.research import (
+from agentic_investment_research.domain.research.critic_loop import IssueType, Verdict
+from agentic_investment_research.domain.research.research import (
     Blocked,
     InsufficientEvidence,
     Reason,

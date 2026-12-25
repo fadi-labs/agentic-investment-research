@@ -8,9 +8,11 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
-from agentic_investment_research.application.settings_models import DatabaseSettings
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.market_data import FxRate, PricePoint
+from agentic_investment_research.application.settings.settings_models import (
+    DatabaseSettings,
+)
+from agentic_investment_research.domain.market.market_data import FxRate, PricePoint
+from agentic_investment_research.domain.portfolio.instruments import Identity
 from agentic_investment_research.infrastructure.database.market_data import (
     PostgresMarketDataStore,
 )

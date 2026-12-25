@@ -1,6 +1,10 @@
 """Money-weighted return of the portfolio (spec 034, US3, REQ-013), by hand."""
 
-from agentic_investment_research.domain.returns import Gap, ReturnReason, Xirr
+from agentic_investment_research.domain.performance.returns import (
+    Gap,
+    ReturnReason,
+    Xirr,
+)
 from tests.ledger_helpers import A, B, entry
 from tests.returns_helpers import run, shown
 

@@ -5,10 +5,9 @@ from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from agentic_investment_research.application.risk import RiskStatus
-from agentic_investment_research.application.status import StatusReport
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.risk import (
+from agentic_investment_research.application.performance.risk import RiskStatus
+from agentic_investment_research.application.status.status import StatusReport
+from agentic_investment_research.domain.performance.risk import (
     BenchmarkBeta,
     CorrelationCell,
     CorrelationMatrix,
@@ -20,6 +19,7 @@ from agentic_investment_research.domain.risk import (
     RiskResult,
     Window,
 )
+from agentic_investment_research.domain.portfolio.instruments import Identity
 from agentic_investment_research.interfaces.cli.render.risk import (
     pair_lines,
     risk_lines,

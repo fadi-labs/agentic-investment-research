@@ -9,24 +9,32 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application import research_tool_evidence as module
-from agentic_investment_research.application.research_reader import FundamentalGap
-from agentic_investment_research.application.research_tool_evidence import (
+from agentic_investment_research.application.research import (
+    research_tool_evidence as module,
+)
+from agentic_investment_research.application.research.research_reader import (
+    FundamentalGap,
+)
+from agentic_investment_research.application.research.research_tool_evidence import (
     INDICATOR_UNITS,
     collect_evidence,
     fundamental_unit,
     payload_isin,
     trigger_evidence,
 )
-from agentic_investment_research.domain.filings import Concept, FilingsReason
-from agentic_investment_research.domain.research import Gap, HoldingKind, Trigger
-from agentic_investment_research.domain.research_checks import (
+from agentic_investment_research.domain.evidence.filings import Concept, FilingsReason
+from agentic_investment_research.domain.market.technicals import INDICATOR_NAMES
+from agentic_investment_research.domain.research.research import (
+    Gap,
+    HoldingKind,
+    Trigger,
+)
+from agentic_investment_research.domain.research.research_checks import (
     EvidenceConflict,
     ReferenceInfo,
     ToolEvidence,
 )
-from agentic_investment_research.domain.technicals import INDICATOR_NAMES
-from agentic_investment_research.domain.written_figures import (
+from agentic_investment_research.domain.research.written_figures import (
     COUNT,
     PERCENT,
     PLAIN,

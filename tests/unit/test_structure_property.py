@@ -1,4 +1,4 @@
-"""Properties of `domain/structure.py` on generated series (spec 021, US5-AS3, US1-AS8).
+"""Properties of `domain/market/structure.py` on generated series (spec 021, US5-AS3, US1-AS8).
 
 Every price is made up.
 """
@@ -9,14 +9,18 @@ from decimal import Decimal
 from hypothesis import given
 from hypothesis import strategies as st
 
-from agentic_investment_research.domain.market_data import PricePoint
-from agentic_investment_research.domain.structure import (
+from agentic_investment_research.domain.market.market_data import PricePoint
+from agentic_investment_research.domain.market.structure import (
     PriceZone,
     StructureParameters,
     SwingPoint,
     compute_structure,
 )
-from agentic_investment_research.domain.technicals import Bar, SplitEvent, split_adjust
+from agentic_investment_research.domain.market.technicals import (
+    Bar,
+    SplitEvent,
+    split_adjust,
+)
 from tests.unit.test_technicals_property import as_points
 
 START = date(2026, 1, 5)

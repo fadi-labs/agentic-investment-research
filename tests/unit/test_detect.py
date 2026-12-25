@@ -7,7 +7,7 @@ import codecs
 
 import pytest
 
-from agentic_investment_research.domain.broker_export import ExportKind
+from agentic_investment_research.domain.portfolio.broker_export import ExportKind
 from agentic_investment_research.infrastructure.brokers.export_reader import (
     MappingExportReader,
 )

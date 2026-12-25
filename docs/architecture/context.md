@@ -30,7 +30,7 @@ flowchart LR
 
 ## The `run` workflow (sequential)
 
-The user starts every run; nothing runs in the background (ADR-0018). Steps 1 to 3 are the update step that `allocate` and `sell-check` also start with (FR-085). It is built as `application/update_step.py`, which `import` runs today (spec 037), without the backup, the snapshot warning and the triggers: files, instruments, market data, then filings, announcements and news (`evidence_update.py`), each kind with its own failure boundary. The period of each source and the order (holdings first) are rules in `domain/update.py`.
+The user starts every run; nothing runs in the background (ADR-0018). Steps 1 to 3 are the update step that `allocate` and `sell-check` also start with (FR-085). It is built as `application/update/update_step.py`, which `import` runs today (spec 037), without the backup, the snapshot warning and the triggers: files, instruments, market data, then filings, announcements and news (`evidence_update.py`), each kind with its own failure boundary. The period of each source and the order (holdings first) are rules in `domain/evidence/update.py`.
 
 1. **Load**: effective settings; back up the database if this is the first update of the day; import new broker files; warn if the portfolio snapshot is older than the configured age.
 2. **Gather**: EOD prices, FX, filings, announcements and news for holdings + watchlist since the last update.
@@ -53,8 +53,27 @@ agentic-investment-research/
 ├── docs/                          # this documentation
 ├── specs/                         # spec, plan and tasks per slice
 ├── src/agentic_investment_research/
-│   ├── domain/                    # pure Python: instruments, portfolio, policy, recommendations; allowlist.py (what a prompt or tool result may contain, brd/09) and documents.py (marked, escaped documents), spec 026; research.py (trigger, reasons, the three ends), research_checks.py (the checks and `end_state`) and written_figures.py (numbers, dates and units as written), spec 027
-│   ├── application/               # use cases: update, import, allocate_cash, sell_check, report, analytics, score_track_record; research_tools.py (the six read-only tools and their one entry), research_reader.py (their read port), spec 026; assessor_tools.py (the five percent-only portfolio tools and their one entry) and assessor_results.py (their serializers), spec 036; research_trigger.py (trigger and prompt payload) and research_tool_evidence.py (the evidence of one call), spec 027
+│   ├── domain/                    # pure Python, grouped by feature area
+│   │   ├── portfolio/             # broker exports, instruments, ledger, reconciliation
+│   │   ├── market/                # prices and FX rules, price routing, technicals, market structure and zones
+│   │   ├── evidence/              # filings, announcements and news, evidence status, update date rules
+│   │   ├── performance/           # conversion, valuation, income, returns, risk
+│   │   ├── policy/                # investment policy, sale simulation
+│   │   ├── research/              # research.py (trigger, reasons, the three ends), research_checks.py (the checks and `end_state`) and written_figures.py (numbers, dates and units as written), spec 027; critic loop and item results
+│   │   └── allowlist.py, documents.py, model_calls.py   # what a prompt or tool result may contain (brd/09), marked and escaped documents (spec 026), model outcomes and cost
+│   ├── application/               # use cases and ports, grouped by feature area
+│   │   ├── update/                # import and the shared update step
+│   │   ├── portfolio/             # instruments, positions
+│   │   ├── market/                # prices, FX, histories, structure and the market data update
+│   │   ├── evidence/              # filings, announcements, news and their status
+│   │   ├── performance/           # valuation, returns, risk
+│   │   ├── policy/                # policy evaluation and simulation
+│   │   ├── status/                # what `status` shows
+│   │   ├── research/              # research_tools.py (the six read-only tools and their one entry), research_reader.py (their read port), spec 026; research_trigger.py (trigger and prompt payload) and research_tool_evidence.py (the evidence of one call), spec 027
+│   │   ├── assessor/              # assessor_tools.py (the five percent-only portfolio tools and their one entry) and assessor_results.py (their serializers), spec 036
+│   │   ├── models/                # model calls, spans, Foundry setup
+│   │   ├── settings/              # settings models, loaded settings, broker mapping model
+│   │   └── clock.py, database.py, health.py, log_fields.py, progress.py, transport.py, *_tool_names.py
 │   ├── agents/
 │   │   ├── triage/                # agent.py, instructions.md, schema.py (CLAUDE.md only where needed, from Phase 3)
 │   │   ├── research/              # agent.py, instructions.md, instructions.py, schema.py (spec 027); schema_contract.py beside it makes any agent schema strict
@@ -78,7 +97,7 @@ agentic-investment-research/
 ├── evaluation_datasets/
 ├── config/                        # settings with defaults (brd/08-configuration.md), brokers/ (mapping files, nordnet.yaml first), profiles/, local/ (git-ignored)
 ├── data/                          # git-ignored: imports (with processed/ and failed/), reports, backups
-├── infra/foundry/                 # Bicep template + az CLI wrapper (setup.py: render, apply, check) for the Foundry setup, run manually by the maintainer (FR-099, spec 022); its pure parts are application/foundry_setup.py
+├── infra/foundry/                 # Bicep template + az CLI wrapper (setup.py: render, apply, check) for the Foundry setup, run manually by the maintainer (FR-099, spec 022); its pure parts are application/models/foundry_setup.py
 ├── docker-compose.yml
 └── .github/workflows/ci.yml
 ```

@@ -11,7 +11,9 @@ from pathlib import Path
 import pytest
 from pydantic import SecretStr
 
-from agentic_investment_research.application.settings_models import DatabaseSettings
+from agentic_investment_research.application.settings.settings_models import (
+    DatabaseSettings,
+)
 from agentic_investment_research.interfaces.cli.main import main
 from tests.secrets import assert_no_secret
 

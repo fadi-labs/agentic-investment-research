@@ -14,13 +14,13 @@ import asyncio
 from dataclasses import dataclass, field
 from typing import Any
 
-from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.application.settings.settings_models import Settings
 from agentic_investment_research.application.transport import (
     ModelRequest,
     ModelTransport,
     Response,
 )
-from agentic_investment_research.domain.item_results import ItemResult
+from agentic_investment_research.domain.research.item_results import ItemResult
 from agentic_investment_research.infrastructure.models.framework import (
     FrameworkModelClient,
 )

@@ -3,12 +3,15 @@
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from agentic_investment_research.application.policy import PolicyHistoryRequest
-from agentic_investment_research.application.price_history import (
+from agentic_investment_research.application.market.price_history import (
     StoredHistory,
 )
-from agentic_investment_research.domain.market_data import PricePoint
-from agentic_investment_research.domain.technicals import HistoryState, SplitEvent
+from agentic_investment_research.application.policy.policy import PolicyHistoryRequest
+from agentic_investment_research.domain.market.market_data import PricePoint
+from agentic_investment_research.domain.market.technicals import (
+    HistoryState,
+    SplitEvent,
+)
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.database.market_data import (
     PostgresMarketDataStore,

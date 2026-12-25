@@ -7,7 +7,7 @@ from pathlib import Path
 import psycopg
 import pytest
 
-from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.application.settings.settings_models import Settings
 from agentic_investment_research.infrastructure.settings.loader import load
 from agentic_investment_research.interfaces import composition
 from tests.integration.stack import Compose, free_port

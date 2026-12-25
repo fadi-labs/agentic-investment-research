@@ -10,8 +10,8 @@ from decimal import Decimal
 
 import pytest
 
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.ledger import LedgerEntry
+from agentic_investment_research.domain.portfolio.instruments import Identity
+from agentic_investment_research.domain.portfolio.ledger import LedgerEntry
 from tests.ledger_helpers import build, entry
 
 pytestmark = pytest.mark.slow

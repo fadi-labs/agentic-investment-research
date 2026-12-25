@@ -15,10 +15,14 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application.research_tools import ResearchTools
-from agentic_investment_research.application.settings_models import DatabaseSettings
+from agentic_investment_research.application.research.research_tools import (
+    ResearchTools,
+)
+from agentic_investment_research.application.settings.settings_models import (
+    DatabaseSettings,
+)
 from agentic_investment_research.domain.allowlist import NEVER_SENT
-from agentic_investment_research.domain.research import (
+from agentic_investment_research.domain.research.research import (
     InsufficientEvidence,
     Reason,
     Trigger,

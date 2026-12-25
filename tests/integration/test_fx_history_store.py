@@ -10,8 +10,10 @@ from typing import Any
 import pytest
 from psycopg import errors
 
-from agentic_investment_research.application.market_data import HistoryFetch
-from agentic_investment_research.application.settings_models import DatabaseSettings
+from agentic_investment_research.application.market.market_data import HistoryFetch
+from agentic_investment_research.application.settings.settings_models import (
+    DatabaseSettings,
+)
 from agentic_investment_research.infrastructure.database.market_data import (
     PostgresMarketDataStore,
 )

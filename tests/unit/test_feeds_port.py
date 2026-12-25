@@ -4,7 +4,7 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 
-from agentic_investment_research.application.feeds import (
+from agentic_investment_research.application.evidence.feeds import (
     ANNOUNCEMENT_REGIONS,
     FeedConfig,
     FeedInstrument,
@@ -15,16 +15,19 @@ from agentic_investment_research.application.feeds import (
     news_region_of,
     record_attempt,
 )
-from agentic_investment_research.application.filings import FILINGS_REGIONS, region_of
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.evidence.filings import (
+    FILINGS_REGIONS,
+    region_of,
+)
+from agentic_investment_research.application.settings.settings_models import (
     Settings,
 )
 from agentic_investment_research.application.transport import (
     ProviderRequest,
     Response,
 )
-from agentic_investment_research.domain.feeds import FeedItem, FeedReason
-from agentic_investment_research.domain.market_data import FetchState, Reason
+from agentic_investment_research.domain.evidence.feeds import FeedItem, FeedReason
+from agentic_investment_research.domain.market.market_data import FetchState, Reason
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from tests.feeds_fakes import FakeFeedStore, FakeNewsProvider
 from tests.market_data_fakes import FakeBudget, RecordingSleeper
@@ -190,8 +193,8 @@ def test_a_fake_news_provider_answers_the_port() -> None:
 
 
 def test_an_item_with_no_text_is_evidence_with_the_reason_text_unavailable() -> None:
-    from agentic_investment_research.application.feeds import evidence_item
-    from agentic_investment_research.domain.filings import FilingsReason
+    from agentic_investment_research.application.evidence.feeds import evidence_item
+    from agentic_investment_research.domain.evidence.filings import FilingsReason
     from tests.feeds_fakes import feed_item
 
     base = feed_item("n1", "A headline")
@@ -215,7 +218,7 @@ def test_an_item_with_no_text_is_evidence_with_the_reason_text_unavailable() -> 
 
 
 def test_a_time_that_is_missing_is_never_the_time_of_the_retrieval() -> None:
-    from agentic_investment_research.application.feeds import evidence_item
+    from agentic_investment_research.application.evidence.feeds import evidence_item
     from tests.feeds_fakes import feed_item
 
     record = evidence_item("announcement", 1, "x", feed_item("n2", "T", None), NOW)

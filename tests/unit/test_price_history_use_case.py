@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application.market_data import (
+from agentic_investment_research.application.market.market_data import (
     FetchAttempt,
     HoldingsPrice,
     TargetInput,
@@ -21,12 +21,12 @@ from agentic_investment_research.application.transport import (
     Response,
     TransportTimeout,
 )
-from agentic_investment_research.domain.market_data import (
+from agentic_investment_research.domain.market.market_data import (
     FetchState,
     PricePoint,
     Reason,
 )
-from agentic_investment_research.domain.technicals import HistoryState
+from agentic_investment_research.domain.market.technicals import HistoryState
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from tests.market_data_fakes import FakeTransport, ok, status
 from tests.market_data_harness import (
@@ -765,7 +765,7 @@ def test_a_bar_older_than_the_window_start_is_adjusted_for_a_split_before_it(
 
 # The indicator step (US3, US4-AS8)
 
-from agentic_investment_research.domain.technicals import Unavailable  # noqa: E402
+from agentic_investment_research.domain.market.technicals import Unavailable  # noqa: E402
 
 
 def values(

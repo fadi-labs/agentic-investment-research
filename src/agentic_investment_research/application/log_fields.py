@@ -13,21 +13,23 @@ from agentic_investment_research.application.assessor_tool_names import (
     ASSESSOR_TOOL_NAMES,
 )
 from agentic_investment_research.application.research_tool_names import TOOL_NAMES
-from agentic_investment_research.application.settings import PROFILES
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.settings.settings import PROFILES
+from agentic_investment_research.application.settings.settings_models import (
     FeedProviderName,
     FilingsProviderName,
     LogFieldName,
     PriceProviderName,
     Settings,
 )
-from agentic_investment_research.domain.critic_loop import Verdict
-from agentic_investment_research.domain.feeds import FeedReason
-from agentic_investment_research.domain.filings import FilingsReason
-from agentic_investment_research.domain.market_data import Reason
-from agentic_investment_research.domain.research import Reason as ResearchReason
-from agentic_investment_research.domain.returns import ReturnReason
-from agentic_investment_research.domain.risk import RiskReason
+from agentic_investment_research.domain.evidence.feeds import FeedReason
+from agentic_investment_research.domain.evidence.filings import FilingsReason
+from agentic_investment_research.domain.market.market_data import Reason
+from agentic_investment_research.domain.performance.returns import ReturnReason
+from agentic_investment_research.domain.performance.risk import RiskReason
+from agentic_investment_research.domain.research.critic_loop import Verdict
+from agentic_investment_research.domain.research.research import (
+    Reason as ResearchReason,
+)
 
 Event = Literal[
     "command_started",

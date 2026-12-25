@@ -4,26 +4,26 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
-from agentic_investment_research.application.feeds import (
+from agentic_investment_research.application.evidence.feeds import (
     FeedAttempt,
     FeedInstrument,
     ParsedNews,
 )
 from agentic_investment_research.application.progress import Step
 from agentic_investment_research.application.transport import Response, TransportTimeout
-from agentic_investment_research.domain.evidence_status import (
+from agentic_investment_research.domain.evidence.evidence_status import (
     EvidenceState,
     Standing,
 )
-from agentic_investment_research.domain.feeds import (
+from agentic_investment_research.domain.evidence.feeds import (
     Coverage,
     CoverageStatus,
     FeedGap,
     FeedReason,
     FeedWindow,
 )
-from agentic_investment_research.domain.market_data import FetchState, Reason
-from agentic_investment_research.domain.update import UpdatePeriod
+from agentic_investment_research.domain.evidence.update import UpdatePeriod
+from agentic_investment_research.domain.market.market_data import FetchState, Reason
 from tests.feeds_fakes import (
     NOW,
     BuiltNews,

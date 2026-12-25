@@ -14,14 +14,17 @@ from typing import Any
 
 from hypothesis import strategies as st
 
-from agentic_investment_research.domain.broker_export import (
+from agentic_investment_research.domain.portfolio.broker_export import (
     Amount,
     FxDirection,
     TransactionRow,
     TransactionType,
 )
-from agentic_investment_research.domain.instruments import Identity, Unresolved
-from agentic_investment_research.domain.ledger import (
+from agentic_investment_research.domain.portfolio.instruments import (
+    Identity,
+    Unresolved,
+)
+from agentic_investment_research.domain.portfolio.ledger import (
     CostAllocation,
     CostBasisMethod,
     LedgerEntry,

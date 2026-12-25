@@ -10,7 +10,7 @@ from typing import Any
 import httpx
 import pytest
 
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.settings.settings_models import (
     ProviderSettings,
     ProvidersSettings,
 )

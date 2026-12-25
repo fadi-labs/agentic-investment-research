@@ -2,14 +2,14 @@
 
 import pytest
 
-from agentic_investment_research.domain.critic_loop import (
+from agentic_investment_research.domain.research.critic_loop import (
     IssueType,
     Step,
     Verdict,
     next_step,
     validate_issues,
 )
-from agentic_investment_research.domain.research import Finding, Reason
+from agentic_investment_research.domain.research.research import Finding, Reason
 
 
 @pytest.mark.parametrize("rounds_used", [1, 2, 3, 4])

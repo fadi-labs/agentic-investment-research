@@ -6,8 +6,7 @@ from collections.abc import Sequence
 from datetime import date, timedelta
 from decimal import Decimal
 
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.risk import (
+from agentic_investment_research.domain.performance.risk import (
     CorrelationCell,
     RiskGap,
     RiskInput,
@@ -17,7 +16,8 @@ from agentic_investment_research.domain.risk import (
     holding_risk,
     portfolio_risk,
 )
-from agentic_investment_research.domain.valuation import round_percent
+from agentic_investment_research.domain.performance.valuation import round_percent
+from agentic_investment_research.domain.portfolio.instruments import Identity
 from tests.ledger_helpers import A, C, D
 
 FIRST = date(2026, 1, 5)

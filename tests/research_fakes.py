@@ -17,11 +17,13 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from agentic_investment_research.application.market_data import (
+from agentic_investment_research.application.market.market_data import (
     MarketDataConfig,
 )
-from agentic_investment_research.application.research_context import ResearchLimits
-from agentic_investment_research.application.research_reader import (
+from agentic_investment_research.application.research.research_context import (
+    ResearchLimits,
+)
+from agentic_investment_research.application.research.research_reader import (
     CoverageNote,
     EvidenceKind,
     EvidencePage,
@@ -29,17 +31,19 @@ from agentic_investment_research.application.research_reader import (
     InstrumentIdentity,
     StoredEvidence,
 )
-from agentic_investment_research.application.research_tools import ResearchTools
-from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.application.research.research_tools import (
+    ResearchTools,
+)
+from agentic_investment_research.application.settings.settings_models import Settings
 from agentic_investment_research.domain.allowlist import Narrowing
-from agentic_investment_research.domain.filings import (
+from agentic_investment_research.domain.evidence.filings import (
     Concept,
     EvidenceItem,
     FeedReason,
     FilingsReason,
     Language,
 )
-from agentic_investment_research.domain.market_data import PricePoint
+from agentic_investment_research.domain.market.market_data import PricePoint
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.settings.loader import load
 from tests.filings_fakes import FakeFilingsStore

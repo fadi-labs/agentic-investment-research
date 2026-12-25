@@ -5,7 +5,7 @@ from datetime import date
 
 import pytest
 
-from agentic_investment_research.domain.returns import (
+from agentic_investment_research.domain.performance.returns import (
     Gap,
     ReturnReason,
     first_gap,

@@ -15,42 +15,48 @@ from datetime import date, timedelta
 from decimal import Decimal
 from functools import cache
 
-from agentic_investment_research.application.market_data import MarketDataConfig
-from agentic_investment_research.application.price_history import IndicatorRow
-from agentic_investment_research.application.research_context import ResearchLimits
-from agentic_investment_research.application.research_reader import EvidenceKind
-from agentic_investment_research.application.research_tools import ResearchTools
-from agentic_investment_research.application.research_trigger import (
+from agentic_investment_research.application.market.market_data import MarketDataConfig
+from agentic_investment_research.application.market.price_history import IndicatorRow
+from agentic_investment_research.application.market.structure import StructureRow
+from agentic_investment_research.application.research.research_context import (
+    ResearchLimits,
+)
+from agentic_investment_research.application.research.research_reader import (
+    EvidenceKind,
+)
+from agentic_investment_research.application.research.research_tools import (
+    ResearchTools,
+)
+from agentic_investment_research.application.research.research_trigger import (
     profile_from_identity,
     trigger_from_policy_result,
 )
-from agentic_investment_research.application.settings_models import Settings
-from agentic_investment_research.application.structure import StructureRow
+from agentic_investment_research.application.settings.settings_models import Settings
 from agentic_investment_research.domain.allowlist import Narrowing
-from agentic_investment_research.domain.filings import (
+from agentic_investment_research.domain.evidence.filings import (
     Concept,
     Fundamental,
     Language,
     PeriodType,
 )
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.investment_policy import (
-    PolicyResult,
-    PolicyRule,
-    PolicyStatus,
-)
-from agentic_investment_research.domain.research import (
-    HoldingKind,
-    InstrumentProfile,
-    Trigger,
-)
-from agentic_investment_research.domain.structure import (
+from agentic_investment_research.domain.market.structure import (
     MarketState,
     PriceZone,
     StructureResult,
     SwingPoint,
 )
-from agentic_investment_research.domain.technicals import IndicatorResult
+from agentic_investment_research.domain.market.technicals import IndicatorResult
+from agentic_investment_research.domain.policy.investment_policy import (
+    PolicyResult,
+    PolicyRule,
+    PolicyStatus,
+)
+from agentic_investment_research.domain.portfolio.instruments import Identity
+from agentic_investment_research.domain.research.research import (
+    HoldingKind,
+    InstrumentProfile,
+    Trigger,
+)
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.market_data.calendars import (
     ExchangeCalendars,

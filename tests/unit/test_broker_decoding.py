@@ -4,7 +4,10 @@ import codecs
 
 import pytest
 
-from agentic_investment_research.domain.broker_export import ExportKind, RowError
+from agentic_investment_research.domain.portfolio.broker_export import (
+    ExportKind,
+    RowError,
+)
 from agentic_investment_research.infrastructure.brokers.mapping_importer.decoding import (
     FileProblem,
     decode,

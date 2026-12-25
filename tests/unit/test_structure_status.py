@@ -10,20 +10,20 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application.status import StatusReport
-from agentic_investment_research.application.structure import (
+from agentic_investment_research.application.market.structure import (
     StructureRow,
     StructureStatus,
     structure_status,
 )
-from agentic_investment_research.domain.structure import (
+from agentic_investment_research.application.status.status import StatusReport
+from agentic_investment_research.domain.market.structure import (
     MarketState,
     PriceZone,
     StructureReason,
     StructureResult,
     SwingPoint,
 )
-from agentic_investment_research.domain.zone_strength import (
+from agentic_investment_research.domain.market.zone_strength import (
     CountedTouch,
     StrengthReason,
     ZoneAssessment,

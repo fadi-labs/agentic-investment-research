@@ -9,7 +9,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from agentic_investment_research.application.market_data import (
+from agentic_investment_research.application.market.market_data import (
     InstrumentRef,
     ParsedBar,
     PriceResult,
@@ -17,9 +17,11 @@ from agentic_investment_research.application.market_data import (
     SplitsResult,
     SymbolResult,
 )
-from agentic_investment_research.application.settings_models import ProviderSettings
+from agentic_investment_research.application.settings.settings_models import (
+    ProviderSettings,
+)
 from agentic_investment_research.application.transport import ProviderRequest, Response
-from agentic_investment_research.domain.market_data import Reason
+from agentic_investment_research.domain.market.market_data import Reason
 from agentic_investment_research.infrastructure.market_data.parsing import (
     as_date,
     as_positive,

@@ -8,11 +8,14 @@ from collections.abc import Mapping
 
 from sqlalchemy import Connection, Row, select
 
-from agentic_investment_research.application.positions import SnapshotHoldings
-from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.instruments import Identity, Unresolved
-from agentic_investment_research.domain.ledger import LedgerEntry
-from agentic_investment_research.domain.reconciliation import HoldingFigure
+from agentic_investment_research.application.portfolio.positions import SnapshotHoldings
+from agentic_investment_research.domain.portfolio.broker_export import Amount
+from agentic_investment_research.domain.portfolio.instruments import (
+    Identity,
+    Unresolved,
+)
+from agentic_investment_research.domain.portfolio.ledger import LedgerEntry
+from agentic_investment_research.domain.portfolio.reconciliation import HoldingFigure
 from agentic_investment_research.infrastructure.database.ledger import transaction_row
 from agentic_investment_research.infrastructure.database.market_data import Connected
 from agentic_investment_research.infrastructure.database.tables import (

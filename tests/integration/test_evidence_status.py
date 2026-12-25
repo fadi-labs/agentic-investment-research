@@ -9,26 +9,31 @@ import pytest
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
 
-from agentic_investment_research.application.evidence_status import (
+from agentic_investment_research.application.evidence.evidence_status import (
     ItemSummary,
     StoredAttempt,
 )
-from agentic_investment_research.application.evidence_update import EvidenceKind
-from agentic_investment_research.application.feeds import FeedAttempt
-from agentic_investment_research.application.filings import Section, SectionAttempt
-from agentic_investment_research.application.settings import LoadedSettings
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.evidence.evidence_update import (
+    EvidenceKind,
+)
+from agentic_investment_research.application.evidence.feeds import FeedAttempt
+from agentic_investment_research.application.evidence.filings import (
+    Section,
+    SectionAttempt,
+)
+from agentic_investment_research.application.settings.settings import LoadedSettings
+from agentic_investment_research.application.settings.settings_models import (
     DatabaseSettings,
     Settings,
 )
-from agentic_investment_research.application.status import StatusReport
+from agentic_investment_research.application.status.status import StatusReport
 from agentic_investment_research.application.transport import (
     ProviderRequest,
     Response,
 )
-from agentic_investment_research.domain.feeds import FeedReason
-from agentic_investment_research.domain.filings import FilingsReason
-from agentic_investment_research.domain.market_data import FetchState
+from agentic_investment_research.domain.evidence.feeds import FeedReason
+from agentic_investment_research.domain.evidence.filings import FilingsReason
+from agentic_investment_research.domain.market.market_data import FetchState
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.database.evidence import (
     PostgresEvidenceStatusReader,

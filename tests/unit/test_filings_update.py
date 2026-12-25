@@ -10,7 +10,7 @@ from decimal import Decimal
 
 import pytest
 
-from agentic_investment_research.application.filings import (
+from agentic_investment_research.application.evidence.filings import (
     DirectoryEntry,
     DirectoryResult,
     FactsResult,
@@ -23,19 +23,19 @@ from agentic_investment_research.application.filings import (
     SectionAttempt,
 )
 from agentic_investment_research.application.progress import Step
-from agentic_investment_research.application.settings_models import RateLimit
+from agentic_investment_research.application.settings.settings_models import RateLimit
 from agentic_investment_research.application.transport import (
     ProviderRequest,
     Response,
     TransportFailed,
     TransportTimeout,
 )
-from agentic_investment_research.domain.evidence_status import (
+from agentic_investment_research.domain.evidence.evidence_status import (
     EvidenceState,
     Standing,
 )
-from agentic_investment_research.domain.feeds import FeedGap
-from agentic_investment_research.domain.filings import (
+from agentic_investment_research.domain.evidence.feeds import FeedGap
+from agentic_investment_research.domain.evidence.filings import (
     CompanyMatch,
     Concept,
     EvidenceItem,
@@ -45,7 +45,7 @@ from agentic_investment_research.domain.filings import (
     PeriodType,
     Unavailable,
 )
-from agentic_investment_research.domain.market_data import FetchState, Reason
+from agentic_investment_research.domain.market.market_data import FetchState, Reason
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.replay import ReplayProviderTransport
 from tests.filings_fakes import (

@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 import yaml
 
-from agentic_investment_research.domain.instruments import (
+from agentic_investment_research.domain.portfolio.instruments import (
     HoldingRef,
     HoldingSource,
     Identity,

@@ -10,25 +10,25 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application import status_report
-from agentic_investment_research.application.settings import LoadedSettings
-from agentic_investment_research.application.settings_models import (
-    LoggingSettings,
-    Settings,
+from agentic_investment_research.application.performance.valuation import (
+    ValuationConfig,
+    valuation_status,
 )
-from agentic_investment_research.application.simulation import (
+from agentic_investment_research.application.policy.simulation import (
     EffectFailed,
     SimulationSources,
     simulate_purchase_with_effect,
     simulate_sale_with_effect,
 )
-from agentic_investment_research.application.valuation import (
-    ValuationConfig,
-    valuation_status,
+from agentic_investment_research.application.settings.settings import LoadedSettings
+from agentic_investment_research.application.settings.settings_models import (
+    LoggingSettings,
+    Settings,
 )
-from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.risk import TradeEffect
+from agentic_investment_research.application.status import status_report
+from agentic_investment_research.domain.performance.risk import TradeEffect
+from agentic_investment_research.domain.portfolio.broker_export import Amount
+from agentic_investment_research.domain.portfolio.instruments import Identity
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.telemetry.logs import (
     silence,

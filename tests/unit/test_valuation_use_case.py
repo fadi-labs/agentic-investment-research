@@ -12,13 +12,7 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application.positions import (
-    PositionsConfig,
-    SnapshotHoldings,
-    rebuild_accounts,
-)
-from agentic_investment_research.application.settings_models import AccountSettings
-from agentic_investment_research.application.valuation import (
+from agentic_investment_research.application.performance.valuation import (
     COST_IS_ZERO,
     COST_IS_ZERO_IN_BASE,
     COST_SETTLEMENT_IS_ZERO,
@@ -29,22 +23,33 @@ from agentic_investment_research.application.valuation import (
     ValuationStatus,
     valuation_status,
 )
-from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.figures import (
+from agentic_investment_research.application.portfolio.positions import (
+    PositionsConfig,
+    SnapshotHoldings,
+    rebuild_accounts,
+)
+from agentic_investment_research.application.settings.settings_models import (
+    AccountSettings,
+)
+from agentic_investment_research.domain.market.market_data import (
+    Freshness,
+    FxRate,
+    PricePoint,
+)
+from agentic_investment_research.domain.performance.figures import (
     Missing,
     PriceUsed,
     RateUsed,
     ValuationReason,
 )
-from agentic_investment_research.domain.income import StaleRate
-from agentic_investment_research.domain.instruments import Identity, ReferenceFields
-from agentic_investment_research.domain.ledger import LedgerEntry
-from agentic_investment_research.domain.market_data import (
-    Freshness,
-    FxRate,
-    PricePoint,
+from agentic_investment_research.domain.performance.income import StaleRate
+from agentic_investment_research.domain.performance.valuation import HoldingValue
+from agentic_investment_research.domain.portfolio.broker_export import Amount
+from agentic_investment_research.domain.portfolio.instruments import (
+    Identity,
+    ReferenceFields,
 )
-from agentic_investment_research.domain.valuation import HoldingValue
+from agentic_investment_research.domain.portfolio.ledger import LedgerEntry
 from tests.brokers import loaded_mapping
 from tests.ledger_helpers import entry
 from tests.market_data_fakes import FakeCalendars

@@ -7,8 +7,8 @@ import logging
 
 import pytest
 
-from agentic_investment_research.application.assessor_tools import ToolResult
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.assessor.assessor_tools import ToolResult
+from agentic_investment_research.application.settings.settings_models import (
     DatabaseSettings,
     ShareWithModels,
 )

@@ -11,7 +11,7 @@ from typing import Any
 
 import httpx
 
-from agentic_investment_research.application.filings import (
+from agentic_investment_research.application.evidence.filings import (
     CompanyDirectory,
     DirectoryEntry,
     DirectoryResult,
@@ -26,15 +26,17 @@ from agentic_investment_research.application.filings import (
     Section,
     SectionAttempt,
 )
-from agentic_investment_research.application.filings_update import FilingsUpdate
-from agentic_investment_research.application.market_data import ProviderRules
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.evidence.filings_update import (
+    FilingsUpdate,
+)
+from agentic_investment_research.application.market.market_data import ProviderRules
+from agentic_investment_research.application.settings.settings_models import (
     ProviderSettings,
     ProvidersSettings,
     RateLimit,
 )
 from agentic_investment_research.application.transport import ProviderRequest, Response
-from agentic_investment_research.domain.filings import (
+from agentic_investment_research.domain.evidence.filings import (
     CompanyMatch,
     Concept,
     EvidenceItem,

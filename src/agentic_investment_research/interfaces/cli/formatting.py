@@ -8,48 +8,51 @@ from collections.abc import Mapping, Sequence
 from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal, localcontext
 
-from agentic_investment_research.application.instruments import (
+from agentic_investment_research.application.market.market_data import (
+    HOLDINGS_EXPORT,
+)
+from agentic_investment_research.application.market.market_status import (
+    PriceRow,
+)
+from agentic_investment_research.application.market.price_history import PriceHistoryRow
+from agentic_investment_research.application.market.structure import StructureStatusRow
+from agentic_investment_research.application.portfolio.instruments import (
     InstrumentLine,
     StatusFiles,
 )
-from agentic_investment_research.application.market_data import (
-    HOLDINGS_EXPORT,
-)
-from agentic_investment_research.application.market_status import (
-    PriceRow,
-)
-from agentic_investment_research.application.price_history import PriceHistoryRow
-from agentic_investment_research.application.structure import StructureStatusRow
-from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.figures import Coverage, Missing
-from agentic_investment_research.domain.income import IncomeFigure
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.ledger import (
-    EXACT,
-    Figure,
-    NotAppliedReason,
-    Unavailable,
-)
-from agentic_investment_research.domain.market_data import (
+from agentic_investment_research.domain.market.market_data import (
     FetchState,
     Freshness,
     Group,
     Reason,
 )
-from agentic_investment_research.domain.reconciliation import (
-    ReconcileFeeBasis,
-    ReconcileFlag,
-    ReconcileLine,
-)
-from agentic_investment_research.domain.structure import (
+from agentic_investment_research.domain.market.structure import (
     MarketState,
     PriceZone,
     StructureResult,
     ZoneRole,
 )
-from agentic_investment_research.domain.technicals import HistoryState
-from agentic_investment_research.domain.valuation import round_money, round_percent
-from agentic_investment_research.domain.zone_strength import StrengthReason
+from agentic_investment_research.domain.market.technicals import HistoryState
+from agentic_investment_research.domain.market.zone_strength import StrengthReason
+from agentic_investment_research.domain.performance.figures import Coverage, Missing
+from agentic_investment_research.domain.performance.income import IncomeFigure
+from agentic_investment_research.domain.performance.valuation import (
+    round_money,
+    round_percent,
+)
+from agentic_investment_research.domain.portfolio.broker_export import Amount
+from agentic_investment_research.domain.portfolio.instruments import Identity
+from agentic_investment_research.domain.portfolio.ledger import (
+    EXACT,
+    Figure,
+    NotAppliedReason,
+    Unavailable,
+)
+from agentic_investment_research.domain.portfolio.reconciliation import (
+    ReconcileFeeBasis,
+    ReconcileFlag,
+    ReconcileLine,
+)
 
 
 def shown(name: str) -> str:

@@ -4,12 +4,12 @@ import ast
 from decimal import Decimal
 from pathlib import Path
 
-from agentic_investment_research.application.policy import investment_policy
-from agentic_investment_research.application.settings import (
+from agentic_investment_research.application.policy.policy import investment_policy
+from agentic_investment_research.application.settings.settings import (
     SETTINGS_VERSION,
     settings_hash,
 )
-from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.application.settings.settings_models import Settings
 
 
 def test_adapter_copies_each_effective_policy_value_and_provenance(
@@ -58,7 +58,7 @@ def test_adapter_hash_and_overrides_follow_effective_settings(
 def test_domain_policy_module_has_no_settings_or_environment_access() -> None:
     path = (
         Path(__file__).parents[2]
-        / "src/agentic_investment_research/domain/investment_policy.py"
+        / "src/agentic_investment_research/domain/policy/investment_policy.py"
     )
     tree = ast.parse(path.read_text(encoding="utf-8"))
     imports = {
@@ -69,7 +69,11 @@ def test_domain_policy_module_has_no_settings_or_environment_access() -> None:
     }
     assert not any(
         name.startswith(
-            ("os", "pathlib", "agentic_investment_research.application.settings")
+            (
+                "os",
+                "pathlib",
+                "agentic_investment_research.application.settings.settings",
+            )
         )
         for name in imports
     )

@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 
 from agentic_investment_research.agents.research.schema import ResearchResult
-from agentic_investment_research.domain.item_results import ItemAccepted
+from agentic_investment_research.domain.research.item_results import ItemAccepted
 from tests.evaluations import checks, record
 from tests.evaluations.case_format import (
     GoldenSetError,

@@ -11,13 +11,13 @@ from pathlib import Path
 
 import pytest
 
-from agentic_investment_research.application.importing import HeldReason, Outcome
-from agentic_investment_research.application.settings import LoadedSettings
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.settings.settings import LoadedSettings
+from agentic_investment_research.application.settings.settings_models import (
     DatabaseSettings,
     Settings,
 )
-from agentic_investment_research.domain.broker_export import (
+from agentic_investment_research.application.update.importing import HeldReason, Outcome
+from agentic_investment_research.domain.portfolio.broker_export import (
     ExportKind,
     TransactionType,
 )

@@ -2,17 +2,17 @@
 
 from collections.abc import Mapping
 
-from agentic_investment_research.application.positions import (
+from agentic_investment_research.application.portfolio.positions import (
     NOT_TAX,
     AccountReconciliation,
     FixItem,
     FixKind,
     ReconciliationStatus,
 )
-from agentic_investment_research.domain.instruments import (
+from agentic_investment_research.domain.portfolio.instruments import (
     Identity,
 )
-from agentic_investment_research.domain.reconciliation import (
+from agentic_investment_research.domain.portfolio.reconciliation import (
     ReconcileFeeBasis,
     ReconcileFlag,
     Reconciliation,

@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application.settings import SettingsError
+from agentic_investment_research.application.settings.settings import SettingsError
 from agentic_investment_research.application.transport import (
     ProviderRequest,
     Response,
@@ -183,7 +183,7 @@ def test_a_calendar_error_names_the_setting_and_the_market_never_a_value(
 def test_the_request_observer_logs_provider_attempt_outcome_reason_and_duration(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    from agentic_investment_research.domain.market_data import Reason
+    from agentic_investment_research.domain.market.market_data import Reason
     from agentic_investment_research.infrastructure.market_data.observer import (
         LoggingRequestObserver,
     )

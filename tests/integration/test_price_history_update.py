@@ -13,8 +13,8 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application.market_data import FetchAttempt
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.market.market_data import FetchAttempt
+from agentic_investment_research.application.settings.settings_models import (
     DatabaseSettings,
     Settings,
 )
@@ -22,12 +22,15 @@ from agentic_investment_research.application.transport import (
     ProviderRequest,
     Response,
 )
-from agentic_investment_research.domain.market_data import (
+from agentic_investment_research.domain.market.market_data import (
     FetchState,
     PricePoint,
     Reason,
 )
-from agentic_investment_research.domain.technicals import HistoryState, IndicatorSpec
+from agentic_investment_research.domain.market.technicals import (
+    HistoryState,
+    IndicatorSpec,
+)
 from agentic_investment_research.infrastructure.database.price_history import (
     PostgresPriceHistoryStore,
 )

@@ -12,7 +12,9 @@ from http.cookiejar import DefaultCookiePolicy
 
 import httpx
 
-from agentic_investment_research.application.settings_models import ProvidersSettings
+from agentic_investment_research.application.settings.settings_models import (
+    ProvidersSettings,
+)
 from agentic_investment_research.application.transport import (
     ProviderRequest,
     Response,

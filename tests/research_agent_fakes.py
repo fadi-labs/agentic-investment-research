@@ -12,35 +12,38 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from agentic_investment_research.application.market_data import MarketDataConfig
-from agentic_investment_research.application.model_calls import (
+from agentic_investment_research.application.market.market_data import MarketDataConfig
+from agentic_investment_research.application.market.price_history import IndicatorRow
+from agentic_investment_research.application.market.structure import StructureRow
+from agentic_investment_research.application.models.model_calls import (
     CallContext,
     CallResult,
     ModelCallRequest,
 )
-from agentic_investment_research.application.model_responses import ToolRequest
-from agentic_investment_research.application.price_history import IndicatorRow
-from agentic_investment_research.application.research_tools import (
+from agentic_investment_research.application.models.model_responses import ToolRequest
+from agentic_investment_research.application.research.research_tools import (
     ToolDefinition,
     ToolError,
     ToolResult,
 )
-from agentic_investment_research.application.settings_models import Settings
-from agentic_investment_research.application.structure import StructureRow
+from agentic_investment_research.application.settings.settings_models import Settings
 from agentic_investment_research.domain.allowlist import Narrowing
-from agentic_investment_research.domain.filings import (
+from agentic_investment_research.domain.evidence.filings import (
     Concept,
     Fundamental,
     PeriodType,
 )
-from agentic_investment_research.domain.model_calls import ModelOutcome, SafetyOutcome
-from agentic_investment_research.domain.structure import (
+from agentic_investment_research.domain.market.structure import (
     MarketState,
     PriceZone,
     StructureResult,
     SwingPoint,
 )
-from agentic_investment_research.domain.technicals import IndicatorResult, Unavailable
+from agentic_investment_research.domain.market.technicals import (
+    IndicatorResult,
+    Unavailable,
+)
+from agentic_investment_research.domain.model_calls import ModelOutcome, SafetyOutcome
 from tests.market_data_harness import NOW
 from tests.research_fakes import (
     DAY,

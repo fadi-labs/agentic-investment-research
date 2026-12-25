@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.application.settings.settings_models import Settings
 from tests.unit.foundry_fakes import (
     APP_ID,
     APP_OBJECT_ID,

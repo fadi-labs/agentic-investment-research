@@ -10,8 +10,8 @@ It cannot change the tools, the schema, the limits or the checks, which are set 
 
 from dataclasses import dataclass
 
-from agentic_investment_research.domain.critic_loop import Issue
 from agentic_investment_research.domain.documents import DocumentMeta, wrap_document
+from agentic_investment_research.domain.research.critic_loop import Issue
 
 _KIND = "critic_review"  # not a setting: the kind attribute of the marked document
 

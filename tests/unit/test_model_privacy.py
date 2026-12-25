@@ -22,7 +22,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
     InMemorySpanExporter,
 )
 
-from agentic_investment_research.application.model_calls import CallResult
+from agentic_investment_research.application.models.model_calls import CallResult
 from agentic_investment_research.domain.model_calls import ModelOutcome
 from agentic_investment_research.infrastructure.models.framework import (
     FrameworkModelClient,

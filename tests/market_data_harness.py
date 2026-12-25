@@ -13,7 +13,7 @@ from typing import Any
 
 from pydantic import SecretStr
 
-from agentic_investment_research.application.market_data import (
+from agentic_investment_research.application.market.market_data import (
     MarketDataConfig,
     MarketDataStore,
     MarketDataSummary,
@@ -21,13 +21,15 @@ from agentic_investment_research.application.market_data import (
     RequestBudget,
     TargetInput,
 )
-from agentic_investment_research.application.market_update import (
+from agentic_investment_research.application.market.market_update import (
     update_market_data,
 )
-from agentic_investment_research.application.price_history import PriceHistoryStore
+from agentic_investment_research.application.market.price_history import (
+    PriceHistoryStore,
+)
+from agentic_investment_research.application.market.structure import StructureStore
 from agentic_investment_research.application.progress import Step
-from agentic_investment_research.application.settings_models import Settings
-from agentic_investment_research.application.structure import StructureStore
+from agentic_investment_research.application.settings.settings_models import Settings
 from agentic_investment_research.application.transport import (
     ProviderRequest,
     ProviderTransport,

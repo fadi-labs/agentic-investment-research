@@ -8,13 +8,15 @@ from typing import Any
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from agentic_investment_research.application.risk import RiskConfig, risk_series
-from agentic_investment_research.application.settings import LoadedSettings
-from agentic_investment_research.application.simulation import (
+from agentic_investment_research.application.performance.risk import (
+    RiskConfig,
+    risk_series,
+)
+from agentic_investment_research.application.policy.simulation import (
     simulate_sale_with_effect,
 )
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.risk import (
+from agentic_investment_research.application.settings.settings import LoadedSettings
+from agentic_investment_research.domain.performance.risk import (
     RiskGap,
     RiskInput,
     RiskResult,
@@ -23,6 +25,7 @@ from agentic_investment_research.domain.risk import (
     holding_risk,
     risk_result,
 )
+from agentic_investment_research.domain.portfolio.instruments import Identity
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from tests.brokers import loaded_mapping
 from tests.ledger_helpers import A, B, D

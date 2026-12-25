@@ -26,7 +26,7 @@ import httpx
 
 from agentic_investment_research.application.clock import Clock
 from agentic_investment_research.application.health import sign_in_failure_text
-from agentic_investment_research.application.model_calls import (
+from agentic_investment_research.application.models.model_calls import (
     CallContext,
     CallRecord,
     ChatMessage,
@@ -36,8 +36,8 @@ from agentic_investment_research.application.model_calls import (
     ToolCallItem,
     ToolResultItem,
 )
-from agentic_investment_research.application.settings import LoadedSettings
-from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.application.settings.settings import LoadedSettings
+from agentic_investment_research.application.settings.settings_models import Settings
 from agentic_investment_research.application.transport import (
     ModelRequest,
     Response,

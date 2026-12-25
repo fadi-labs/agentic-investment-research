@@ -13,7 +13,7 @@ from typing import Any, Literal, cast
 from sqlalchemy import Connection, Row, Select, case, delete, func, select
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 
-from agentic_investment_research.application.market_data import (
+from agentic_investment_research.application.market.market_data import (
     HOLDINGS_EXPORT,
     FetchAttempt,
     HistoryFetch,
@@ -23,11 +23,11 @@ from agentic_investment_research.application.market_data import (
     window_end,
     window_start,
 )
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.settings.settings_models import (
     DatabaseSettings,
     RateLimit,
 )
-from agentic_investment_research.domain.market_data import (
+from agentic_investment_research.domain.market.market_data import (
     FetchState,
     FxRate,
     Note,

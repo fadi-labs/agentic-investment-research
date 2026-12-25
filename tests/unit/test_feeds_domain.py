@@ -6,7 +6,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from agentic_investment_research.domain.feeds import (
+from agentic_investment_research.domain.evidence.feeds import (
     Coverage,
     CoverageStatus,
     FeedGap,
@@ -25,12 +25,12 @@ from agentic_investment_research.domain.feeds import (
     normalise_name,
     widest_gap,
 )
-from agentic_investment_research.domain.filings import (
+from agentic_investment_research.domain.evidence.filings import (
     EvidenceItem,
     FilingsReason,
     MatchBasis,
 )
-from agentic_investment_research.domain.market_data import Reason
+from agentic_investment_research.domain.market.market_data import Reason
 
 T0 = datetime(2026, 12, 17, 7, 30, tzinfo=UTC)
 HASH = "a" * 64

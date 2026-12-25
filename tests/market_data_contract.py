@@ -8,11 +8,11 @@ fails or answers in two steps is read as the use case reads it.
 from datetime import UTC, datetime
 from pathlib import Path
 
-from agentic_investment_research.application.market_requests import (
+from agentic_investment_research.application.market.market_requests import (
     SendResult,
     send_with_retries,
 )
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.settings.settings_models import (
     ProviderSettings,
     RateLimit,
 )

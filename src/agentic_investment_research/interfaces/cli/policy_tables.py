@@ -8,8 +8,7 @@ price fell far enough to look at the holding again: two questions, so two tables
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.investment_policy import (
+from agentic_investment_research.domain.policy.investment_policy import (
     PolicyEvaluation,
     PolicyResult,
     PolicyRule,
@@ -19,6 +18,7 @@ from agentic_investment_research.domain.investment_policy import (
     stale_in_total,
     stale_sources,
 )
+from agentic_investment_research.domain.portfolio.instruments import Identity
 from agentic_investment_research.interfaces.cli import formatting as fmt
 
 type Name = Callable[[Identity], str]

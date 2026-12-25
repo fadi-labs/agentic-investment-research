@@ -17,13 +17,13 @@ import pytest
 
 from agentic_investment_research.agents.research.schema import ResearchResult
 from agentic_investment_research.application.transport import Response
-from agentic_investment_research.domain.item_results import (
+from agentic_investment_research.domain.research.item_results import (
     ItemAccepted,
     ItemBlocked,
     ItemInsufficient,
     Stage,
 )
-from agentic_investment_research.domain.research import Finding, Reason
+from agentic_investment_research.domain.research.research import Finding, Reason
 from tests.evaluations.checks import (
     Violation,
     check_case,

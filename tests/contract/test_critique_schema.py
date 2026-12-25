@@ -9,7 +9,7 @@ from agentic_investment_research.agents.critic.schema import (
     CritiqueResult,
     Issue,
 )
-from agentic_investment_research.domain.critic_loop import IssueType, Verdict
+from agentic_investment_research.domain.research.critic_loop import IssueType, Verdict
 from tests.agent_schema_contract import (
     assert_schema_contract,
     field_types,

@@ -5,7 +5,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 
-from agentic_investment_research.application.evidence_status import (
+from agentic_investment_research.application.evidence.evidence_status import (
     EvidenceRow,
     EvidenceSources,
     EvidenceStatus,
@@ -13,10 +13,12 @@ from agentic_investment_research.application.evidence_status import (
     StoredAttempt,
     evidence_status,
 )
-from agentic_investment_research.application.evidence_update import EvidenceKind
-from agentic_investment_research.application.market_data import TargetInput
-from agentic_investment_research.domain.evidence_status import EvidenceState
-from agentic_investment_research.domain.market_data import FetchState
+from agentic_investment_research.application.evidence.evidence_update import (
+    EvidenceKind,
+)
+from agentic_investment_research.application.market.market_data import TargetInput
+from agentic_investment_research.domain.evidence.evidence_status import EvidenceState
+from agentic_investment_research.domain.market.market_data import FetchState
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from tests.feeds_fakes import build_announcements, build_news
 from tests.filings_fakes import build

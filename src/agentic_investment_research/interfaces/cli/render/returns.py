@@ -7,9 +7,8 @@ that both say the same. It names instruments: for the user's screen and report o
 from collections import Counter
 from decimal import Decimal
 
-from agentic_investment_research.application.returns import ReturnsStatus
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.returns import (
+from agentic_investment_research.application.performance.returns import ReturnsStatus
+from agentic_investment_research.domain.performance.returns import (
     SINCE_START,
     BenchmarkReturn,
     Gap,
@@ -19,6 +18,7 @@ from agentic_investment_research.domain.returns import (
     Xirr,
     round_return,
 )
+from agentic_investment_research.domain.portfolio.instruments import Identity
 from agentic_investment_research.interfaces.cli import formatting as fmt
 from agentic_investment_research.interfaces.cli.render.output import say
 

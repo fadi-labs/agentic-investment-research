@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.domain.structure import (
+from agentic_investment_research.domain.market.structure import (
     MarketState,
     PriceZone,
     StructureParameters,
@@ -21,8 +21,8 @@ from agentic_investment_research.domain.structure import (
     SwingPoint,
     compute_structure,
 )
-from agentic_investment_research.domain.technicals import Bar
-from agentic_investment_research.domain.zone_strength import ZoneAssessment
+from agentic_investment_research.domain.market.technicals import Bar
+from agentic_investment_research.domain.market.zone_strength import ZoneAssessment
 
 FOLDER = Path(__file__).parents[1] / "fixtures/synthetic/structure"
 FILES = sorted(FOLDER.glob("*.json"))

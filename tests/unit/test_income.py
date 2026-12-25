@@ -9,14 +9,17 @@ from decimal import Decimal
 
 import pytest
 
-from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.conversion import RateBook, RateQuote
-from agentic_investment_research.domain.figures import (
+from agentic_investment_research.domain.market.market_data import Freshness
+from agentic_investment_research.domain.performance.conversion import (
+    RateBook,
+    RateQuote,
+)
+from agentic_investment_research.domain.performance.figures import (
     Coverage,
     Missing,
     ValuationReason,
 )
-from agentic_investment_research.domain.income import (
+from agentic_investment_research.domain.performance.income import (
     IncomeFigure,
     IncomeItem,
     IncomeKind,
@@ -27,9 +30,12 @@ from agentic_investment_research.domain.income import (
     summarise_income,
     with_rates,
 )
-from agentic_investment_research.domain.ledger import NotAppliedReason, rebuild
-from agentic_investment_research.domain.market_data import Freshness
-from agentic_investment_research.domain.valuation import value_portfolio
+from agentic_investment_research.domain.performance.valuation import value_portfolio
+from agentic_investment_research.domain.portfolio.broker_export import Amount
+from agentic_investment_research.domain.portfolio.ledger import (
+    NotAppliedReason,
+    rebuild,
+)
 from tests.ledger_helpers import (
     B,
     build,
@@ -365,7 +371,9 @@ def test_an_income_amount_without_a_rate_is_listed_as_unavailable_and_stale_ones
 ):
     from dataclasses import replace
 
-    from agentic_investment_research.domain.valuation import UnavailableFigure
+    from agentic_investment_research.domain.performance.valuation import (
+        UnavailableFigure,
+    )
 
     book = RateBook.from_rates(
         BASE, {"USD"}, "frankfurter", [fx("USD", "DKK", "2026-03-10", "6.50")]

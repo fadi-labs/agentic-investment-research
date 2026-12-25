@@ -5,13 +5,13 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from agentic_investment_research.application.broker_mapping import (
+from agentic_investment_research.application.settings.broker_mapping import (
     BrokerMapping,
     ColumnByPosition,
     ReversalTarget,
     describe,
 )
-from agentic_investment_research.domain.broker_export import (
+from agentic_investment_research.domain.portfolio.broker_export import (
     FxDirection,
     TransactionType,
 )

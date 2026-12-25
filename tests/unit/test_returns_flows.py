@@ -5,9 +5,12 @@ from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
 
-from agentic_investment_research.domain.instruments import Identity, Unresolved
-from agentic_investment_research.domain.ledger import LedgerEntry
-from agentic_investment_research.domain.returns import Gap, ReturnReason
+from agentic_investment_research.domain.performance.returns import Gap, ReturnReason
+from agentic_investment_research.domain.portfolio.instruments import (
+    Identity,
+    Unresolved,
+)
+from agentic_investment_research.domain.portfolio.ledger import LedgerEntry
 from tests.ledger_helpers import A, B, C, D, E, entry
 from tests.returns_helpers import inputs
 

@@ -11,18 +11,16 @@ from decimal import Decimal
 
 import pytest
 
-from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.conversion import RateQuote
-from agentic_investment_research.domain.figures import (
+from agentic_investment_research.domain.market.market_data import Freshness
+from agentic_investment_research.domain.performance.conversion import RateQuote
+from agentic_investment_research.domain.performance.figures import (
     Coverage,
     Missing,
     PriceUsed,
     RateUsed,
     ValuationReason,
 )
-from agentic_investment_research.domain.ledger import NotAppliedReason
-from agentic_investment_research.domain.market_data import Freshness
-from agentic_investment_research.domain.valuation import (
+from agentic_investment_research.domain.performance.valuation import (
     AccountPosition,
     HoldingValue,
     UnavailableFigure,
@@ -33,6 +31,8 @@ from agentic_investment_research.domain.valuation import (
     round_percent,
     value_portfolio,
 )
+from agentic_investment_research.domain.portfolio.broker_export import Amount
+from agentic_investment_research.domain.portfolio.ledger import NotAppliedReason
 from tests.valuation_helpers import (
     TOLERANCE,
     PortfolioP,
@@ -350,7 +350,7 @@ def test_a_cost_that_is_unavailable_keeps_the_value_and_gives_the_rebuilds_reaso
     p: PortfolioP,
 ) -> None:
     # US3-AS5 values part: the position keeps its value
-    from agentic_investment_research.domain.ledger import Unavailable
+    from agentic_investment_research.domain.portfolio.ledger import Unavailable
 
     base = portfolio_p_input(p)
     state = holding_of(base, "B", p).positions[0].state
@@ -525,7 +525,7 @@ def test_us3_as1_the_cost_in_the_trading_currency_is_kept(p: PortfolioP) -> None
 
 
 def unknown_cost(p: PortfolioP, name: str = "B") -> object:
-    from agentic_investment_research.domain.ledger import Unavailable
+    from agentic_investment_research.domain.portfolio.ledger import Unavailable
 
     base = portfolio_p_input(p)
     state = holding_of(base, name, p).positions[0].state
@@ -1126,7 +1126,7 @@ def test_the_effects_sum_exactly_when_the_purchase_rate_does_not_divide_evenly(
 
 def _stored_dkk_to_usd(p: PortfolioP) -> RateUsed:
     """B's rate stored as DKK -> USD: one DKK is 0.2 USD, so one USD is 5 DKK."""
-    from agentic_investment_research.domain.conversion import RateBook
+    from agentic_investment_research.domain.performance.conversion import RateBook
     from tests.valuation_helpers import fx
 
     book = RateBook.from_rates(DKK, {"USD"}, "frankfurter", [fx(DKK, "USD", V, "0.2")])

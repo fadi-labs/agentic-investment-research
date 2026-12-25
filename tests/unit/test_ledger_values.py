@@ -13,9 +13,12 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.instruments import Identity, Unresolved
-from agentic_investment_research.domain.ledger import (
+from agentic_investment_research.domain.portfolio.broker_export import Amount
+from agentic_investment_research.domain.portfolio.instruments import (
+    Identity,
+    Unresolved,
+)
+from agentic_investment_research.domain.portfolio.ledger import (
     CONTEXT,
     CashBalance,
     CostAllocation,
@@ -27,7 +30,7 @@ from agentic_investment_research.domain.ledger import (
     RebuildConfig,
     Unavailable,
 )
-from agentic_investment_research.domain.reconciliation import (
+from agentic_investment_research.domain.portfolio.reconciliation import (
     HoldingFigure,
     NoSnapshot,
     ReconcileFlag,

@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application import instruments as use_case
-from agentic_investment_research.application.instruments import (
+from agentic_investment_research.application.portfolio import instruments as use_case
+from agentic_investment_research.application.portfolio.instruments import (
     InstrumentLine,
     ResolutionConfig,
     RunMarker,
@@ -20,8 +20,8 @@ from agentic_investment_research.application.instruments import (
     needs_resolution,
     resolve_instruments,
 )
-from agentic_investment_research.application.settings_models import Settings
-from agentic_investment_research.domain.instruments import (
+from agentic_investment_research.application.settings.settings_models import Settings
+from agentic_investment_research.domain.portfolio.instruments import (
     BenchmarkEntry,
     HoldingRef,
     HoldingSource,

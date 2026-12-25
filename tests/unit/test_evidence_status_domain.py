@@ -4,14 +4,17 @@ from datetime import date, timedelta
 
 import pytest
 
-from agentic_investment_research.domain.evidence_status import (
+from agentic_investment_research.domain.evidence.evidence_status import (
     Attempt,
     EvidenceState,
     Standing,
     evidence_state,
 )
-from agentic_investment_research.domain.filings import FeedReason, FilingsReason
-from agentic_investment_research.domain.market_data import FetchState, Reason
+from agentic_investment_research.domain.evidence.filings import (
+    FeedReason,
+    FilingsReason,
+)
+from agentic_investment_research.domain.market.market_data import FetchState, Reason
 
 TODAY = date(2026, 12, 25)
 LIMIT = 14

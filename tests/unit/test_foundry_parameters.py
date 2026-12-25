@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application.foundry_setup import (
+from agentic_investment_research.application.models.foundry_setup import (
     BudgetSpec,
     DeploymentSpec,
     GuardrailSpec,
@@ -15,7 +15,7 @@ from agentic_investment_research.application.foundry_setup import (
     render_parameters,
     to_arm_parameters,
 )
-from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.application.settings.settings_models import Settings
 from tests.unit.foundry_fakes import MARKERS, PERSONAL, foundry_settings
 
 Values = dict[str, dict[str, Any]]

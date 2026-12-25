@@ -14,8 +14,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 
-from agentic_investment_research.application.structure import StructureRow
-from agentic_investment_research.domain.structure import (
+from agentic_investment_research.application.market.structure import StructureRow
+from agentic_investment_research.domain.market.structure import (
     Content,
     MarketState,
     PriceZone,
@@ -26,8 +26,8 @@ from agentic_investment_research.domain.structure import (
     SwingPoint,
     structure_parameters_key,
 )
-from agentic_investment_research.domain.technicals import canonical_number
-from agentic_investment_research.domain.zone_strength import (
+from agentic_investment_research.domain.market.technicals import canonical_number
+from agentic_investment_research.domain.market.zone_strength import (
     CountedTouch,
     StrengthReason,
     ZoneAssessment,

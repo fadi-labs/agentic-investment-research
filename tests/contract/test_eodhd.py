@@ -8,19 +8,19 @@ from decimal import Decimal
 
 import pytest
 
-from agentic_investment_research.application.market_data import (
+from agentic_investment_research.application.market.market_data import (
     InstrumentRef,
     ParsedBar,
     PriceResult,
     SplitsResult,
     SymbolResult,
 )
-from agentic_investment_research.application.market_requests import (
+from agentic_investment_research.application.market.market_requests import (
     SendResult,
 )
 from agentic_investment_research.application.transport import Response
-from agentic_investment_research.domain.market_data import Note, Reason
-from agentic_investment_research.domain.technicals import SplitEvent
+from agentic_investment_research.domain.market.market_data import Note, Reason
+from agentic_investment_research.domain.market.technicals import SplitEvent
 from agentic_investment_research.infrastructure.market_data.eodhd import EodhdPrices
 from tests.market_data_contract import (
     assert_requests_are_clean,

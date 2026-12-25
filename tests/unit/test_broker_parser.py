@@ -19,8 +19,10 @@ from opentelemetry import trace
 from opentelemetry.sdk.trace import SpanProcessor, TracerProvider
 from pydantic import SecretStr
 
-from agentic_investment_research.application.broker_mapping import BrokerMapping
-from agentic_investment_research.domain.broker_export import (
+from agentic_investment_research.application.settings.broker_mapping import (
+    BrokerMapping,
+)
+from agentic_investment_research.domain.portfolio.broker_export import (
     Amount,
     ExportKind,
     FxDirection,

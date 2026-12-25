@@ -1,6 +1,6 @@
 """The replay errors. None is an `OSError` or `TimeoutError`, so no retry catches one."""
 
-from agentic_investment_research.application.model_calls import ModelUnavailable
+from agentic_investment_research.application.models.model_calls import ModelUnavailable
 
 
 class ReplayError(Exception):

@@ -7,12 +7,12 @@ from decimal import Decimal
 
 import pytest
 
-from agentic_investment_research.domain.broker_export import (
+from agentic_investment_research.domain.portfolio.broker_export import (
     Amount,
     HoldingRow,
     TransactionType,
 )
-from agentic_investment_research.domain.instruments import (
+from agentic_investment_research.domain.portfolio.instruments import (
     MUST_CARRY_ISIN,
     FillCandidate,
     IsinGap,

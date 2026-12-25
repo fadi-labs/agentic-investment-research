@@ -3,8 +3,8 @@
 import json
 from pathlib import Path
 
-from agentic_investment_research.domain.item_results import ItemInsufficient
-from agentic_investment_research.domain.research import Reason
+from agentic_investment_research.domain.research.item_results import ItemInsufficient
+from agentic_investment_research.domain.research.research import Reason
 from tests.evaluations import record
 from tests.evaluations.case_format import LoadedCase, load_golden_set
 from tests.evaluations.runner import run_case

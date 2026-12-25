@@ -6,11 +6,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from agentic_investment_research.application.evidence_update import (
+from agentic_investment_research.application.evidence.evidence_update import (
     EvidenceKind,
     EvidenceSummary,
 )
-from agentic_investment_research.application.feeds import (
+from agentic_investment_research.application.evidence.feeds import (
     AnnouncementsProviderResult,
     AnnouncementsResult,
     FeedAttempt,
@@ -20,25 +20,25 @@ from agentic_investment_research.application.feeds import (
     ParsedFeed,
     SkippedInstrument,
 )
-from agentic_investment_research.application.filings import (
+from agentic_investment_research.application.evidence.filings import (
     FilingsFetchResult,
     Section,
 )
-from agentic_investment_research.application.importing import ImportSummary
-from agentic_investment_research.application.market_data import (
+from agentic_investment_research.application.market.market_data import (
     MarketDataSummary,
     SourceSummary,
 )
-from agentic_investment_research.domain.feeds import (
+from agentic_investment_research.application.update.importing import ImportSummary
+from agentic_investment_research.domain.evidence.feeds import (
     Coverage,
     CoverageStatus,
     FeedGap,
     FeedReason,
     FeedWindow,
 )
-from agentic_investment_research.domain.filings import FilingsReason
-from agentic_investment_research.domain.market_data import FetchState, Reason
-from agentic_investment_research.domain.update import UpdatePeriod
+from agentic_investment_research.domain.evidence.filings import FilingsReason
+from agentic_investment_research.domain.evidence.update import UpdatePeriod
+from agentic_investment_research.domain.market.market_data import FetchState, Reason
 from agentic_investment_research.interfaces.cli.render.evidence import evidence_lines
 from agentic_investment_research.interfaces.cli.render.import_summary import (
     print_summary,
