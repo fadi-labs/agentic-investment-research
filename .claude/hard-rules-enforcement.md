@@ -9,7 +9,7 @@ Verdicts:
 - **CI**: a check in continuous integration.
 - **Judgment**: needs the agent to decide. Stays as a rule.
 
-Scope says "only this skill" or "only this agent" where the rule applies to one place. Deny rules match command text and paths, so a rule can be bypassed by an interpreter such as `python -c`. Hard guarantees need CI or a filesystem limit as well.
+Scope says "only this skill" or "only this agent" where the rule applies to one place. Each `Bash(...)` rule has a matching `PowerShell(...)` rule. Deny rules match command text and paths, so a rule can be bypassed by an interpreter such as `python -c`. Hard guarantees need CI or a filesystem limit as well.
 
 ---
 
@@ -59,7 +59,7 @@ Scope says "only this skill" or "only this agent" where the rule applies to one 
 
 | Hard rule | Verdict | Scope | CLAUDE.md sentence |
 |---|---|---|---|
-| Never read, list, search, copy, change or delete anything in `data/` | Deny Read, Edit, Write, Glob and Grep on `data/**`; deny Bash `rm`, `cp`, `mv`, `ls`, `cat`, `find` and `grep` when they name `data/`; a PreToolUse hook blocks Bash commands whose arguments contain the root `data/` (a `data/` folder inside a source package is allowed). A `python -c` bypass remains, so keep `data/` out of agent sessions. | Always, including subagents | Never read, list, search, copy, change or delete anything in `data/`. |
+| Never read, list, search, copy, change or delete anything in `data/` | Deny Read, Edit, Write, Glob and Grep on `data/**`; deny Bash `rm`, `cp`, `mv`, `ls`, `cat`, `find` and `grep` when they name `data/`; a PreToolUse hook blocks Bash and PowerShell commands whose arguments contain the root `data/` (a `data/` folder inside a source package is allowed). Text that a command only writes to a file or passes as a commit or PR message is not checked. A `python -c` bypass remains, so keep `data/` out of agent sessions. | Always, including subagents | Never read, list, search, copy, change or delete anything in `data/`. |
 | Never connect to the database or remove its volume | Deny `psql`, `docker exec`, `docker compose exec`, `docker compose down --volumes`, `docker volume rm` | Always | Never connect to the database or remove its volume. |
 | Never read `.env` or `.env.*` (`.env.example` is allowed) | Deny `Read(.env)` and `Read(.env.*)`; the glob also catches `.env.example`, so it needs an exception | Always | Never read `.env` files; `.env.example` is the only exception. |
 | Never run the app or the Compose stack, including `health` | Deny `uv run agentic-investment-research` and `docker compose up` | Always | Never run the app, the Compose stack or `health` against real data; ask the maintainer. |

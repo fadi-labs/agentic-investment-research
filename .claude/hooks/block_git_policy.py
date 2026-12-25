@@ -1,4 +1,4 @@
-"""PreToolUse hook for Bash: the git rules in .claude/rules/git-policy.md.
+"""PreToolUse hook for Bash and PowerShell: the git rules in .claude/rules/git-policy.md.
 
 Blocks what the rule forbids outright: amending, skipping hooks, force pushes, committing
 or pushing on main, staging with -A or ".", changing the hooks path, and any commit,
@@ -11,11 +11,13 @@ too. Exit 2 blocks the call and sends the reason back to the agent. Stdlib only.
 
 import json
 import os
-import shlex
 import subprocess
 import sys
 
-SEPARATORS = {"&&", "||", ";", "|"}
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from shell_text import is_punctuation, program_name, tokenize
+
 FORCE_FLAGS = {"--force", "-f", "--force-with-lease"}
 SUBAGENT_FORBIDDEN = {"commit", "push", "checkout", "switch"}
 MAIN_REFS = {"main", "refs/heads/main"}
@@ -50,11 +52,11 @@ def git_commands(tokens: list[str]) -> list[tuple[str, list[str]]]:
     """Each git command in the line as (subcommand, arguments)."""
     commands: list[tuple[str, list[str]]] = []
     for index, token in enumerate(tokens):
-        if os.path.basename(token.replace("\\", "/")) != "git":
+        if program_name(token) != "git":
             continue
         rest: list[str] = []
         for follower in tokens[index + 1 :]:
-            if follower in SEPARATORS:
+            if is_punctuation(follower) and not set(follower) & set("<>"):
                 break
             rest.append(follower)
         # Skip global options: "-C <path>" and "-c <name=value>" take a value.
@@ -70,24 +72,21 @@ def shell_commands(tokens: list[str]) -> list[str]:
     """The command strings handed to a shell, such as the text after bash -c."""
     found: list[str] = []
     for index, token in enumerate(tokens[:-2]):
-        name = os.path.basename(token.replace("\\", "/")).lower()
-        name = name[:-4] if name.endswith(".exe") else name
+        name = program_name(token)
         if name in SHELL_FLAGS and tokens[index + 1] in SHELL_FLAGS[name]:
             found.append(tokens[index + 2])
     return found
 
 
-def check_bash(command: str, subagent: bool) -> None:
-    try:
-        tokens = shlex.split(command, posix=True)
-    except ValueError:
-        tokens = command.split()
+def check_command(command: str, subagent: bool, powershell: bool) -> None:
+    tokens = tokenize(command, powershell)
 
     if any("core.hooksPath" in token for token in tokens):
         block("do not change the git hooks path; the hooks enforce git-policy.md.")
 
     for inner in shell_commands(tokens):
-        check_bash(inner, subagent)
+        shell = "powershell" in command.lower() or "pwsh" in command.lower()
+        check_command(inner, subagent, shell)
 
     for subcommand, args in git_commands(tokens):
         if subagent and subcommand in SUBAGENT_FORBIDDEN:
@@ -119,12 +118,13 @@ def check_bash(command: str, subagent: bool) -> None:
 
 def main() -> None:
     payload = json.load(sys.stdin)
-    if payload.get("tool_name") != "Bash":
+    tool = payload.get("tool_name")
+    if tool not in ("Bash", "PowerShell"):
         sys.exit(0)
     command = str((payload.get("tool_input") or {}).get("command", ""))
     # The field names for a sub-agent's call are not verified yet; see the notes.
     subagent = bool(payload.get("agent_id") or payload.get("agent_type"))
-    check_bash(command, subagent)
+    check_command(command, subagent, tool == "PowerShell")
     sys.exit(0)
 
 

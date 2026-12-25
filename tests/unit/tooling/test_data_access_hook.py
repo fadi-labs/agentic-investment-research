@@ -130,3 +130,63 @@ def test_running_the_app_in_such_a_checkout_is_blocked(
 ) -> None:
     result = run_in_checkout(command, project)
     assert result.returncode == 2, result.stderr
+
+
+def bash(command: str) -> dict[str, object]:
+    return {"tool_name": "Bash", "tool_input": {"command": command}}
+
+
+def pwsh(command: str) -> dict[str, object]:
+    return {"tool_name": "PowerShell", "tool_input": {"command": command}}
+
+
+PROSE = f"The {DATA} is read from {DATA}/ and .env, never with psql or docker exec."
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        bash(f"cat > specs/a.md <<'EOF'\n{PROSE}\nEOF"),
+        bash(f"mkdir -p specs && cat <<'EOF' > specs/a.md\n{PROSE}\nEOF\ngit status"),
+        bash(f"tee -a notes.md <<EOF\n{PROSE}\nEOF"),
+        bash(f"git commit -m \"$(cat <<'EOF'\ndocs: x\n\n{PROSE}\nEOF\n)\""),
+        bash(f"cat README.md; uv run pytest -k {DATA}"),
+        pwsh(f"@'\n{PROSE}\n'@ | Set-Content -Encoding utf8 specs/a.md"),
+        pwsh(f"git commit -m @'\n{PROSE}\n'@"),
+        pwsh(f"uv run pytest -k {DATA}"),
+        pwsh("Get-ChildItem src\\app"),
+    ],
+)
+def test_allows_text_that_is_not_run(payload: dict[str, object]) -> None:
+    result = run_hook(payload)
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        bash(f"bash <<'EOF'\ncat {DATA}/x.csv\nEOF"),
+        bash(f"python - <<'EOF'\nopen('{DATA}/x.csv')\nEOF"),
+        bash(f"cat <<'EOF' | bash\nls {DATA}\nEOF"),
+        bash(f"cat <<EOF > a.txt\n$(cat {DATA}/x.csv)\nEOF"),
+        bash(f"cat > {DATA}/x.csv <<'EOF'\n1\nEOF"),
+        bash(f"cat > a.txt <<'EOF'\nx\nEOF\nls {DATA}"),
+        bash(f"bash -c \"$(cat <<'EOF'\nls {DATA}/\nEOF\n)\""),
+        bash(f"cd {DATA} && ls"),
+        bash(f"echo {DATA} | xargs ls"),
+        pwsh(f"Get-Content .\\{DATA}\\x.csv"),
+        pwsh(f"Get-ChildItem {DATA}"),
+        pwsh(f"gci -Path:{DATA}"),
+        pwsh(f"Remove-Item src,{DATA} -Recurse"),
+        pwsh(f"@'\nls {DATA}/\n'@ | Invoke-Expression"),
+        pwsh(f"@'\nx\n'@ | Set-Content {DATA}\\x.csv"),
+        pwsh("Get-Content .env"),
+        pwsh("psql.exe -h localhost"),
+        pwsh(f"uv run {APP} health"),
+    ],
+)
+def test_blocks_commands_that_reach_protected_things(
+    payload: dict[str, object],
+) -> None:
+    result = run_hook(payload)
+    assert result.returncode == 2, result.stderr

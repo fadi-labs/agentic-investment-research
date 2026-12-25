@@ -4,7 +4,7 @@ Reads the tool call as JSON on stdin. Exit 2 blocks the call and sends the
 message on stderr back to the agent. Exit 0 allows it.
 
 Covers what prefix-based permission rules cannot see: paths in the middle of
-a Bash command, and Glob/Grep paths (Glob(path) and Grep rules are not matched
+a Bash or PowerShell command, and Glob/Grep paths (Glob(path) and Grep rules are not matched
 by file permission checks). Only the data/ folder at the project root is
 protected; a data/ folder inside a source package is not. Stdlib only, so it
 runs with `uv run --no-project`.
@@ -13,8 +13,11 @@ runs with `uv run --no-project`.
 import json
 import os
 import re
-import shlex
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from shell_text import is_punctuation, program_name, tokenize
 
 # "data/" at the project root: at the start of a token, or after a quote, bracket
 # or space. A "/" before it means a nested folder, which is allowed.
@@ -59,6 +62,48 @@ FILE_VERBS = {
     "move",
     "del",
     "open",
+    "cd",
+    "pushd",
+    "for",
+    "foreach",
+    "get-childitem",
+    "gci",
+    "get-content",
+    "gc",
+    "get-item",
+    "gi",
+    "set-location",
+    "sl",
+    "push-location",
+    "copy-item",
+    "cpi",
+    "move-item",
+    "mi",
+    "remove-item",
+    "ri",
+    "rmdir",
+    "rd",
+    "erase",
+    "rename-item",
+    "ren",
+    "rni",
+    "new-item",
+    "ni",
+    "set-content",
+    "add-content",
+    "ac",
+    "clear-content",
+    "out-file",
+    "select-string",
+    "sls",
+    "test-path",
+    "resolve-path",
+    "import-csv",
+    "compress-archive",
+    "invoke-item",
+    "ii",
+    "robocopy",
+    "xcopy",
 }
 
 
@@ -111,13 +156,32 @@ def check_path(value: str) -> None:
         block(f"'{value}' is a .env file. Only .env.example may be read.")
 
 
-def check_bash(command: str) -> None:
-    try:
-        tokens = shlex.split(command, posix=True)
-    except ValueError:
-        tokens = command.split()
+def commands_in(tokens: list[str]) -> list[list[str]]:
+    """The separate commands in a line. A pipeline counts as one command."""
+    commands: list[list[str]] = [[]]
+    for token in tokens:
+        pipe = "|" in token and "||" not in token
+        if is_punctuation(token) and set(token) & set(";&|\n") and not pipe:
+            commands.append([])
+        else:
+            commands[-1].append(token)
+    return commands
+
+
+def touches_bare_data(tokens: list[str]) -> bool:
+    """A file verb and the bare folder name in the same command."""
+    words = [re.sub(r"^-\w+:", "", t) for t in tokens]
+    bare = any(relative(w).rstrip("/").lower() in ("data", "./data") for w in words)
+    return bare and any(program_name(t) in FILE_VERBS for t in tokens)
+
+
+def check_command(command: str, powershell: bool) -> None:
+    tokens = tokenize(command, powershell)
+    if powershell:
+        # "a,b" is a list of two paths.
+        tokens = [part for token in tokens for part in token.split(",") if part]
     rel_tokens = [relative(token) for token in tokens]
-    basenames = {os.path.basename(t) for t in rel_tokens}
+    basenames = {program_name(t) for t in rel_tokens}
 
     for token, rel in zip(tokens, rel_tokens, strict=True):
         if ROOT_DATA_RE.search(rel):
@@ -125,8 +189,7 @@ def check_bash(command: str) -> None:
         if is_env_file(token):
             block(f"command reads a .env file: {token!r}.")
 
-    bare_data = any(t.rstrip("/") in ("data", "./data") for t in rel_tokens)
-    if bare_data and basenames & FILE_VERBS:
+    if any(touches_bare_data(part) for part in commands_in(tokens)):
         block("command lists, searches or changes the data directory.")
 
     if basenames & DB_TOOLS:
@@ -141,7 +204,7 @@ def check_bash(command: str) -> None:
         if "compose" in tokens and "up" in tokens:
             block("running the Compose stack is not allowed for agents.")
     if any(
-        os.path.basename(rel) == APP_NAME and not is_project_root(token)
+        program_name(rel) == APP_NAME and not is_project_root(token)
         for token, rel in zip(tokens, rel_tokens, strict=True)
     ):
         block("running the app is not allowed for agents.")
@@ -152,8 +215,8 @@ def main() -> None:
     tool = payload.get("tool_name", "")
     tool_input = payload.get("tool_input") or {}
 
-    if tool == "Bash":
-        check_bash(str(tool_input.get("command", "")))
+    if tool in ("Bash", "PowerShell"):
+        check_command(str(tool_input.get("command", "")), tool == "PowerShell")
     elif tool in ("Read", "Edit", "Write", "NotebookEdit"):
         for key in ("file_path", "notebook_path"):
             if tool_input.get(key):
