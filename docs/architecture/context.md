@@ -58,7 +58,7 @@ agentic-investment-research/
 │   │   ├── market/                # prices and FX rules, price routing, technicals, market structure and zones
 │   │   ├── evidence/              # filings, announcements and news, evidence status, update date rules
 │   │   ├── performance/           # conversion, valuation, income, returns, risk
-│   │   ├── policy/                # investment policy, sale simulation
+│   │   ├── policy/                # investment policy, sale simulation, recommendation categories (`recommendation.py`, spec 039)
 │   │   ├── research/              # research.py (trigger, reasons, the three ends), research_checks.py (the checks and `end_state`) and written_figures.py (numbers, dates and units as written), spec 027; critic loop and item results
 │   │   └── allowlist.py, documents.py, model_calls.py   # what a prompt or tool result may contain (brd/09), marked and escaped documents (spec 026), model outcomes and cost
 │   ├── application/               # use cases and ports, grouped by feature area
@@ -70,7 +70,7 @@ agentic-investment-research/
 │   │   ├── policy/                # policy evaluation and simulation
 │   │   ├── status/                # what `status` shows
 │   │   ├── research/              # research_tools.py (the six read-only tools and their one entry), research_reader.py (their read port), spec 026; research_trigger.py (trigger and prompt payload) and research_tool_evidence.py (the evidence of one call), spec 027
-│   │   ├── assessor/              # assessor_tools.py (the five percent-only portfolio tools and their one entry) and assessor_results.py (their serializers), spec 036
+│   │   ├── assessor/              # assessor_tools.py (the five percent-only portfolio tools and their one entry) and assessor_results.py (their serializers), spec 036; assessment_context.py (the assessor's input) and assessor_evidence.py (what its figures may rest on), spec 039
 │   │   ├── models/                # model calls, spans, Foundry setup
 │   │   ├── settings/              # settings models, loaded settings, broker mapping model
 │   │   └── clock.py, database.py, health.py, log_fields.py, progress.py, transport.py, *_tool_names.py
@@ -78,7 +78,7 @@ agentic-investment-research/
 │   │   ├── triage/                # agent.py, instructions.md, schema.py (CLAUDE.md only where needed, from Phase 3)
 │   │   ├── research/              # agent.py, instructions.md, instructions.py, schema.py (spec 027); schema_contract.py beside it makes any agent schema strict
 │   │   ├── critic/                # agent.py, instructions.md, instructions.py, schema.py (spec 029)
-│   │   └── portfolio_assessor/
+│   │   └── portfolio_assessor/    # agent.py, instructions.md, instructions.py, schema.py, checks.py (spec 039)
 │   ├── orchestration/research_run/ # framework.py (the workflow engine, the only file that imports it, ADR-0022), steps.py (the steps and the end of an item) and run.py (`ResearchRun`), spec 029
 │   ├── infrastructure/
 │   │   ├── brokers/

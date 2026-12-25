@@ -1,6 +1,6 @@
 # ADR-0010: Two-layer agent evaluation (free replay in CI, paid live runs with an LLM judge)
 
-- Status: Accepted (2026-12-04); amended 2026-12-05 (Foundry evaluators) and 2026-12-07 (agent evaluators, Entra sign-in). Shortened 2026-12-21: the evaluator lists and the cost table moved to the pages named below, and no decision changed. [ADR-0023](ADR-0023-hand-written-recordings.md) replaces the recording refresh under layer 2. [ADR-0024](ADR-0024-foundry-cloud-evaluation.md) replaces the evaluation SDK, the local rubric code, the judge temperature rule and local live runs.
+- Status: Accepted (2026-12-04); amended 2026-12-05 (Foundry evaluators) and 2026-12-07 (agent evaluators, Entra sign-in). Shortened 2026-12-21: the evaluator lists and the cost table moved to the pages named below, and no decision changed. [ADR-0023](ADR-0023-hand-written-recordings.md) replaces the recording refresh under layer 2. [ADR-0024](ADR-0024-foundry-cloud-evaluation.md) replaces the evaluation SDK, the local rubric code, the judge temperature rule and local live runs. [ADR-0025](ADR-0025-golden-set-size.md) replaces the size of the golden set.
 - Context: Agent quality must be measured from Phase 3, but CI runs on every push and the model budget is 50 DKK/month. Deterministic checks catch structural errors for free; judging qualities such as groundedness or a fair bear case needs a model.
 
 ## Decision

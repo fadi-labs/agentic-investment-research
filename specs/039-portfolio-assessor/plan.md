@@ -42,7 +42,7 @@ Checked before research and again after design: **pass**, no violations.
 | VIII Bounded | The agent's tool, time, token and cost limits; no retry or repair |
 | IX One slice | No command, storage, triage or report file |
 
-No accepted ADR is contradicted. ADR-0004's "only for rule-triggered items" is not touched: this slice adds no trigger path.
+ADR-0010's golden-set size is replaced by ADR-0025; no other accepted ADR is affected. ADR-0004's "only for rule-triggered items" is not touched: this slice adds no trigger path.
 
 ## Project Structure
 

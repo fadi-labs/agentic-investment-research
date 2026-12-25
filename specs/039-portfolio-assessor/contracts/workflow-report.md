@@ -13,7 +13,7 @@
 
 `interfaces/cli/render/item_report.py`: `item_report_lines(item, disclaimer) -> list[str]`. It writes no file and captures no output.
 
-Sections, in order, for an assessed item: instrument; category and reasons (with the proposed one if it differs) and notes; what happened; case for; case against; instrument view; portfolio fit; policy results; unknowns; invalidation conditions; sources with as-of; disclaimer.
+Sections, in order, for an assessed item: instrument; category and reasons (with the proposed one if it differs; the stale-data reason names each value and its date), the caps that blocked the proposal with their figures, and notes; what happened; case for; case against; instrument view; portfolio fit; policy results; unknowns; invalidation conditions; sources with as-of; disclaimer.
 
 Insufficient: instrument; "Insufficient evidence"; reasons and gaps; facts; source links; disclaimer.
 

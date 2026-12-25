@@ -24,6 +24,10 @@ When several conditions fail, every reason is listed and the lowest result wins:
 
 3. A fired rule and a result of `no_action` or `watch` → `review` (`rule_fired`).
 
-Notes: `above_cap` when an applicable cap is `over_limit_existing`; `cap_not_checked_for_size` when not held, no `after`, and the proposal was `consider_buying`.
+Notes: `above_cap` when an applicable cap is `over_limit_existing`; `cap_not_checked_for_size` when not held, no `after`, the proposal was `consider_buying` and no size was given; `review_drop_fired` when the review drop has fired and the category is `consider_buying`.
+
+A given size that could not be simulated (the portfolio has no value) counts as an expected cap, so `cap_unavailable`.
+
+The decision also holds the cap results that blocked the proposal (`blocking`, with `after_purchase`) and the stale values with their dates (`stale_data`), for the report.
 
 Under `limit_scope: new_positions` a new position above its cap is `warn` in `after` and a top-up is `over_limit_existing`, so the table needs no scope of its own.

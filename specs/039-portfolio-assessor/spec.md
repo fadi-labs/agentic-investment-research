@@ -6,7 +6,7 @@
 
 **Status**: Approved <!-- set to Approved only when the maintainer approves -->
 
-**Source**: Phase 4, slice 5 in `docs/phases/phase-04-portfolio-aware-assessment.md` | **BRD**: FR-043, FR-044, FR-045, FR-048, FR-022, NFR-004, NFR-032, NFR-040, brd/02, brd/09, threats T3 and T7 | **ADRs**: ADR-0004, ADR-0005, ADR-0014, ADR-0021
+**Source**: Phase 4, slice 5 in `docs/phases/phase-04-portfolio-aware-assessment.md` | **BRD**: FR-043, FR-044, FR-045, FR-048, FR-022, NFR-004, NFR-032, NFR-040, brd/02, brd/09, threats T3 and T7 | **ADRs**: ADR-0004, ADR-0005, ADR-0010, ADR-0014, ADR-0021, ADR-0025
 
 **Input**: User description: "Phase 4, slice 5 "Portfolio assessor and item report" from docs/phases/phase-04-portfolio-aware-assessment.md. Add the portfolio assessor agent with its strict Assessment schema and the percent-only tools, run it in the research workflow after an accepted critique, apply the category and downgrade rules of docs/brd/02-investment-policy.md in one domain function, and add a report renderer for one item. Extend the golden set with assessor cases and the end-to-end test through the assessor, all on recorded responses. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-043, FR-044, FR-045, FR-048, NFR-032, NFR-040, ADR-0004, ADR-0005, ADR-0014, ADR-0021."
 
@@ -34,16 +34,17 @@ Whatever the assessor proposes, the investor gets a category that meets the mini
 
 1. **Given** an instrument not held and a proposed size that would start it above its cap, under `new_positions`, **When** the proposal is "Consider buying", **Then** the final category is "Watch" with the reason naming the cap.
 2. **Given** a holding already above its cap, under `new_positions`, **When** the proposal is "Consider buying" (a top-up), **Then** the category stays and an info note says the holding is above its cap.
-3. **Given** `all_positions` and a top-up that is, or would end, above a cap, **When** the proposal is "Consider buying", **Then** the final category is "Watch" with the reason.
+3. **Given** `all_positions` and a top-up, **When** the proposal is "Consider buying", **Then** for a holding under its cap that would end above it the final category is "Watch" with the reason, and for a holding already above its cap it is "Review" with the cap and the fired rule as reasons (REQ-012).
 4. **Given** a proposal of "Consider buying" without a sourced reason for the thesis, **When** the rules run, **Then** the final category is "Watch" if there is a sourced event, else "No action".
 5. **Given** an instrument in the opportunity sleeve while `opportunity_sleeve_mode` is `paper`, **When** the proposal is "Consider buying", **Then** the final category is "Watch" with the reason.
 6. **Given** a cap result for the instrument that is unavailable (for example an unknown instrument type), **When** the proposal is "Consider buying", **Then** the final category is "Insufficient evidence" and the gap is listed.
-7. **Given** a price or exchange rate for the instrument older than `policy.max_data_age_trading_days`, **When** any category is proposed, **Then** the final category is "Insufficient evidence" and the stale data is listed with its as-of date.
+7. **Given** a price or exchange rate for the instrument older than `policy.max_data_age_trading_days`, **When** any category is proposed, **Then** the final category is "Insufficient evidence" and the report's reason line names each stale value with its as-of date.
 8. **Given** a proposal of "Review" with no fired rule, or "Consider reducing" with neither a sourced reason nor a breach, or for an instrument not held, **When** the rules run, **Then** the final category is "Watch" if there is a sourced event, else "No action".
 9. **Given** a proposal of "Watch" with no sourced event, **When** the rules run, **Then** the final category is "No action".
 10. **Given** research that rests only on technical indicators, structure labels or price zones, **When** "Consider buying", "Consider reducing" or "Watch" is proposed, **Then** none of them survives.
 11. **Given** a fired rule and a proposal of "No action" or "Watch", **When** the rules run, **Then** the final category is "Review", with the fired rule as its reason and the proposed category shown.
 12. **Given** the same proposal and inputs, **When** the rules run twice, **Then** the final category and reasons are equal.
+13. **Given** the review drop has fired and "Consider buying" stands, **When** the rules run, **Then** an info note says that the review drop rule has fired.
 
 ---
 
@@ -141,7 +142,7 @@ The assessor's behaviour is held by recorded cases and by the end-to-end test.
 - **REQ-001** (FR-043, ADR-0021): System MUST provide the portfolio assessor in `agents/portfolio_assessor/` as a bounded loop over the model client port, with versioned and hashed instructions.
 - **REQ-002** (FR-044, ADR-0014): Its output MUST be a strict `Assessment` with `schema_version`, `category` (the six of brd/02), `instrument_view` (attractiveness alone), `portfolio_fit`, `policy_results[]` and `invalidation_conditions[]`, without `paper_trade`. It MUST be validated before use, with no repair or re-ask, and pass the strict-mode contract test.
 - **REQ-003** (FR-043, ADR-0005): It MUST have exactly the five tools of spec 036. Its model, limits and tool-call limit MUST come from `models.agents.portfolio_assessor`.
-- **REQ-004** (FR-043, NFR-032): Its input MUST hold only the accepted research result (marked and escaped as evidence), the exposure summary and fields brd/09 allows, through the allowlist. It MUST NOT hold price per share, days held, retrieved documents or any size.
+- **REQ-004** (FR-043, NFR-032): Its input MUST hold only the accepted research result (marked and escaped as evidence), the exposure summary and fields brd/09 allows, through the allowlist. It MUST NOT hold the investor's purchase price per share, days held, retrieved documents or any size (the research result may quote public market prices).
 - **REQ-005** (FR-043, ADR-0005): Code MUST check that every figure, date, label and zone in its texts comes from a tool result of the call or the research result, and that `policy_results[]` equal the application's own. The results shown and used by the rules MUST be the application's.
 - **REQ-006** (NFR-032): Every material statement in the instrument view and portfolio fit MUST refer to research claims, or be marked inference or unknown. A portfolio statement MAY instead rest on a tool result.
 
@@ -164,7 +165,7 @@ The assessor's behaviour is held by recorded cases and by the end-to-end test.
 
 **Report**
 
-- **REQ-018** (FR-043, FR-048, NFR-032): One renderer MUST turn one item result into report lines with the content of User Story 4. It returns lines, shows only percentages, public data and stored sources, treats model and retrieved text as plain text, and writes no file.
+- **REQ-018** (FR-043, FR-048, NFR-032): One renderer MUST turn one item result into report lines with the content of User Story 4. It names each cap that blocked the proposal with its figures. It returns lines, shows only percentages, public data and stored sources, treats model and retrieved text as plain text, and writes no file.
 
 **Tests**
 

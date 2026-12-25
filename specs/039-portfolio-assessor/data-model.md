@@ -10,13 +10,14 @@ See [contracts/assessment.md](contracts/assessment.md).
 
 - `Category`: `no_action`, `watch`, `review`, `consider_buying`, `consider_reducing`, `insufficient_evidence`.
 - `CategoryReason`: `stale_data`, `missing_data`, `cap_blocks_purchase`, `cap_unavailable`, `paper_sleeve`, `no_sourced_reason`, `no_sourced_event`, `no_fired_rule`, `not_held`, `rule_fired`.
-- `CategoryNote`: `above_cap`, `cap_not_checked_for_size`.
-- `CategoryInputs`: `proposed`; `held`; `sleeve`; `current: PolicyEvaluation`; `after: PolicyEvaluation | None` (with a proposed size); `listing: Identity`; `stale`; `price_missing`; `event_refs`, `buy_reason_refs`, `reduce_reason_refs` (sets of references); `min_sources`; `opportunity_mode`; `has_gap`.
-- `CategoryDecision`: `proposed`, `category`, `reasons`, `notes`, `rules: tuple[PolicyRule, ...]` (the fired or blocking rules).
+- `CategoryNote`: `above_cap`, `cap_not_checked_for_size`, `review_drop_fired`.
+- `StaleData`: `name` (`price` or `exchange rate`) and `as_of`.
+- `CategoryInputs`: `proposed`; `held`; `sleeve`; `current: PolicyEvaluation`; `after: PolicyEvaluation | None` (with a proposed size); `listing: Identity`; `stale`; `price_missing`; `event_refs`, `buy_reason_refs`, `reduce_reason_refs` (sets of references); `min_sources`; `opportunity_mode`; `has_gap`; `size_given`; `stale_data`.
+- `CategoryDecision`: `proposed`, `category`, `reasons`, `notes`, `rules: tuple[PolicyRule, ...]` (the fired or blocking rules), `blocking: tuple[PolicyResult, ...]` (the cap results that blocked the proposal), `after_purchase`, `stale_data`.
 
 ## Application (`application/assessor/assessment_context.py`)
 
-- `AssessmentContext`: listing, held, sleeve, current and after `PolicyEvaluation`, stale, price_missing, the as-of date, the input payload and its evidence.
+- `AssessmentContext`: listing, held, sleeve, current and after `PolicyEvaluation`, stale, price_missing, the as-of date, the input payload and its evidence, `size_given` and `stale_data`.
 - `AssessmentContextReader.context(profile, proposed_weight_pct)`: builds it from the database. A failed read raises and ends the item as `workflow_failed`.
 
 ## Item results (`domain/research/item_results.py`)

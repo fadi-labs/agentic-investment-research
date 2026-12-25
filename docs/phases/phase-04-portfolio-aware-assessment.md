@@ -45,7 +45,7 @@ The `run` workflow, the paper log and the track record. This also leaves out:
 | 2 | Risk measures and sale simulation | FR-056, FR-023 (sales) | 1 | done | [035](../../specs/035-risk-sale-simulation/) |
 | 3 | Assessor tools in percent | FR-057, FR-028 | 2 | done | [036](../../specs/036-assessor-percent-tools/) |
 | 4 | Shared update step | FR-085, FR-009 (update step) | Phase 3 slices 3, 4, 11 | done | [037](../../specs/037-shared-update-step/) |
-| 5 | Portfolio assessor and item report | FR-043, FR-044, FR-045, FR-048 | 3 | in progress | [039](../../specs/039-portfolio-assessor/) |
+| 5 | Portfolio assessor and item report | FR-043, FR-044, FR-045, FR-048 | 3 | done | [039](../../specs/039-portfolio-assessor/) |
 | 6 | `sell-check` | FR-058, FR-059, FR-081 | 4, 5 | planned | |
 | 7 | `allocate` | FR-050, FR-051, FR-059, FR-081 | 6 | planned | |
 | 8 | Triage agent | FR-040, FR-044 | 5 | planned | |
@@ -331,6 +331,12 @@ The phase is not done yet.
 - Danish instruments get exchange notices only: no news and no filings.
 - Periods are whole days, so the day of the last success can be listed as not checked when it was.
 - Not shown by these runs: no live provider was called, and the Docker tests run in CI only.
+
+### Slice 5: portfolio assessor and item report (2026-12-25)
+
+- An accepted research result is assessed, `decide_category` decides the final category from the policy results, and one renderer turns an item into report lines. No command prints the report yet; slices 6 and 7 add the first.
+- Changed during review: the report names the caps that blocked a proposal and dates stale data, and a note flags a fired review drop when "Consider buying" stands. The golden set may hold up to 40 cases (ADR-0025).
+- Not shown by these runs: no live model was called, the assessor's cost is not measured, and the Docker tests run in CI only.
 
 ### Slice 10: news, filings and announcements in status (2026-12-25)
 
