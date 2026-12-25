@@ -275,6 +275,7 @@ def test_status_report_on_the_examplebroker_demo_writes_every_section(
         "## Market data",
         "## Price history and indicators",
         "## Market structure",
+        "## News, filings and announcements",
         "## Instruments",
         "## Imports",
     ]
