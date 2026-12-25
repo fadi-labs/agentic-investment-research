@@ -7,23 +7,31 @@ from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from agentic_investment_research.application.positions import AccountRebuild
-from agentic_investment_research.application.price_history import StoredHistory
-from agentic_investment_research.application.returns import (
+from agentic_investment_research.application.market.price_history import StoredHistory
+from agentic_investment_research.application.performance.returns import (
     ReturnsConfig,
     ReturnsStatus,
     returns_status,
 )
-from agentic_investment_research.application.settings_models import AccountSettings
-from agentic_investment_research.application.valuation import (
+from agentic_investment_research.application.performance.valuation import (
     InstrumentInfo,
     SnapshotPrice,
     ValuationConfig,
 )
-from agentic_investment_research.domain.instruments import Identity, ReferenceFields
-from agentic_investment_research.domain.ledger import LedgerEntry
-from agentic_investment_research.domain.market_data import FxRate, PricePoint
-from agentic_investment_research.domain.technicals import HistoryState, SplitEvent
+from agentic_investment_research.application.portfolio.positions import AccountRebuild
+from agentic_investment_research.application.settings.settings_models import (
+    AccountSettings,
+)
+from agentic_investment_research.domain.market.market_data import FxRate, PricePoint
+from agentic_investment_research.domain.market.technicals import (
+    HistoryState,
+    SplitEvent,
+)
+from agentic_investment_research.domain.portfolio.instruments import (
+    Identity,
+    ReferenceFields,
+)
+from agentic_investment_research.domain.portfolio.ledger import LedgerEntry
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from tests.ledger_helpers import build, day
 from tests.market_data_fakes import (

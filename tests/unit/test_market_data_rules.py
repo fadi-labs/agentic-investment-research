@@ -10,7 +10,7 @@ from decimal import Decimal
 
 import pytest
 
-from agentic_investment_research.domain.market_data import (
+from agentic_investment_research.domain.market.market_data import (
     Freshness,
     FxRate,
     Group,

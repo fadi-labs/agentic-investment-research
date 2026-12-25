@@ -4,9 +4,9 @@ REQ-011). Made-up prices and rates."""
 from datetime import date
 from decimal import Decimal
 
-from agentic_investment_research.application.valuation import SnapshotPrice
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.returns import Gap, ReturnReason
+from agentic_investment_research.application.performance.valuation import SnapshotPrice
+from agentic_investment_research.domain.performance.returns import Gap, ReturnReason
+from agentic_investment_research.domain.portfolio.instruments import Identity
 from tests.ledger_helpers import A, B, entry
 from tests.returns_app import NOW, Reader, moment, status
 from tests.returns_helpers import holding, shown

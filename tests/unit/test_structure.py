@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.domain.structure import (
+from agentic_investment_research.domain.market.structure import (
     MarketState,
     PriceZone,
     StructureParameters,
@@ -22,8 +22,8 @@ from agentic_investment_research.domain.structure import (
     structure_parameters_key,
     structure_series_key,
 )
-from agentic_investment_research.domain.technicals import Bar, SplitEvent
-from agentic_investment_research.domain.zone_strength import (
+from agentic_investment_research.domain.market.technicals import Bar, SplitEvent
+from agentic_investment_research.domain.market.zone_strength import (
     CountedTouch,
     StrengthReason,
     StrengthRule,

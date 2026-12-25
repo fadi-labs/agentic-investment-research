@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.ledger import (
+from agentic_investment_research.domain.portfolio.broker_export import Amount
+from agentic_investment_research.domain.portfolio.ledger import (
     CONTEXT,
     Figure,
     NotAppliedReason,

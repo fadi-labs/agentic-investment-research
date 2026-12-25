@@ -11,20 +11,23 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application.assessor_results import (
+from agentic_investment_research.application.assessor.assessor_results import (
     add_portfolio_risk,
     policy_result,
 )
-from agentic_investment_research.application.risk import RiskConfig, risk_status
-from agentic_investment_research.application.simulation import portfolio_inputs
+from agentic_investment_research.application.performance.risk import (
+    RiskConfig,
+    risk_status,
+)
+from agentic_investment_research.application.policy.simulation import portfolio_inputs
 from agentic_investment_research.domain.allowlist import Narrowing
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.investment_policy import (
+from agentic_investment_research.domain.performance.risk import RiskReason
+from agentic_investment_research.domain.policy.investment_policy import (
     PolicyResult,
     PolicyRule,
     PolicyStatus,
 )
-from agentic_investment_research.domain.risk import RiskReason
+from agentic_investment_research.domain.portfolio.instruments import Identity
 from tests.assessor_cases import (
     D2,
     HELD,

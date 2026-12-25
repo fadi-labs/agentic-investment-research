@@ -18,8 +18,8 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.domain.market_data import PricePoint
-from agentic_investment_research.domain.technicals import (
+from agentic_investment_research.domain.market.market_data import PricePoint
+from agentic_investment_research.domain.market.technicals import (
     Bar,
     IndicatorResult,
     SplitEvent,

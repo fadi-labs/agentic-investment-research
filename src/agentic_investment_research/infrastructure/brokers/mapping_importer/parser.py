@@ -19,7 +19,7 @@ from decimal import Decimal
 
 from pydantic import SecretStr
 
-from agentic_investment_research.application.broker_mapping import (
+from agentic_investment_research.application.settings.broker_mapping import (
     BrokerMapping,
     Column,
     HoldingsMapping,
@@ -27,8 +27,8 @@ from agentic_investment_research.application.broker_mapping import (
     TransactionsMapping,
     type_key,
 )
-from agentic_investment_research.application.settings import decimal_text
-from agentic_investment_research.domain.broker_export import (
+from agentic_investment_research.application.settings.settings import decimal_text
+from agentic_investment_research.domain.portfolio.broker_export import (
     AMOUNT_FIELDS,
     CURRENCY_FIELDS,
     DATE_FIELDS,
@@ -45,7 +45,7 @@ from agentic_investment_research.domain.broker_export import (
     TransactionRow,
     TransactionType,
 )
-from agentic_investment_research.domain.instruments import match_text
+from agentic_investment_research.domain.portfolio.instruments import match_text
 from agentic_investment_research.infrastructure.brokers.mapping_importer.decoding import (
     FileProblem,
     decode_rows,

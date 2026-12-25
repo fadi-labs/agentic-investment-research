@@ -8,8 +8,8 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
-from agentic_investment_research.application.instruments import StatusFiles
-from agentic_investment_research.application.positions import (
+from agentic_investment_research.application.portfolio.instruments import StatusFiles
+from agentic_investment_research.application.portfolio.positions import (
     NOT_TAX,
     FixKind,
     PositionsConfig,
@@ -20,15 +20,17 @@ from agentic_investment_research.application.positions import (
     reconciliation_status,
     today_in,
 )
-from agentic_investment_research.application.settings_models import AccountSettings
-from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.ledger import (
+from agentic_investment_research.application.settings.settings_models import (
+    AccountSettings,
+)
+from agentic_investment_research.domain.portfolio.broker_export import Amount
+from agentic_investment_research.domain.portfolio.instruments import Identity
+from agentic_investment_research.domain.portfolio.ledger import (
     CostBasisMethod,
     LedgerEntry,
     NotAppliedReason,
 )
-from agentic_investment_research.domain.reconciliation import (
+from agentic_investment_research.domain.portfolio.reconciliation import (
     HoldingFigure,
     NoSnapshot,
     ReconcileFlag,

@@ -15,13 +15,15 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
 )
 from pydantic import SecretStr
 
-from agentic_investment_research.application.filings import FilingsConfig
+from agentic_investment_research.application.evidence.filings import FilingsConfig
 from agentic_investment_research.application.log_fields import (
     COUNT_FIELDS,
     Event,
     safe_fields,
 )
-from agentic_investment_research.application.settings_models import ProvidersSettings
+from agentic_investment_research.application.settings.settings_models import (
+    ProvidersSettings,
+)
 from agentic_investment_research.application.transport import TransportFailed
 from tests.filings_fakes import FakeFilingsStore, OverTheWire, build
 from tests.secrets import FAKE_SECRETS, assert_no_secret
@@ -192,7 +194,7 @@ def test_the_contact_goes_in_the_user_agent_of_every_request_and_in_nothing_else
 def test_the_config_of_the_use_case_built_from_settings_holds_no_contact(
     documented: dict[str, dict[str, Any]],
 ) -> None:
-    from agentic_investment_research.application.filings import FilingsConfig
+    from agentic_investment_research.application.evidence.filings import FilingsConfig
     from tests.unit.test_composition import loaded
 
     value = loaded(documented, "dev")

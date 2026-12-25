@@ -12,12 +12,12 @@ import pytest
 from pydantic import Field, SecretStr, field_validator
 from pydantic_core import PydanticCustomError
 
-from agentic_investment_research.application.settings import (
+from agentic_investment_research.application.settings.settings import (
     SettingsError,
     masked,
     settings_hash,
 )
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.settings.settings_models import (
     Settings,
     SettingsModel,
 )

@@ -21,7 +21,9 @@ from agentic_investment_research.application.database import (
     DatabaseError,
     DatabaseFailure,
 )
-from agentic_investment_research.application.settings_models import DatabaseSettings
+from agentic_investment_research.application.settings.settings_models import (
+    DatabaseSettings,
+)
 from agentic_investment_research.infrastructure.database.connection import (
     connect,
     remove_libpq_variables,

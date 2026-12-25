@@ -1,18 +1,18 @@
 """The announcements and news providers: what the app needs to know to reach each one.
 
 A new adapter is a module here and an entry in `ANNOUNCEMENT_ADAPTERS` or
-`NEWS_ADAPTERS`, after its name in `application/settings_models.py` (spec 025,
+`NEWS_ADAPTERS`, after its name in `application/settings/settings_models.py` (spec 025,
 `contracts/feeds-provider.md`).
 """
 
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from agentic_investment_research.application.feeds import (
+from agentic_investment_research.application.evidence.feeds import (
     AnnouncementsProvider,
     NewsProvider,
 )
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.settings.settings_models import (
     AnnouncementsProviderName,
     FeedProviderName,
     NewsProviderName,

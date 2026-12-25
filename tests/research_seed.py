@@ -11,21 +11,21 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from agentic_investment_research.application.price_history import IndicatorRow
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.market.price_history import IndicatorRow
+from agentic_investment_research.application.market.structure import StructureRow
+from agentic_investment_research.application.settings.settings_models import (
     DatabaseSettings,
     Settings,
 )
-from agentic_investment_research.application.structure import StructureRow
-from agentic_investment_research.domain.filings import (
+from agentic_investment_research.domain.evidence.filings import (
     Concept,
     EvidenceItem,
     FilingsReason,
     Fundamental,
     PeriodType,
 )
-from agentic_investment_research.domain.market_data import PricePoint
-from agentic_investment_research.domain.structure import (
+from agentic_investment_research.domain.market.market_data import PricePoint
+from agentic_investment_research.domain.market.structure import (
     MarketState,
     PriceZone,
     StructureParameters,
@@ -33,7 +33,7 @@ from agentic_investment_research.domain.structure import (
     StructureResult,
     SwingPoint,
 )
-from agentic_investment_research.domain.technicals import (
+from agentic_investment_research.domain.market.technicals import (
     IndicatorResult,
     Unavailable,
 )
@@ -334,7 +334,9 @@ def add_annual_revenue(db: DatabaseSettings, key: int, years: list[int]) -> None
 
 def add_all_public(db: DatabaseSettings, settings: Settings) -> Seeded:
     """One instrument with prices, indicators, structure, evidence and fundamentals."""
-    from agentic_investment_research.application.market_data import MarketDataConfig
+    from agentic_investment_research.application.market.market_data import (
+        MarketDataConfig,
+    )
 
     key = add_instrument(db)
     add_bars(db, key)

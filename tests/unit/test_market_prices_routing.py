@@ -11,18 +11,18 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application.market_data import (
+from agentic_investment_research.application.market.market_data import (
     HOLDINGS_EXPORT,
     build_targets,
 )
-from agentic_investment_research.application.market_fetch import FetchRun
+from agentic_investment_research.application.market.market_fetch import FetchRun
 from agentic_investment_research.application.transport import (
     ProviderRequest,
     Response,
     TransportTimeout,
 )
-from agentic_investment_research.domain.market_data import FetchState, Reason
-from agentic_investment_research.domain.technicals import HistoryState
+from agentic_investment_research.domain.market.market_data import FetchState, Reason
+from agentic_investment_research.domain.market.technicals import HistoryState
 from tests.market_data_fakes import ok, status
 from tests.market_data_harness import (
     BANK,

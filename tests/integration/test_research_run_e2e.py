@@ -23,19 +23,21 @@ from typing import Any
 import pytest
 
 from agentic_investment_research.application.log_fields import deployment_names
-from agentic_investment_research.application.market_data import MarketDataConfig
-from agentic_investment_research.application.research_trigger import (
+from agentic_investment_research.application.market.market_data import MarketDataConfig
+from agentic_investment_research.application.research.research_trigger import (
     profile_from_identity,
     trigger_from_policy_result,
 )
-from agentic_investment_research.application.settings_models import DatabaseSettings
+from agentic_investment_research.application.settings.settings_models import (
+    DatabaseSettings,
+)
 from agentic_investment_research.domain.allowlist import NEVER_SENT
-from agentic_investment_research.domain.investment_policy import evaluate_policy
-from agentic_investment_research.domain.item_results import (
+from agentic_investment_research.domain.policy.investment_policy import evaluate_policy
+from agentic_investment_research.domain.research.item_results import (
     ItemAccepted,
     ItemInsufficient,
 )
-from agentic_investment_research.domain.research import HoldingKind, Reason
+from agentic_investment_research.domain.research.research import HoldingKind, Reason
 from agentic_investment_research.infrastructure.database.valuation import (
     PostgresValuationReader,
 )

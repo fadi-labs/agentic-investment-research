@@ -3,7 +3,7 @@
 import math
 import sys
 
-from agentic_investment_research.application.market_data import Sleeper
+from agentic_investment_research.application.market.market_data import Sleeper
 from agentic_investment_research.application.progress import Step
 from agentic_investment_research.interfaces.cli import formatting as fmt
 from agentic_investment_research.interfaces.cli.render.import_summary import say_wait

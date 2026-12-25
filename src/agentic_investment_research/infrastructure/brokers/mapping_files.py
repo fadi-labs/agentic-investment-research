@@ -9,18 +9,20 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from agentic_investment_research.application.broker_mapping import (
+from agentic_investment_research.application.settings.broker_mapping import (
     BrokerMapping,
     describe,
     problem_at,
 )
-from agentic_investment_research.application.settings import (
+from agentic_investment_research.application.settings.settings import (
     LoadedMapping,
     Profile,
     SettingsError,
 )
-from agentic_investment_research.application.settings_models import BrokersSettings
-from agentic_investment_research.domain.broker_export import ExportKind
+from agentic_investment_research.application.settings.settings_models import (
+    BrokersSettings,
+)
+from agentic_investment_research.domain.portfolio.broker_export import ExportKind
 from agentic_investment_research.infrastructure.settings.yaml_values import (
     EMPTY,
     YamlError,

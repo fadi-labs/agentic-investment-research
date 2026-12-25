@@ -6,7 +6,10 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Literal
 
-from agentic_investment_research.domain.broker_export import ExportKind, RowError
+from agentic_investment_research.domain.portfolio.broker_export import (
+    ExportKind,
+    RowError,
+)
 
 Encoding = Literal["auto", "utf-8", "utf-16"]
 

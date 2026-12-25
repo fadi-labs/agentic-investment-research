@@ -12,16 +12,16 @@ from typing import Any
 import pytest
 from pydantic import SecretStr
 
-from agentic_investment_research.application.model_calls import (
+from agentic_investment_research.application.models.model_calls import (
     CallContext,
     ChatMessage,
     ModelCallRequest,
 )
-from agentic_investment_research.application.settings import (
+from agentic_investment_research.application.settings.settings import (
     LoadedSettings,
     SettingsError,
 )
-from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.application.settings.settings_models import Settings
 from agentic_investment_research.domain.model_calls import ModelOutcome
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.market_data import registry
@@ -213,7 +213,7 @@ def test_the_other_profiles_check_the_token_with_the_settings_limit(
 
 
 def test_the_filings_update_is_built_from_the_settings(documented: Values) -> None:
-    from agentic_investment_research.application.filings import FilingsConfig
+    from agentic_investment_research.application.evidence.filings import FilingsConfig
     from agentic_investment_research.interfaces.composition import make_filings_update
 
     value = loaded(documented, "dev")
@@ -235,7 +235,7 @@ def test_the_filings_update_is_built_from_the_settings(documented: Values) -> No
 
 
 def test_the_contact_is_only_whether_it_is_set(documented: Values) -> None:
-    from agentic_investment_research.application.filings import FilingsConfig
+    from agentic_investment_research.application.evidence.filings import FilingsConfig
 
     value = loaded(documented, "dev")
     assert FilingsConfig.from_settings(value.settings).contacts == frozenset()
@@ -250,7 +250,7 @@ def test_the_contact_is_only_whether_it_is_set(documented: Values) -> None:
 def test_a_blank_contact_is_no_contact_and_the_lookup_is_by_provider_name(
     documented: Values,
 ) -> None:
-    from agentic_investment_research.application.filings import FilingsConfig
+    from agentic_investment_research.application.evidence.filings import FilingsConfig
 
     value = loaded(documented, "dev")
     providers = value.settings.providers.model_copy(
@@ -284,7 +284,7 @@ def test_a_region_with_no_adapter_is_refused_with_the_setting_name(
 def test_both_feed_use_cases_are_built_from_the_default_settings(
     documented: Values,
 ) -> None:
-    from agentic_investment_research.application.feeds import FeedConfig
+    from agentic_investment_research.application.evidence.feeds import FeedConfig
     from agentic_investment_research.interfaces.composition import (
         make_announcements_update,
         make_news_update,
@@ -315,7 +315,7 @@ def test_both_feed_use_cases_are_built_from_the_default_settings(
 def test_the_default_enabled_providers_make_both_adapters_report_disabled(
     documented: Values,
 ) -> None:
-    from agentic_investment_research.application.feeds import FeedConfig
+    from agentic_investment_research.application.evidence.feeds import FeedConfig
 
     value = loaded(documented, "dev")
 
@@ -328,7 +328,7 @@ def test_the_default_enabled_providers_make_both_adapters_report_disabled(
 
 
 def test_the_key_is_only_whether_it_is_set(documented: Values) -> None:
-    from agentic_investment_research.application.feeds import FeedConfig
+    from agentic_investment_research.application.evidence.feeds import FeedConfig
 
     value = loaded(documented, "dev")
     assert FeedConfig.from_settings(value.settings).rules["finnhub"].has_key is False
@@ -399,7 +399,9 @@ def test_an_enabled_name_with_no_adapter_is_a_start_up_error_naming_the_setting(
 def test_the_settings_refuse_an_unknown_name_in_the_enabled_providers(
     documented: Values,
 ) -> None:
-    from agentic_investment_research.application.settings_models import EvidenceSettings
+    from agentic_investment_research.application.settings.settings_models import (
+        EvidenceSettings,
+    )
 
     with pytest.raises(ValueError, match="enabled_providers"):
         EvidenceSettings.model_validate(

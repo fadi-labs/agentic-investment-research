@@ -1,4 +1,4 @@
-"""The values and helpers of `domain/technicals.py` (spec 013, data-model.md).
+"""The values and helpers of `domain/market/technicals.py` (spec 013, data-model.md).
 
 Every instrument, price and volume is made up. Indicator formulas have their own
 sections below, in the order of the tasks.
@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from agentic_investment_research.domain.market_data import PricePoint
-from agentic_investment_research.domain.technicals import (
+from agentic_investment_research.domain.market.market_data import PricePoint
+from agentic_investment_research.domain.market.technicals import (
     Bar,
     HistoryState,
     IndicatorResult,
@@ -502,7 +502,7 @@ def test_an_instrument_with_no_source_has_no_source() -> None:
 
 # The indicators (spec 013, REQ-012 to REQ-014; T014 to T016)
 
-from agentic_investment_research.domain.technicals import (  # noqa: E402
+from agentic_investment_research.domain.market.technicals import (  # noqa: E402
     atr,
     ema,
     macd,
@@ -788,7 +788,7 @@ def test_a_benchmark_older_than_the_previous_bar_is_not_used() -> None:
 
 # `compute_indicators`: every configured indicator for one instrument (T017)
 
-from agentic_investment_research.domain.technicals import (  # noqa: E402
+from agentic_investment_research.domain.market.technicals import (  # noqa: E402
     compute_indicators,
     result_keys,
 )

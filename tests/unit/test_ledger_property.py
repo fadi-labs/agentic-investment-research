@@ -14,9 +14,9 @@ from decimal import Decimal
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.ledger import (
+from agentic_investment_research.domain.portfolio.broker_export import Amount
+from agentic_investment_research.domain.portfolio.instruments import Identity
+from agentic_investment_research.domain.portfolio.ledger import (
     CONTEXT,
     CostAllocation,
     Figure,

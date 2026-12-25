@@ -10,7 +10,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from agentic_investment_research.domain.research_checks import (
+from agentic_investment_research.domain.research.research_checks import (
     ClaimShape,
     MetricShape,
     PointShape,

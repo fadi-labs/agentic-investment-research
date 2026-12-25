@@ -4,8 +4,11 @@ from collections.abc import Sequence
 
 from pydantic import SecretStr
 
-from agentic_investment_research.application.settings import LoadedMapping
-from agentic_investment_research.domain.broker_export import ExportKind, ParseResult
+from agentic_investment_research.application.settings.settings import LoadedMapping
+from agentic_investment_research.domain.portfolio.broker_export import (
+    ExportKind,
+    ParseResult,
+)
 from agentic_investment_research.infrastructure.brokers.mapping_importer.detect import (
     PREFIX_SIZE,
     detect,

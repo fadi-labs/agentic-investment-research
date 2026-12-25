@@ -5,12 +5,14 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application import status_report
-from agentic_investment_research.application.returns import ReturnsStatus
-from agentic_investment_research.application.settings import LoadedSettings
-from agentic_investment_research.application.settings_models import Settings
-from agentic_investment_research.application.status import StatusReport
-from agentic_investment_research.application.valuation import ValuationStatus
+from agentic_investment_research.application.performance.returns import ReturnsStatus
+from agentic_investment_research.application.performance.valuation import (
+    ValuationStatus,
+)
+from agentic_investment_research.application.settings.settings import LoadedSettings
+from agentic_investment_research.application.settings.settings_models import Settings
+from agentic_investment_research.application.status import status_report
+from agentic_investment_research.application.status.status import StatusReport
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.interfaces.cli.render.status import print_status
 from tests.brokers import loaded_mapping

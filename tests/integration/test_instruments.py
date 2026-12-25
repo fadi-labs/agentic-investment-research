@@ -11,14 +11,14 @@ from pathlib import Path
 
 import pytest
 
-from agentic_investment_research.application import importing
-from agentic_investment_research.application.importing import ImportSummary
-from agentic_investment_research.application.instruments import StatusFiles
-from agentic_investment_research.application.settings import LoadedSettings
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.portfolio.instruments import StatusFiles
+from agentic_investment_research.application.settings.settings import LoadedSettings
+from agentic_investment_research.application.settings.settings_models import (
     DatabaseSettings,
     Settings,
 )
+from agentic_investment_research.application.update import importing
+from agentic_investment_research.application.update.importing import ImportSummary
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.database.ledger import PostgresLedger
 from agentic_investment_research.interfaces import composition
@@ -204,7 +204,7 @@ def test_a_failure_in_resolution_keeps_the_import_and_says_so(
         raise RuntimeError("Synthetic Bank A/S DK0000000019")
 
     monkeypatch.setattr(
-        "agentic_investment_research.application.update_step.resolve_instruments",
+        "agentic_investment_research.application.update.update_step.resolve_instruments",
         broken,
     )
 
@@ -244,7 +244,7 @@ def test_a_failure_in_resolution_inside_status_is_an_unexpected_error(
         raise RuntimeError("Synthetic Bank A/S DK0000000019")
 
     monkeypatch.setattr(
-        "agentic_investment_research.application.status_report.resolve_instruments",
+        "agentic_investment_research.application.status.status_report.resolve_instruments",
         broken,
     )
 

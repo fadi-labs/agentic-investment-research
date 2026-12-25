@@ -10,16 +10,19 @@ from decimal import ROUND_HALF_EVEN, Context, Decimal
 
 import pytest
 
-from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.conversion import (
+from agentic_investment_research.domain.market.market_data import FxRate
+from agentic_investment_research.domain.performance.conversion import (
     HOLDINGS_EXPORT,
     PriceCandidate,
     RateBook,
     RateQuote,
     choose_price,
 )
-from agentic_investment_research.domain.figures import Missing, ValuationReason
-from agentic_investment_research.domain.market_data import FxRate
+from agentic_investment_research.domain.performance.figures import (
+    Missing,
+    ValuationReason,
+)
+from agentic_investment_research.domain.portfolio.broker_export import Amount
 from tests.valuation_helpers import at, day, fx
 
 QUOTIENT = Context(prec=34, rounding=ROUND_HALF_EVEN)

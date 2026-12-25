@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.domain.broker_export import (
+from agentic_investment_research.domain.portfolio.broker_export import (
     Amount,
     ExportKind,
     HoldingRow,
@@ -19,7 +19,7 @@ from agentic_investment_research.domain.broker_export import (
     TransactionRow,
     TransactionType,
 )
-from agentic_investment_research.domain.portfolio import (
+from agentic_investment_research.domain.portfolio.portfolio import (
     AccountCheck,
     AsOfSource,
     FailureReason,

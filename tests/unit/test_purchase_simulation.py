@@ -5,27 +5,30 @@ from decimal import Decimal
 
 import pytest
 
-from agentic_investment_research.application.policy import (
+from agentic_investment_research.application.policy.policy import (
     StoredCandidateEvidence,
 )
-from agentic_investment_research.application.policy import (
+from agentic_investment_research.application.policy.policy import (
     simulate_purchase as simulate_purchase_application,
 )
-from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.figures import PriceUsed, RateUsed
-from agentic_investment_research.domain.instruments import Identity, ReferenceFields
-from agentic_investment_research.domain.investment_policy import (
-    evaluate_policy,
-    simulate_purchase,
-)
-from agentic_investment_research.domain.ledger import CONTEXT, PositionState
-from agentic_investment_research.domain.market_data import Freshness
-from agentic_investment_research.domain.valuation import (
+from agentic_investment_research.domain.market.market_data import Freshness
+from agentic_investment_research.domain.performance.figures import PriceUsed, RateUsed
+from agentic_investment_research.domain.performance.valuation import (
     AccountPosition,
     HoldingInput,
     ValuationInput,
     value_portfolio,
 )
+from agentic_investment_research.domain.policy.investment_policy import (
+    evaluate_policy,
+    simulate_purchase,
+)
+from agentic_investment_research.domain.portfolio.broker_export import Amount
+from agentic_investment_research.domain.portfolio.instruments import (
+    Identity,
+    ReferenceFields,
+)
+from agentic_investment_research.domain.portfolio.ledger import CONTEXT, PositionState
 from tests.market_data_harness import make_isin
 from tests.unit.test_investment_policy_reference import (
     ON,
@@ -561,7 +564,9 @@ def test_opportunity_top_up_preserves_recent_high_and_scope_specific_cap() -> No
 def test_application_simulation_uses_effective_settings_and_rejects_malformed_input(
     documented: dict[str, object],
 ) -> None:
-    from agentic_investment_research.application.settings_models import Settings
+    from agentic_investment_research.application.settings.settings_models import (
+        Settings,
+    )
 
     settings = Settings.model_validate(documented)
     inputs, _ = reference_input()

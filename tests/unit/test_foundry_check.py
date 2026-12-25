@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application.foundry_setup import (
+from agentic_investment_research.application.models.foundry_setup import (
     AccountFact,
     ActualState,
     BudgetFact,

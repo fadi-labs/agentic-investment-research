@@ -12,9 +12,11 @@ from psycopg import errors
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
-from agentic_investment_research.application.settings_models import DatabaseSettings
-from agentic_investment_research.domain.filings import Concept, FilingsReason
-from agentic_investment_research.domain.market_data import FetchState
+from agentic_investment_research.application.settings.settings_models import (
+    DatabaseSettings,
+)
+from agentic_investment_research.domain.evidence.filings import Concept, FilingsReason
+from agentic_investment_research.domain.market.market_data import FetchState
 from agentic_investment_research.infrastructure.database.research import (
     PostgresResearchReader,
 )

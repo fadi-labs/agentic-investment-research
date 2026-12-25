@@ -8,8 +8,7 @@ from decimal import Decimal
 
 import pytest
 
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.risk import (
+from agentic_investment_research.domain.performance.risk import (
     RiskGap,
     RiskInput,
     RiskReason,
@@ -21,7 +20,8 @@ from agentic_investment_research.domain.risk import (
     max_drawdown,
     volatility,
 )
-from agentic_investment_research.domain.valuation import round_percent
+from agentic_investment_research.domain.performance.valuation import round_percent
+from agentic_investment_research.domain.portfolio.instruments import Identity
 from tests.ledger_helpers import A, C
 
 FIRST = date(2026, 1, 5)

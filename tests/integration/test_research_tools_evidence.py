@@ -10,14 +10,16 @@ from typing import Any
 import pytest
 
 from agentic_investment_research.application.research_tool_names import ToolName
-from agentic_investment_research.application.settings_models import DatabaseSettings
+from agentic_investment_research.application.settings.settings_models import (
+    DatabaseSettings,
+)
 from agentic_investment_research.domain.allowlist import ALLOWED
-from agentic_investment_research.domain.filings import (
+from agentic_investment_research.domain.evidence.filings import (
     Concept,
     FeedReason,
     FilingsReason,
 )
-from agentic_investment_research.domain.market_data import FetchState
+from agentic_investment_research.domain.market.market_data import FetchState
 from tests.integration.research_support import (
     make_tools,
     result_of,
@@ -435,7 +437,10 @@ def test_a_unit_from_a_provider_is_escaped_like_any_retrieved_text(
     from datetime import date
     from decimal import Decimal
 
-    from agentic_investment_research.domain.filings import Fundamental, PeriodType
+    from agentic_investment_research.domain.evidence.filings import (
+        Fundamental,
+        PeriodType,
+    )
     from agentic_investment_research.infrastructure.database.evidence import (
         PostgresFilingsStore,
     )

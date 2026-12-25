@@ -12,7 +12,9 @@ import psycopg
 import pytest
 from psycopg import errors
 
-from agentic_investment_research.application.settings_models import DatabaseSettings
+from agentic_investment_research.application.settings.settings_models import (
+    DatabaseSettings,
+)
 from agentic_investment_research.infrastructure.database.startup import (
     prepare_database,
 )
@@ -437,14 +439,14 @@ def test_a_close_written_with_another_scale_is_the_same_value(
 from concurrent.futures import ThreadPoolExecutor  # noqa: E402
 from datetime import timedelta  # noqa: E402
 
-from agentic_investment_research.application.market_data import (  # noqa: E402
+from agentic_investment_research.application.market.market_data import (  # noqa: E402
     FetchAttempt,
     TargetInput,
 )
-from agentic_investment_research.application.settings_models import (  # noqa: E402
+from agentic_investment_research.application.settings.settings_models import (  # noqa: E402
     RateLimit,
 )
-from agentic_investment_research.domain.market_data import (  # noqa: E402
+from agentic_investment_research.domain.market.market_data import (  # noqa: E402
     FetchState,
     FxRate,
     Note,

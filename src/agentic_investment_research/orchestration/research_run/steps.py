@@ -19,27 +19,27 @@ from agentic_investment_research.agents.research.agent import (
 )
 from agentic_investment_research.agents.research.review import ReviewNote
 from agentic_investment_research.agents.research.schema import ResearchResult
-from agentic_investment_research.application.item_facts import ItemFactsSource
 from agentic_investment_research.application.log_fields import (
     AgentName,
     Event,
     ItemResultName,
     Outcome,
 )
-from agentic_investment_research.application.spans import (
+from agentic_investment_research.application.models.spans import (
     AgentRuns,
     NoAgentRuns,
     NoSpans,
     SpanName,
     Spans,
 )
-from agentic_investment_research.domain.critic_loop import Issue as DomainIssue
-from agentic_investment_research.domain.critic_loop import (
+from agentic_investment_research.application.research.item_facts import ItemFactsSource
+from agentic_investment_research.domain.research.critic_loop import Issue as DomainIssue
+from agentic_investment_research.domain.research.critic_loop import (
     IssueType,
     Step,
     next_step,
 )
-from agentic_investment_research.domain.item_results import (
+from agentic_investment_research.domain.research.item_results import (
     Critique,
     ItemAccepted,
     ItemBlocked,
@@ -48,7 +48,7 @@ from agentic_investment_research.domain.item_results import (
     ItemResult,
     Stage,
 )
-from agentic_investment_research.domain.research import (
+from agentic_investment_research.domain.research.research import (
     Blocked,
     CallMeta,
     Finding,

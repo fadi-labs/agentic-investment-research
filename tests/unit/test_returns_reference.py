@@ -5,7 +5,7 @@ from datetime import date
 
 import pytest
 
-from agentic_investment_research.domain.instruments import Identity
+from agentic_investment_research.domain.portfolio.instruments import Identity
 from tests.ledger_helpers import A, C, D, entry
 from tests.returns_helpers import holding, run, shown
 

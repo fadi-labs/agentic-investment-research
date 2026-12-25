@@ -13,19 +13,21 @@ from typing import Any
 from sqlalchemy import Connection, case, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
-from agentic_investment_research.application.evidence_status import (
+from agentic_investment_research.application.evidence.evidence_status import (
     ItemSummary,
     StoredAttempt,
 )
-from agentic_investment_research.application.evidence_update import EvidenceKind
-from agentic_investment_research.application.feeds import FeedAttempt
-from agentic_investment_research.application.filings import (
+from agentic_investment_research.application.evidence.evidence_update import (
+    EvidenceKind,
+)
+from agentic_investment_research.application.evidence.feeds import FeedAttempt
+from agentic_investment_research.application.evidence.filings import (
     CompanyDirectory,
     DirectoryEntry,
     Section,
     SectionAttempt,
 )
-from agentic_investment_research.domain.filings import (
+from agentic_investment_research.domain.evidence.filings import (
     CompanyMatch,
     Concept,
     EvidenceItem,
@@ -38,7 +40,7 @@ from agentic_investment_research.domain.filings import (
     fundamental_value,
     fundamentals_as_of,
 )
-from agentic_investment_research.domain.market_data import FetchState
+from agentic_investment_research.domain.market.market_data import FetchState
 from agentic_investment_research.infrastructure.database.market_data import Connected
 from agentic_investment_research.infrastructure.database.tables import (
     company_directory,

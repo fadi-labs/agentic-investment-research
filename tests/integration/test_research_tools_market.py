@@ -8,16 +8,18 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application.market_data import MarketDataConfig
-from agentic_investment_research.application.settings_models import DatabaseSettings
-from agentic_investment_research.application.structure import StructureRow
-from agentic_investment_research.domain.structure import (
+from agentic_investment_research.application.market.market_data import MarketDataConfig
+from agentic_investment_research.application.market.structure import StructureRow
+from agentic_investment_research.application.settings.settings_models import (
+    DatabaseSettings,
+)
+from agentic_investment_research.domain.market.structure import (
     PriceZone,
     StructureResult,
     SwingPoint,
 )
-from agentic_investment_research.domain.technicals import result_keys
-from agentic_investment_research.domain.zone_strength import (
+from agentic_investment_research.domain.market.technicals import result_keys
+from agentic_investment_research.domain.market.zone_strength import (
     CountedTouch,
     StrengthReason,
     ZoneAssessment,

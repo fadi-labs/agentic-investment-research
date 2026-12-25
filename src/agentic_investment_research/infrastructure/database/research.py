@@ -10,8 +10,10 @@ from typing import Any
 
 from sqlalchemy import Connection, func, select
 
-from agentic_investment_research.application.feeds import announcement_region_of
-from agentic_investment_research.application.research_reader import (
+from agentic_investment_research.application.evidence.feeds import (
+    announcement_region_of,
+)
+from agentic_investment_research.application.research.research_reader import (
     CoverageNote,
     EvidenceKind,
     EvidencePage,
@@ -19,15 +21,17 @@ from agentic_investment_research.application.research_reader import (
     InstrumentIdentity,
     StoredEvidence,
 )
-from agentic_investment_research.application.settings_models import DatabaseSettings
-from agentic_investment_research.domain.filings import (
+from agentic_investment_research.application.settings.settings_models import (
+    DatabaseSettings,
+)
+from agentic_investment_research.domain.evidence.filings import (
     Concept,
     EvidenceItem,
     FeedReason,
     FilingsReason,
     Language,
 )
-from agentic_investment_research.domain.market_data import FetchState
+from agentic_investment_research.domain.market.market_data import FetchState
 from agentic_investment_research.infrastructure.database.market_data import Connected
 from agentic_investment_research.infrastructure.database.tables import (
     evidence_items,

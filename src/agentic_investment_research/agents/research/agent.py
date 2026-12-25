@@ -36,7 +36,7 @@ from agentic_investment_research.agents.research.schema import (
 from agentic_investment_research.agents.schema_contract import strict_schema
 from agentic_investment_research.application.clock import Clock
 from agentic_investment_research.application.log_fields import AgentName, Event
-from agentic_investment_research.application.model_calls import (
+from agentic_investment_research.application.models.model_calls import (
     CallContext,
     CallResult,
     ChatMessage,
@@ -48,22 +48,26 @@ from agentic_investment_research.application.model_calls import (
     ToolResultItem,
     canonical_hash,
 )
-from agentic_investment_research.application.research_tool_evidence import (
+from agentic_investment_research.application.research.research_tool_evidence import (
     ResearchToolsPort,
     collect_evidence,
     payload_isin,
     trigger_evidence,
 )
-from agentic_investment_research.application.research_tools import (
+from agentic_investment_research.application.research.research_tools import (
     ToolError,
     ToolResult,
     enforce_prompt_payload,
 )
-from agentic_investment_research.application.research_trigger import prompt_payload
-from agentic_investment_research.application.settings_models import AgentSettings
+from agentic_investment_research.application.research.research_trigger import (
+    prompt_payload,
+)
+from agentic_investment_research.application.settings.settings_models import (
+    AgentSettings,
+)
 from agentic_investment_research.domain.allowlist import DisallowedField
 from agentic_investment_research.domain.model_calls import ModelOutcome
-from agentic_investment_research.domain.research import (
+from agentic_investment_research.domain.research.research import (
     Blocked,
     CallMeta,
     Finding,
@@ -74,7 +78,7 @@ from agentic_investment_research.domain.research import (
     Trigger,
     validate_trigger,
 )
-from agentic_investment_research.domain.research_checks import (
+from agentic_investment_research.domain.research.research_checks import (
     EndKind,
     ToolEvidence,
     end_state,

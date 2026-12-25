@@ -10,18 +10,20 @@ from typing import Any
 import psycopg
 import pytest
 
-from agentic_investment_research.application.announcements_update import (
+from agentic_investment_research.application.evidence.announcements_update import (
     AnnouncementsUpdate,
 )
-from agentic_investment_research.application.feeds import FeedInstrument
-from agentic_investment_research.application.settings_models import DatabaseSettings
-from agentic_investment_research.domain.feeds import (
+from agentic_investment_research.application.evidence.feeds import FeedInstrument
+from agentic_investment_research.application.settings.settings_models import (
+    DatabaseSettings,
+)
+from agentic_investment_research.domain.evidence.feeds import (
     Coverage,
     CoverageStatus,
     FeedGap,
     FeedReason,
 )
-from agentic_investment_research.domain.market_data import FetchState, Reason
+from agentic_investment_research.domain.market.market_data import FetchState, Reason
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.database.evidence import (
     PostgresFeedStore,

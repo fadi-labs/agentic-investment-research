@@ -10,8 +10,8 @@ import yaml
 from pydantic import ValidationError
 
 from agentic_investment_research.application.log_fields import safe_fields
-from agentic_investment_research.application.settings import SETTINGS_VERSION
-from agentic_investment_research.application.settings_models import LOG_FIELDS
+from agentic_investment_research.application.settings.settings import SETTINGS_VERSION
+from agentic_investment_research.application.settings.settings_models import LOG_FIELDS
 from tests.research_fakes import shipped_settings
 
 NEW_NAMES = [

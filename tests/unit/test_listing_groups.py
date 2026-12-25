@@ -5,13 +5,16 @@ from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
-from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.figures import Missing, ValuationReason
-from agentic_investment_research.domain.valuation import (
+from agentic_investment_research.domain.performance.figures import (
+    Missing,
+    ValuationReason,
+)
+from agentic_investment_research.domain.performance.valuation import (
     ExposureGroupKey,
     group_exposures,
     value_portfolio,
 )
+from agentic_investment_research.domain.portfolio.broker_export import Amount
 from tests.valuation_helpers import make_portfolio_p, portfolio_p_input, quotient
 
 FIXTURE = Path(__file__).parents[1] / "fixtures/synthetic/valuation/listings.json"

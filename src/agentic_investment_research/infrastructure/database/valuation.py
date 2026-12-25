@@ -10,12 +10,15 @@ from datetime import date
 
 from sqlalchemy import func, select
 
-from agentic_investment_research.application.valuation import (
+from agentic_investment_research.application.performance.valuation import (
     InstrumentInfo,
     SnapshotPrice,
 )
-from agentic_investment_research.domain.instruments import Identity, ReferenceFields
-from agentic_investment_research.domain.market_data import FxRate, PricePoint
+from agentic_investment_research.domain.market.market_data import FxRate, PricePoint
+from agentic_investment_research.domain.portfolio.instruments import (
+    Identity,
+    ReferenceFields,
+)
 from agentic_investment_research.infrastructure.database.market_data import (
     Connected,
     as_utc,

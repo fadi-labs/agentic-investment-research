@@ -26,11 +26,11 @@ from typing import Any
 from agentic_investment_research.agents.critic.agent import CriticAgent, CritiqueOutcome
 from agentic_investment_research.agents.research.agent import ResearchAgent
 from agentic_investment_research.agents.research.schema import ResearchResult
-from agentic_investment_research.application.item_facts import ItemFactsReader
-from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.application.research.item_facts import ItemFactsReader
+from agentic_investment_research.application.settings.settings_models import Settings
 from agentic_investment_research.application.transport import ModelTransport
-from agentic_investment_research.domain.item_results import RunResult
-from agentic_investment_research.domain.research import Trigger
+from agentic_investment_research.domain.research.item_results import RunResult
+from agentic_investment_research.domain.research.research import Trigger
 from agentic_investment_research.infrastructure.models.framework import (
     FrameworkModelClient,
 )

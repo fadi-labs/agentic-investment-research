@@ -1,6 +1,6 @@
 # 02 Investment policy
 
-All rules here are implemented as deterministic code (`domain/investment_policy`), not as model instructions. **Every value below is a default setting** in `config/policy.yaml` (see 08-configuration.md); the user changes them without code changes.
+All rules here are implemented as deterministic code (`domain/policy/investment_policy`), not as model instructions. **Every value below is a default setting** in `config/policy.yaml` (see 08-configuration.md); the user changes them without code changes.
 
 ## Horizons and sleeves
 

@@ -1,22 +1,22 @@
 """The market data, price history and structure sections of `status`."""
 
-from agentic_investment_research.application.instruments import (
-    StatusFiles,
-)
-from agentic_investment_research.application.market_status import (
+from agentic_investment_research.application.market.market_status import (
     MarketDataStatus,
 )
-from agentic_investment_research.application.price_history import (
+from agentic_investment_research.application.market.price_history import (
     PriceHistoryStatus,
 )
-from agentic_investment_research.application.structure import (
+from agentic_investment_research.application.market.structure import (
     StructureStatus,
     StructureStatusRow,
 )
-from agentic_investment_research.domain.market_data import (
+from agentic_investment_research.application.portfolio.instruments import (
+    StatusFiles,
+)
+from agentic_investment_research.domain.market.market_data import (
     Group,
 )
-from agentic_investment_research.domain.technicals import HistoryState
+from agentic_investment_research.domain.market.technicals import HistoryState
 from agentic_investment_research.interfaces.cli import formatting as fmt
 from agentic_investment_research.interfaces.cli.render.output import aligned, say
 

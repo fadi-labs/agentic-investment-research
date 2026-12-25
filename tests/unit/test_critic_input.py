@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application.critic_input import (
+from agentic_investment_research.application.research.critic_input import (
     cited_references,
     critic_payload,
 )
@@ -15,7 +15,7 @@ from agentic_investment_research.domain.allowlist import (
     Narrowing,
 )
 from agentic_investment_research.domain.documents import MARKER
-from agentic_investment_research.domain.research import CallMeta, Researched
+from agentic_investment_research.domain.research.research import CallMeta, Researched
 from tests.research_agent_cases import (
     PLANT,
     SIX,

@@ -20,7 +20,7 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from agentic_investment_research.application.model_calls import CallResult
+from agentic_investment_research.application.models.model_calls import CallResult
 from agentic_investment_research.application.transport import (
     ModelRequest,
     Response,

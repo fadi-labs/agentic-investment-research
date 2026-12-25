@@ -8,19 +8,22 @@ from decimal import Decimal
 import pytest
 
 from agentic_investment_research.application.clock import Clock
-from agentic_investment_research.application.settings import (
+from agentic_investment_research.application.policy.simulation import SimulatedPurchase
+from agentic_investment_research.application.settings.settings import (
     LoadedSettings,
 )
-from agentic_investment_research.application.settings_models import Settings
-from agentic_investment_research.application.simulation import SimulatedPurchase
-from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.figures import Missing, ValuationReason
-from agentic_investment_research.domain.instruments import (
+from agentic_investment_research.application.settings.settings_models import Settings
+from agentic_investment_research.domain.performance.figures import (
+    Missing,
+    ValuationReason,
+)
+from agentic_investment_research.domain.policy.investment_policy import evaluate_policy
+from agentic_investment_research.domain.portfolio.broker_export import Amount
+from agentic_investment_research.domain.portfolio.instruments import (
     Identity,
     ReferenceFields,
 )
-from agentic_investment_research.domain.investment_policy import evaluate_policy
-from agentic_investment_research.domain.ledger import CONTEXT, EXACT
+from agentic_investment_research.domain.portfolio.ledger import CONTEXT, EXACT
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.interfaces import composition
 from tests.brokers import SAMPLES

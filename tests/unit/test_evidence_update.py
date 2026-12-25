@@ -8,14 +8,14 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application.evidence_update import (
+from agentic_investment_research.application.evidence.evidence_update import (
     EvidenceKind,
     EvidenceSummary,
     evidence_instruments,
     update_evidence,
 )
-from agentic_investment_research.application.feeds import AnnouncementsResult
-from agentic_investment_research.application.market_data import TargetInput
+from agentic_investment_research.application.evidence.feeds import AnnouncementsResult
+from agentic_investment_research.application.market.market_data import TargetInput
 from agentic_investment_research.infrastructure.telemetry.logs import error_fields
 
 NOW = datetime(2026, 12, 24, 8, tzinfo=UTC)

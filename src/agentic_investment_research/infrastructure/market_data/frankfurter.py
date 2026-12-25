@@ -6,14 +6,16 @@ answer is stored as it came.
 
 from datetime import date, timedelta
 
-from agentic_investment_research.application.market_data import (
+from agentic_investment_research.application.market.market_data import (
     ProviderDescriptor,
     RateResult,
     RateSeriesResult,
 )
-from agentic_investment_research.application.settings_models import ProviderSettings
+from agentic_investment_research.application.settings.settings_models import (
+    ProviderSettings,
+)
 from agentic_investment_research.application.transport import ProviderRequest, Response
-from agentic_investment_research.domain.market_data import Reason
+from agentic_investment_research.domain.market.market_data import Reason
 from agentic_investment_research.infrastructure.market_data.parsing import (
     as_date,
     as_positive,

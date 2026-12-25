@@ -9,7 +9,7 @@ from typing import Any
 
 import httpx
 
-from agentic_investment_research.application.model_calls import (
+from agentic_investment_research.application.models.model_calls import (
     ChatMessage,
     ModelCallRequest,
     OutputSchema,

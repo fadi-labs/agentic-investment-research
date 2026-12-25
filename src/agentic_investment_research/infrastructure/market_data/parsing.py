@@ -10,7 +10,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
-from agentic_investment_research.application.market_data import ParsedBar
+from agentic_investment_research.application.market.market_data import ParsedBar
 
 _ISO_DATE_LENGTH = 10  # not a setting: the length of YYYY-MM-DD
 

@@ -9,12 +9,12 @@ import csv
 import re
 from collections.abc import Sequence
 
-from agentic_investment_research.application.broker_mapping import (
+from agentic_investment_research.application.settings.broker_mapping import (
     HoldingsMapping,
     TransactionsMapping,
 )
-from agentic_investment_research.application.settings import LoadedMapping
-from agentic_investment_research.domain.broker_export import ExportKind
+from agentic_investment_research.application.settings.settings import LoadedMapping
+from agentic_investment_research.domain.portfolio.broker_export import ExportKind
 from agentic_investment_research.infrastructure.brokers.mapping_importer.decoding import (
     decode_start,
 )

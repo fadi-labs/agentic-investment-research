@@ -3,7 +3,7 @@
 from typing import get_args
 
 from agentic_investment_research.application import health, log_fields
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.settings.settings_models import (
     PRICE_PROVIDERS,
     ProvidersSettings,
 )

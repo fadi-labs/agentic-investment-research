@@ -8,29 +8,29 @@ from collections import Counter
 from collections.abc import Iterable, Sequence
 from datetime import date
 
-from agentic_investment_research.application.evidence_update import (
+from agentic_investment_research.application.evidence.evidence_update import (
     EvidenceKind,
     EvidenceSummary,
 )
-from agentic_investment_research.application.feeds import (
+from agentic_investment_research.application.evidence.feeds import (
     AnnouncementsResult,
     NewsResult,
 )
-from agentic_investment_research.application.filings import (
+from agentic_investment_research.application.evidence.filings import (
     AnyReason as FilingsAnyReason,
 )
-from agentic_investment_research.application.filings import (
+from agentic_investment_research.application.evidence.filings import (
     FilingsFetchResult,
     Section,
 )
-from agentic_investment_research.domain.feeds import (
+from agentic_investment_research.domain.evidence.feeds import (
     CoverageStatus,
     FeedGap,
     FeedReason,
 )
-from agentic_investment_research.domain.filings import FilingsReason
-from agentic_investment_research.domain.market_data import FetchState, Reason
-from agentic_investment_research.domain.update import UpdatePeriod
+from agentic_investment_research.domain.evidence.filings import FilingsReason
+from agentic_investment_research.domain.evidence.update import UpdatePeriod
+from agentic_investment_research.domain.market.market_data import FetchState, Reason
 from agentic_investment_research.interfaces.cli import formatting as fmt
 
 type _Skip = tuple[FetchState, FilingsAnyReason | FeedReason | Reason | None]

@@ -3,16 +3,21 @@
 The report (`status_markdown`) shows the same cells, so that the two agree.
 """
 
-from agentic_investment_research.application.evidence_status import (
+from agentic_investment_research.application.evidence.evidence_status import (
     EvidenceRow,
     EvidenceStatus,
     ItemSummary,
 )
-from agentic_investment_research.application.evidence_update import EvidenceKind
+from agentic_investment_research.application.evidence.evidence_update import (
+    EvidenceKind,
+)
 from agentic_investment_research.application.health import variable_name
-from agentic_investment_research.domain.evidence_status import EvidenceState
-from agentic_investment_research.domain.filings import FeedReason, FilingsReason
-from agentic_investment_research.domain.market_data import Reason
+from agentic_investment_research.domain.evidence.evidence_status import EvidenceState
+from agentic_investment_research.domain.evidence.filings import (
+    FeedReason,
+    FilingsReason,
+)
+from agentic_investment_research.domain.market.market_data import Reason
 from agentic_investment_research.interfaces.cli import formatting as fmt
 from agentic_investment_research.interfaces.cli.render.evidence import (
     reason_words,

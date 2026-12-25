@@ -9,12 +9,12 @@ from agentic_investment_research.application.health import (
     check_health,
     foundry_check,
 )
-from agentic_investment_research.application.model_calls import (
+from agentic_investment_research.application.models.model_calls import (
     TokenCheck,
     TokenResult,
 )
-from agentic_investment_research.application.settings import LoadedSettings
-from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.application.settings.settings import LoadedSettings
+from agentic_investment_research.application.settings.settings_models import Settings
 from agentic_investment_research.infrastructure.settings.loader import load
 
 ENDPOINT = "https://fake-resource.openai.azure.com/openai/v1/"

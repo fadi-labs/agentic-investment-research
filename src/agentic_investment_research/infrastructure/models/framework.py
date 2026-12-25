@@ -14,7 +14,7 @@ from typing import Any
 import httpx2
 from openai import AsyncOpenAI
 
-from agentic_investment_research.application.model_calls import (
+from agentic_investment_research.application.models.model_calls import (
     CallContext,
     CallResult,
     ChatMessage,
@@ -24,7 +24,7 @@ from agentic_investment_research.application.model_calls import (
     ModelGuard,
     ToolCallItem,
 )
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.settings.settings_models import (
     AgentSettings,
     Settings,
 )

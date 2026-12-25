@@ -11,7 +11,10 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from agentic_investment_research.application.importing import (
+from agentic_investment_research.application.settings.settings_models import (
+    AccountSettings,
+)
+from agentic_investment_research.application.update.importing import (
     EMPTY_SNAPSHOT,
     AsOfAnswer,
     Destination,
@@ -23,21 +26,20 @@ from agentic_investment_research.application.importing import (
     RetentionResult,
     import_exports,
 )
-from agentic_investment_research.application.settings_models import AccountSettings
-from agentic_investment_research.domain.broker_export import (
+from agentic_investment_research.domain.portfolio.broker_export import (
     Amount,
     ExportKind,
     RowError,
     RowWarning,
     TransactionType,
 )
-from agentic_investment_research.domain.instruments import (
+from agentic_investment_research.domain.portfolio.instruments import (
     IsinGap,
     IsinGapReason,
     OverrideEntry,
     match_text,
 )
-from agentic_investment_research.domain.portfolio import (
+from agentic_investment_research.domain.portfolio.portfolio import (
     AsOfSource,
     FailureReason,
     ImportStatus,

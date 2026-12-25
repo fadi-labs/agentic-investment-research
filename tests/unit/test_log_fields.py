@@ -3,8 +3,8 @@ from typing import Any, get_args
 import pytest
 
 from agentic_investment_research.application.log_fields import Provider, safe_fields
-from agentic_investment_research.application.settings_models import LOG_FIELDS
-from agentic_investment_research.domain.price_routing import HOLDINGS_EXPORT
+from agentic_investment_research.application.settings.settings_models import LOG_FIELDS
+from agentic_investment_research.domain.market.price_routing import HOLDINGS_EXPORT
 
 # The field table in specs/004-cli-logging-tracing/spec.md
 TABLE = [

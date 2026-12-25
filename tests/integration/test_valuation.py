@@ -13,10 +13,10 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import insert, select
 
-from agentic_investment_research.application.settings import LoadedSettings
-from agentic_investment_research.application.settings_models import Settings
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.market_data import FxRate, PricePoint
+from agentic_investment_research.application.settings.settings import LoadedSettings
+from agentic_investment_research.application.settings.settings_models import Settings
+from agentic_investment_research.domain.market.market_data import FxRate, PricePoint
+from agentic_investment_research.domain.portfolio.instruments import Identity
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.database.connection import connect
 from agentic_investment_research.infrastructure.database.market_data import (

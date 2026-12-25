@@ -3,8 +3,11 @@
 import re
 from pathlib import Path
 
-from agentic_investment_research.application import filings, filings_update  # noqa: F401
-from agentic_investment_research.application.filings import (
+from agentic_investment_research.application.evidence import (
+    filings,  # noqa: F401
+    filings_update,  # noqa: F401
+)
+from agentic_investment_research.application.evidence.filings import (
     FILINGS_REGIONS,
     FilingsProvider,
 )
@@ -28,18 +31,18 @@ def test_the_regions_map_the_four_us_markets_to_us_and_nothing_else() -> None:
 
 def test_no_provider_word_is_in_the_port_or_the_use_case() -> None:
     for name in ("filings.py", "filings_update.py"):
-        source = (PACKAGE / "application" / name).read_text(encoding="utf-8")
+        source = (PACKAGE / "application/evidence" / name).read_text(encoding="utf-8")
         assert PROVIDER_WORDS.findall(source) == [], name
 
 
 def test_no_provider_word_is_in_the_domain_module() -> None:
-    source = (PACKAGE / "domain/filings.py").read_text(encoding="utf-8")
+    source = (PACKAGE / "domain/evidence/filings.py").read_text(encoding="utf-8")
     assert PROVIDER_WORDS.findall(source) == []
 
 
 def test_the_application_modules_do_not_import_http() -> None:
     for name in ("filings.py", "filings_update.py"):
-        source = (PACKAGE / "application" / name).read_text(encoding="utf-8")
+        source = (PACKAGE / "application/evidence" / name).read_text(encoding="utf-8")
         assert "httpx" not in source
 
 
@@ -58,7 +61,7 @@ def test_the_guard_sees_a_provider_name_inside_an_identifier() -> None:
 
 
 def test_each_adapter_registers_the_contact_need_that_its_descriptor_declares() -> None:
-    from agentic_investment_research.application.settings_models import (
+    from agentic_investment_research.application.settings.settings_models import (
         ProviderSettings,
         RateLimit,
     )

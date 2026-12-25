@@ -12,7 +12,7 @@ import time
 from typing import Literal
 
 from agentic_investment_research.application.log_fields import Event
-from agentic_investment_research.domain.market_data import Reason
+from agentic_investment_research.domain.market.market_data import Reason
 
 _logger = logging.getLogger(__name__)
 _REQUEST: Event = "market_data_request"

@@ -1,35 +1,35 @@
 """What `import` prints."""
 
-from agentic_investment_research.application.importing import (
-    FileOutcome,
-    HeldReason,
-    ImportSummary,
-    Note,
-)
-from agentic_investment_research.application.importing import (
-    Outcome as FileResult,
-)
-from agentic_investment_research.application.instruments import (
-    ResolutionSummary,
-    StatusFiles,
-)
-from agentic_investment_research.application.market_data import (
+from agentic_investment_research.application.market.market_data import (
     HOLDINGS_EXPORT,
     HistorySummary,
     MarketDataSummary,
     SourceSummary,
 )
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.portfolio.instruments import (
+    ResolutionSummary,
+    StatusFiles,
+)
+from agentic_investment_research.application.settings.settings_models import (
     BrokersSettings,
 )
-from agentic_investment_research.domain.instruments import (
+from agentic_investment_research.application.update.importing import (
+    FileOutcome,
+    HeldReason,
+    ImportSummary,
+    Note,
+)
+from agentic_investment_research.application.update.importing import (
+    Outcome as FileResult,
+)
+from agentic_investment_research.domain.portfolio.instruments import (
     GapGroup,
     IsinGapReason,
     OverrideGap,
     group_gaps,
     suggest_override,
 )
-from agentic_investment_research.domain.portfolio import FailureReason
+from agentic_investment_research.domain.portfolio.portfolio import FailureReason
 from agentic_investment_research.interfaces.cli import formatting as fmt
 from agentic_investment_research.interfaces.cli.render.evidence import (
     evidence_lines,

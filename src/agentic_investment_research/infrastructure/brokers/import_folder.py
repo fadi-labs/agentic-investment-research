@@ -15,11 +15,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from agentic_investment_research.application.clock import Clock
-from agentic_investment_research.application.importing import (
+from agentic_investment_research.application.update.importing import (
     Destination,
     RetentionResult,
 )
-from agentic_investment_research.domain.portfolio import is_expired
+from agentic_investment_research.domain.portfolio.portfolio import is_expired
 
 REPORT_SUFFIX = ".error.txt"
 

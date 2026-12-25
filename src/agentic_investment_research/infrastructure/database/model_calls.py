@@ -11,7 +11,7 @@ from decimal import Decimal
 from sqlalchemy import Connection, func, literal, select, update
 from sqlalchemy.dialects.postgresql import insert
 
-from agentic_investment_research.application.model_calls import (
+from agentic_investment_research.application.models.model_calls import (
     CallRecord,
     RunCommand,
     RunStatus,

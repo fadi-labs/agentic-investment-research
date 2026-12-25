@@ -9,17 +9,17 @@ import pytest
 
 from agentic_investment_research.agents.critic.agent import CriticAgent
 from agentic_investment_research.agents.research.agent import ResearchAgent
-from agentic_investment_research.application.item_facts import ItemFactsReader
-from agentic_investment_research.application.model_calls import ModelCallError
-from agentic_investment_research.domain.critic_loop import IssueType
-from agentic_investment_research.domain.item_results import (
+from agentic_investment_research.application.models.model_calls import ModelCallError
+from agentic_investment_research.application.research.item_facts import ItemFactsReader
+from agentic_investment_research.domain.model_calls import FailureReason, ModelOutcome
+from agentic_investment_research.domain.research.critic_loop import IssueType
+from agentic_investment_research.domain.research.item_results import (
     ItemAccepted,
     ItemBlocked,
     ItemInsufficient,
     Stage,
 )
-from agentic_investment_research.domain.model_calls import FailureReason, ModelOutcome
-from agentic_investment_research.domain.research import Reason
+from agentic_investment_research.domain.research.research import Reason
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.replay import ReplayModelTransport
 from agentic_investment_research.infrastructure.telemetry.logs import error_fields

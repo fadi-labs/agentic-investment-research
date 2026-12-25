@@ -16,13 +16,13 @@ from dotenv.parser import parse_stream
 from pydantic import BaseModel, ValidationError
 from pydantic_core import ErrorDetails
 
-from agentic_investment_research.application.settings import (
+from agentic_investment_research.application.settings.settings import (
     PROFILES,
     LoadedSettings,
     Profile,
     SettingsError,
 )
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.settings.settings_models import (
     RoutingKey,
     fields_of,
     is_secret,

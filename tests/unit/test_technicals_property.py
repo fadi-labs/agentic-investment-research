@@ -1,4 +1,4 @@
-"""Properties of `domain/technicals.py` on generated series (spec 013, US5-AS4).
+"""Properties of `domain/market/technicals.py` on generated series (spec 013, US5-AS4).
 
 Every price and volume is made up.
 """
@@ -9,8 +9,8 @@ from decimal import Decimal
 from hypothesis import given
 from hypothesis import strategies as st
 
-from agentic_investment_research.domain.market_data import PricePoint
-from agentic_investment_research.domain.technicals import (
+from agentic_investment_research.domain.market.market_data import PricePoint
+from agentic_investment_research.domain.market.technicals import (
     Bar,
     SplitEvent,
     split_adjust,
@@ -86,7 +86,7 @@ def test_adjusting_by_a_split_and_then_by_its_inverse_gives_the_input_back(
 
 from hypothesis import settings as hypothesis_settings  # noqa: E402
 
-from agentic_investment_research.domain.technicals import (  # noqa: E402
+from agentic_investment_research.domain.market.technicals import (  # noqa: E402
     atr,
     range_52w,
     rsi,

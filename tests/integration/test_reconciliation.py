@@ -10,15 +10,15 @@ from pathlib import Path
 
 import pytest
 
-from agentic_investment_research.application.positions import (
+from agentic_investment_research.application.portfolio.positions import (
     PositionsConfig,
     rebuild_account,
     reconcile_account,
 )
-from agentic_investment_research.application.settings import LoadedSettings
-from agentic_investment_research.application.settings_models import Settings
-from agentic_investment_research.domain.ledger import NotAppliedReason
-from agentic_investment_research.domain.reconciliation import (
+from agentic_investment_research.application.settings.settings import LoadedSettings
+from agentic_investment_research.application.settings.settings_models import Settings
+from agentic_investment_research.domain.portfolio.ledger import NotAppliedReason
+from agentic_investment_research.domain.portfolio.reconciliation import (
     NoSnapshot,
     ReconcileFlag,
     Reconciliation,

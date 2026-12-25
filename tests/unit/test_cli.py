@@ -21,23 +21,14 @@ from typing import Any, get_args
 import pytest
 from pydantic import SecretStr
 
-from agentic_investment_research.application import log_fields, update_step
+from agentic_investment_research.application import log_fields
 from agentic_investment_research.application.database import (
     DatabaseError,
     DatabaseFailure,
 )
-from agentic_investment_research.application.importing import (
-    EMPTY_SNAPSHOT,
-    AsOfAnswer,
-    FileOutcome,
-    HeldReason,
-    ImportRunning,
-    ImportSummary,
-    Note,
-    Outcome,
-    RetentionResult,
-)
-from agentic_investment_research.application.instruments import (
+from agentic_investment_research.application.market.structure import StructureStatus
+from agentic_investment_research.application.models.model_calls import TokenResult
+from agentic_investment_research.application.portfolio.instruments import (
     Disagreement,
     InstrumentLine,
     InstrumentStatus,
@@ -49,8 +40,7 @@ from agentic_investment_research.application.instruments import (
     StatusFiles,
     UnresolvedGroup,
 )
-from agentic_investment_research.application.model_calls import TokenResult
-from agentic_investment_research.application.positions import (
+from agentic_investment_research.application.portfolio.positions import (
     NOT_TAX,
     AccountReconciliation,
     FixItem,
@@ -59,39 +49,56 @@ from agentic_investment_research.application.positions import (
     ReconciliationStatus,
 )
 from agentic_investment_research.application.progress import Progress, no_progress
-from agentic_investment_research.application.settings import LoadedSettings, masked
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.settings.settings import (
+    LoadedSettings,
+    masked,
+)
+from agentic_investment_research.application.settings.settings_models import (
     LoggingSettings,
     ModelsSettings,
     Settings,
     SettingsModel,
 )
-from agentic_investment_research.application.status import (
+from agentic_investment_research.application.status.status import (
     AccountStatus,
     KindStatus,
     StatusReport,
 )
-from agentic_investment_research.application.structure import StructureStatus
-from agentic_investment_research.domain.broker_export import (
+from agentic_investment_research.application.update import update_step
+from agentic_investment_research.application.update.importing import (
+    EMPTY_SNAPSHOT,
+    AsOfAnswer,
+    FileOutcome,
+    HeldReason,
+    ImportRunning,
+    ImportSummary,
+    Note,
+    Outcome,
+    RetentionResult,
+)
+from agentic_investment_research.domain.portfolio.broker_export import (
     Amount,
     ExportKind,
     RowWarning,
     TransactionType,
 )
-from agentic_investment_research.domain.instruments import (
+from agentic_investment_research.domain.portfolio.instruments import (
     Identity,
     IsinGap,
     IsinGapReason,
     SleeveProblem,
     Unresolved,
 )
-from agentic_investment_research.domain.ledger import (
+from agentic_investment_research.domain.portfolio.ledger import (
     CostBasisMethod,
     NotAppliedReason,
     Unavailable,
 )
-from agentic_investment_research.domain.portfolio import AsOfSource, FailureReason
-from agentic_investment_research.domain.reconciliation import (
+from agentic_investment_research.domain.portfolio.portfolio import (
+    AsOfSource,
+    FailureReason,
+)
+from agentic_investment_research.domain.portfolio.reconciliation import (
     NoSnapshot,
     ReconcileFlag,
     ReconcileLine,
@@ -3526,13 +3533,13 @@ def test_config_show_lists_the_fx_calendar_and_the_symbols_of_overrides(
 
 # status: the market data section (specs/012-prices-fx/contracts/cli.md)
 
-from agentic_investment_research.application.market_status import (  # noqa: E402
+from agentic_investment_research.application.market.market_status import (  # noqa: E402
     FxRow,
     MarketDataStatus,
     MissingKey,
     PriceRow,
 )
-from agentic_investment_research.domain.market_data import (  # noqa: E402
+from agentic_investment_research.domain.market.market_data import (  # noqa: E402
     FetchState,
     Freshness,
     Group,
@@ -3954,7 +3961,7 @@ def test_a_name_with_control_characters_is_escaped(
 
 # import: the market data lines (specs/012-prices-fx/contracts/cli.md)
 
-from agentic_investment_research.application.market_data import (  # noqa: E402
+from agentic_investment_research.application.market.market_data import (  # noqa: E402
     MarketDataSummary,
     SourceSummary,
     StructureSummary,
@@ -4247,15 +4254,15 @@ def test_a_summary_without_market_data_prints_no_line_for_it(
 
 # Price history and indicators (specs/013-price-history-technicals/contracts/cli.md)
 
-from agentic_investment_research.application.market_data import (  # noqa: E402
+from agentic_investment_research.application.market.market_data import (  # noqa: E402
     HistorySummary,
     IndicatorSummary,
 )
-from agentic_investment_research.application.price_history import (  # noqa: E402
+from agentic_investment_research.application.market.price_history import (  # noqa: E402
     PriceHistoryRow,
     PriceHistoryStatus,
 )
-from agentic_investment_research.domain.technicals import HistoryState  # noqa: E402
+from agentic_investment_research.domain.market.technicals import HistoryState  # noqa: E402
 from agentic_investment_research.interfaces.cli.status_markdown import (  # noqa: E402
     _price_history,
 )
@@ -5164,25 +5171,25 @@ def test_status_positions_an_incomplete_event_is_listed_after_the_missing_ones(
 
 # Portfolio valuation (spec 016, contracts/cli.md)
 
-from agentic_investment_research.application.valuation import (  # noqa: E402  # noqa: E402
+from agentic_investment_research.application.performance.valuation import (  # noqa: E402  # noqa: E402
     COST_IS_ZERO,
     COST_IS_ZERO_IN_BASE,
     COST_SETTLEMENT_IS_ZERO,
     COST_TRADING_IS_ZERO,
     ValuationStatus,
 )
-from agentic_investment_research.application.valuation import (  # noqa: E402
+from agentic_investment_research.application.performance.valuation import (  # noqa: E402
     FixItem as ValuationFixItem,
 )
-from agentic_investment_research.domain.figures import (  # noqa: E402
+from agentic_investment_research.domain.performance.figures import (  # noqa: E402
     Missing,
     ValuationReason,
 )
-from agentic_investment_research.domain.income import (  # noqa: E402
+from agentic_investment_research.domain.performance.income import (  # noqa: E402
     income_rows,
     with_rates,
 )
-from agentic_investment_research.domain.valuation import (  # noqa: E402
+from agentic_investment_research.domain.performance.valuation import (  # noqa: E402
     Valuation,
     value_portfolio,
 )
@@ -5624,7 +5631,7 @@ def test_status_valuation_prints_a_label_with_its_control_characters_escaped(
 
 def stale_dividend(p: PortfolioP, amount: str, on: date, currency: str = "USD") -> Any:
     """A dividend on B, converted with the rate of its currency and judged stale."""
-    from agentic_investment_research.domain.income import (
+    from agentic_investment_research.domain.performance.income import (
         IncomeItem,
         IncomeKind,
         IncomeRow,

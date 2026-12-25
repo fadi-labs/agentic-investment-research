@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from agentic_investment_research.application.transport import ProviderRequest
-from agentic_investment_research.domain.market_data import Reason
+from agentic_investment_research.domain.market.market_data import Reason
 from agentic_investment_research.infrastructure.feeds.safe_xml import (
     InvalidFeed,
     parse,

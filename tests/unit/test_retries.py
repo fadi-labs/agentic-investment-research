@@ -7,17 +7,17 @@ from datetime import UTC, datetime
 
 import pytest
 
-from agentic_investment_research.application.market_requests import (
+from agentic_investment_research.application.market.market_requests import (
     SendResult,
     send_with_retries,
 )
-from agentic_investment_research.application.settings_models import RateLimit
+from agentic_investment_research.application.settings.settings_models import RateLimit
 from agentic_investment_research.application.transport import (
     ProviderRequest,
     TransportFailed,
     TransportTimeout,
 )
-from agentic_investment_research.domain.market_data import Reason
+from agentic_investment_research.domain.market.market_data import Reason
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from tests.market_data_fakes import (
     FakeBudget,

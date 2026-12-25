@@ -9,7 +9,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from agentic_investment_research.domain.filings import (
+from agentic_investment_research.domain.evidence.filings import (
     Concept,
     FilingsReason,
     Fundamental,
@@ -159,9 +159,9 @@ def test_a_fundamental_value_is_a_decimal_never_a_float() -> None:
 
 
 def test_the_domain_module_has_no_float() -> None:
-    source = Path("src/agentic_investment_research/domain/filings.py").read_text(
-        encoding="utf-8"
-    )
+    source = Path(
+        "src/agentic_investment_research/domain/evidence/filings.py"
+    ).read_text(encoding="utf-8")
     names = {n.id for n in ast.walk(ast.parse(source)) if isinstance(n, ast.Name)}
     assert "float" not in names
 

@@ -11,7 +11,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Literal
 
-from agentic_investment_research.application.market_data import (
+from agentic_investment_research.application.market.market_data import (
     HOLDINGS_EXPORT,
     FetchAttempt,
     HistoryFetch,
@@ -21,24 +21,27 @@ from agentic_investment_research.application.market_data import (
     window_end,
     window_start,
 )
-from agentic_investment_research.application.price_history import (
+from agentic_investment_research.application.market.price_history import (
     IndicatorRow,
     SplitList,
     StoredHistory,
 )
-from agentic_investment_research.application.settings_models import RateLimit
-from agentic_investment_research.application.structure import StructureRow
+from agentic_investment_research.application.market.structure import StructureRow
+from agentic_investment_research.application.settings.settings_models import RateLimit
 from agentic_investment_research.application.transport import (
     ProviderRequest,
     Response,
 )
-from agentic_investment_research.domain.market_data import (
+from agentic_investment_research.domain.market.market_data import (
     FxRate,
     PricePoint,
     current_value,
 )
-from agentic_investment_research.domain.structure import structure_parameters_key
-from agentic_investment_research.domain.technicals import SplitEvent, split_list_key
+from agentic_investment_research.domain.market.structure import structure_parameters_key
+from agentic_investment_research.domain.market.technicals import (
+    SplitEvent,
+    split_list_key,
+)
 from agentic_investment_research.infrastructure.clock import FrozenClock
 
 type Answer = Response | Exception

@@ -14,7 +14,7 @@ specs/022-foundry-setup-as-code/research.md (section 5) and the guide in
 docs/guide/foundry-setup.md.
 
 The logic that can be tested without Azure is in
-`agentic_investment_research.application.foundry_setup`.
+`agentic_investment_research.application.models.foundry_setup`.
 """
 
 import argparse
@@ -33,7 +33,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Protocol
 
-from agentic_investment_research.application.foundry_setup import (
+from agentic_investment_research.application.models.foundry_setup import (
     BUDGET_NAME,
     EVALUATION_ENVIRONMENT,
     AccountFact,
@@ -59,8 +59,8 @@ from agentic_investment_research.application.foundry_setup import (
     render_parameters,
     to_arm_parameters,
 )
-from agentic_investment_research.application.settings import SettingsError
-from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.application.settings.settings import SettingsError
+from agentic_investment_research.application.settings.settings_models import Settings
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 TEMPLATE = Path(__file__).with_name("main.bicep")

@@ -6,7 +6,7 @@ from decimal import Decimal
 
 import pytest
 
-from agentic_investment_research.domain.research import (
+from agentic_investment_research.domain.research.research import (
     Blocked,
     CallMeta,
     Finding,

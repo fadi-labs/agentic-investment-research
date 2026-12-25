@@ -4,7 +4,7 @@ the text that is kept (spec 025, research R4)."""
 import hashlib
 import json
 
-from agentic_investment_research.domain.filings import cut_text
+from agentic_investment_research.domain.evidence.filings import cut_text
 from agentic_investment_research.infrastructure.plain_text import to_plain_text
 
 _MOST_PASSES = 3  # not a setting: how many times encoded markup is peeled off

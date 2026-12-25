@@ -6,13 +6,16 @@ from collections.abc import Mapping
 from sqlalchemy import and_, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on
 
-from agentic_investment_research.application.policy import (
+from agentic_investment_research.application.policy.policy import (
     PolicyHistoryRequest,
     StoredPolicyHistory,
 )
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.market_data import PricePoint
-from agentic_investment_research.domain.technicals import HistoryState, SplitEvent
+from agentic_investment_research.domain.market.market_data import PricePoint
+from agentic_investment_research.domain.market.technicals import (
+    HistoryState,
+    SplitEvent,
+)
+from agentic_investment_research.domain.portfolio.instruments import Identity
 from agentic_investment_research.infrastructure.database.market_data import (
     Connected,
     price_point,

@@ -208,7 +208,7 @@ def test_the_budget_has_two_actual_spend_notifications_to_the_recipient() -> Non
 
 
 def test_the_budget_name_is_the_one_the_wrapper_reads() -> None:
-    from agentic_investment_research.application.foundry_setup import BUDGET_NAME
+    from agentic_investment_research.application.models.foundry_setup import BUDGET_NAME
 
     assert f"var budgetName = '{BUDGET_NAME}'" in code()
 

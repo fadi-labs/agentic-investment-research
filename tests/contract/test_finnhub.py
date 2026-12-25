@@ -10,20 +10,20 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from agentic_investment_research.application.feeds import (
+from agentic_investment_research.application.evidence.feeds import (
     FeedInstrument,
     FeedLimits,
     ParsedNews,
 )
 from agentic_investment_research.application.transport import ProviderRequest, Response
-from agentic_investment_research.domain.feeds import (
+from agentic_investment_research.domain.evidence.feeds import (
     CoverageStatus,
     FeedItem,
     FeedReason,
     FeedWindow,
     Language,
 )
-from agentic_investment_research.domain.market_data import Reason
+from agentic_investment_research.domain.market.market_data import Reason
 from agentic_investment_research.infrastructure.feeds.finnhub import FinnhubNews
 from tests.feeds_fakes import FeedsOverTheWire
 from tests.market_data_contract import (

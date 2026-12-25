@@ -13,7 +13,7 @@ from typing import Literal, cast
 from pydantic import SecretStr
 
 from agentic_investment_research.application.database import DatabaseError
-from agentic_investment_research.application.model_calls import (
+from agentic_investment_research.application.models.model_calls import (
     CLI_MISSING,
     LOGIN_EXPIRED,
     NO_ACCESS,
@@ -21,14 +21,14 @@ from agentic_investment_research.application.model_calls import (
     TOKEN_TIMEOUT,
     TokenCheck,
 )
-from agentic_investment_research.application.settings import (
+from agentic_investment_research.application.settings.settings import (
     RECORDED_PROFILES,
     SETTINGS_VERSION,
     LoadedSettings,
     decimal_text,
     settings_hash,
 )
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.settings.settings_models import (
     PRICE_PROVIDERS,
     ModelsSettings,
     Settings,

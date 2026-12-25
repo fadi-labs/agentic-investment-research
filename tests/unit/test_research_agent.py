@@ -32,19 +32,19 @@ from agentic_investment_research.agents.research.schema import (
 )
 from agentic_investment_research.agents.schema_contract import strict_schema
 from agentic_investment_research.application.log_fields import safe_fields
-from agentic_investment_research.application.model_calls import (
+from agentic_investment_research.application.models.model_calls import (
     CallContext,
     CallResult,
     ChatMessage,
     ToolCallItem,
     ToolResultItem,
 )
-from agentic_investment_research.application.research_tools import ToolResult
-from agentic_investment_research.application.research_trigger import (
+from agentic_investment_research.application.research.research_tools import ToolResult
+from agentic_investment_research.application.research.research_trigger import (
     trigger_from_policy_result,
 )
 from agentic_investment_research.domain.model_calls import FailureReason, ModelOutcome
-from agentic_investment_research.domain.research import (
+from agentic_investment_research.domain.research.research import (
     Blocked,
     Finding,
     InstrumentProfile,
@@ -590,7 +590,7 @@ def test_several_failed_checks_are_all_listed_and_none_hides_another() -> None:
 def test_a_check_that_raises_is_a_check_failed_finding(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from agentic_investment_research.domain import research_checks
+    from agentic_investment_research.domain.research import research_checks
 
     def boom(shape: object, evidence: object) -> tuple[Finding, ...]:
         raise RuntimeError("MADE-UP INTERNAL TEXT")
@@ -608,7 +608,7 @@ def test_a_check_that_raises_is_a_check_failed_finding(
 def test_a_check_that_raises_is_logged_without_any_model_content(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    from agentic_investment_research.domain import research_checks
+    from agentic_investment_research.domain.research import research_checks
 
     tools, good = real_tools()
     seen: list[str] = []

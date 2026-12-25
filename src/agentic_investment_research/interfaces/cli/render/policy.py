@@ -1,6 +1,6 @@
 """The current investment policy section of `status`."""
 
-from agentic_investment_research.application.valuation import (
+from agentic_investment_research.application.performance.valuation import (
     PolicyStatus as PolicyStatusReport,
 )
 from agentic_investment_research.interfaces.cli import formatting as fmt

@@ -8,14 +8,14 @@ from decimal import Decimal
 
 import pytest
 
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.ledger import LedgerEntry
-from agentic_investment_research.domain.returns import (
+from agentic_investment_research.domain.performance.returns import (
     Flow,
     ReturnsInput,
     Xirr,
     compute_returns,
 )
+from agentic_investment_research.domain.portfolio.instruments import Identity
+from agentic_investment_research.domain.portfolio.ledger import LedgerEntry
 from tests.ledger_helpers import A, D, day, entry
 from tests.returns_helpers import benchmark_none, holding, run, shown
 

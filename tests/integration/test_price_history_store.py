@@ -13,7 +13,9 @@ import pytest
 from psycopg import errors
 from psycopg.types.json import Jsonb
 
-from agentic_investment_research.application.settings_models import DatabaseSettings
+from agentic_investment_research.application.settings.settings_models import (
+    DatabaseSettings,
+)
 from agentic_investment_research.infrastructure.database.startup import (
     prepare_database,
 )
@@ -620,15 +622,15 @@ def test_a_stored_unavailable_value_has_no_number(migrated: DatabaseSettings) ->
 # The stores (T006)
 
 
-from agentic_investment_research.application.price_history import (  # noqa: E402
+from agentic_investment_research.application.market.price_history import (  # noqa: E402
     IndicatorRow,
     StoredHistory,
 )
-from agentic_investment_research.domain.market_data import (  # noqa: E402
+from agentic_investment_research.domain.market.market_data import (  # noqa: E402
     PricePoint,
     Reason,
 )
-from agentic_investment_research.domain.technicals import (  # noqa: E402
+from agentic_investment_research.domain.market.technicals import (  # noqa: E402
     HistoryState,
     IndicatorResult,
     SplitEvent,

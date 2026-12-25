@@ -3,16 +3,19 @@
 from dataclasses import replace
 from decimal import Decimal
 
-from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.figures import PriceUsed, RateUsed
-from agentic_investment_research.domain.instruments import Identity, ReferenceFields
-from agentic_investment_research.domain.investment_policy import (
+from agentic_investment_research.domain.market.market_data import Freshness
+from agentic_investment_research.domain.performance.figures import PriceUsed, RateUsed
+from agentic_investment_research.domain.policy.investment_policy import (
     HoldingEvidence,
     evaluate_policy,
     simulate_purchase,
     stale_sources,
 )
-from agentic_investment_research.domain.market_data import Freshness
+from agentic_investment_research.domain.portfolio.broker_export import Amount
+from agentic_investment_research.domain.portfolio.instruments import (
+    Identity,
+    ReferenceFields,
+)
 from tests.market_data_harness import make_isin
 from tests.unit.test_investment_policy_reference import ON, reference_input
 

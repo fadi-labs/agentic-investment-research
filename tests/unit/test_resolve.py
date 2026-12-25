@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.domain.instruments import (
+from agentic_investment_research.domain.portfolio.instruments import (
     BenchmarkEntry,
     HoldingRef,
     HoldingSource,

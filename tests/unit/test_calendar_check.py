@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from agentic_investment_research.application.settings import SettingsError
+from agentic_investment_research.application.settings.settings import SettingsError
 from agentic_investment_research.interfaces import composition
 
 

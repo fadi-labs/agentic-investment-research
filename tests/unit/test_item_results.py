@@ -6,12 +6,12 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 from agentic_investment_research.application.log_fields import safe_fields
-from agentic_investment_research.domain.critic_loop import (
+from agentic_investment_research.domain.research.critic_loop import (
     Issue,
     IssueType,
     Verdict,
 )
-from agentic_investment_research.domain.item_results import (
+from agentic_investment_research.domain.research.item_results import (
     Critique,
     Fact,
     ItemAccepted,
@@ -24,7 +24,7 @@ from agentic_investment_research.domain.item_results import (
     SourceLink,
     Stage,
 )
-from agentic_investment_research.domain.research import (
+from agentic_investment_research.domain.research.research import (
     CallMeta,
     Finding,
     Gap,

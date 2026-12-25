@@ -12,16 +12,18 @@ import json
 from datetime import UTC, date, datetime
 from urllib.parse import urlsplit
 
-from agentic_investment_research.application.feeds import (
+from agentic_investment_research.application.evidence.feeds import (
     FeedInstrument,
     FeedLimits,
     FeedsDescriptor,
     ParsedNews,
     news_region_of,
 )
-from agentic_investment_research.application.settings_models import ProviderSettings
+from agentic_investment_research.application.settings.settings_models import (
+    ProviderSettings,
+)
 from agentic_investment_research.application.transport import ProviderRequest, Response
-from agentic_investment_research.domain.feeds import (
+from agentic_investment_research.domain.evidence.feeds import (
     Coverage,
     CoverageStatus,
     FeedItem,
@@ -29,8 +31,8 @@ from agentic_investment_research.domain.feeds import (
     FeedWindow,
     Language,
 )
-from agentic_investment_research.domain.filings import in_period
-from agentic_investment_research.domain.market_data import Reason
+from agentic_investment_research.domain.evidence.filings import in_period
+from agentic_investment_research.domain.market.market_data import Reason
 from agentic_investment_research.infrastructure.feeds.common import (
     canonical_hash,
     limited,

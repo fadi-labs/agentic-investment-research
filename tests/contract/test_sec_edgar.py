@@ -12,7 +12,7 @@ from decimal import Decimal
 
 import pytest
 
-from agentic_investment_research.application.filings import (
+from agentic_investment_research.application.evidence.filings import (
     DirectoryEntry,
     DirectoryResult,
     DocumentResult,
@@ -21,16 +21,16 @@ from agentic_investment_research.application.filings import (
     FilingsInstrument,
     ParsedFundamental,
 )
-from agentic_investment_research.application.market_requests import SendResult
+from agentic_investment_research.application.market.market_requests import SendResult
 from agentic_investment_research.application.transport import Response
-from agentic_investment_research.domain.filings import (
+from agentic_investment_research.domain.evidence.filings import (
     Concept,
     Filing,
     FilingsReason,
     MatchBasis,
     PeriodType,
 )
-from agentic_investment_research.domain.market_data import Reason
+from agentic_investment_research.domain.market.market_data import Reason
 from agentic_investment_research.infrastructure.filings.sec_edgar import SecEdgar
 from tests.market_data_contract import (
     assert_requests_are_clean,
@@ -1406,10 +1406,12 @@ def test_a_429_ends_as_rate_limit_without_a_retry_or_a_wait() -> None:
 
 
 def test_a_429_fills_the_window_so_the_next_request_is_not_sent() -> None:
-    from agentic_investment_research.application.market_requests import (
+    from agentic_investment_research.application.market.market_requests import (
         send_with_retries,
     )
-    from agentic_investment_research.application.settings_models import RateLimit
+    from agentic_investment_research.application.settings.settings_models import (
+        RateLimit,
+    )
     from agentic_investment_research.infrastructure.clock import FrozenClock
     from tests.market_data_contract import TODAY
     from tests.market_data_fakes import FakeBudget

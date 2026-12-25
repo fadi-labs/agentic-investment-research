@@ -12,9 +12,11 @@ import pytest
 from psycopg import errors
 from psycopg.types.json import Jsonb
 
-from agentic_investment_research.application.settings_models import DatabaseSettings
-from agentic_investment_research.application.structure import StructureRow
-from agentic_investment_research.domain.structure import (
+from agentic_investment_research.application.market.structure import StructureRow
+from agentic_investment_research.application.settings.settings_models import (
+    DatabaseSettings,
+)
+from agentic_investment_research.domain.market.structure import (
     MarketState,
     PriceZone,
     StructureParameters,
@@ -23,7 +25,7 @@ from agentic_investment_research.domain.structure import (
     SwingPoint,
     structure_parameters_key,
 )
-from agentic_investment_research.domain.zone_strength import (
+from agentic_investment_research.domain.market.zone_strength import (
     CountedTouch,
     StrengthReason,
     ZoneAssessment,

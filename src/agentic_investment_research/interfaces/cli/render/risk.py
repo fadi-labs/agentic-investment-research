@@ -8,11 +8,9 @@ import textwrap
 from collections import Counter
 from collections.abc import Sequence
 
-from agentic_investment_research.application.risk import RiskStatus
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.ledger import EXACT
-from agentic_investment_research.domain.returns import round_return
-from agentic_investment_research.domain.risk import (
+from agentic_investment_research.application.performance.risk import RiskStatus
+from agentic_investment_research.domain.performance.returns import round_return
+from agentic_investment_research.domain.performance.risk import (
     Figure,
     HoldingRisk,
     PortfolioRisk,
@@ -20,6 +18,8 @@ from agentic_investment_research.domain.risk import (
     RiskResult,
     Window,
 )
+from agentic_investment_research.domain.portfolio.instruments import Identity
+from agentic_investment_research.domain.portfolio.ledger import EXACT
 from agentic_investment_research.interfaces.cli import formatting as fmt
 from agentic_investment_research.interfaces.cli.render.output import say
 

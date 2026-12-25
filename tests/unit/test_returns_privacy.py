@@ -6,14 +6,14 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application import status_report
-from agentic_investment_research.application.settings import LoadedSettings
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.settings.settings import LoadedSettings
+from agentic_investment_research.application.settings.settings_models import (
     LoggingSettings,
     Settings,
 )
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.returns import Gap
+from agentic_investment_research.application.status import status_report
+from agentic_investment_research.domain.performance.returns import Gap
+from agentic_investment_research.domain.portfolio.instruments import Identity
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.telemetry.logs import (
     silence,

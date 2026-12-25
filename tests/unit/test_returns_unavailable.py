@@ -5,16 +5,19 @@ from datetime import date
 
 import pytest
 
-from agentic_investment_research.domain.instruments import Identity, Unresolved
-from agentic_investment_research.domain.ledger import (
-    LedgerEntry,
-    NotAppliedReason,
-    NotAppliedRow,
-)
-from agentic_investment_research.domain.returns import (
+from agentic_investment_research.domain.performance.returns import (
     Gap,
     ReturnReason,
     ledger_gaps,
+)
+from agentic_investment_research.domain.portfolio.instruments import (
+    Identity,
+    Unresolved,
+)
+from agentic_investment_research.domain.portfolio.ledger import (
+    LedgerEntry,
+    NotAppliedReason,
+    NotAppliedRow,
 )
 from tests.ledger_helpers import A, B, D, build, entry
 from tests.returns_helpers import holding, run, shown

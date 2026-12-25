@@ -8,22 +8,22 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application.research_tools import (
+from agentic_investment_research.application.research.research_tools import (
     enforce_prompt_payload,
 )
-from agentic_investment_research.application.research_trigger import (
+from agentic_investment_research.application.research.research_trigger import (
     profile_from_identity,
     prompt_payload,
     trigger_from_policy_result,
 )
 from agentic_investment_research.domain.allowlist import DisallowedField, Narrowing
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.investment_policy import (
+from agentic_investment_research.domain.policy.investment_policy import (
     PolicyResult,
     PolicyRule,
     PolicyStatus,
 )
-from agentic_investment_research.domain.research import (
+from agentic_investment_research.domain.portfolio.instruments import Identity
+from agentic_investment_research.domain.research.research import (
     HoldingKind,
     InstrumentProfile,
     Trigger,

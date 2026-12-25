@@ -10,7 +10,7 @@ makes a request or reads a file, and no error holds a part of the document.
 import re
 import xml.etree.ElementTree as ET
 
-from agentic_investment_research.domain.market_data import Reason
+from agentic_investment_research.domain.market.market_data import Reason
 
 # Case-insensitive: XML names are case-sensitive, but a lenient reader must not be
 # given the chance

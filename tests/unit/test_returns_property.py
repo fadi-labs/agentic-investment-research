@@ -7,8 +7,8 @@ from decimal import Decimal
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from agentic_investment_research.domain.ledger import LedgerEntry
-from agentic_investment_research.domain.returns import Gap
+from agentic_investment_research.domain.performance.returns import Gap
+from agentic_investment_research.domain.portfolio.ledger import LedgerEntry
 from tests.ledger_helpers import A, D, entry
 from tests.returns_helpers import holding, run
 

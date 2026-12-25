@@ -13,40 +13,50 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from agentic_investment_research.application.evidence_status import EvidenceStatus
-from agentic_investment_research.application.market_status import (
+from agentic_investment_research.application.evidence.evidence_status import (
+    EvidenceStatus,
+)
+from agentic_investment_research.application.market.market_status import (
     MarketDataStatus,
 )
-from agentic_investment_research.application.positions import (
+from agentic_investment_research.application.market.price_history import (
+    PriceHistoryStatus,
+)
+from agentic_investment_research.application.market.structure import StructureStatus
+from agentic_investment_research.application.performance.returns import ReturnsStatus
+from agentic_investment_research.application.performance.risk import RiskStatus
+from agentic_investment_research.application.performance.valuation import (
+    PolicyStatus as PolicyStatusReport,
+)
+from agentic_investment_research.application.performance.valuation import (
+    ValuationStatus,
+)
+from agentic_investment_research.application.portfolio.positions import (
     NOT_TAX,
     AccountReconciliation,
     ReconciliationStatus,
 )
-from agentic_investment_research.application.price_history import PriceHistoryStatus
-from agentic_investment_research.application.returns import ReturnsStatus
-from agentic_investment_research.application.risk import RiskStatus
-from agentic_investment_research.application.status import StatusReport
-from agentic_investment_research.application.structure import StructureStatus
-from agentic_investment_research.application.valuation import (
-    PolicyStatus as PolicyStatusReport,
+from agentic_investment_research.application.status.status import StatusReport
+from agentic_investment_research.domain.market.market_data import Freshness, Group
+from agentic_investment_research.domain.market.structure import PriceZone
+from agentic_investment_research.domain.market.technicals import HistoryState
+from agentic_investment_research.domain.performance.figures import Missing
+from agentic_investment_research.domain.performance.income import IncomeLine
+from agentic_investment_research.domain.performance.returns import Gap, Xirr
+from agentic_investment_research.domain.performance.valuation import (
+    Valuation,
+    display_weights,
 )
-from agentic_investment_research.application.valuation import (
-    ValuationStatus,
+from agentic_investment_research.domain.portfolio.instruments import Identity
+from agentic_investment_research.domain.portfolio.ledger import (
+    NotAppliedReason,
+    identity_key,
 )
-from agentic_investment_research.domain.figures import Missing
-from agentic_investment_research.domain.income import IncomeLine
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.ledger import NotAppliedReason, identity_key
-from agentic_investment_research.domain.market_data import Freshness, Group
-from agentic_investment_research.domain.reconciliation import (
+from agentic_investment_research.domain.portfolio.reconciliation import (
     ReconcileFeeBasis,
     ReconcileFlag,
     Reconciliation,
 )
-from agentic_investment_research.domain.returns import Gap, Xirr
-from agentic_investment_research.domain.structure import PriceZone
-from agentic_investment_research.domain.technicals import HistoryState
-from agentic_investment_research.domain.valuation import Valuation, display_weights
 from agentic_investment_research.interfaces.cli import formatting as fmt
 from agentic_investment_research.interfaces.cli.policy_tables import policy_tables
 from agentic_investment_research.interfaces.cli.render import (

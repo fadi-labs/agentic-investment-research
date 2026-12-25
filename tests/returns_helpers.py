@@ -9,10 +9,7 @@ from collections.abc import Mapping, Sequence
 from datetime import date
 from decimal import Decimal
 
-from agentic_investment_research.domain.broker_export import Amount
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.ledger import LedgerEntry
-from agentic_investment_research.domain.returns import (
+from agentic_investment_research.domain.performance.returns import (
     Gap,
     PeriodBlock,
     PeriodReturn,
@@ -24,6 +21,9 @@ from agentic_investment_research.domain.returns import (
     round_return,
     timelines,
 )
+from agentic_investment_research.domain.portfolio.broker_export import Amount
+from agentic_investment_research.domain.portfolio.instruments import Identity
+from agentic_investment_research.domain.portfolio.ledger import LedgerEntry
 from tests.ledger_helpers import build, day
 
 BASE = "DKK"

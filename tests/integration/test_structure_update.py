@@ -14,9 +14,9 @@ from typing import Any
 import pytest
 from psycopg.types.json import Jsonb
 
-from agentic_investment_research.application import structure
-from agentic_investment_research.application.settings import LoadedSettings
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.market import structure
+from agentic_investment_research.application.settings.settings import LoadedSettings
+from agentic_investment_research.application.settings.settings_models import (
     DatabaseSettings,
     Settings,
 )
@@ -24,7 +24,7 @@ from agentic_investment_research.application.transport import (
     ProviderRequest,
     Response,
 )
-from agentic_investment_research.domain.structure import structure_parameters_key
+from agentic_investment_research.domain.market.structure import structure_parameters_key
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.interfaces import composition
 from tests.integration.demo_support import (
@@ -366,7 +366,7 @@ def test_a_failed_step_leaves_the_prices_stored(
         raise RuntimeError("broken")
 
     monkeypatch.setattr(
-        "agentic_investment_research.application.structure.compute_and_store_structure",
+        "agentic_investment_research.application.market.structure.compute_and_store_structure",
         broken,
     )
 

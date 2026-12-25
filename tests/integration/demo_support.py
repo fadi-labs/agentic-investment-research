@@ -13,42 +13,44 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from agentic_investment_research.application.importing import (
-    AsOfAnswer,
-    ImportSummary,
+from agentic_investment_research.application.performance.valuation import (
+    InstrumentInfo,
+    ValuationConfig,
 )
-from agentic_investment_research.application.policy import (
+from agentic_investment_research.application.policy.policy import (
     investment_policy,
     recent_high_inputs,
 )
-from agentic_investment_research.application.positions import (
+from agentic_investment_research.application.portfolio.positions import (
     PositionsConfig,
     rebuild_accounts,
     today_in,
 )
-from agentic_investment_research.application.settings import (
+from agentic_investment_research.application.settings.settings import (
     LoadedSettings,
     settings_hash,
 )
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.settings.settings_models import (
     DatabaseSettings,
     Settings,
 )
-from agentic_investment_research.application.valuation import (
-    InstrumentInfo,
-    ValuationConfig,
+from agentic_investment_research.application.update.importing import (
+    AsOfAnswer,
+    ImportSummary,
 )
-from agentic_investment_research.domain.broker_export import (
+from agentic_investment_research.domain.policy.investment_policy import (
+    PolicyEvaluationInput,
+)
+from agentic_investment_research.domain.portfolio.broker_export import (
     HoldingRow,
     TransactionRow,
     TransactionType,
 )
-from agentic_investment_research.domain.instruments import (
+from agentic_investment_research.domain.portfolio.instruments import (
     Identity,
     assign_sleeve_fields,
 )
-from agentic_investment_research.domain.investment_policy import PolicyEvaluationInput
-from agentic_investment_research.domain.portfolio import AsOfSource
+from agentic_investment_research.domain.portfolio.portfolio import AsOfSource
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.database.ledger import PostgresLedger
 from agentic_investment_research.infrastructure.database.policy import (

@@ -12,18 +12,21 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application.positions import (
-    PositionsConfig,
-    rebuild_accounts,
-)
-from agentic_investment_research.application.valuation import (
+from agentic_investment_research.application.performance.valuation import (
     InstrumentInfo,
     ValuationConfig,
     valuation_status,
 )
-from agentic_investment_research.domain.instruments import Identity, ReferenceFields
-from agentic_investment_research.domain.ledger import LedgerEntry
-from agentic_investment_research.domain.market_data import PricePoint
+from agentic_investment_research.application.portfolio.positions import (
+    PositionsConfig,
+    rebuild_accounts,
+)
+from agentic_investment_research.domain.market.market_data import PricePoint
+from agentic_investment_research.domain.portfolio.instruments import (
+    Identity,
+    ReferenceFields,
+)
+from agentic_investment_research.domain.portfolio.ledger import LedgerEntry
 from tests.brokers import loaded_mapping
 from tests.ledger_helpers import entry
 from tests.market_data_fakes import FakeCalendars

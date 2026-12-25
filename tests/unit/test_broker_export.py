@@ -5,7 +5,7 @@ from decimal import Decimal
 
 import pytest
 
-from agentic_investment_research.domain.broker_export import (
+from agentic_investment_research.domain.portfolio.broker_export import (
     AMOUNT_FIELDS,
     CURRENCY_FIELDS,
     DATE_FIELDS,

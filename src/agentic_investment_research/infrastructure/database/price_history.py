@@ -10,13 +10,13 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 
-from agentic_investment_research.application.price_history import (
+from agentic_investment_research.application.market.price_history import (
     IndicatorRow,
     SplitList,
     StoredHistory,
 )
-from agentic_investment_research.domain.market_data import Reason
-from agentic_investment_research.domain.technicals import (
+from agentic_investment_research.domain.market.market_data import Reason
+from agentic_investment_research.domain.market.technicals import (
     HistoryState,
     IndicatorResult,
     SplitEvent,

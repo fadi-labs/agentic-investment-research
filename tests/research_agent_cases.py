@@ -25,24 +25,26 @@ from agentic_investment_research.agents.research.agent import (
     ResearchAgent,
     ResearchOutcome,
 )
-from agentic_investment_research.application.research_tools import ResearchTools
-from agentic_investment_research.application.research_trigger import (
+from agentic_investment_research.application.research.research_tools import (
+    ResearchTools,
+)
+from agentic_investment_research.application.research.research_trigger import (
     profile_from_identity,
     trigger_from_policy_result,
 )
-from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.application.settings.settings_models import Settings
 from agentic_investment_research.application.transport import (
     ModelRequest,
     ModelTransport,
     Response,
 )
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.investment_policy import (
+from agentic_investment_research.domain.policy.investment_policy import (
     PolicyResult,
     PolicyRule,
     PolicyStatus,
 )
-from agentic_investment_research.domain.research import (
+from agentic_investment_research.domain.portfolio.instruments import Identity
+from agentic_investment_research.domain.research.research import (
     HoldingKind,
     InstrumentProfile,
     Trigger,

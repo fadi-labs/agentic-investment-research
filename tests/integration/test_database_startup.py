@@ -22,7 +22,7 @@ from sqlalchemy import URL, create_engine
 from sqlalchemy.pool import NullPool
 
 from agentic_investment_research.application.database import DatabaseError
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.settings.settings_models import (
     DatabaseSettings,
     Settings,
 )
@@ -254,7 +254,7 @@ import json, sys, time
 from pathlib import Path
 from pydantic import SecretStr
 from agentic_investment_research.application.database import DatabaseError
-from agentic_investment_research.application.settings_models import DatabaseSettings
+from agentic_investment_research.application.settings.settings_models import DatabaseSettings
 from agentic_investment_research.infrastructure.database.startup import (
     prepare_database,
 )
@@ -646,7 +646,7 @@ INTERRUPTED = """
 import _thread, sys, threading, time
 from pathlib import Path
 from pydantic import SecretStr
-from agentic_investment_research.application.settings_models import DatabaseSettings
+from agentic_investment_research.application.settings.settings_models import DatabaseSettings
 from agentic_investment_research.infrastructure.database.startup import (
     prepare_database,
 )

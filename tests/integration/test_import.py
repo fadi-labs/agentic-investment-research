@@ -21,7 +21,16 @@ from uuid import UUID
 import pytest
 from pydantic import SecretStr
 
-from agentic_investment_research.application.importing import (
+from agentic_investment_research.application.settings.settings import (
+    LoadedSettings,
+    SettingsError,
+)
+from agentic_investment_research.application.settings.settings_models import (
+    AccountSettings,
+    DatabaseSettings,
+    Settings,
+)
+from agentic_investment_research.application.update.importing import (
     AsOfAnswer,
     HeldReason,
     ImportSummary,
@@ -29,16 +38,7 @@ from agentic_investment_research.application.importing import (
     Outcome,
     RetentionResult,
 )
-from agentic_investment_research.application.settings import (
-    LoadedSettings,
-    SettingsError,
-)
-from agentic_investment_research.application.settings_models import (
-    AccountSettings,
-    DatabaseSettings,
-    Settings,
-)
-from agentic_investment_research.domain.broker_export import (
+from agentic_investment_research.domain.portfolio.broker_export import (
     ExportKind,
     HoldingRow,
     ParseResult,
@@ -46,7 +46,7 @@ from agentic_investment_research.domain.broker_export import (
     TransactionRow,
     TransactionType,
 )
-from agentic_investment_research.domain.portfolio import (
+from agentic_investment_research.domain.portfolio.portfolio import (
     AsOfSource,
     FailureReason,
     ImportFile,

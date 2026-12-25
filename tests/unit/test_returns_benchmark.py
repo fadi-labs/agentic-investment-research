@@ -5,15 +5,17 @@ from decimal import Decimal
 
 import pytest
 
-from agentic_investment_research.application.market_data import FetchAttempt
-from agentic_investment_research.application.price_history import subject_of_splits
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.market_data import (
+from agentic_investment_research.application.market.market_data import FetchAttempt
+from agentic_investment_research.application.market.price_history import (
+    subject_of_splits,
+)
+from agentic_investment_research.domain.market.market_data import (
     FetchState,
     Reason,
 )
-from agentic_investment_research.domain.returns import Gap, ReturnReason
-from agentic_investment_research.domain.technicals import SplitEvent
+from agentic_investment_research.domain.market.technicals import SplitEvent
+from agentic_investment_research.domain.performance.returns import Gap, ReturnReason
+from agentic_investment_research.domain.portfolio.instruments import Identity
 from tests.ledger_helpers import A, B, entry
 from tests.market_data_fakes import FakePriceHistoryStore, FakeStore
 from tests.returns_app import NOW, Reader, status, store_list

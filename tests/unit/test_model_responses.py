@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application.model_responses import (
+from agentic_investment_research.application.models.model_responses import (
     Classified,
     ToolRequest,
     classify,

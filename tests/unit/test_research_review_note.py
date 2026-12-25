@@ -10,9 +10,9 @@ import json
 from typing import Any
 
 from agentic_investment_research.agents.research.review import ReviewNote
-from agentic_investment_research.domain.critic_loop import Issue, IssueType
 from agentic_investment_research.domain.documents import MARKER
-from agentic_investment_research.domain.research import (
+from agentic_investment_research.domain.research.critic_loop import Issue, IssueType
+from agentic_investment_research.domain.research.research import (
     InsufficientEvidence,
     Reason,
     Researched,

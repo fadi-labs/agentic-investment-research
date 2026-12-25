@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application.research_tools import ToolResult
+from agentic_investment_research.application.research.research_tools import ToolResult
 from tests.evaluations.case_format import Case
 from tests.evaluations.samples import SAMPLE_ISIN, sample_case
 from tests.evaluations.stand_ins import (

@@ -8,19 +8,19 @@ from typing import Any
 
 import pytest
 
-from agentic_investment_research.application import status_report
-from agentic_investment_research.application.risk import RiskStatus
-from agentic_investment_research.application.settings import LoadedSettings
-from agentic_investment_research.application.settings_models import (
-    LoggingSettings,
-    Settings,
-)
-from agentic_investment_research.application.status import StatusReport
-from agentic_investment_research.application.valuation import (
+from agentic_investment_research.application.performance.risk import RiskStatus
+from agentic_investment_research.application.performance.valuation import (
     ValuationConfig,
     ValuationStatus,
     valuation_status,
 )
+from agentic_investment_research.application.settings.settings import LoadedSettings
+from agentic_investment_research.application.settings.settings_models import (
+    LoggingSettings,
+    Settings,
+)
+from agentic_investment_research.application.status import status_report
+from agentic_investment_research.application.status.status import StatusReport
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.telemetry.logs import (
     silence,

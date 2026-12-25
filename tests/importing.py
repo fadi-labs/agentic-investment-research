@@ -11,13 +11,13 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from decimal import Decimal
 
-from agentic_investment_research.application.importing import (
+from agentic_investment_research.application.update.importing import (
     Destination,
     ImportRunning,
     RetentionResult,
     StoredAccount,
 )
-from agentic_investment_research.domain.broker_export import (
+from agentic_investment_research.domain.portfolio.broker_export import (
     Amount,
     ExportKind,
     HoldingRow,
@@ -27,8 +27,11 @@ from agentic_investment_research.domain.broker_export import (
     TransactionRow,
     TransactionType,
 )
-from agentic_investment_research.domain.instruments import FillCandidate, isin_is_valid
-from agentic_investment_research.domain.portfolio import (
+from agentic_investment_research.domain.portfolio.instruments import (
+    FillCandidate,
+    isin_is_valid,
+)
+from agentic_investment_research.domain.portfolio.portfolio import (
     ImportFile,
     PortfolioSnapshot,
     Transaction,

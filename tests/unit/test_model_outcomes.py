@@ -6,7 +6,7 @@ test; the expected outcomes come from the outcome table of `contracts/model-clie
 
 import pytest
 
-from agentic_investment_research.application.model_responses import (
+from agentic_investment_research.application.models.model_responses import (
     Classified,
     classify,
     sanitise_category,

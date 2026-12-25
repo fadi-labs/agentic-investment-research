@@ -13,8 +13,8 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-from agentic_investment_research.application.foundry_setup import AzFailed
-from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.application.models.foundry_setup import AzFailed
+from agentic_investment_research.application.settings.settings_models import Settings
 
 WRAPPER = Path(__file__).parents[2] / "infra/foundry/setup.py"
 

@@ -15,7 +15,7 @@ from typing import Any
 import httpx
 import pytest
 
-from agentic_investment_research.application.model_calls import (
+from agentic_investment_research.application.models.model_calls import (
     CallResult,
     ChatMessage,
     ModelCallRequest,

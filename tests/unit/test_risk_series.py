@@ -5,10 +5,15 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from agentic_investment_research.application.risk import RiskConfig, risk_series
-from agentic_investment_research.application.valuation import ValuationConfig
-from agentic_investment_research.domain.instruments import Identity
-from agentic_investment_research.domain.risk import (
+from agentic_investment_research.application.performance.risk import (
+    RiskConfig,
+    risk_series,
+)
+from agentic_investment_research.application.performance.valuation import (
+    ValuationConfig,
+)
+from agentic_investment_research.domain.market.technicals import SplitEvent
+from agentic_investment_research.domain.performance.risk import (
     RiskGap,
     RiskInput,
     RiskReason,
@@ -17,8 +22,8 @@ from agentic_investment_research.domain.risk import (
     holding_risk,
     volatility,
 )
-from agentic_investment_research.domain.technicals import SplitEvent
-from agentic_investment_research.domain.valuation import round_percent
+from agentic_investment_research.domain.performance.valuation import round_percent
+from agentic_investment_research.domain.portfolio.instruments import Identity
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from tests.ledger_helpers import A, B, entry
 from tests.market_data_fakes import FakeCalendars, FakePriceHistoryStore, FakeStore
@@ -291,8 +296,8 @@ def test_an_instrument_that_is_not_stored_has_no_series() -> None:
 
 
 def test_a_source_that_was_asked_for_its_list_and_did_not_answer_is_pending() -> None:
-    from agentic_investment_research.application.market_data import FetchAttempt
-    from agentic_investment_research.domain.market_data import FetchState, Reason
+    from agentic_investment_research.application.market.market_data import FetchAttempt
+    from agentic_investment_research.domain.market.market_data import FetchState, Reason
 
     reader = Reader()
     closes(reader, A, ("100", "110", "99", "108.9", "98.01"))

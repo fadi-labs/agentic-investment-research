@@ -18,14 +18,14 @@ from agent_framework import (
 
 from agentic_investment_research.agents.critic.agent import Critiqued
 from agentic_investment_research.agents.research.schema import ResearchResult
-from agentic_investment_research.domain.item_results import (
+from agentic_investment_research.domain.research.item_results import (
     ItemAccepted,
     ItemBlocked,
     ItemInsufficient,
     ItemResult,
     Stage,
 )
-from agentic_investment_research.domain.research import Researched
+from agentic_investment_research.domain.research.research import Researched
 from agentic_investment_research.orchestration.research_run.steps import (
     Ended,
     ItemState,

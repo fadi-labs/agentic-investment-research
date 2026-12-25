@@ -11,10 +11,10 @@ from typing import Any
 import httpx
 from pydantic import SecretStr
 
-from agentic_investment_research.application.announcements_update import (
+from agentic_investment_research.application.evidence.announcements_update import (
     AnnouncementsUpdate,
 )
-from agentic_investment_research.application.feeds import (
+from agentic_investment_research.application.evidence.feeds import (
     AnnouncementsProvider,
     FeedAttempt,
     FeedConfig,
@@ -26,22 +26,22 @@ from agentic_investment_research.application.feeds import (
     ParsedFeed,
     ParsedNews,
 )
-from agentic_investment_research.application.market_data import ProviderRules
-from agentic_investment_research.application.news_update import NewsUpdate
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.evidence.news_update import NewsUpdate
+from agentic_investment_research.application.market.market_data import ProviderRules
+from agentic_investment_research.application.settings.settings_models import (
     ProviderSettings,
     ProvidersSettings,
     RateLimit,
 )
 from agentic_investment_research.application.transport import ProviderRequest, Response
-from agentic_investment_research.domain.feeds import (
+from agentic_investment_research.domain.evidence.feeds import (
     Coverage,
     FeedItem,
     FeedReason,
     Language,
     normalise_name,
 )
-from agentic_investment_research.domain.filings import EvidenceItem
+from agentic_investment_research.domain.evidence.filings import EvidenceItem
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.market_data.http import (
     HttpProviderTransport,

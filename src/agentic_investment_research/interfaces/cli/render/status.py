@@ -4,7 +4,10 @@ import textwrap
 from collections.abc import Sequence
 from dataclasses import replace
 
-from agentic_investment_research.application.status import KindStatus, StatusReport
+from agentic_investment_research.application.status.status import (
+    KindStatus,
+    StatusReport,
+)
 from agentic_investment_research.interfaces.cli import formatting as fmt
 from agentic_investment_research.interfaces.cli.render.evidence_status import (
     print_evidence_status,

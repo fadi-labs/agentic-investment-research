@@ -5,8 +5,8 @@ from itertools import product
 
 import pytest
 
-from agentic_investment_research.domain.market_data import Reason
-from agentic_investment_research.domain.price_routing import (
+from agentic_investment_research.domain.market.market_data import Reason
+from agentic_investment_research.domain.market.price_routing import (
     FALLBACK_REASONS,
     HOLDINGS_EXPORT,
     Availability,

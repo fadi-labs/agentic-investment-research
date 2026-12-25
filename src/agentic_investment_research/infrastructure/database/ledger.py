@@ -11,12 +11,14 @@ from typing import Any
 
 from sqlalchemy import Connection, Row, func, insert, select, text, update
 
-from agentic_investment_research.application.importing import (
+from agentic_investment_research.application.settings.settings_models import (
+    DatabaseSettings,
+)
+from agentic_investment_research.application.update.importing import (
     ImportRunning,
     StoredAccount,
 )
-from agentic_investment_research.application.settings_models import DatabaseSettings
-from agentic_investment_research.domain.broker_export import (
+from agentic_investment_research.domain.portfolio.broker_export import (
     Amount,
     ExportKind,
     FxDirection,
@@ -25,8 +27,11 @@ from agentic_investment_research.domain.broker_export import (
     TransactionRow,
     TransactionType,
 )
-from agentic_investment_research.domain.instruments import FillCandidate, isin_is_valid
-from agentic_investment_research.domain.portfolio import (
+from agentic_investment_research.domain.portfolio.instruments import (
+    FillCandidate,
+    isin_is_valid,
+)
+from agentic_investment_research.domain.portfolio.portfolio import (
     AsOfSource,
     FailureReason,
     ImportFile,

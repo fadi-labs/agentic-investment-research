@@ -9,7 +9,7 @@ from types import ModuleType
 
 import pytest
 
-from agentic_investment_research.application.feeds import FeedLimits
+from agentic_investment_research.application.evidence.feeds import FeedLimits
 from agentic_investment_research.application.transport import (
     ProviderRequest,
     Response,
@@ -308,10 +308,10 @@ def test_the_window_request_asks_from_about_260_sessions_back() -> None:
 
 # -- The SEC step (spec 024, T018, US6) ---------------------------------------------
 
-from agentic_investment_research.application.market_data import (  # noqa: E402
+from agentic_investment_research.application.market.market_data import (  # noqa: E402
     ProviderRules,
 )
-from agentic_investment_research.application.settings_models import (  # noqa: E402
+from agentic_investment_research.application.settings.settings_models import (  # noqa: E402
     ProviderSettings,
     RateLimit,
 )
@@ -825,8 +825,8 @@ def test_main_takes_the_massive_check_in_both_forms_of_the_option(
 
 
 def test_the_settings_use_the_one_name_of_the_holdings_export() -> None:
-    from agentic_investment_research.application import settings_models
-    from agentic_investment_research.domain import price_routing
+    from agentic_investment_research.application.settings import settings_models
+    from agentic_investment_research.domain.market import price_routing
 
     assert settings_models.HOLDINGS_EXPORT is price_routing.HOLDINGS_EXPORT
     assert not hasattr(settings_models, "_HOLDINGS_EXPORT")

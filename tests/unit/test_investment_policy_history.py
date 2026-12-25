@@ -5,20 +5,22 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from agentic_investment_research.application.policy import (
+from agentic_investment_research.application.performance.valuation import (
+    ValuationConfig,
+)
+from agentic_investment_research.application.policy.policy import (
     PolicyHistoryRequest,
     StoredPolicyHistory,
     recent_high_inputs,
 )
-from agentic_investment_research.application.settings_models import Settings
-from agentic_investment_research.application.valuation import ValuationConfig
-from agentic_investment_research.domain.figures import PriceUsed
-from agentic_investment_research.domain.investment_policy import (
+from agentic_investment_research.application.settings.settings_models import Settings
+from agentic_investment_research.domain.market.market_data import Freshness
+from agentic_investment_research.domain.market.technicals import SplitEvent
+from agentic_investment_research.domain.performance.figures import PriceUsed
+from agentic_investment_research.domain.policy.investment_policy import (
     RecentHighInput,
     evaluate_policy,
 )
-from agentic_investment_research.domain.market_data import Freshness
-from agentic_investment_research.domain.technicals import SplitEvent
 from tests.market_data_fakes import FakeCalendars
 from tests.unit.test_investment_policy_reference import ON, reference_input
 

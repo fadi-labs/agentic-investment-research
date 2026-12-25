@@ -9,20 +9,20 @@ from datetime import UTC, datetime
 
 import pytest
 
-from agentic_investment_research.application.feeds import (
+from agentic_investment_research.application.evidence.feeds import (
     FeedLimits,
     FeedRequest,
     ParsedFeed,
 )
 from agentic_investment_research.application.transport import Response
-from agentic_investment_research.domain.feeds import (
+from agentic_investment_research.domain.evidence.feeds import (
     FeedItem,
     FeedReason,
     FeedWindow,
     Language,
     normalise_name,
 )
-from agentic_investment_research.domain.market_data import Reason
+from agentic_investment_research.domain.market.market_data import Reason
 from agentic_investment_research.infrastructure.feeds.nasdaq_nordic_rss import (
     NasdaqNordicRss,
 )

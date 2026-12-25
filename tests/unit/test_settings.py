@@ -8,14 +8,16 @@ import pytest
 import yaml
 from pydantic import Field, SecretStr, ValidationError
 
-from agentic_investment_research.application.broker_mapping import BrokerMapping
-from agentic_investment_research.application.settings import (
+from agentic_investment_research.application.settings.broker_mapping import (
+    BrokerMapping,
+)
+from agentic_investment_research.application.settings.settings import (
     SETTINGS_VERSION,
     LoadedMapping,
     masked,
     settings_hash,
 )
-from agentic_investment_research.application.settings_models import (
+from agentic_investment_research.application.settings.settings_models import (
     LOG_FIELDS,
     Settings,
     SettingsModel,

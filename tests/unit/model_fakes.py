@@ -13,7 +13,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from agentic_investment_research.application.model_calls import (
+from agentic_investment_research.application.models.model_calls import (
     CallContext,
     CallRecord,
     CallResult,
@@ -23,7 +23,7 @@ from agentic_investment_research.application.model_calls import (
     RunStatus,
     RunTotals,
 )
-from agentic_investment_research.application.settings_models import Settings
+from agentic_investment_research.application.settings.settings_models import Settings
 from agentic_investment_research.application.transport import (
     JsonValue,
     ModelRequest,
@@ -88,7 +88,7 @@ def sequence(*names: str) -> Mapping[str, Path]:
 
 
 # ---------------------------------------------------------------------------
-# Fakes of the ports of `application/model_calls.py`
+# Fakes of the ports of `application/models/model_calls.py`
 # ---------------------------------------------------------------------------
 NOW = datetime(2026, 12, 18, 10, 0, tzinfo=UTC)
 
