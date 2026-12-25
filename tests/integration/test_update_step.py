@@ -32,8 +32,8 @@ from agentic_investment_research.interfaces import composition
 from agentic_investment_research.interfaces.cli.render.evidence import evidence_lines
 from tests.integration.conftest import Query
 from tests.integration.demo_support import DEMO, confirm, give
-from tests.market_data_fakes import RecordingSleeper
-from tests.secrets import FAKE_SECRETS
+from tests.support.market_data_fakes import RecordingSleeper
+from tests.support.secrets import FAKE_SECRETS
 
 NOW = datetime(2026, 10, 2, 9, tzinfo=UTC)  # a Friday
 FILES = (

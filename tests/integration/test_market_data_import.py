@@ -38,8 +38,8 @@ from tests.integration.demo_support import (
     give,
     loaded,  # noqa: F401  (a fixture of the demo tests)
 )
-from tests.market_data_contract import PROVIDERS
-from tests.market_data_fakes import FakeTransport, RecordingSleeper
+from tests.support.market_data_contract import PROVIDERS
+from tests.support.market_data_fakes import FakeTransport, RecordingSleeper
 
 # A Friday: the recordings of the demo have the close of Thursday 2026-10-01
 NOW = datetime(2026, 10, 2, 9, tzinfo=UTC)

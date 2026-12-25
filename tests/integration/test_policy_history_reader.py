@@ -34,8 +34,8 @@ from tests.integration.demo_support import (
     give,
     loaded,  # noqa: F401
 )
-from tests.market_data_contract import PROVIDERS
-from tests.market_data_fakes import RecordingSleeper
+from tests.support.market_data_contract import PROVIDERS
+from tests.support.market_data_fakes import RecordingSleeper
 
 
 def test_policy_reader_returns_requested_source_and_current_split_list(

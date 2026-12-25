@@ -24,7 +24,7 @@ from tests.integration.assessor_support import (
     seed,
     tools_for,
 )
-from tests.returns_app import NOW
+from tests.support.returns_app import NOW
 
 # The names that brd/09 never allows, as keys of a result
 NEVER_KEYS = {

@@ -32,9 +32,9 @@ from tests.integration.research_support import (
     result_of,
 )
 from tests.integration.test_structure_store import seed_old_row
-from tests.market_data_harness import NOW
-from tests.research_fakes import ISIN, OTHER_ISIN, shipped_settings
-from tests.research_seed import (
+from tests.support.market_data_harness import NOW
+from tests.support.research_fakes import ISIN, OTHER_ISIN, shipped_settings
+from tests.support.research_seed import (
     RSI_14,
     SMA_20,
     ZONE_BOTTOM,

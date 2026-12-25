@@ -41,8 +41,8 @@ from tests.integration.test_market_data_update import (
     symbols_for,
     world,
 )
-from tests.market_data_fakes import ok
-from tests.market_data_harness import NOW, World, good_answers
+from tests.support.market_data_fakes import ok
+from tests.support.market_data_harness import NOW, World, good_answers
 
 RECORDINGS = Path(__file__).parents[1] / "fixtures/synthetic/recordings/providers/eodhd"
 THURSDAY = date(2026, 12, 10)

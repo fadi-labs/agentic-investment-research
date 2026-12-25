@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.secrets import FAKE_SECRETS
+from tests.support.secrets import FAKE_SECRETS
 
 # Every test runs with the network guard (docs/architecture/test-strategy.md)
 pytest_plugins = ["tests.network_guard.plugin"]
@@ -115,7 +115,7 @@ def restored_process() -> Iterator[None]:
 def offline_providers(monkeypatch: pytest.MonkeyPatch) -> None:
     """`import` also updates market data. Tests that do not give it a transport must
     never reach the network, so the real one answers every request as refused."""
-    from tests.market_data_fakes import OfflineTransport
+    from tests.support.market_data_fakes import OfflineTransport
 
     monkeypatch.setattr(
         "agentic_investment_research.infrastructure.market_data.http.HttpProviderTransport",

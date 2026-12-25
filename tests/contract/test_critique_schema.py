@@ -10,7 +10,7 @@ from agentic_investment_research.agents.critic.schema import (
     Issue,
 )
 from agentic_investment_research.domain.research.critic_loop import IssueType, Verdict
-from tests.agent_schema_contract import (
+from tests.support.agent_schema_contract import (
     assert_schema_contract,
     field_types,
     fields_hash,

@@ -33,8 +33,8 @@ from tests.integration.research_support import (
     make_tools,
 )
 from tests.network_guard import attempts
-from tests.research_fakes import ISIN, shipped_settings
-from tests.research_seed import add_all_public, seed_sensitive
+from tests.support.research_fakes import ISIN, shipped_settings
+from tests.support.research_seed import add_all_public, seed_sensitive
 
 MODULES = (research_tools, research_context, research_market, research_evidence)
 READS = {"bars", "current_indicators", "current_structure", "fundamentals"}
@@ -117,7 +117,7 @@ def test_no_tool_takes_an_address_or_a_path() -> None:
 
 
 def make_tools_definitions() -> Any:
-    from tests.research_fakes import build_rig
+    from tests.support.research_fakes import build_rig
 
     return build_rig(shipped_settings()).tools.definitions()
 

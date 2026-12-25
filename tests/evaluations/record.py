@@ -35,7 +35,7 @@ from tests.evaluations.case_format import (
 from tests.evaluations.location import golden_root
 from tests.evaluations.runner import run_case
 from tests.evaluations.stand_ins import build_stand_ins
-from tests.research_agent_cases import (
+from tests.support.research_agent_cases import (
     Capture,
     blocked,
     filtered,

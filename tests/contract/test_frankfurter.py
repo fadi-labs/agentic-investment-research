@@ -20,13 +20,13 @@ from agentic_investment_research.domain.market.market_data import Reason
 from agentic_investment_research.infrastructure.market_data.frankfurter import (
     FrankfurterRates,
 )
-from tests.market_data_contract import (
+from tests.support.market_data_contract import (
     assert_requests_are_clean,
     fetch,
     replay,
     settings,
 )
-from tests.market_data_fakes import RecordingSleeper
+from tests.support.market_data_fakes import RecordingSleeper
 
 ADAPTER = "frankfurter"
 TODAY = date(2026, 12, 11)

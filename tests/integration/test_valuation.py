@@ -42,8 +42,8 @@ from tests.integration.test_demo_portfolio import (
     status,
 )
 from tests.integration.test_reconciliation import example_imported, imported  # noqa: F401
-from tests.market_data_contract import PROVIDERS
-from tests.market_data_fakes import RecordingSleeper
+from tests.support.market_data_contract import PROVIDERS
+from tests.support.market_data_fakes import RecordingSleeper
 
 SECTION = "Portfolio valuation"
 TODAY = date(2026, 10, 5)  # the day `status` runs on

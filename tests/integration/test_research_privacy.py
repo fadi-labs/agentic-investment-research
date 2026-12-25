@@ -31,7 +31,7 @@ from tests.integration.research_support import (
     make_tools,
     settings_for,
 )
-from tests.research_agent_cases import (
+from tests.support.research_agent_cases import (
     PROFILE,
     SIX,
     TRIGGER,
@@ -40,8 +40,8 @@ from tests.research_agent_cases import (
     harness,
     says,
 )
-from tests.research_fakes import SENSITIVE, shipped_settings
-from tests.research_seed import add_all_public, seed_sensitive
+from tests.support.research_fakes import SENSITIVE, shipped_settings
+from tests.support.research_seed import add_all_public, seed_sensitive
 
 FLAGS = (
     "purchase_price_per_share",

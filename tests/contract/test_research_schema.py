@@ -1,6 +1,6 @@
 """The contract test on the research result and on a second schema (spec 027, T019,
 REQ-019, US7-AS3 to AS5). The instructions hash and version rules live in
-`tests/unit/test_research_instructions.py` (T010) and are referenced here."""
+`tests/unit/research/test_research_instructions.py` (T010) and are referenced here."""
 
 from collections.abc import Mapping
 from typing import Any, Literal
@@ -16,13 +16,16 @@ from agentic_investment_research.agents.research.schema import (
     SCHEMA_VERSION,
     ResearchResult,
 )
-from tests.agent_schema_contract import (
+from tests.support.agent_schema_contract import (
     assert_schema_contract,
     field_types,
     fields_hash,
 )
-from tests.unit.test_research_instructions import EXPECTED_HASH, EXPECTED_VERSION
-from tests.unit.test_research_schema import good as normal
+from tests.unit.research.test_research_instructions import (
+    EXPECTED_HASH,
+    EXPECTED_VERSION,
+)
+from tests.unit.research.test_research_schema import good as normal
 
 # Raised on purpose, together with SCHEMA_VERSION, when the result's fields change
 RESEARCH_FIELDS_HASH = (

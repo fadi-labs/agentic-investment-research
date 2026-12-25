@@ -23,8 +23,8 @@ from tests.integration.research_support import (
     make_tools,
     result_of,
 )
-from tests.research_fakes import ISIN, OTHER_ISIN
-from tests.research_seed import (
+from tests.support.research_fakes import ISIN, OTHER_ISIN
+from tests.support.research_seed import (
     DAY,
     NOW,
     add_annual_revenue,
@@ -272,7 +272,7 @@ def test_a_title_is_cut_at_the_same_limit(
     from agentic_investment_research.infrastructure.database.evidence import (
         PostgresFeedStore,
     )
-    from tests.research_fakes import evidence_item
+    from tests.support.research_fakes import evidence_item
 
     key = add_instrument(migrated)
     PostgresFeedStore(migrated).add_item(evidence_item("news", key, title="T" * 90))
@@ -325,8 +325,8 @@ def test_days_above_the_largest_period_are_a_tool_error_that_names_the_limit(
 def test_every_result_is_within_its_limits(
     migrated: DatabaseSettings,  # noqa: F811
 ) -> None:
-    from tests.research_fakes import shipped_settings
-    from tests.research_seed import add_all_public
+    from tests.support.research_fakes import shipped_settings
+    from tests.support.research_seed import add_all_public
 
     add_all_public(migrated, shipped_settings())
     edits = {

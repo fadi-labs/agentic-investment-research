@@ -49,7 +49,8 @@ from agentic_investment_research.orchestration.research_run.steps import Researc
 from tests.integration.demo_support import NOW as DEMO_NOW
 from tests.integration.demo_support import policy_inputs
 from tests.integration.research_support import NO_PERIOD, make_tools, settings_for
-from tests.research_agent_cases import (
+from tests.support.model_fakes import make_rig
+from tests.support.research_agent_cases import (
     DETECTED_AT,
     ENDPOINT,
     Capture,
@@ -59,9 +60,9 @@ from tests.research_agent_cases import (
     says_result,
     tool_calls,
 )
-from tests.research_fakes import SENSITIVE
-from tests.research_fakes import identity as stored_identity
-from tests.research_run_fakes import (
+from tests.support.research_fakes import SENSITIVE
+from tests.support.research_fakes import identity as stored_identity
+from tests.support.research_run_fakes import (
     Sink,
     assert_only_table_fields,
     command_span,
@@ -69,7 +70,7 @@ from tests.research_run_fakes import (
     issue,
     table_fields_of_records,
 )
-from tests.research_seed import (
+from tests.support.research_seed import (
     add_bars,
     add_evidence,
     add_fundamentals,
@@ -77,7 +78,6 @@ from tests.research_seed import (
     add_structure,
     seed_sensitive,
 )
-from tests.unit.model_fakes import make_rig
 
 # A rule of the demo that fired: the single-position cap of the shipping stock
 FIRED_NAME = "Synthetic Shipping A/S"

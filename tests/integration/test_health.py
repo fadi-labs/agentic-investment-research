@@ -15,7 +15,7 @@ from agentic_investment_research.application.settings.settings_models import (
     DatabaseSettings,
 )
 from agentic_investment_research.interfaces.cli.main import main
-from tests.secrets import assert_no_secret
+from tests.support.secrets import assert_no_secret
 
 type Query = Callable[..., list[tuple[object, ...]]]
 

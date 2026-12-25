@@ -26,7 +26,6 @@ from agentic_investment_research.domain.portfolio.instruments import (
 from agentic_investment_research.domain.portfolio.ledger import CONTEXT, EXACT
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.interfaces import composition
-from tests.brokers import SAMPLES
 from tests.integration.demo_support import (
     DEMO,
     example_loaded,  # noqa: F401
@@ -39,6 +38,7 @@ from tests.integration.demo_support import (
     policy_inputs as _policy_inputs,
 )
 from tests.integration.test_valuation import NOW, status_at
+from tests.support.brokers import SAMPLES
 
 
 @pytest.fixture(autouse=True)

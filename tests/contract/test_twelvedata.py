@@ -22,14 +22,14 @@ from agentic_investment_research.domain.market.market_data import Reason
 from agentic_investment_research.infrastructure.market_data.twelvedata import (
     TwelveDataPrices,
 )
-from tests.market_data_contract import (
+from tests.support.market_data_contract import (
     TODAY,
     assert_requests_are_clean,
     fetch,
     replay,
     settings,
 )
-from tests.market_data_fakes import RecordingSleeper
+from tests.support.market_data_fakes import RecordingSleeper
 
 ADAPTER = "twelvedata"
 INSTRUMENT = InstrumentRef(isin="US0000000010", market="XNAS", currency="USD")

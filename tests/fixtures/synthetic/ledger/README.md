@@ -12,7 +12,7 @@ Each case has:
 - `method`: `average`, `fifo` or `both` (the case runs under each method).
 - `allocations`: cost allocation entries (`isin`, `original_isin`, `date`, `fraction`).
 - `rows`: canonical transaction fields as text. `instrument` is a name from
-  `tests/ledger_helpers.py` (`A` to `S`). `price`, `fees` and `amount` read `<number> <CCY>`.
+  `tests/support/ledger_helpers.py` (`A` to `S`). `price`, `fees` and `amount` read `<number> <CCY>`.
 - `expected`: a block per method name, or `both` when the methods agree. A block can hold:
   - `lots`: the open lots (remaining quantity above 0), with their source row and costs;
   - `positions`: the position of an instrument on a date, with quantity and costs;

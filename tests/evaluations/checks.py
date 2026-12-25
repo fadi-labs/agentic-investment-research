@@ -50,8 +50,8 @@ from tests.evaluations.case_format import (
     load_portfolio,
 )
 from tests.evaluations.runner import CaseRun, run_case
-from tests.research_fakes import shipped_settings
-from tests.research_run_cases import RUN_CASES, run_documents
+from tests.support.research_fakes import shipped_settings
+from tests.support.research_run_cases import RUN_CASES, run_documents
 
 Request = Mapping[str, Any]
 

@@ -31,7 +31,7 @@ from agentic_investment_research.infrastructure.brokers.mapping_importer.parser 
     parse_export,
 )
 from agentic_investment_research.infrastructure.settings.yaml_values import parse_yaml
-from tests.brokers import HASH_KEY
+from tests.support.brokers import HASH_KEY
 
 ROOT = Path(__file__).parents[2]
 SAMPLES = ROOT / "tests/fixtures/synthetic/brokers"

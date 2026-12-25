@@ -22,7 +22,7 @@ from tests.evaluations.case_format import (
 )
 from tests.evaluations.location import golden_root, shipped_golden_set
 from tests.evaluations.samples import SAMPLE_ID, sample_case, write_case
-from tests.research_fakes import shipped_settings
+from tests.support.research_fakes import shipped_settings
 
 
 def _without(path: str) -> Callable[[dict[str, Any]], None]:

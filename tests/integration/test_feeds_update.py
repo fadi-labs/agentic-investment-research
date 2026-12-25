@@ -33,17 +33,17 @@ from agentic_investment_research.infrastructure.feeds.nasdaq_nordic_rss import (
     NasdaqNordicRss,
 )
 from agentic_investment_research.infrastructure.replay import ReplayProviderTransport
-from tests.feeds_fakes import (
+from tests.integration.test_instrument_store import add, instrument
+from tests.integration.test_ledger import connected
+from tests.support.feeds_fakes import (
     NOW,
     FeedsOverTheWire,
     build_announcements,
     build_news,
     feed_config,
 )
-from tests.integration.test_instrument_store import add, instrument
-from tests.integration.test_ledger import connected
-from tests.market_data_contract import PROVIDERS, settings
-from tests.secrets import FAKE_SECRETS
+from tests.support.market_data_contract import PROVIDERS, settings
+from tests.support.secrets import FAKE_SECRETS
 
 NASDAQ = "nasdaq_nordic_rss"
 

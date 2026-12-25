@@ -40,12 +40,12 @@ from agentic_investment_research.infrastructure.database.market_data import (
 from agentic_investment_research.infrastructure.database.startup import (
     prepare_database,
 )
-
-# Imported here, before the autouse fixture replaces the real HTTP transport
-from tests.filings_fakes import NOW as RUN_NOW
-from tests.filings_fakes import OverTheWire, build
 from tests.integration.test_instrument_store import add, instrument, refused
 from tests.integration.test_ledger import NOW, Query, connected, upgrade_to
+
+# Imported here, before the autouse fixture replaces the real HTTP transport
+from tests.support.filings_fakes import NOW as RUN_NOW
+from tests.support.filings_fakes import OverTheWire, build
 
 SOURCE = "sec_edgar"
 US_ISIN = "US0000000010"
@@ -809,7 +809,7 @@ def test_a_run_stores_filings_and_figures_and_a_second_run_adds_nothing(
     from agentic_investment_research.application.evidence.filings import (
         FilingsInstrument,
     )
-    from tests.unit.test_filings_update import replay
+    from tests.unit.evidence.test_filings_update import replay
 
     with connected(migrated) as connection:
         key = an_instrument(connection)
@@ -854,7 +854,7 @@ def test_a_run_records_why_a_figure_is_missing_and_a_read_gives_it_back(
     from agentic_investment_research.application.evidence.filings import (
         FilingsInstrument,
     )
-    from tests.unit.test_filings_update import replay
+    from tests.unit.evidence.test_filings_update import replay
 
     with connected(migrated) as connection:
         key = an_instrument(connection)
@@ -878,7 +878,7 @@ def test_a_changed_ticker_makes_the_match_again_on_the_real_store(
     from agentic_investment_research.application.evidence.filings import (
         FilingsInstrument,
     )
-    from tests.unit.test_filings_update import matching
+    from tests.unit.evidence.test_filings_update import matching
 
     with connected(migrated) as connection:
         key = an_instrument(connection)
@@ -919,8 +919,8 @@ def test_no_table_row_holds_the_contact_after_a_run_on_the_real_transport(
         ProvidersSettings,
         RateLimit,
     )
-    from tests.secrets import FAKE_SECRETS, assert_no_secret
-    from tests.unit.test_filings_update import replay
+    from tests.support.secrets import FAKE_SECRETS, assert_no_secret
+    from tests.unit.evidence.test_filings_update import replay
 
     contact = FAKE_SECRETS["AIR_PROVIDERS__SEC_EDGAR_CONTACT"]
     providers = ProvidersSettings.model_construct(

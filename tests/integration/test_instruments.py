@@ -23,7 +23,6 @@ from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.infrastructure.database.ledger import PostgresLedger
 from agentic_investment_research.interfaces import composition
 from agentic_investment_research.interfaces.cli.main import main
-from tests.brokers import SC001_OVERRIDES
 from tests.integration.conftest import Query
 from tests.integration.test_import import (
     NORDNET,
@@ -35,6 +34,7 @@ from tests.integration.test_import import (
     run_import,
     use,
 )
+from tests.support.brokers import SC001_OVERRIDES
 
 TABLES = ("instruments", "instrument_links", "benchmarks", "instrument_resolution")
 MARKETS = """markets:
