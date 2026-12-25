@@ -208,3 +208,24 @@ def test_guard_blocks_subagent_commit() -> None:
         }
     )
     assert result.returncode == 2, result.stderr
+
+
+@pytest.mark.parametrize(
+    ("tool", "command"),
+    [
+        ("Bash", "git add .; git status"),
+        ("Bash", "git status\ngit add -A"),
+        ("PowerShell", "git add -A"),
+        ("PowerShell", "git status; git push --force origin feat/x"),
+        ("PowerShell", '& "C:\\Git\\bin\\git.exe" commit --amend -m x'),
+    ],
+)
+def test_guard_blocks_forbidden_git_in_either_shell(tool: str, command: str) -> None:
+    result = run_guard({"tool_name": tool, "tool_input": {"command": command}})
+    assert result.returncode == 2, result.stderr
+
+
+def test_guard_ignores_git_commands_written_to_a_file() -> None:
+    command = "cat > notes.md <<'EOF'\nNever run git add -A or git push --force.\nEOF"
+    result = run_guard({"tool_name": "Bash", "tool_input": {"command": command}})
+    assert result.returncode == 0, result.stderr
