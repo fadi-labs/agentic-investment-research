@@ -220,7 +220,7 @@ Data is fetched only when the user runs a command (ADR-0018). After a gap:
 
 - **Prices and SEC filings** can be fetched afterwards. One EODHD call returns a ticker's full history, so a gap costs no extra calls.
 - **RSS announcements and free news** may no longer go back far enough. The Phase 2 and 3 coverage checks record how far back each source goes.
-- Updates look back at most `rules.max_lookback_days` (default 14), and reports name any period that was not fully checked (FR-085).
+- Updates look back at most `rules.max_lookback_days` (default 14), except the first filings fetch of an instrument (`evidence.lookback_days`). `import` names any period that was not fully checked: beyond the look-back, or beyond what a feed or news answer reached (FR-085).
 
 ## Not recommended
 

@@ -329,6 +329,7 @@ def test_watchlist_entries_and_benchmarks_become_listed_instruments(
         "tags": ["ai"],
         "type": "etf",
         "etf_kind": "narrow",
+        "ticker": "SYNW",
     }
     bench = {
         "name": "Synthetic Denmark Index ETF",
@@ -357,6 +358,7 @@ def test_watchlist_entries_and_benchmarks_become_listed_instruments(
     assert config.watchlist == (
         ListedInstrument(
             name="Synthetic Watch Inc",
+            ticker="SYNW",
             identity=Identity(isin="US0000000010", mic="XNYS", currency="USD"),
             reference=ReferenceFields(type="etf", etf_kind="narrow", tags=("ai",)),
         ),
@@ -1295,3 +1297,18 @@ def test_a_broker_with_a_map_that_lost_a_market_text_still_goes_unknown() -> Non
     resolve_instruments(store, FrozenClock(LATER), markets={"nordnet": {}})
 
     assert [link.reason for link in store.link_rows] == [Unresolved.UNKNOWN_MARKET]
+
+
+def test_a_changed_watchlist_ticker_takes_effect_on_the_next_run() -> None:
+    # Spec 037, research R10
+    store = MemoryStore()
+    for number, ticker in enumerate(("SYNOLD", "SYNNEW")):
+        config = ResolutionConfig(watchlist=(replace(WATCH, ticker=ticker),))
+
+        summary = resolve_instruments(
+            store, FrozenClock(NOW), markets=MARKETS, config=config
+        )
+
+        assert summary.skipped is False
+        assert [(i.id, i.ticker) for i in store.instrument_rows] == [(100, ticker)]
+        assert summary.new == (1 if number == 0 else 0)

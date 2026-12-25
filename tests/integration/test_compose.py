@@ -75,7 +75,7 @@ def test_database_starts_keeps_its_data_and_is_only_local(
 
     ((version,),) = query("show server_version_num")
     assert str(version).startswith("16")
-    assert query("table alembic_version") == [("0011",)]
+    assert query("table alembic_version") == [("0012",)]
 
     assert compose("port", "postgres", "5432").stdout.strip() == f"127.0.0.1:{port}"
     (container,) = compose("ps", "--quiet").stdout.split()

@@ -5,9 +5,11 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from agentic_investment_research.application.feeds import (
+    FeedAttempt,
     FeedInstrument,
     ParsedNews,
 )
+from agentic_investment_research.application.progress import Step
 from agentic_investment_research.application.transport import Response, TransportTimeout
 from agentic_investment_research.domain.feeds import (
     Coverage,
@@ -17,6 +19,7 @@ from agentic_investment_research.domain.feeds import (
     FeedWindow,
 )
 from agentic_investment_research.domain.market_data import FetchState, Reason
+from agentic_investment_research.domain.update import UpdatePeriod
 from tests.feeds_fakes import (
     NOW,
     BuiltNews,
@@ -40,6 +43,10 @@ def with_news(*items: object, malformed: int = 0) -> tuple[BuiltNews, FakeNewsPr
     provider = FakeNewsProvider()
     provider.parsed = ParsedNews(items, malformed, FeedWindow(None, None))  # type: ignore[arg-type]
     return build_news(providers={SOURCE: provider}), provider
+
+
+# The whole look-back again: a later run would else start at the last success
+AGAIN = NOW.date() - timedelta(days=14)
 
 
 # US3-AS1, US3-AS5: stored once, unchanged on a rerun
@@ -71,7 +78,7 @@ def test_a_second_run_adds_and_changes_nothing() -> None:
     built.update.run([ONE])
     before = dict(built.store.items)
 
-    (second,) = built.update.run([ONE])
+    (second,) = built.update.run([ONE], AGAIN)
 
     assert (second.stored, second.unchanged, second.changed_upstream) == (0, 2, 0)
     assert second.state is FetchState.UNCHANGED
@@ -95,7 +102,7 @@ def test_a_changed_hash_is_changed_upstream_and_is_not_stored() -> None:
     )
     provider.parsed = ParsedNews((changed,))
 
-    (result,) = built.update.run([ONE])
+    (result,) = built.update.run([ONE], AGAIN)
 
     assert (result.stored, result.unchanged, result.changed_upstream) == (0, 0, 1)
     assert built.store.items[(1, SOURCE, "n1")].content_hash == ITEM.content_hash
@@ -513,3 +520,57 @@ def test_a_failure_is_retried_only_as_phase_2_does_within_max_retries(
     assert len(built.transport.sent) == tries
     assert built.sleeper.waits == [1, 2][: tries - 1]
     assert built.store.latest_attempt("news:1").reason is reason  # type: ignore[union-attr]
+
+
+# The period per instrument (spec 037, REQ-005)
+
+
+def fetched_news(built: BuiltNews, instrument_id: int, days_ago: int) -> None:
+    at = NOW - timedelta(days=days_ago)
+    built.store.save_attempt(
+        FeedAttempt(f"news:{instrument_id}", SOURCE, at, FetchState.FETCHED, None, at)
+    )
+
+
+def test_an_instrument_never_fetched_goes_the_lookback_back_with_no_gap() -> None:
+    built, _ = with_news(ITEM)
+
+    (result,) = built.update.run([ONE])
+
+    assert result.period == UpdatePeriod(NOW.date() - timedelta(days=14), NOW.date())
+    assert result.source == SOURCE
+
+
+def test_each_instrument_is_asked_from_its_own_last_success() -> None:
+    built, provider = with_news()
+    fetched_news(built, 1, 3)
+
+    one, two = built.update.run([ONE, TWO])
+
+    assert one.period == UpdatePeriod(NOW.date() - timedelta(days=3), NOW.date())
+    assert two.period == UpdatePeriod(NOW.date() - timedelta(days=14), NOW.date())
+
+
+def test_a_source_that_is_off_or_not_covering_has_no_period() -> None:
+    off = build_news(providers={SOURCE: FakeNewsProvider()}, enabled=())
+    covered = FakeNewsProvider()
+    covered.coverage = Coverage(
+        CoverageStatus.NOT_COVERED, FeedReason.MARKET_NOT_SERVED
+    )
+    built = build_news(providers={SOURCE: covered})
+
+    (disabled,) = off.update.run([ONE])
+    (other,) = built.update.run([COPENHAGEN])
+
+    assert disabled.period is None
+    assert other.period is None
+
+
+def test_news_progress_is_reported_per_instrument() -> None:
+    seen: list[tuple[Step, int, int]] = []
+    built, _ = with_news()
+    built.update._on_progress = lambda *step: seen.append(step)
+
+    built.update.run([ONE, TWO])
+
+    assert seen == [(Step.NEWS, 1, 2), (Step.NEWS, 2, 2)]

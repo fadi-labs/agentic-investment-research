@@ -189,7 +189,8 @@ def test_the_settings_version_counts_the_structure_settings() -> None:
     # Spec 029 added the log fields of the research run, at version 20
     # Spec 032 added five keys to `technicals.structure.zones.strong`
     # Spec 036 added `research_tools.max_holdings`
-    assert SETTINGS_VERSION == 24
+    # Spec 037 added the optional `ticker` of a watchlist entry
+    assert SETTINGS_VERSION == 25
 
 
 def test_the_shipped_logging_file_allows_the_valuation_counts() -> None:
@@ -503,6 +504,8 @@ def with_unset_reference_fields(values: Values) -> Values:
     ]
     for entry in entries:
         entry.update({k: v for k, v in unset.items() if k not in entry})
+    for entry in values["watchlist"]["instruments"]:
+        entry.setdefault("ticker", None)  # a benchmark has none
     return values
 
 
@@ -1688,6 +1691,7 @@ def with_benchmarks(documented: Values, **entries: object) -> Values:
         {"etf_kind": "narrow"},  # an ETF, as for an override
         {"sector": "Energy", "country": "DK"},
         {"type": "stock", "sector": "Software", "country": "US"},
+        {"ticker": "SYNA"},  # spec 037, US1-AS5
     ],
 )
 def test_watchlist_entries_accept_reference_fields(
@@ -1698,7 +1702,7 @@ def test_watchlist_entries_accept_reference_fields(
     )
 
     (entry,) = settings.watchlist.instruments
-    for key in ("type", "etf_kind", "sector", "country"):
+    for key in ("type", "etf_kind", "sector", "country", "ticker"):
         assert getattr(entry, key) == fields.get(key)
 
 
@@ -1710,6 +1714,7 @@ def test_watchlist_entries_accept_reference_fields(
         ({"type": "stock", "etf_kind": "broad"}, "etf_kind"),
         ({"type": "etf", "etf_kind": "medium"}, "etf_kind"),
         ({"sector": ""}, "sector"),
+        ({"ticker": ""}, "ticker"),
         ({"country": ""}, "country"),
         ({"country": 5}, "country"),
         ({"tags": ["stock"]}, "tags"),  # a type key of the sleeve rules

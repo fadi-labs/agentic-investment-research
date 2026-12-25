@@ -40,6 +40,7 @@ from agentic_investment_research.domain.feeds import (
 )
 from agentic_investment_research.domain.filings import EvidenceItem, FilingsReason
 from agentic_investment_research.domain.market_data import FetchState, Reason
+from agentic_investment_research.domain.update import UpdatePeriod
 
 # The region of each market for announcements, once. A provider serves one or more
 # regions, chosen by the `announcements` key of `providers.yaml`. Another market has no
@@ -188,6 +189,11 @@ class FeedStore(Protocol):
         ...
 
     def save_attempt(self, attempt: FeedAttempt) -> None: ...
+
+    def last_success(self, kind: str, source: str) -> Mapping[int, datetime]:
+        """The time of the last answered fetch by instrument id, `kind` being `news`
+        or `announcements`. A failed or skipped attempt does not move it."""
+        ...
 
 
 @dataclass(frozen=True)
@@ -356,6 +362,11 @@ class AnnouncementsProviderResult:
     none_in_period: bool = False
     clock_anomaly: bool = False  # flagged here, never in the stored record
     instruments: tuple[InstrumentCounts, ...] = ()
+    # From the earliest first day of its instruments; none when nothing was due to be
+    # asked
+    period: UpdatePeriod | None = None
+    # Each range of days with the number of instruments not checked on it (REQ-010)
+    not_checked: tuple[tuple[FeedGap, int], ...] = ()
 
     @property
     def gaps(self) -> tuple[FeedGap, ...]:
@@ -392,6 +403,8 @@ class NewsResult:
     gap: FeedGap | None = None
     clock_anomaly: bool = False
     retrieved_at: datetime | None = None
+    source: str | None = None  # the news provider
+    period: UpdatePeriod | None = None  # none when nothing was due to be asked
 
 
 def evidence_item(

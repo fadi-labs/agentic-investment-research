@@ -10,8 +10,8 @@ ticker, company number, address, contact or text.
 
 import hashlib
 import logging
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 
 from agentic_investment_research.application.clock import Clock
@@ -42,6 +42,7 @@ from agentic_investment_research.application.market_requests import (
     SendResult,
     send_with_retries,
 )
+from agentic_investment_research.application.progress import Progress, Step, no_progress
 from agentic_investment_research.application.transport import (
     ProviderRequest,
     ProviderTransport,
@@ -55,6 +56,7 @@ from agentic_investment_research.domain.filings import (
     clock_anomaly,
 )
 from agentic_investment_research.domain.market_data import FetchState, Reason
+from agentic_investment_research.domain.update import UpdatePeriod, update_period
 
 _SECTIONS = (Section.MATCH, Section.FILINGS, Section.FUNDAMENTALS)
 _FILING = "filing"  # not a setting: the kind of evidence item of a filing
@@ -69,13 +71,17 @@ class _Run:
     """What one run shares: its time and period, and whether a limit was reached."""
 
     now: datetime
-    first: date
+    first: date | None  # the caller's, else each instrument and section has its own
     last: date
     blocked: bool = False  # a provider said or showed that its limit is used up
     sent: int = 0
     results: list[FilingsFetchResult] = field(default_factory=list)
     # The filings that this run listed for an instrument, for the times of its figures
     listed: dict[int, FilingListResult] = field(default_factory=dict)
+    # The last answered fetches, by source and section, read before the run saves any
+    successes: dict[tuple[str, Section], Mapping[int, datetime]] = field(
+        default_factory=dict
+    )
 
 
 @dataclass(frozen=True)
@@ -99,6 +105,7 @@ class FilingsUpdate:
         providers: dict[str, FilingsProvider],
         observer: RequestObserver | None = None,
         on_wait: Callable[[str, int], None] | None = None,
+        on_progress: Progress = no_progress,
     ) -> None:
         self._store = store
         self._transport = transport
@@ -109,6 +116,18 @@ class FilingsUpdate:
         self._providers = providers
         self._observer = observer
         self._on_wait = on_wait
+        self._on_progress = on_progress
+
+    def last_success(self) -> Mapping[int, datetime]:
+        """When each instrument was last checked: the older of its filings and its
+        fundamentals. An instrument with a section never fetched is left out."""
+        found: dict[int, datetime] = {}
+        for source in set(self._config.providers.values()):
+            filings = self._store.last_success(source, Section.FILINGS)
+            figures = self._store.last_success(source, Section.FUNDAMENTALS)
+            for key in filings.keys() & figures.keys():
+                found[key] = min(filings[key], figures[key])
+        return found
 
     def run(
         self,
@@ -116,13 +135,21 @@ class FilingsUpdate:
         first: date | None = None,
         last: date | None = None,
     ) -> tuple[FilingsFetchResult, ...]:
-        """Fetch the filings and fundamentals of the instruments for the period. The
-        period is in UTC days, both ends inclusive; the default is the look-back of the
-        settings up to today. A bad period is refused before any request."""
+        """Fetch the filings and fundamentals of the instruments. The period is in UTC
+        days, both ends inclusive. Without `first`, each instrument and section has its
+        own: `evidence.lookback_days` for its first fetch, else from the last answered
+        one, at most `rules.max_lookback_days` back. A bad period is refused before any
+        request."""
         now = self._clock.now()
-        first, last = self._period(first, last, now)
+        today = now.astimezone(UTC).date()
+        last = today if last is None else last
+        if last > today:
+            raise ValueError("the end of the period is in the future")
+        if first is not None and last < first:
+            raise ValueError("the end of the period is before its start")
         run = _Run(now=now, first=first, last=last)
-        for instrument in instruments:
+        for number, instrument in enumerate(instruments, start=1):
+            self._on_progress(Step.FILINGS, number, len(instruments))
             self._instrument(run, instrument)
         self._report(run)
         return tuple(run.results)
@@ -154,20 +181,19 @@ class FilingsUpdate:
     # The period
 
     def _period(
-        self, first: date | None, last: date | None, now: datetime
-    ) -> tuple[date, date]:
-        today = now.astimezone(UTC).date()
-        last = today if last is None else last
-        first = (
-            last - timedelta(days=self._config.lookback_days)
-            if first is None
-            else first
+        self, run: _Run, instrument_id: int, source: str, section: Section
+    ) -> UpdatePeriod:
+        if run.first is not None:
+            return UpdatePeriod(run.first, run.last)
+        key = (source, section)
+        if key not in run.successes:
+            run.successes[key] = self._store.last_success(source, section)
+        return update_period(
+            run.successes[key].get(instrument_id),
+            run.last,
+            self._config.max_lookback_days,
+            self._config.lookback_days,
         )
-        if last > today:
-            raise ValueError("the end of the period is in the future")
-        if last < first:
-            raise ValueError("the end of the period is before its start")
-        return first, last
 
     # One instrument
 
@@ -176,29 +202,53 @@ class FilingsUpdate:
         if provider is None:
             self._skip(run, instrument, FilingsReason.NO_FILINGS_SOURCE)
             return
-        if (
-            provider.descriptor.needs_contact
-            and provider.descriptor.name not in self._config.contacts
-        ):
+        start = len(run.results)
+        self._covered(run, provider, instrument)
+        name = provider.descriptor.name
+        run.results[start:] = [
+            replace(each, source=name) for each in run.results[start:]
+        ]
+
+    def _covered(
+        self, run: _Run, provider: FilingsProvider, instrument: FilingsInstrument
+    ) -> None:
+        source = provider.descriptor.name
+        if provider.descriptor.needs_contact and source not in self._config.contacts:
             # Nothing is requested or stored without it (threat T11)
             self._skip(run, instrument, FilingsReason.NO_CONTACT)
             return
+        periods = {
+            section: self._period(run, instrument.id, source, section)
+            for section in _SECTIONS[1:]
+        }
         found, match = self._match(run, provider, instrument)
         run.results.append(found)
         if match is None:
-            # Nothing else is fetched for an instrument without a company
+            # Nothing else is fetched for an instrument without a company. A failed
+            # request leaves the period due, "no such company" does not
             for section in _SECTIONS[1:]:
                 run.results.append(
                     FilingsFetchResult(
-                        instrument.id, section, FetchState.NOT_FETCHED, found.reason
+                        instrument.id,
+                        section,
+                        FetchState.NOT_FETCHED,
+                        found.reason,
+                        period=(
+                            periods[section]
+                            if isinstance(found.reason, Reason)
+                            else None
+                        ),
                     )
                 )
             return
         assert match.company_id is not None
-        run.results.append(self._filings(run, provider, instrument, match.company_id))
-        run.results.append(
-            self._fundamentals(run, provider, instrument, match.company_id)
-        )
+        company = match.company_id
+        period = periods[Section.FILINGS]
+        filings = self._filings(run, provider, instrument, company, period)
+        run.results.append(replace(filings, period=period))
+        period = periods[Section.FUNDAMENTALS]
+        figures = self._fundamentals(run, provider, instrument, company, period)
+        run.results.append(replace(figures, period=period))
 
     def _provider_of(self, instrument: FilingsInstrument) -> FilingsProvider | None:
         region = region_of(instrument.market)
@@ -376,12 +426,13 @@ class FilingsUpdate:
         provider: FilingsProvider,
         instrument: FilingsInstrument,
         company: str,
+        period: UpdatePeriod,
     ) -> FilingsFetchResult:
         source = provider.descriptor.name
         region = region_of(instrument.market)
         assert region is not None
         types = self._config.types[region]
-        listed = self._list(run, provider, company, types)
+        listed = self._list(run, provider, company, types, period.first)
         failure = listed.failure
         if listed.listing is None:
             assert failure is not None
@@ -434,24 +485,23 @@ class FilingsUpdate:
         provider: FilingsProvider,
         company: str,
         types: Sequence[str],
+        first: date,
     ) -> _Listed:
         """The filings of the period, with those of the older lists that it reaches into.
         An older list that fails is a failure of the section, and the rest is kept."""
         source = provider.descriptor.name
-        sent = self._send(run, provider.filings(company, run.first, run.last), source)
+        sent = self._send(run, provider.filings(company, first, run.last), source)
         if sent is None:
             return _Listed(None, self._failure(Reason.RATE_LIMIT))
         if sent.response is None:
             return _Listed(None, self._failure(sent.reason))
-        listing = provider.parse_filings(
-            sent.response, company, run.first, run.last, types
-        )
+        listing = provider.parse_filings(sent.response, company, first, run.last, types)
         if listing.reason is not None:
             return _Listed(None, self._failure(listing.reason))
         failure: tuple[FetchState, AnyReason] | None = None
         filings = list(listing.filings)
         accepted = dict(listing.accepted)
-        for request in provider.older_filings(listing, run.first, run.last):
+        for request in provider.older_filings(listing, first, run.last):
             older = self._send(run, request, source)
             if older is None or older.response is None:
                 failure = failure or self._failure(
@@ -461,7 +511,7 @@ class FilingsUpdate:
                     break
                 continue
             parsed = provider.parse_filings(
-                older.response, company, run.first, run.last, types
+                older.response, company, first, run.last, types
             )
             if parsed.reason is not None:
                 failure = failure or self._failure(parsed.reason)
@@ -531,6 +581,7 @@ class FilingsUpdate:
         provider: FilingsProvider,
         instrument: FilingsInstrument,
         company: str,
+        period: UpdatePeriod,
     ) -> FilingsFetchResult:
         source = provider.descriptor.name
         region = region_of(instrument.market)
@@ -578,7 +629,7 @@ class FilingsUpdate:
                 retrieved_at=self._clock.now(),
             )
             for each in parsed.facts
-            if self._in_scope(run, each.period_end, each.filed)
+            if self._in_scope(period.first, run.last, each.period_end, each.filed)
         ]
         added = self._store.add_fundamentals(rows)
         # Why a figure was not read, for the reads to give (REQ-012)
@@ -605,11 +656,11 @@ class FilingsUpdate:
         )
 
     @staticmethod
-    def _in_scope(run: _Run, period_end: date, filed: date | None) -> bool:
+    def _in_scope(
+        first: date, last: date, period_end: date, filed: date | None
+    ) -> bool:
         """A figure of a period that ends in the look-back, or of a filing made in it."""
-        return period_end >= run.first or (
-            filed is not None and run.first <= filed <= run.last
-        )
+        return period_end >= first or (filed is not None and first <= filed <= last)
 
     def _fundamentals_failed(
         self,

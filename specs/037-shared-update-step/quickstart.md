@@ -16,6 +16,7 @@ Scenarios that must be covered with a frozen clock and recorded answers:
 | New file, one holding, one watchlist instrument | File first, then every kind stored for both |
 | Run twice | Second run stores 0 items |
 | Clock moved 20 days, look-back 14 | 6 days listed under `Not checked` |
+| US watchlist entry with a `ticker`, never held | Its filings and news are fetched |
 | News fails, then succeeds | Others unaffected; second run asks from the earlier success |
 | News budget for one request | The holding is asked, the watchlist instrument is not |
 | Watchlist instrument added | It looks back the full period, no gap |

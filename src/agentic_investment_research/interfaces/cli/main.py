@@ -67,7 +67,7 @@ from agentic_investment_research.interfaces.composition import (
     prepare_database,
     prepare_telemetry,
     read_status,
-    run_import,
+    run_update,
     start_command_log,
     start_command_span,
     status_files,
@@ -193,7 +193,7 @@ def _import(
     try:
         progress(Step.DATABASE)
         prepare_database(loaded)
-        summary = run_import(
+        summary = run_update(
             loaded,
             confirm_as_of,
             clock,
@@ -209,6 +209,10 @@ def _import(
     except ImportRunning:
         progress.clear()
         print("Another import is running.", file=sys.stderr)
+        return "failed"
+    except SettingsError as error:
+        progress.clear()
+        print(error, file=sys.stderr)
         return "failed"
     except HashKeyMissing as error:
         progress.clear()

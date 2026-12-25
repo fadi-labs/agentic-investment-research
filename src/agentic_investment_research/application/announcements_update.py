@@ -11,7 +11,8 @@ never kept in a result. Nothing here logs a name, title, address or text.
 """
 
 import logging
-from collections.abc import Callable, Mapping, Sequence
+from collections import Counter
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
@@ -38,6 +39,7 @@ from agentic_investment_research.application.feeds import (
 from agentic_investment_research.application.log_fields import Event
 from agentic_investment_research.application.market_data import RequestBudget, Sleeper
 from agentic_investment_research.application.market_requests import RequestObserver
+from agentic_investment_research.application.progress import Progress, Step, no_progress
 from agentic_investment_research.application.transport import (
     ProviderRequest,
     ProviderTransport,
@@ -45,6 +47,7 @@ from agentic_investment_research.application.transport import (
 from agentic_investment_research.domain.feeds import (
     Coverage,
     CoverageStatus,
+    FeedGap,
     FeedItem,
     FeedReason,
     MatchReason,
@@ -58,10 +61,12 @@ from agentic_investment_research.domain.filings import (
     in_period,
 )
 from agentic_investment_research.domain.market_data import FetchState, Reason
+from agentic_investment_research.domain.update import UpdatePeriod, update_period
 
 _logger = logging.getLogger(__name__)
 _UPDATED: Event = "announcements_update"
 _ANNOUNCEMENT = "announcement"  # not a setting: the kind of evidence of a notice
+_SUBJECTS = "announcements"  # not a setting: the prefix of the attempt subjects
 
 
 @dataclass
@@ -106,11 +111,13 @@ class AnnouncementsUpdate:
         providers: Mapping[str, AnnouncementsProvider],
         observer: RequestObserver | None = None,
         on_wait: Callable[[str, int], None] | None = None,
+        on_progress: Progress = no_progress,
     ) -> None:
         self._store = store
         self._clock = clock
         self._config = config
         self._providers = providers
+        self._on_progress = on_progress
         self._sender = FeedSender(
             transport=transport,
             budget=budget,
@@ -127,12 +134,18 @@ class AnnouncementsUpdate:
         first: date | None = None,
         last: date | None = None,
     ) -> AnnouncementsResult:
-        """Fetch the notices of the instruments' provider for the period. The period is in
-        UTC days, both ends inclusive; the default is `rules.max_lookback_days` back from
-        today. A bad period is refused before any request."""
+        """Fetch the notices of the instruments' provider. The period is in UTC days,
+        both ends inclusive. Without `first`, a provider is asked from the earliest day
+        any of its instruments needs: its last answered fetch, at most
+        `rules.max_lookback_days` back. A bad period is refused before any request."""
         now = self._clock.now()
-        first, last = self._period(first, last, now)
-        run = _Run(now, first, last)
+        today = now.astimezone(UTC).date()
+        last = today if last is None else last
+        if last > today:
+            raise ValueError("the end of the period is in the future")
+        if first is not None and last < first:
+            raise ValueError("the end of the period is before its start")
+        self._on_progress(Step.ANNOUNCEMENTS, 0, 0)
         skipped: list[SkippedInstrument] = []
         by_provider: dict[str, list[FeedInstrument]] = {}
         for instrument in instruments:
@@ -148,7 +161,7 @@ class AnnouncementsUpdate:
             else:
                 by_provider.setdefault(name, []).append(instrument)
         results = tuple(
-            self._provider(run, name, candidates)
+            self._provider(now, first, last, name, candidates)
             for name, candidates in by_provider.items()
         )
         _report(results, skipped)
@@ -160,21 +173,22 @@ class AnnouncementsUpdate:
 
     # The period
 
-    def _period(
-        self, first: date | None, last: date | None, now: datetime
-    ) -> tuple[date, date]:
-        today = now.astimezone(UTC).date()
-        last = today if last is None else last
-        first = (
-            last - timedelta(days=self._config.lookback_days)
-            if first is None
-            else first
-        )
-        if last > today:
-            raise ValueError("the end of the period is in the future")
-        if last < first:
-            raise ValueError("the end of the period is before its start")
-        return first, last
+    def _periods(
+        self,
+        first: date | None,
+        last: date,
+        name: str,
+        candidates: Sequence[FeedInstrument],
+    ) -> list[UpdatePeriod]:
+        """Each instrument's own period, in the order of `candidates`."""
+        if first is not None:
+            return [UpdatePeriod(first, last)] * len(candidates)
+        days = self._config.lookback_days
+        successes = self._store.last_success(_SUBJECTS, name)
+        return [
+            update_period(successes.get(each.id), last, days, days)
+            for each in candidates
+        ]
 
     def _provider_of(self, instrument: FeedInstrument) -> str | None:
         """The announcements provider of the instrument's market, or none."""
@@ -192,7 +206,12 @@ class AnnouncementsUpdate:
     # One provider
 
     def _provider(
-        self, run: _Run, name: str, candidates: Sequence[FeedInstrument]
+        self,
+        now: datetime,
+        first: date | None,
+        last: date,
+        name: str,
+        candidates: Sequence[FeedInstrument],
     ) -> AnnouncementsProviderResult:
         subject = f"announcements:{name}:feed"
         if name not in self._config.enabled:
@@ -201,13 +220,16 @@ class AnnouncementsUpdate:
                 self._store,
                 subject=subject,
                 source=name,
-                at=run.now,
+                at=now,
                 state=FetchState.NOT_FETCHED,
                 reason=FeedReason.DISABLED,
             )
             return AnnouncementsProviderResult(
                 name, Coverage(CoverageStatus.DISABLED, FeedReason.DISABLED)
             )
+        periods = self._periods(first, last, name, candidates)
+        period = UpdatePeriod(min(each.first for each in periods), last)
+        run = _Run(now, period.first, period.last)
         provider = self._providers[name]
         names = [(each.id, each.name) for each in candidates]
         hashes = {
@@ -240,6 +262,21 @@ class AnnouncementsUpdate:
             state=attempt_state,
             reason=reason,
         )
+        if failure is None:
+            # Only when every feed answered has each instrument been checked
+            for each in candidates:
+                found = counts.per_instrument.get(each.id)
+                record_attempt(
+                    self._store,
+                    subject=f"{_SUBJECTS}:{each.id}",
+                    source=name,
+                    at=run.now,
+                    state=(
+                        FetchState.FETCHED
+                        if found is not None and found[0]
+                        else FetchState.UNCHANGED
+                    ),
+                )
         coverage = (
             Coverage(CoverageStatus.NOT_FETCHED, _reason(outcomes[0].reason))
             if every_failed and outcomes
@@ -262,6 +299,8 @@ class AnnouncementsUpdate:
                 InstrumentCounts(key, both[0], both[1])
                 for key, both in sorted(counts.per_instrument.items())
             ),
+            period=period,
+            not_checked=_not_checked(periods, outcomes),
         )
 
     # One feed
@@ -361,6 +400,37 @@ class AnnouncementsUpdate:
             counts.unchanged += 1  # another run stored it first
             counts.instrument(instrument_id, stored=False)
         hashes[instrument_id][item.provider_item_id] = item.content_hash
+
+
+def _not_checked(
+    periods: Sequence[UpdatePeriod], outcomes: Sequence[FeedOutcome]
+) -> tuple[tuple[FeedGap, int], ...]:
+    """How many instruments were not checked on each range of days: its own look-back
+    range, and what a feed did not reach of its own period. Ranges that overlap or touch
+    are one range, so a day is counted once however many feeds missed it (REQ-010)."""
+    counts: Counter[FeedGap] = Counter()
+    for period in periods:
+        found = {
+            FeedGap(max(each.gap.first, period.first), each.gap.last)
+            for each in outcomes
+            if each.gap is not None and each.gap.last >= period.first
+        }
+        if period.unchecked is not None:
+            found.add(period.unchecked)
+        counts.update(_joined(found))
+    return tuple(counts.items())
+
+
+def _joined(gaps: Iterable[FeedGap]) -> list[FeedGap]:
+    """The same days as ranges that neither overlap nor touch, oldest first."""
+    joined: list[FeedGap] = []
+    for gap in sorted(gaps, key=lambda each: (each.first, each.last)):
+        if joined and gap.first <= joined[-1].last + timedelta(days=1):
+            last = max(joined[-1].last, gap.last)
+            joined[-1] = FeedGap(joined[-1].first, last)
+        else:
+            joined.append(gap)
+    return joined
 
 
 def _report(

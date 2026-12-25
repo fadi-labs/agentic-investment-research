@@ -50,7 +50,7 @@ _logger = logging.getLogger(__name__)
 _RESOLVED: Event = "instruments_resolved"
 # Raise it with any change to the rules of `resolve`, so that stored links are made
 # again by the new code (research R10)
-RESOLUTION_VERSION = 1  # not a setting: identifies the rules
+RESOLUTION_VERSION = 2  # not a setting: identifies the rules
 
 
 @dataclass(frozen=True)
@@ -196,6 +196,7 @@ class ResolutionConfig:
         watchlist = tuple(
             ListedInstrument(
                 name=item.name,
+                ticker=item.ticker,
                 identity=Identity(
                     isin=item.isin, mic=item.exchange, currency=item.currency
                 ),

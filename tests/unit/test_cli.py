@@ -21,7 +21,7 @@ from typing import Any, get_args
 import pytest
 from pydantic import SecretStr
 
-from agentic_investment_research.application import import_run, log_fields
+from agentic_investment_research.application import log_fields, update_step
 from agentic_investment_research.application.database import (
     DatabaseError,
     DatabaseFailure,
@@ -237,7 +237,7 @@ class ImportStep:
 @pytest.fixture(autouse=True)
 def importer(monkeypatch: pytest.MonkeyPatch) -> ImportStep:
     step = ImportStep()
-    monkeypatch.setattr(f"{main.__module__}.run_import", step)
+    monkeypatch.setattr(f"{main.__module__}.run_update", step)
     return step
 
 
@@ -269,7 +269,7 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> FrozenClock:
 
 # The output of `health` with the defaults, a ready database and nothing else set
 HEALTH = re.compile(
-    r"configuration: ok \(profile dev, settings version 24, settings hash "
+    r"configuration: ok \(profile dev, settings version 25, settings hash "
     r"[0-9a-f]{64}\)\n"
     r"database: ok \(research_dev is at the latest migration\)\n"
     r"twelvedata key: not needed \(no market is routed to twelvedata\)\n"
@@ -330,10 +330,10 @@ def test_health_shows_the_hash_of_config_show(
     first = capsys.readouterr().out.splitlines()[0]
     assert shown == [
         "# profile: prod",
-        "# settings version: 24",
+        "# settings version: 25",
         f"# settings hash: {first.split()[-1].rstrip(')')}",
     ]
-    assert first.startswith("configuration: ok (profile prod, settings version 24, ")
+    assert first.startswith("configuration: ok (profile prod, settings version 25, ")
 
 
 def test_health_with_keys_and_foundry_set(
@@ -536,7 +536,7 @@ def test_config_show_prints_valid_one_account_settings(
 
     output = capsys.readouterr().out
     header = (
-        "# profile: dev\n# settings version: 24\n# settings hash: [0-9a-f]{64}\n"
+        "# profile: dev\n# settings version: 25\n# settings hash: [0-9a-f]{64}\n"
         "# broker mapping: nordnet, version 3, config/brokers/nordnet[.]yaml\n"
     )
     assert re.match(header + re.escape(DEFAULTS), output)
@@ -589,7 +589,7 @@ def test_config_show_lists_the_instrument_overrides(
     assert run(monkeypatch, "config", "show") == 0
 
     output = capsys.readouterr().out
-    assert "\n# settings version: 24\n" in output
+    assert "\n# settings version: 25\n" in output
     assert "\ninstrument_overrides:\n  instruments: []\n" in output
 
 
@@ -2246,7 +2246,7 @@ def test_a_missing_hash_key_stops_before_any_file(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """With the real import step: the shipped Nordnet mapping hashes a column."""
-    monkeypatch.undo()  # the real run_import, and no planted stand-ins
+    monkeypatch.undo()  # the real run_update, and no planted stand-ins
     monkeypatch.chdir(root)
     for name in list(os.environ):
         if name.upper().startswith("AIR_"):
@@ -3049,7 +3049,7 @@ class RecordingLedger:
 def test_import_gives_the_use_case_the_overrides_and_markets_of_the_settings(
     root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.undo()  # the real run_import
+    monkeypatch.undo()  # the real run_update
     monkeypatch.chdir(root)
     for name in list(os.environ):
         if name.upper().startswith("AIR_"):
@@ -3077,10 +3077,10 @@ def test_import_gives_the_use_case_the_overrides_and_markets_of_the_settings(
         "agentic_investment_research.infrastructure.database.ledger.PostgresLedger",
         RecordingLedger,
     )
-    monkeypatch.setattr(import_run, "import_exports", record)
-    monkeypatch.setattr(import_run, "resolve_instruments", lambda *a, **k: summary)
+    monkeypatch.setattr(update_step, "import_exports", record)
+    monkeypatch.setattr(update_step, "resolve_instruments", lambda *a, **k: summary)
 
-    composition.run_import(loaded, lambda name, day: None, FrozenClock(NOW))
+    composition.run_update(loaded, lambda name, day: None, FrozenClock(NOW))
 
     assert [(o.match_on, o.match, o.isin, o.exchange) for o in given["overrides"]] == [
         ("name", "Synthetic Tech Inc", "US0000000010", None),
@@ -3092,6 +3092,32 @@ def test_import_gives_the_use_case_the_overrides_and_markets_of_the_settings(
     assert given["markets"]["nordnet"] == dict(
         loaded.broker_mappings[0].mapping.markets
     )
+
+
+def test_a_provider_with_no_adapter_is_named_and_no_file_is_touched(
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Spec 037, research R7: the adapters are built before the step starts."""
+    monkeypatch.undo()  # the real run_update
+    monkeypatch.chdir(root)
+    for name in list(os.environ):
+        if name.upper().startswith("AIR_"):
+            monkeypatch.delenv(name)
+    monkeypatch.setattr(f"{main.__module__}.prepare_database", DatabaseStep())
+    monkeypatch.setattr(
+        "agentic_investment_research.infrastructure.feeds.registry.NEWS_ADAPTERS", {}
+    )
+    export = root / "data" / "imports" / "transactions.csv"
+    export.parent.mkdir(parents=True)
+    export.write_bytes(b"synthetic")
+
+    assert run(monkeypatch, "import") == 1
+
+    _, errors = import_output(capsys)
+    assert "providers.news: no adapter" in "\n".join(errors)
+    assert export.read_bytes() == b"synthetic"
 
 
 @pytest.mark.parametrize(
@@ -3493,7 +3519,7 @@ def test_config_show_lists_the_fx_calendar_and_the_symbols_of_overrides(
     assert run(monkeypatch, "config", "show") == 0
 
     output = capsys.readouterr().out
-    assert "\n# settings version: 24\n" in output
+    assert "\n# settings version: 25\n" in output
     assert "\n  fx_calendar: ECB\n" in output
     assert "\n      eodhd: SYN.CO\n" in output
 

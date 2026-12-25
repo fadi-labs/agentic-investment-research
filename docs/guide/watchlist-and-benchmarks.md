@@ -50,16 +50,17 @@ List every research market, with `null` for those you leave unset. The ISIN is c
 
 ## Setting the watchlist
 
-In `config/local/watchlist.yaml`, each entry needs `name`, `isin`, `exchange` (MIC), `currency` and `tags` (free-form, such as a sector or theme, but not `stock`, `broad_etf` or `narrow_etf`). `type`, `etf_kind`, `sector` and `country` are optional and never guessed:
+In `config/local/watchlist.yaml`, each entry needs `name`, `isin`, `exchange` (MIC), `currency` and `tags` (free-form, such as a sector or theme, but not `stock`, `broad_etf` or `narrow_etf`). `type`, `etf_kind`, `sector`, `country` and `ticker` are optional and never guessed:
 
 ```yaml
 instruments:
   - {name: <Company name>, isin: <ISIN>, exchange: XCSE, currency: DKK, tags: [shipping], type: stock}
-  - {name: <Sector ETF>, isin: <ISIN>, exchange: ARCX, currency: USD, tags: [healthcare], type: etf, etf_kind: narrow}
+  - {name: <Sector ETF>, isin: <ISIN>, exchange: ARCX, currency: USD, tags: [healthcare], type: etf, etf_kind: narrow, ticker: <TICKER>}
 ```
 
 - **Choose names on a routed market.** A watchlist name on a market with no price provider, such as Euronext, gets no price at all: the broker export prices only what you hold.
 - **Its market needs a benchmark** for relative strength, as above.
+- **Give a US name a `ticker`.** Filings and news are asked for by ticker. Without one, a name that no broker export lists gets neither. A ticker from your broker export wins over this one.
 - **A holding on the watchlist costs nothing extra.** The watchlist is meant for names you do not hold.
 - Each combination of ISIN, exchange and currency may appear only once, and the list may not be longer than `watchlist.max_size`.
 

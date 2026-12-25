@@ -410,6 +410,8 @@ class InstrumentSettings(SettingsModel):
     etf_kind: EtfKind = None
     sector: Text | None = None
     country: Text | None = None
+    # For filings and news; a ticker from a broker file wins
+    ticker: Text | None = None
 
 
 class WatchlistSettings(SettingsModel):

@@ -22,6 +22,7 @@ from typing import Literal, Protocol, cast
 from zoneinfo import ZoneInfo
 
 from agentic_investment_research.application.clock import Clock
+from agentic_investment_research.application.evidence_update import EvidenceSummary
 from agentic_investment_research.application.health import variable_name
 from agentic_investment_research.application.instruments import ResolutionSummary
 from agentic_investment_research.application.log_fields import Event
@@ -287,6 +288,7 @@ class ImportSummary:
     # of the update does not change `succeeded` (REQ-024)
     market_data: MarketDataSummary | None = None
     market_data_failed: bool = False
+    evidence: EvidenceSummary | None = None
 
     @property
     def succeeded(self) -> bool:

@@ -52,7 +52,7 @@ The shipped `accounts: []` is a template, not a runnable configuration. Before t
 | Setting | Description | Default |
 | --- | --- | --- |
 | `max_size` | Maximum number of instruments on the watchlist. | `40` |
-| `instruments` | User-defined instruments to monitor. Each has `name`, `isin`, `exchange`, `currency` and `tags`, and may have `type` (`stock` or `etf`), `etf_kind` (`broad` or `narrow`, for an ETF), `sector` and `country`. | `[]` |
+| `instruments` | User-defined instruments to monitor. Each has `name`, `isin`, `exchange`, `currency` and `tags`, and may have `type` (`stock` or `etf`), `etf_kind` (`broad` or `narrow`, for an ETF), `sector`, `country` and `ticker`. The `ticker` is the one filings and news are asked by when no broker file names the instrument; a ticker from a broker file wins. | `[]` |
 
 ### `instrument_overrides.yaml`
 
@@ -85,7 +85,7 @@ under `cost_allocations:`. Profile and local lists replace the shipped one.
 | `fx` | FX-rate provider. | `frankfurter` |
 | `fx_calendar` | Calendar that decides when a new FX rate is due: `ECB` or a market calendar name. | `ECB` |
 | `filings.us` | US filings provider. | `sec_edgar` |
-| `announcements.dk` | Danish company-announcement provider. | `nasdaq_nordic_rss` |
+| `announcements.dk` | Danish announcement provider (exchange notices only, not the companies' own reports). | `nasdaq_nordic_rss` |
 | `news` | News provider. | `finnhub` |
 | `<provider>.rate_limit` | Request limit for each provider. | Provider-specific; see `providers.yaml` |
 | `<provider>.timeout_seconds` | Request timeout for each provider. | `15` |
@@ -148,7 +148,7 @@ remain fee-inclusive; `status` reports which basis matched.
 | `price_move_day_threshold` | Daily price move that triggers an event (fraction). | `0.05` |
 | `price_move_from_basis_threshold` | Move from the policy review basis; `null` uses `policy.review_drop_threshold`. | `null` |
 | `filing_types_us` | US filing types included in event detection. | `[8-K, 10-Q, 10-K]` |
-| `max_lookback_days` | How far back an update looks, in calendar days, on the first run or after a long gap. | `14` |
+| `max_lookback_days` | The furthest back an update looks, in calendar days: after a long gap, and on the first fetch of announcements and news. The first filings fetch uses `evidence.lookback_days`. | `14` |
 
 ## Models, evaluations, and safety
 
@@ -272,7 +272,7 @@ remain fee-inclusive; `status` reports which basis matched.
 | Setting | Description | Default |
 | --- | --- | --- |
 | `text_limit_chars` | Characters of plain text kept for each item; the rest is cut and the item is marked truncated. | `200000` |
-| `lookback_days` | Calendar days a filings update covers when the caller gives no period. | `400` |
+| `lookback_days` | Calendar days that the first filings and fundamentals fetch of an instrument covers. Later fetches start at the last successful one, at most `rules.max_lookback_days` back. | `400` |
 | `enabled_providers` | Announcement and news adapters that may send requests (`nasdaq_nordic_rss`, `finnhub`). An adapter not listed reports `disabled` and sends nothing. | `[]` |
 | `feed_max_response_bytes` | Largest answer read from a feed or news request; a larger one is cut and rejected. | `1048576` |
 | `feed_title_limit_chars` | Longest title or headline kept; a longer one makes the item malformed. | `300` |

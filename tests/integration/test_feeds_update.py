@@ -78,6 +78,10 @@ def rows(connection: psycopg.Connection[Any]) -> list[tuple[Any, ...]]:
     ).fetchall()
 
 
+# The whole look-back again: a later run would else start at the last success (spec 037)
+AGAIN = date(2026, 12, 4)
+
+
 # Announcements (US1, US2)
 
 
@@ -125,17 +129,19 @@ def test_a_second_run_adds_nothing_changes_nothing_and_counts_every_item_unchang
     with connected(migrated) as connection:
         before = rows(connection)
 
-    (second,) = built.update.run([a_dairy, a_nord]).providers
+    (second,) = built.update.run([a_dairy, a_nord], AGAIN).providers
 
     assert (second.stored, second.unchanged, second.changed_upstream) == (0, 2, 0)
     with connected(migrated) as connection:
         assert rows(connection) == before
         attempts = connection.execute(
-            "select subject, source, state, reason from fetch_attempts"
+            "select subject, source, state, reason from fetch_attempts order by subject"
         ).fetchall()
-    assert attempts == [
-        ("announcements:nasdaq_nordic_rss:feed", NASDAQ, "unchanged", None)
-    ]
+    # The feed, and each instrument that was checked (spec 037)
+    assert attempts == sorted(
+        (f"announcements:{key}", NASDAQ, "unchanged", None)
+        for key in (a_dairy.id, a_nord.id, f"{NASDAQ}:feed")
+    )
 
 
 def test_an_item_with_no_time_is_stored_with_the_publication_reason(
@@ -295,7 +301,7 @@ def test_the_news_of_a_us_instrument_is_stored_once_and_a_rerun_changes_nothing(
             "select provider_item_id, kind, source, published_at, language, text, "
             "text_reason from evidence_items order by provider_item_id"
         ).fetchall()
-    (second,) = built.update.run([listing])
+    (second,) = built.update.run([listing], AGAIN)
 
     assert (first.state, first.stored, first.unchanged) == (FetchState.FETCHED, 3, 0)
     assert (
@@ -460,7 +466,7 @@ def test_hostile_notices_are_stored_as_plain_text_and_no_link_is_ever_requested(
     planted = announcements(migrated, "notices-instruction")
 
     html.update.run([dairy])
-    planted.update.run([dairy])
+    planted.update.run([dairy], AGAIN)
 
     with connected(migrated) as connection:
         found = {r[0]: r for r in stored(connection)}
@@ -493,7 +499,7 @@ def test_hostile_news_is_stored_as_plain_text_and_no_link_is_ever_requested(
     planted = news(migrated, "news-instruction", key=KEY)
 
     html.update.run([listing])
-    planted.update.run([listing])
+    planted.update.run([listing], AGAIN)
 
     with connected(migrated) as connection:
         found = {r[0]: r for r in stored(connection)}
@@ -542,7 +548,7 @@ def test_both_language_versions_are_stored_unlinked_and_danish_letters_are_read_
     undeclared = announcements(migrated, "notices-no-language")
 
     for built in (danish, pair, undeclared):
-        built.update.run([dairy])
+        built.update.run([dairy], AGAIN)
 
     with connected(migrated) as connection:
         found = {r[0]: r for r in stored(connection)}
@@ -576,8 +582,8 @@ def test_a_gap_is_reported_with_the_items_inside_the_window_stored_and_a_later_r
     (first,) = short.update.run([dairy]).providers
     with connected(migrated) as connection:
         before = rows(connection)
-    (second,) = wide.update.run([dairy]).providers
-    (third,) = wide.update.run([dairy]).providers
+    (second,) = wide.update.run([dairy], AGAIN).providers
+    (third,) = wide.update.run([dairy], AGAIN).providers
 
     # The second feed of the recordings is empty: a gap for the whole period of its own
     assert first.feeds[0].gap == FeedGap(date(2026, 12, 4), date(2026, 12, 10))

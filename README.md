@@ -133,7 +133,7 @@ Then check the set-up with `uv run agentic-investment-research health`. [Getting
 
 1. **Download** your holdings and transactions exports from your broker, for example Nordnet. The first time, export all transactions from the account's start.
 2. **Save** both files in `data/imports/`.
-3. **Import** them: `uv run agentic-investment-research import`. It also fetches prices and FX rates.
+3. **Import** them: `uv run agentic-investment-research import`. It also fetches prices, FX rates, filings, announcements and news for what you hold and watch.
 4. **Read `status`**: `uv run agentic-investment-research status`. It lists what needs your attention, such as instruments it could not identify, with an entry to copy for each.
 5. **Fix what it reports.** Copy the entries into `config/local/instrument_overrides.yaml` and fill in the blanks, following [Investment settings](docs/guide/investment-settings.md) and [Fixing unresolved instruments](docs/guide/importing.md#fixing-unresolved-instruments).
 
@@ -142,7 +142,7 @@ Then check the set-up with `uv run agentic-investment-research health`. [Getting
 
 6. **Run `import` again**, and repeat until nothing needs attention.
 
-Export again only when your holdings change. Prices are fetched on every `import`.
+Export again only when your holdings change. Prices, filings, announcements and news are fetched on every `import`.
 
 ## Make it yours
 

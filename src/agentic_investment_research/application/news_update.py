@@ -13,8 +13,8 @@ text or key.
 
 import logging
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime
 
 from agentic_investment_research.application.clock import Clock
 from agentic_investment_research.application.feeds import (
@@ -34,6 +34,7 @@ from agentic_investment_research.application.feeds import (
 from agentic_investment_research.application.log_fields import Event
 from agentic_investment_research.application.market_data import RequestBudget, Sleeper
 from agentic_investment_research.application.market_requests import RequestObserver
+from agentic_investment_research.application.progress import Progress, Step, no_progress
 from agentic_investment_research.application.transport import ProviderTransport
 from agentic_investment_research.domain.feeds import (
     Coverage,
@@ -47,6 +48,7 @@ from agentic_investment_research.domain.feeds import (
 )
 from agentic_investment_research.domain.filings import clock_anomaly, in_period
 from agentic_investment_research.domain.market_data import FetchState, Reason
+from agentic_investment_research.domain.update import UpdatePeriod, update_period
 
 _logger = logging.getLogger(__name__)
 _UPDATED: Event = "news_update"
@@ -56,8 +58,9 @@ _NEWS = "news"  # not a setting: the kind of evidence of a news item
 @dataclass(frozen=True)
 class _Run:
     now: datetime
-    first: date
+    first: date | None  # the caller's, else each instrument has its own
     last: date
+    successes: Mapping[int, datetime]
 
 
 class NewsUpdate:
@@ -73,11 +76,13 @@ class NewsUpdate:
         providers: Mapping[str, NewsProvider],
         observer: RequestObserver | None = None,
         on_wait: Callable[[str, int], None] | None = None,
+        on_progress: Progress = no_progress,
     ) -> None:
         self._store = store
         self._clock = clock
         self._config = config
         self._providers = providers
+        self._on_progress = on_progress
         self._sender = FeedSender(
             transport=transport,
             budget=budget,
@@ -88,38 +93,42 @@ class NewsUpdate:
             on_wait=on_wait,
         )
 
+    def last_success(self) -> Mapping[int, datetime]:
+        """When the news of each instrument was last fetched successfully."""
+        return self._store.last_success(_NEWS, self._config.news)
+
     def run(
         self,
         instruments: Sequence[FeedInstrument],
         first: date | None = None,
         last: date | None = None,
     ) -> tuple[NewsResult, ...]:
-        """Fetch the news of the instruments for the period. The period is in UTC days,
-        both ends inclusive; the default is `rules.max_lookback_days` back from today. A
-        bad period is refused before any request."""
+        """Fetch the news of the instruments. The period is in UTC days, both ends
+        inclusive. Without `first`, each instrument is asked from its last answered
+        fetch, at most `rules.max_lookback_days` back. A bad period is refused before
+        any request."""
         now = self._clock.now()
-        first, last = self._period(first, last, now)
-        run = _Run(now, first, last)
-        state = SendState()
-        results = tuple(self._instrument(run, state, each) for each in instruments)
-        _report(results)
-        return results
-
-    def _period(
-        self, first: date | None, last: date | None, now: datetime
-    ) -> tuple[date, date]:
         today = now.astimezone(UTC).date()
         last = today if last is None else last
-        first = (
-            last - timedelta(days=self._config.lookback_days)
-            if first is None
-            else first
-        )
         if last > today:
             raise ValueError("the end of the period is in the future")
-        if last < first:
+        if first is not None and last < first:
             raise ValueError("the end of the period is before its start")
-        return first, last
+        run = _Run(now, first, last, self.last_success())
+        state = SendState()
+        results = []
+        for number, each in enumerate(instruments, start=1):
+            self._on_progress(Step.NEWS, number, len(instruments))
+            result = self._instrument(run, state, each)
+            results.append(replace(result, source=self._config.news))
+        _report(results)
+        return tuple(results)
+
+    def _period(self, run: _Run, instrument_id: int) -> UpdatePeriod:
+        if run.first is not None:
+            return UpdatePeriod(run.first, run.last)
+        days = self._config.lookback_days
+        return update_period(run.successes.get(instrument_id), run.last, days, days)
 
     # One instrument
 
@@ -153,27 +162,28 @@ class NewsUpdate:
         coverage = provider.covers(instrument)
         if coverage is not None:
             return self._skipped(run, instrument, name, coverage)
-        request = provider.news(instrument, run.first, run.last)
+        period = self._period(run, instrument.id)
+        request = provider.news(instrument, period.first, period.last)
         sent = self._sender.send(state, request, name)
         if sent is None:
-            return self._ended(run, instrument, name, Reason.RATE_LIMIT)
+            return self._ended(run, instrument, name, Reason.RATE_LIMIT, period)
         if sent.response is None:
             reason: AnyReason | None = sent.reason
             if sent.failed is not None:
                 # A status that the adapter reads as more than the Phase 2 reason
                 reason = (
                     provider.parse_news(
-                        sent.failed, run.first, run.last, self._config.limits
+                        sent.failed, period.first, period.last, self._config.limits
                     ).reason
                     or sent.reason
                 )
-            return self._ended(run, instrument, name, reason)
+            return self._ended(run, instrument, name, reason, period)
         parsed = provider.parse_news(
-            sent.response, run.first, run.last, self._config.limits
+            sent.response, period.first, period.last, self._config.limits
         )
         if parsed.reason is not None:
-            return self._ended(run, instrument, name, parsed.reason)
-        return self._stored(run, instrument, name, parsed)
+            return self._ended(run, instrument, name, parsed.reason, period)
+        return self._stored(run, instrument, name, parsed, period)
 
     def _skipped(
         self, run: _Run, instrument: FeedInstrument, source: str, coverage: Coverage
@@ -192,6 +202,7 @@ class NewsUpdate:
         instrument: FeedInstrument,
         source: str,
         reason: AnyReason | None,
+        period: UpdatePeriod,
     ) -> NewsResult:
         """A request that gave no answer, or an answer that cannot be used."""
         if reason is FeedReason.PLAN_NOT_COVERED:
@@ -209,17 +220,23 @@ class NewsUpdate:
             state,
             found,
             coverage=Coverage(CoverageStatus.NOT_FETCHED, _phase2(found)),
+            period=period,
         )
 
     def _stored(
-        self, run: _Run, instrument: FeedInstrument, source: str, parsed: ParsedNews
+        self,
+        run: _Run,
+        instrument: FeedInstrument,
+        source: str,
+        parsed: ParsedNews,
+        period: UpdatePeriod,
     ) -> NewsResult:
         hashes = dict(self._store.item_hashes(instrument.id, source))
         stored = unchanged = changed = seen = 0
         anomaly = False
         for item in parsed.items:
             if item.published_at is not None and not in_period(
-                item.published_at, run.first, run.last
+                item.published_at, period.first, period.last
             ):
                 continue
             seen += 1
@@ -254,12 +271,15 @@ class NewsUpdate:
             malformed=parsed.malformed,
             changed_upstream=changed,
             none_in_period=seen == 0 and parsed.malformed == 0,
-            gap=self._gap(run, source, parsed),
+            gap=self._gap(run, source, parsed, period),
             clock_anomaly=anomaly,
             retrieved_at=run.now,
+            period=period,
         )
 
-    def _gap(self, run: _Run, source: str, parsed: ParsedNews) -> FeedGap | None:
+    def _gap(
+        self, run: _Run, source: str, parsed: ParsedNews, period: UpdatePeriod
+    ) -> FeedGap | None:
         """The part of the period that the answer cannot hold: older than the depth that
         the provider serves, or before the oldest item of an answer that is full. A
         provider that says neither has no gap to report."""
@@ -267,8 +287,8 @@ class NewsUpdate:
         gap = None
         if descriptor.history_days is not None:
             gap = history_gap(
-                run.first,
-                run.last,
+                period.first,
+                period.last,
                 run.now.astimezone(UTC).date(),
                 descriptor.history_days,
             )
@@ -281,7 +301,9 @@ class NewsUpdate:
             full = len(parsed.items) >= descriptor.max_items
             gap = widest_gap(
                 gap,
-                full_answer_gap(run.first, run.last, min(dates, default=None), full),
+                full_answer_gap(
+                    period.first, period.last, min(dates, default=None), full
+                ),
             )
         return gap
 

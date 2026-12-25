@@ -1,6 +1,6 @@
 # Data Model: Shared Update Step
 
-No table or column changes.
+No table or column changes. Migration `0012` widens the check on `fetch_attempts.subject` to allow `announcements:<instrument id>` (research R9).
 
 ## New values
 
@@ -10,8 +10,10 @@ No table or column changes.
 
 ## Changed values
 
+- `InstrumentSettings.ticker` and `ListedInstrument.ticker`: optional text, none by default (research R10). Benchmarks have none.
 - `ImportSummary.evidence: EvidenceSummary | None`.
-- `FilingsFetchResult`, `NewsResult`, `AnnouncementsProviderResult`: `period: UpdatePeriod | None`, none when nothing was due to be asked. For announcements it is the provider's period, with the longest unchecked range of its instruments.
+- `FilingsFetchResult`, `NewsResult`, `AnnouncementsProviderResult`: `period: UpdatePeriod | None`, none when nothing was due to be asked. For announcements it is the provider's period, from the earliest day any instrument needs.
+- `AnnouncementsProviderResult`: its gaps are kept with the number of instruments each one applies to. A look-back gap is each instrument's own unchecked range, and instruments with the same dates are counted together. A gap in the feed's reach is cut to each instrument's own period, so an instrument already checked on those days is not counted. Ranges of one instrument that overlap or touch are joined.
 - `FilingsConfig`: `max_lookback_days`.
 
 ## Ports

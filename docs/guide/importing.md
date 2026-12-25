@@ -41,6 +41,25 @@ uv run agentic-investment-research status
 
 After the files, `import` prints `Instruments: 14 in use, 2 new, 1 completed, 3 unresolved. Run status for details.` The imported rows are linked to instruments (ISIN, exchange and currency); `status` also runs this when something changed.
 
+## Filings, announcements and news
+
+After the prices, `import` fetches filings and reported figures (SEC EDGAR, US companies), exchange notices (Copenhagen; suspensions, listings and the like, not the companies' own reports) and company news (US companies) for your holdings and watchlist, also when there is no new file. Holdings are asked first, so that a request limit is used on them. It then prints, for example:
+
+```text
+Prices and rates: up to each market's last close.
+Filings (sec_edgar): 2025-11-19 to 2026-12-24. 3 stored, 1 already current; 41 figures stored.
+Announcements (nasdaq_nordic_rss): 2026-12-21 to 2026-12-24. 2 stored.
+News (finnhub): 2026-12-10 to 2026-12-24. 12 stored, 4 already current; 1 not fetched (rate limit).
+Not checked:
+  news (finnhub): 2026-12-04 to 2026-12-09, 2 instruments
+```
+
+- **Period.** Each source is asked from the day of its last successful fetch, and at most `rules.max_lookback_days` (14) back. The first filings fetch of an instrument goes `evidence.lookback_days` (400) back, so the first run can take long.
+- **Not checked** names the days that were not looked at: those beyond the look-back after a long break, and the part that a feed or news answer did not reach. An empty announcement feed cannot show how far back it goes, so its whole period is named.
+- **Nothing is stored twice**, so you can run `import` as often as you like.
+- **Failures** do not stop the other sources or change the exit code. The next run asks again from the last success. A kind that stopped unexpectedly reads, for example, `Filings could not be updated.`
+- **Settings.** SEC EDGAR needs a contact address and Finnhub a key. Announcements and news send nothing until listed in `evidence.enabled_providers` ([data sources](reference.md#data-sources)).
+
 ## When to run it
 
 Prices are end-of-day closes, so run `import` in the morning, before the European markets open. The US and European markets have then all finished their previous day, holidays aside. Running before a market's close is safe: you get its previous close.

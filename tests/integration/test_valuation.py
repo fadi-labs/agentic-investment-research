@@ -61,7 +61,7 @@ def fetched(imported: LoadedSettings[Settings]) -> LoadedSettings[Settings]:  # 
     """The demo portfolio with the prices and rates of the recorded responses: the
     close of Thursday 2026-10-01 of the instruments with a provider, and the rates of
     that day. The others keep the `holdings_export` price of their snapshot."""
-    summary = composition.run_import(
+    summary = composition.run_update(
         imported,
         confirm,
         FrozenClock(NOW),
@@ -77,7 +77,7 @@ def example_fetched(
     example_imported: LoadedSettings[Settings],  # noqa: F811
 ) -> LoadedSettings[Settings]:
     """The separate example-broker demo with its recorded prices and rates."""
-    summary = composition.run_import(
+    summary = composition.run_update(
         example_imported,
         confirm,
         FrozenClock(NOW),
@@ -159,7 +159,7 @@ def test_an_empty_database_says_nothing_to_value_and_succeeds(
     assert code == 0
     assert "  nothing to reconcile\n" + EMPTY in output
     policy = output.partition("Current investment policy\n")[2]
-    assert policy.startswith("  Valued 2026-10-05; settings version 24; hash ")
+    assert policy.startswith("  Valued 2026-10-05; settings version 25; hash ")
     # Spec 034, US5-AS5: the returns follow the policy
     assert policy.endswith(
         "  nothing to check\nReturns\n  Nothing to measure yet.\nRisk\n  Nothing to measure.\n"

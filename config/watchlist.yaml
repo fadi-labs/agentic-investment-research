@@ -3,5 +3,18 @@ max_size: 40
 # Each instrument has a name, isin, exchange, currency and tags. Tags may be [], and
 # must not be stock, broad_etf or narrow_etf. It may also have type (stock or etf),
 # etf_kind (broad or narrow, for an etf), sector and country: type, etf_kind, sector
-# and country are never guessed, so say what you know.
+# and country are never guessed, so say what you know. It may have a ticker, used for
+# filings and news when no broker file gives one.
+# For example, in config/local/watchlist.yaml:
+# instruments:
+#   - name: Microsoft Corporation # the company or fund name
+#     ticker: MSFT                # optional: for filings and news, unless a broker file gives one
+#     isin: US5949181045          # the security's international identifier
+#     exchange: XNAS              # market code (MIC): XNAS is Nasdaq
+#     currency: USD               # the currency it trades in
+#     tags: [ai]                  # your own labels, may be []
+#     type: stock                 # optional: stock or etf
+#     sector: Technology          # optional: your own sector name
+#     country: US                 # optional: the company's country
+#     # etf_kind: broad           # optional, ETFs only: broad or narrow
 instruments: []

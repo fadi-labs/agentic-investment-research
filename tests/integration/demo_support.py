@@ -201,7 +201,7 @@ def confirm(name: str, file_date: date) -> AsOfAnswer:
 
 
 def run(loaded: LoadedSettings[Settings]) -> ImportSummary:
-    return composition.run_import(loaded, confirm, FrozenClock(NOW))
+    return composition.run_update(loaded, confirm, FrozenClock(NOW))
 
 
 def ledger(
@@ -242,7 +242,7 @@ def imported_policy_demo(
         DEMO / "nordnet/transactions-2026-q2-q3.csv",
         DEMO / "nordnet/holdings.csv",
     )
-    summary = composition.run_import(
+    summary = composition.run_update(
         loaded,
         confirm,
         FrozenClock(NOW),

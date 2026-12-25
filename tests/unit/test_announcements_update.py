@@ -6,11 +6,16 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from agentic_investment_research.application.feeds import (
+    FeedAttempt,
     FeedInstrument,
     ParsedFeed,
     ParsedNews,
 )
-from agentic_investment_research.application.transport import Response, TransportTimeout
+from agentic_investment_research.application.transport import (
+    ProviderRequest,
+    Response,
+    TransportTimeout,
+)
 from agentic_investment_research.domain.feeds import (
     Coverage,
     CoverageStatus,
@@ -20,6 +25,7 @@ from agentic_investment_research.domain.feeds import (
     Language,
 )
 from agentic_investment_research.domain.market_data import FetchState, Reason
+from agentic_investment_research.domain.update import UpdatePeriod
 from tests.feeds_fakes import (
     ENTITY,
     NOW,
@@ -55,6 +61,9 @@ def with_feed(
 DAIRY_ITEM = feed_item("a1", "Lift of Suspension in Synthetic Dairy A/S")
 BANK_ITEM = feed_item("b2", "Name change of Synthetic Bank A/S")
 UNKNOWN_ITEM = feed_item("c3", "Suspension of Unknown Holdings A/S")
+
+# The whole look-back again: a later run would else start at the last success
+AGAIN = NOW.date() - timedelta(days=14)
 
 
 # US1-AS1: two instruments stored, an unknown company counted
@@ -166,7 +175,7 @@ def test_a_second_run_adds_nothing_and_counts_every_item_unchanged() -> None:
     built.update.run([DAIRY, BANK])
     before = dict(built.store.items)
 
-    (provider,) = built.update.run([DAIRY, BANK]).providers
+    (provider,) = built.update.run([DAIRY, BANK], AGAIN).providers
 
     assert (provider.stored, provider.unchanged, provider.changed_upstream) == (0, 2, 0)
     assert built.store.items == before
@@ -196,7 +205,7 @@ def test_another_hash_for_a_stored_id_is_changed_upstream_and_is_not_stored() ->
     )
     provider.parsed["main"] = ParsedFeed((changed,), 0, window(changed))
 
-    (result,) = built.update.run([DAIRY]).providers
+    (result,) = built.update.run([DAIRY], AGAIN).providers
 
     assert (result.stored, result.unchanged, result.changed_upstream) == (0, 0, 1)
     (stored,) = built.store.items.values()
@@ -217,7 +226,7 @@ def test_an_item_that_another_run_stored_first_is_unchanged_not_an_error() -> No
     other.update.run([DAIRY])  # the other run stores it
     assert len(store.items) == 1
 
-    (result,) = other.update.run([DAIRY]).providers
+    (result,) = other.update.run([DAIRY], AGAIN).providers
 
     assert (result.stored, result.unchanged) == (0, 1)
     assert len(store.items) == 1
@@ -685,3 +694,99 @@ def test_an_announcements_failure_does_not_change_a_news_result() -> None:
     (result,) = after.update.run([DAIRY])
 
     assert result == expected
+
+
+# The period and the success per instrument (spec 037, REQ-004, REQ-005)
+
+
+def fetched_announcements(built: BuiltAnnouncements, number: int, days: int) -> None:
+    at = NOW - timedelta(days=days)
+    built.store.save_attempt(
+        FeedAttempt(f"announcements:{number}", SOURCE, at, FetchState.FETCHED, None, at)
+    )
+
+
+def test_the_provider_is_asked_from_the_earliest_day_any_instrument_needs() -> None:
+    built, _ = with_feed()
+    fetched_announcements(built, 1, 3)
+
+    (alone,) = built.update.run([DAIRY]).providers
+
+    assert alone.period == UpdatePeriod(NOW.date() - timedelta(days=3), NOW.date())
+
+
+def test_a_new_instrument_looks_back_the_full_period_with_no_gap() -> None:
+    old = feed_item("old", "Notice of Synthetic Bank A/S", NOW - timedelta(days=10))
+    built, _ = with_feed(old)
+    fetched_announcements(built, 1, 3)
+
+    (result,) = built.update.run([DAIRY, BANK]).providers
+
+    assert result.period == UpdatePeriod(NOW.date() - timedelta(days=14), NOW.date())
+    # The feed reaches back 10 days: days missed for the new instrument only
+    assert result.not_checked == (
+        (
+            FeedGap(NOW.date() - timedelta(days=14), NOW.date() - timedelta(days=10)),
+            1,
+        ),
+    )
+    assert result.stored == 1
+
+
+def test_an_old_success_names_the_unchecked_range_of_its_instrument() -> None:
+    built, _ = with_feed()
+    fetched_announcements(built, 1, 20)
+
+    (result,) = built.update.run([DAIRY, BANK]).providers
+
+    # The feed is empty, so the old instrument's look-back range and the days the feed
+    # missed are one range; the new instrument has the feed's days only
+    today = NOW.date()
+    assert dict(result.not_checked) == {
+        FeedGap(today - timedelta(days=20), today): 1,
+        FeedGap(today - timedelta(days=14), today): 1,
+    }
+
+
+def test_two_feeds_that_miss_the_same_days_miss_them_once() -> None:
+    built, _ = with_feed(feeds=("main", "north"))
+
+    (result,) = built.update.run([DAIRY, BANK]).providers
+
+    whole = FeedGap(NOW.date() - timedelta(days=14), NOW.date())
+    assert result.not_checked == ((whole, 2),)
+
+
+def test_each_instrument_has_a_success_when_every_feed_answered() -> None:
+    built, _ = with_feed(DAIRY_ITEM)
+
+    built.update.run([DAIRY, BANK])
+
+    assert built.store.last_success("announcements", SOURCE) == {1: NOW, 2: NOW}
+
+
+class NorthDown(FakeTransport):
+    def send(self, request: ProviderRequest) -> Response:
+        if request.path == "/north":
+            raise TransportTimeout
+        return super().send(request)
+
+
+def test_one_failed_feed_saves_no_instrument_success() -> None:
+    provider = FakeAnnouncementsProvider(feeds=("main", "north"))
+    built = build_announcements(NorthDown(), providers={SOURCE: provider})
+
+    built.update.run([DAIRY, BANK])
+
+    assert built.store.last_success("announcements", SOURCE) == {}
+
+
+def test_a_disabled_provider_has_no_period_and_saves_no_success() -> None:
+    built = build_announcements(
+        providers={SOURCE: FakeAnnouncementsProvider()}, enabled=()
+    )
+
+    (result,) = built.update.run([DAIRY]).providers
+
+    assert result.period is None
+    assert built.store.last_success("announcements", SOURCE) == {}

@@ -28,6 +28,7 @@ from agentic_investment_research.domain.filings import (
     PeriodType,
 )
 from agentic_investment_research.domain.market_data import FetchState, Reason
+from agentic_investment_research.domain.update import UpdatePeriod
 
 # The region of each market, once. A provider serves one or more regions, chosen by the
 # `filings` key of `providers.yaml`. Another market has no filings provider
@@ -294,6 +295,11 @@ class FilingsStore(Protocol):
 
     def save_attempt(self, attempt: SectionAttempt) -> None: ...
 
+    def last_success(self, source: str, section: Section) -> Mapping[int, datetime]:
+        """The time of the last answered fetch of the section, by instrument id. A
+        failed or skipped attempt does not move it."""
+        ...
+
 
 @dataclass(frozen=True)
 class FilingsConfig:
@@ -304,7 +310,8 @@ class FilingsConfig:
     rules: Mapping[str, ProviderRules]  # provider name to its limit, timeout, retries
     contacts: frozenset[str]  # the providers whose contact is set
     text_limit_chars: int
-    lookback_days: int
+    lookback_days: int  # the period of an instrument's first fetch
+    max_lookback_days: int  # how far back a later fetch may start
     reference_data_days: int
 
     @classmethod
@@ -332,6 +339,7 @@ class FilingsConfig:
             ),
             text_limit_chars=settings.evidence.text_limit_chars,
             lookback_days=settings.evidence.lookback_days,
+            max_lookback_days=settings.rules.max_lookback_days,
             reference_data_days=providers.cache_ttl.reference_data_days,
         )
 
@@ -351,6 +359,8 @@ class FilingsFetchResult:
     retrieved_at: datetime | None = None
     # Figures that were not read, with why. A figure that is unavailable has no row
     unavailable: Mapping[Concept, FilingsReason] = field(default_factory=dict)
+    source: str | None = None  # the provider, none when no provider serves it
+    period: UpdatePeriod | None = None  # none when nothing was due to be asked
 
 
 def region_of(market: str) -> str | None:

@@ -1,6 +1,6 @@
 # How it works
 
-This page describes what you run today: broker imports, instrument resolution, market data and history, positions, cost basis, valuation, and deterministic policy checks with purchase simulation (Phase 2, slices 1 to 9), and returns, risk measures and sale simulation (Phase 4, slices 1 and 2). The research agents are built but no command runs them yet; their design is in [Agents](../architecture/agents.md) and the [roadmap](../roadmap.md).
+This page describes what you run today: broker imports, instrument resolution, market data and history, filings, announcements and news, positions, cost basis, valuation, and deterministic policy checks with purchase simulation (Phase 2, slices 1 to 9), and returns, risk measures and sale simulation (Phase 4, slices 1 and 2). The research agents are built but no command runs them yet; their design is in [Agents](../architecture/agents.md) and the [roadmap](../roadmap.md).
 
 Nothing runs in the background. Data is fetched only when you run `import`, and `status` only reads what is stored.
 
@@ -16,6 +16,9 @@ Nothing runs in the background. Data is fetched only when you run `import`, and 
 | Prices on other markets, such as Euronext | The price in your last holdings export | Read with the export; no request, and no history |
 | FX rates | Frankfurter (ECB reference rates) | `import` fetches one daily rate per currency in `portfolio.currencies` |
 | Provider symbols | Massive lookup by CUSIP (from a US ISIN), EODHD symbol search from the ISIN | Searched once per instrument and stored |
+| Filings and reported figures, US companies | SEC EDGAR | `import` fetches them for your holdings and watchlist, once you have set a contact address |
+| Exchange notices, Copenhagen (suspensions, listings and the like, not the companies' own reports) | Nasdaq Nordic | `import` reads the exchange's feeds, once `nasdaq_nordic_rss` is in `evidence.enabled_providers` |
+| Company news, US companies | Finnhub | `import` fetches it, once you have set a key and `finnhub` is in `evidence.enabled_providers` |
 
 Which providers price which market, and in which order, is the setting `providers.prices.routing`: a list per market, where a later provider is the fallback of an earlier one. The research behind the choices is in [data sources](../brd/05-data-sources.md).
 
@@ -74,6 +77,8 @@ Nothing is estimated or guessed. Missing data is reported, with what to do about
 | A file belongs to an account you have not configured | It stays in `data/imports/` and `import` exits 1 |
 | A file cannot be read | It moves to `data/imports/failed/`, with an error file that names each bad row and column, never a value |
 | A provider has no API key | It is skipped. `status` names the key only when an instrument needs it |
+| SEC EDGAR has no contact address, or Finnhub no key | Nothing is sent to it, and `import` says `not fetched (no contact)` or `not fetched (no api key)` |
+| Announcements or news are not enabled | Nothing is sent, and `import` says `off (evidence.enabled_providers)` |
 | The daily request limit is reached | The summary says `not fetched (rate limit)`, and `status` shows the price as stale |
 | A symbol search finds none or several matches | `status` shows the override entry to add. It is not tried again for 7 days (`providers.cache_ttl.reference_data_days`), unless you run `import --retry-failed` or change the override |
 | No benchmark is chosen for a market | `status` lists the benchmarks not chosen. By default none is, so relative strength is `unavailable (no_benchmark)` |
@@ -81,13 +86,14 @@ Nothing is estimated or guessed. Missing data is reported, with what to do about
 | A history is too short for an indicator | The indicator is `unavailable`, with its reason, and is never estimated ([reasons](market-data.md#price-history-and-indicators)) |
 | A currency has no configured rate | `status` lists it |
 
-A market data failure never changes the exit code of `import`.
+A market data, filings, announcements or news failure never changes the exit code of `import`. [Filings, announcements and news](importing.md#filings-announcements-and-news) says which period is asked and what `Not checked` means.
 
 ## What you do by hand
 
 - **Export from your broker** after your holdings change: a buy, a sell, or anything else that changes a quantity, such as a split or a transfer. Save the files in `data/imports/`. Between exports, prices are fetched by the app, so there is nothing to export ([When to export again](importing.md#when-to-export-again)).
 - **Give a date** for a Nordnet holdings export, which has none: answer the question, or pass `--as-of 2026-12-08` or `--yes`.
 - **Once:** add your account to `config/local/portfolio.yaml`, create the account hash key, and get a Massive API key (US) and an EODHD API key (Copenhagen).
+- **Once, for filings, announcements and news:** set `AIR_PROVIDERS__SEC_EDGAR_CONTACT` (an e-mail address) and `AIR_PROVIDERS__FINNHUB_API_KEY` in `.env`, and list the feeds you want in `config/local/evidence.yaml`, for example `enabled_providers: [nasdaq_nordic_rss, finnhub]`. Read their [terms assessment](../brd/05-data-sources.md#nasdaq-nordic-and-finnhub-terms-assessment-2026-12-21) first.
 - **Fix what `status` reports:** copy its suggested entries into `config/local/instrument_overrides.yaml` and fill in the ISIN, exchange or symbol.
 - **Choose** your benchmarks (`markets.benchmark_per_market`), one for each exchange you hold or watch something on, and your watchlist (`watchlist.instruments`): [Watchlist and benchmarks](watchlist-and-benchmarks.md).
 - **For another broker,** write a mapping file once ([Broker mappings](importing.md#broker-mappings)) and use it instead of Nordnet.

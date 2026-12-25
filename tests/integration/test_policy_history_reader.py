@@ -45,7 +45,7 @@ def test_policy_reader_returns_requested_source_and_current_split_list(
         DEMO / "nordnet/transactions-2026-q2-q3.csv",
         DEMO / "nordnet/holdings.csv",
     )
-    summary = composition.run_import(
+    summary = composition.run_update(
         loaded,
         confirm,
         FrozenClock(NOW),

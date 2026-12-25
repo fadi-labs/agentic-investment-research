@@ -27,7 +27,7 @@ uv run agentic-investment-research status        # shows the effect
 | [Cost basis, reconciliation, concentration](#cost-basis-reconciliation-and-concentration) | `analytics.yaml` | Used |
 | [Price history and indicators](#price-history-and-indicators) | `technicals.yaml` | Used; triggers and paper-trade levels planned |
 | [Investment rules](#investment-rules) | `policy.yaml` | Used for current policy checks and purchase simulation; also controls freshness |
-| [Review events and track record](#review-events-and-track-record-planned) | `rules.yaml`, `track_record.yaml` | Planned |
+| [Review events and track record](#review-events-and-track-record) | `rules.yaml`, `track_record.yaml` | `max_lookback_days` used; the rest planned |
 
 ## Accounts and currencies
 
@@ -145,6 +145,8 @@ Instruments you follow but do not hold. Empty by default, at most `max_size` (40
 instruments:
   - {name: Synthetic Shipping, isin: DK0000000019, exchange: XCSE, currency: DKK, tags: [shipping], type: stock}
 ```
+
+An entry may also have a `ticker`. A US name that you only watch needs it to get filings and news ([how](watchlist-and-benchmarks.md#setting-the-watchlist)).
 
 ## Cost basis, reconciliation and concentration
 
@@ -281,9 +283,9 @@ and at most 1, takes the shares from the oldest lots first, and returns the poli
 before and after. Both simulations also give portfolio volatility, top-N weight, effective
 number of holdings and the listing's correlation to the portfolio, before and after.
 
-## Review events and track record (planned)
+## Review events and track record
 
-These are read and checked, but nothing uses them yet.
+`max_lookback_days` sets how far back `import` looks for announcements, news and later filings ([how](importing.md#filings-announcements-and-news)). The other settings here are read and checked, but nothing uses them yet (planned).
 
 ```yaml
 # config/local/rules.yaml

@@ -17,6 +17,7 @@ from agentic_investment_research.application.feeds import FeedAttempt
 from agentic_investment_research.application.filings import (
     CompanyDirectory,
     DirectoryEntry,
+    Section,
     SectionAttempt,
 )
 from agentic_investment_research.domain.filings import (
@@ -301,6 +302,10 @@ class PostgresFilingsStore(Connected):
 
     # Attempts
 
+    def last_success(self, source: str, section: Section) -> Mapping[int, datetime]:
+        with self._connect() as connection:
+            return _last_success(connection, "filings", source, f":{section.value}")
+
     def save_attempt(self, attempt: SectionAttempt) -> None:
         with self._connect() as connection, connection.begin():
             _save_attempt(
@@ -359,6 +364,10 @@ class PostgresFeedStore(Connected):
                 for row in connection.execute(query)
             }
 
+    def last_success(self, kind: str, source: str) -> Mapping[int, datetime]:
+        with self._connect() as connection:
+            return _last_success(connection, kind, source, "")
+
     def save_attempt(self, attempt: FeedAttempt) -> None:
         with self._connect() as connection, connection.begin():
             _save_attempt(
@@ -370,6 +379,24 @@ class PostgresFeedStore(Connected):
                 attempt.reason,
                 attempt.retrieved_at,
             )
+
+
+def _last_success(
+    connection: Connection, kind: str, source: str, suffix: str
+) -> dict[int, datetime]:
+    """The `retrieved_at` of the attempts `<kind>:<instrument id><suffix>` of the
+    source. Other subjects, such as the feed of a provider, are left out."""
+    query = select(fetch_attempts.c.subject, fetch_attempts.c.retrieved_at).where(
+        fetch_attempts.c.source == source,
+        fetch_attempts.c.subject.like(f"{kind}:%{suffix}"),
+        fetch_attempts.c.retrieved_at.is_not(None),
+    )
+    found: dict[int, datetime] = {}
+    for row in connection.execute(query):
+        number = row.subject.removeprefix(f"{kind}:").removesuffix(suffix)
+        if number.isdigit():
+            found[int(number)] = _aware(row.retrieved_at)
+    return found
 
 
 def _save_attempt(

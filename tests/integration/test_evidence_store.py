@@ -210,7 +210,7 @@ def test_migration_0008_applies_over_earlier_data(
 
     prepare_database(settings)
 
-    assert query(settings.name, "table alembic_version") == [("0011",)]
+    assert query(settings.name, "table alembic_version") == [("0012",)]
     tables = query(
         settings.name,
         "select tablename from pg_tables where schemaname = 'public' order by 1",
@@ -249,7 +249,7 @@ def test_a_second_run_of_the_migration_changes_nothing(
 ) -> None:
     prepare_database(migrated)
 
-    assert query(migrated.name, "table alembic_version") == [("0011",)]
+    assert query(migrated.name, "table alembic_version") == [("0012",)]
 
 
 @pytest.mark.parametrize("table", sorted(COLUMNS))
@@ -945,3 +945,49 @@ def test_no_table_row_holds_the_contact_after_a_run_on_the_real_transport(
         ]
     assert any(rows)
     assert_no_secret(repr(rows), [contact])
+
+
+def test_the_last_success_moves_only_on_an_answer_and_is_per_source_and_section(
+    migrated: DatabaseSettings, store: PostgresFilingsStore
+) -> None:
+    # spec 037, REQ-004
+    later = NOW + timedelta(days=1)
+    with connected(migrated) as connection:
+        key, other = (
+            an_instrument(connection),
+            an_instrument(connection, "US0000000028"),
+        )
+
+    def attempt(
+        instrument_id: int,
+        state: FetchState,
+        at: datetime,
+        section: Section = Section.FILINGS,
+        source: str = "sec_edgar",
+    ) -> None:
+        answered = state in (FetchState.FETCHED, FetchState.UNCHANGED)
+        store.save_attempt(
+            SectionAttempt(
+                instrument_id,
+                section,
+                source,
+                at,
+                state,
+                None if answered else Reason.TIMEOUT,
+                at if answered else None,
+            )
+        )
+
+    attempt(key, FetchState.FETCHED, NOW)
+    attempt(key, FetchState.FETCHED, NOW, Section.FUNDAMENTALS)
+    attempt(other, FetchState.FAILED, NOW)
+    assert store.last_success("sec_edgar", Section.FILINGS) == {key: NOW}
+
+    for state in (FetchState.FAILED, FetchState.NOT_FETCHED):
+        attempt(key, state, later)
+        assert store.last_success("sec_edgar", Section.FILINGS) == {key: NOW}
+    attempt(key, FetchState.UNCHANGED, later)
+
+    assert store.last_success("sec_edgar", Section.FILINGS) == {key: later}
+    assert store.last_success("sec_edgar", Section.FUNDAMENTALS) == {key: NOW}
+    assert store.last_success("another_source", Section.FILINGS) == {}

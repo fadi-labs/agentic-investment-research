@@ -44,7 +44,7 @@ The `run` workflow, the paper log and the track record. This also leaves out:
 | 1 | Exchange-rate history and returns | FR-055 | Phase 3 slices 1 to 8 | done | [034](../../specs/034-fx-history-returns/) |
 | 2 | Risk measures and sale simulation | FR-056, FR-023 (sales) | 1 | done | [035](../../specs/035-risk-sale-simulation/) |
 | 3 | Assessor tools in percent | FR-057, FR-028 | 2 | done | [036](../../specs/036-assessor-percent-tools/) |
-| 4 | Shared update step | FR-085, FR-009 (update step) | Phase 3 slices 3, 4, 11 | in progress | [037](../../specs/037-shared-update-step/) |
+| 4 | Shared update step | FR-085, FR-009 (update step) | Phase 3 slices 3, 4, 11 | done | [037](../../specs/037-shared-update-step/) |
 | 5 | Portfolio assessor and item report | FR-043, FR-044, FR-045, FR-048 | 3 | planned | |
 | 6 | `sell-check` | FR-058, FR-059, FR-081 | 4, 5 | planned | |
 | 7 | `allocate` | FR-050, FR-051, FR-059, FR-081 | 6 | planned | |
@@ -310,3 +310,12 @@ The phase is not done yet.
 - `status` shows volatility, maximum drawdown, beta and correlations for the portfolio and each holding, or `unavailable` with the reason. Purchase and sale simulations give policy results, concentration and risk before and after; they have no command.
 - Changed during review: each price series ends at the risk window, so a gap older than it is never bridged; markets with different holidays therefore share fewer returns than the window.
 - Portfolio risk covers only the holdings with a usable series and shows the weight left out.
+
+### Slice 4: shared update step (2026-12-25)
+
+- `import` also fetches filings and fundamentals, announcements and news for holdings and watchlist instruments, since each source's last successful fetch, and names the period checked and any gap.
+- The first filings fetch of an instrument covers `evidence.lookback_days`; FR-085 and the decision log say so.
+- Added during the build: a watchlist entry takes an optional `ticker`, without which a US instrument that is only watched gets no filings or news; migration `0012` allows the per-instrument announcement record.
+- Danish instruments get exchange notices only: no news and no filings.
+- Periods are whole days, so the day of the last success can be listed as not checked when it was.
+- Not shown by these runs: no live provider was called, and the Docker tests run in CI only.

@@ -30,6 +30,7 @@ The investor runs `import`. New broker files are stored, then prices, exchange r
 2. **Given** no new broker file, **When** the user runs `import`, **Then** all fetching still happens.
 3. **Given** a source last fetched successfully 3 days ago and `rules.max_lookback_days` of 14, **When** the step runs, **Then** that source is asked from the date of that fetch, and the output names that period.
 4. **Given** a source never fetched before, **When** the step runs, **Then** it is asked `rules.max_lookback_days` back (filings and fundamentals: `evidence.lookback_days`) and no gap is named.
+5. **Given** a US watchlist instrument that was never held and whose entry has a `ticker`, **When** the step runs, **Then** its filings are matched and its news is asked for by that ticker.
 
 ---
 
@@ -67,12 +68,13 @@ One provider is down or out of requests. The others are still fetched, the outpu
 
 ### Edge Cases
 
-- An instrument added to holdings or watchlist since the last run has never been checked: it looks back the full period, also where one feed serves several instruments, and no gap is named for it.
+- An instrument added to holdings or watchlist since the last run has never been checked: it looks back the full period, also where one feed serves several instruments. The look-back limit names no gap for it. Days of its period that a provider's answer could not reach are named for it.
 - A provider that is off (`evidence.enabled_providers`), has no key or contact, or does not cover a market is reported with that reason. It is not a gap and nothing is sent. When it is switched on, it continues from its last success, and a gap is named if that is too old; without one it counts as never fetched.
 - Two runs on the same day: the period includes the day of the last success again, and known items are not stored again.
 - A last success later than the current time (clock changed) is treated as fetched now, never as a period in the future.
 - An item without a publication time keeps the reason it has none, as today.
 - No holdings and no watchlist: files are imported and the output says there is nothing to fetch.
+- A US watchlist entry without a `ticker`, for an instrument no broker file names, gets no filings or news, and they are counted as not fetched with a reason.
 - A second update while one is running prints `Another import is running.`
 
 ## Clarifications
@@ -80,6 +82,8 @@ One provider is down or out of requests. The others are still fetched, the outpu
 ### Session 2026-12-24
 
 - Q: How far back does the first filings fetch go? A: `evidence.lookback_days` (400) on an instrument's first fetch, like the price history backfill; after that since the last success, at most `rules.max_lookback_days`. FR-085's "also on the first run" no longer covers filings, so this slice adds a decision-log row and corrects FR-085 and `docs/brd/08-configuration.md`.
+- Q: A watchlist entry has no ticker, so a US instrument that is only watched gets no filings or news. How is that solved? A: A watchlist entry takes an optional `ticker`. The investor needs filings and news on the watchlist to decide what to buy.
+- Q: A shared feed does not reach back to the start of a new instrument's period. Is that a gap for it? A: Yes, those days were not checked for it. A gap is never counted for an instrument that was already checked on those days. Periods are whole days, so the day of the last success may still be named when the answer does not reach the start of it.
 
 ## Requirements *(mandatory)*
 
@@ -94,11 +98,13 @@ One provider is down or out of requests. The others are still fetched, the outpu
 - **REQ-007** (FR-085, FR-026): Prices and exchange rates MUST be fetched up to each market's last close. The history backfill they already have (FR-026) is not cut to the look-back.
 - **REQ-008** (FR-085, FR-014): A rerun with nothing new MUST store nothing twice. A cached price MUST NOT be reused once a newer close is available.
 - **REQ-009** (FR-085): The output MUST name the period checked for each kind of source.
-- **REQ-010** (FR-085): The output MUST name each gap: the days between a last success and the start of the period when the look-back limit cut it, and any part of a period that a provider's answer could not reach.
+- **REQ-010** (FR-085): The output MUST name each gap: the days between a last success and the start of the period when the look-back limit cut it, and any part of a period that a provider's answer could not reach. A gap MUST count only the instruments that were not checked on the days it names, the day of the last success excepted (see Clarifications).
 - **REQ-011** (FR-085, FR-014): Where a rate limit binds, holdings MUST be requested before buy candidates (the watchlist). The existing price order (holdings, benchmarks, watchlist) stays.
 - **REQ-012** (NFR-020): Every external call MUST keep its timeout, bounded retries and explicit state and reason.
 - **REQ-013** (NFR-020, supporting): Each kind of update MUST have its own failure boundary. It says that it failed and never hides another's result or undoes the imports. A source failure does not change the exit code.
 - **REQ-014** (FR-012): Every stored item MUST keep its source, the time it became public and the time it was retrieved.
+
+- **REQ-015** (FR-085): A watchlist entry MUST accept an optional `ticker`, used for its instrument when no broker file gives one. A ticker from a broker file wins.
 
 ### Key Entities
 

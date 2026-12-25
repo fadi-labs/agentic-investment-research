@@ -60,3 +60,19 @@ First-fetch days: `evidence.lookback_days` for filings and fundamentals, `rules.
 ## R8. Prices and rates
 
 **Decision**: no change. The market data update already fetches to the last close, backfills history and does not reuse a price once a newer close exists. Tests of this spec cover it through the step.
+
+## R9. The `announcements:<id>` subject needs a migration
+
+**Decision**: migration `0012` adds `announcements:<instrument id>` to the check on `fetch_attempts.subject`. A downgrade deletes those rows.
+
+**Rationale**: R3 needs the row and the existing check refuses it. The first plan missed the check.
+
+**Alternatives considered**: deriving the last success from stored announcements, which would leave an instrument without any looking never checked.
+
+## R10. Watchlist tickers
+
+**Decision**: `watchlist.instruments[].ticker` is optional text. Resolution takes a ticker from holdings, then transactions, then the watchlist entry, then the stored instrument.
+
+**Rationale**: the broker's ticker keeps today's behaviour for held instruments, and a changed watchlist ticker takes effect on the next run.
+
+**Alternatives considered**: the symbol from the price lookup, which differs between providers and could attach another company's news.

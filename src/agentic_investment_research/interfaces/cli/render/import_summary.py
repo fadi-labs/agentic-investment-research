@@ -31,6 +31,9 @@ from agentic_investment_research.domain.instruments import (
 )
 from agentic_investment_research.domain.portfolio import FailureReason
 from agentic_investment_research.interfaces.cli import formatting as fmt
+from agentic_investment_research.interfaces.cli.render.evidence import (
+    evidence_lines,
+)
 from agentic_investment_research.interfaces.cli.render.output import say
 from agentic_investment_research.interfaces.cli.render.overrides import (
     CONFLICT_HINT,
@@ -317,6 +320,12 @@ def print_summary(
         _print_structure_lines(summary.market_data)
         if summary.market_data.needs_attention:
             say("Run status for details.")
+    if summary.evidence is not None:
+        # Only after a market data update that had something to fetch
+        if summary.market_data is not None and summary.market_data.sources:
+            say("Prices and rates: up to each market's last close.")
+        for line in evidence_lines(summary.evidence):
+            say(line)
     if summary.outcomes:
         line = (
             f"Imported {summary.count(FileResult.IMPORTED)}, "

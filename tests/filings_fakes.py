@@ -23,6 +23,7 @@ from agentic_investment_research.application.filings import (
     FilingsInstrument,
     FilingsProvider,
     MatchResult,
+    Section,
     SectionAttempt,
 )
 from agentic_investment_research.application.filings_update import FilingsUpdate
@@ -167,6 +168,16 @@ class FakeFilingsStore:
     def save_attempt(self, attempt: SectionAttempt) -> None:
         self.attempts.append(attempt)
 
+    def last_success(self, source: str, section: Section) -> Mapping[int, datetime]:
+        return {
+            a.instrument_id: a.retrieved_at
+            for a in self.attempts
+            if a.instrument_id is not None
+            and a.source == source
+            and a.section is section
+            and a.retrieved_at is not None
+        }
+
     def latest_attempt(
         self, instrument_id: int | None, section: str
     ) -> SectionAttempt | None:
@@ -282,6 +293,7 @@ def config(
     text_limit_chars: int = 200000,
     lookback_days: int = 400,
     reference_data_days: int = 7,
+    max_lookback_days: int = 14,
     max_retries: int = 3,
     rate_limit: RateLimit | None = None,
     provider: str = "sec_edgar",
@@ -300,6 +312,7 @@ def config(
         contacts=frozenset({provider}) if has_contact else frozenset(),
         text_limit_chars=text_limit_chars,
         lookback_days=lookback_days,
+        max_lookback_days=max_lookback_days,
         reference_data_days=reference_data_days,
     )
 

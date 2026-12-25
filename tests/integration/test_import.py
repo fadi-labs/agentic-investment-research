@@ -147,7 +147,7 @@ def accept_file_date(name: str, file_date: date) -> AsOfAnswer:
 
 
 def run_import(loaded: LoadedSettings[Settings]) -> ImportSummary:
-    return composition.run_import(loaded, accept_file_date, FrozenClock(NOW))
+    return composition.run_update(loaded, accept_file_date, FrozenClock(NOW))
 
 
 def parsed(broker: str, kind: ExportKind) -> tuple[HoldingRow | TransactionRow, ...]:
@@ -762,6 +762,17 @@ def test_nothing_sensitive_reaches_logs_spans_reports_or_other_columns(
             "unavailable",
             "already_stored",
             "waited_ms",
+            # The filings, announcements and news events (spec 037): counts only
+            "companies_matched",
+            "filings_stored",
+            "filings_unchanged",
+            "stored",
+            "malformed",
+            "changed_upstream",
+            "gaps",
+            "unmatched",
+            "ambiguous",
+            "other_market",
         }, line
     (command,) = [span for span in spans if span["name"] == "import"]
     assert command["attributes"]["command"] == "import"
@@ -979,7 +990,7 @@ def test_retention_keeps_the_rows_of_deleted_exports(
     days = loaded.settings.retention.imports_days
     later = NOW + timedelta(days=days, seconds=1)
 
-    summary = composition.run_import(loaded, accept_file_date, FrozenClock(later))
+    summary = composition.run_update(loaded, accept_file_date, FrozenClock(later))
 
     assert summary.retention == RetentionResult(1, 0)
     assert not (root / "data/imports/processed/transactions.csv").exists()

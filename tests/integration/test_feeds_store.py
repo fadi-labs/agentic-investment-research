@@ -4,7 +4,7 @@ Every issuer, title and text is made up.
 """
 
 import threading
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import psycopg
@@ -132,7 +132,7 @@ def test_migration_0010_upgrades_over_slice_3_data_and_keeps_it(
 
     prepare_database(settings)
 
-    assert query(settings.name, "table alembic_version") == [("0011",)]
+    assert query(settings.name, "table alembic_version") == [("0012",)]
     found = query(
         settings.name,
         "select kind, filing_type, language, title from evidence_items",
@@ -191,7 +191,7 @@ def test_a_downgrade_removes_the_feed_items_and_the_column(
     )
     assert columns == []
     prepare_database(migrated)  # and up again
-    assert query(migrated.name, "table alembic_version") == [("0011",)]
+    assert query(migrated.name, "table alembic_version") == [("0012",)]
 
 
 # The checks of evidence_items for announcements and news
@@ -415,7 +415,8 @@ def test_an_item_without_a_time_reads_back_with_no_time(
 
 
 @pytest.mark.parametrize(
-    "subject", ["announcements:nasdaq_nordic_rss:feed", "news:12", "news:7"]
+    "subject",
+    ["announcements:nasdaq_nordic_rss:feed", "announcements:12", "news:12", "news:7"],
 )
 def test_the_new_attempt_subjects_are_accepted(
     store: PostgresFeedStore, migrated: DatabaseSettings, subject: str
@@ -511,3 +512,38 @@ def test_the_latest_attempt_replaces_the_earlier_and_a_failure_keeps_the_last_an
             "select attempted_at, state, reason, retrieved_at from fetch_attempts"
         ).fetchall()
         assert found == [(later, "failed", "timeout", NOW)]
+
+
+def test_the_last_success_moves_only_on_an_answer_and_is_per_kind_and_instrument(
+    store: PostgresFeedStore,
+) -> None:
+    # spec 037, REQ-004
+    later = NOW + timedelta(days=1)
+
+    def attempt(subject: str, state: FetchState, at: datetime) -> None:
+        answered = state in (FetchState.FETCHED, FetchState.UNCHANGED)
+        store.save_attempt(
+            FeedAttempt(
+                subject,
+                SOURCE,
+                at,
+                state,
+                None if answered else Reason.TIMEOUT,
+                at if answered else None,
+            )
+        )
+
+    attempt("news:1", FetchState.FETCHED, NOW)
+    attempt("news:2", FetchState.NOT_FETCHED, NOW)
+    attempt("announcements:3", FetchState.UNCHANGED, NOW)
+    attempt(f"announcements:{SOURCE}:feed", FetchState.FETCHED, NOW)
+    assert store.last_success("news", SOURCE) == {1: NOW}
+    assert store.last_success("announcements", SOURCE) == {3: NOW}
+
+    attempt("news:1", FetchState.FAILED, later)
+    attempt("news:1", FetchState.NOT_FETCHED, later)
+    assert store.last_success("news", SOURCE) == {1: NOW}
+    attempt("news:1", FetchState.UNCHANGED, later)
+
+    assert store.last_success("news", SOURCE) == {1: later}
+    assert store.last_success("news", "another_source") == {}
