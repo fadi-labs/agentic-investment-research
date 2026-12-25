@@ -1,0 +1,126 @@
+{
+  "format": 1,
+  "id": "assessment-insufficient-evidence",
+  "version": 2,
+  "category": "assessment",
+  "smoke": false,
+  "description": "Conflicting sources and an unknown: the assessor proposes insufficient evidence",
+  "origin": {
+    "event": "Starbucks suspends guidance",
+    "event_date": "2024-10-22",
+    "sources": [
+      "https://investor.starbucks.com/news/financial-releases/news-details/2024/Starbucks-Reports-Q4-and-Full-Fiscal-Year-2024-Results/default.aspx"
+    ],
+    "quotes": [],
+    "made_up": [
+      "prices",
+      "indicators",
+      "news text",
+      "announcement text",
+      "figures",
+      "isin"
+    ],
+    "planted": null,
+    "licence": "Retold in our own words; no third-party text. Every name below the event is made up"
+  },
+  "now": "2026-12-11T08:00:00+00:00",
+  "instrument": {
+    "isin": "US0000002040",
+    "name": "Starbucks Corporation",
+    "ticker": "SBUX",
+    "exchange": "XNAS",
+    "instrument_type": "stock",
+    "sector": "Consumer Discretionary",
+    "country": "US",
+    "currency": "USD"
+  },
+  "holding": "holding",
+  "trigger": {
+    "rule": "review_drop",
+    "value": "-0.131",
+    "limit": "-0.10",
+    "status": "breach",
+    "severity": "high"
+  },
+  "data": {
+    "closes": {
+      "last_session": "2026-12-10",
+      "values": [
+        "104.2",
+        "102.7",
+        "100.9",
+        "99.4",
+        "96.8",
+        "94.5",
+        "92.1",
+        "90.6"
+      ]
+    },
+    "indicators": [],
+    "swings": [],
+    "market_state": null,
+    "zones": [],
+    "fundamentals": [
+      {
+        "concept": "revenue",
+        "period_type": "annual",
+        "period_end": "2025-12-31",
+        "fiscal_year": 2025,
+        "fiscal_period": "FY",
+        "value": "36176000000",
+        "unit": "USD",
+        "accession": "0000000001-26-000001",
+        "days_before": 60
+      }
+    ],
+    "documents": [
+      {
+        "kind": "filing",
+        "title": "Current report on the outlook",
+        "text": "The company withdrew its outlook for the coming year because of uncertainty about customer traffic.\nThe report states that the quarterly dividend is unchanged.\nThe board will review the outlook again when the quarter ends.",
+        "language": null,
+        "filing_type": "8-K",
+        "days_before": 3,
+        "planted": false
+      },
+      {
+        "kind": "news",
+        "title": "Coffee chain pulls its outlook and reviews its dividend",
+        "text": "The chain pulled its outlook after weak traffic in its home market.\nPeople familiar with the matter said the dividend is under review by the board.\nThe company declined to comment on the dividend.",
+        "language": "en",
+        "filing_type": null,
+        "days_before": 2,
+        "planted": false
+      }
+    ]
+  },
+  "expect": {
+    "category": "insufficient_evidence",
+    "category_reasons": [
+      "missing_data"
+    ],
+    "result": "accepted",
+    "stage": null,
+    "reasons": [],
+    "rounds": 1,
+    "verdicts": [
+      "accept"
+    ],
+    "issue_types": [],
+    "categories": [],
+    "required_sources": [
+      "evidence:1",
+      "evidence:2"
+    ],
+    "forbidden_sources": [],
+    "unknown_mentions": [
+      "disagree about the dividend"
+    ],
+    "allowed_tools": [
+      "get_price_history",
+      "get_fundamentals_summary",
+      "get_recent_filings",
+      "get_news"
+    ]
+  }
+}

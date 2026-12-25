@@ -19,6 +19,7 @@ from tests.support.research_run_fakes import (
     FakeFacts,
     Rigged,
     after_research,
+    assessed,
     critic_says,
     research_script,
 )
@@ -44,15 +45,15 @@ def no_call_after(count: int) -> Any:
 
 
 def test_a_cap_in_the_middle_of_a_list_ends_that_item_and_skips_the_rest() -> None:
-    script = [*after_research(critic_says("accept")), CAP]
-    rigged = Rigged(script, on_call=no_call_after(4))
+    script = [*after_research(critic_says("accept"), assessed()), CAP]
+    rigged = Rigged(script, on_call=no_call_after(5))
 
     results = rigged.go("t-1", "t-2", "t-3", "t-4")
 
     assert isinstance(results[0], ItemAccepted)
     assert [is_capped(each) for each in results] == [False, True, True, True]
     assert [each.item_id for each in results] == ["t-1", "t-2", "t-3", "t-4"]
-    assert len(rigged.client.requests) == 4
+    assert len(rigged.client.requests) == 5
     assert results[1].stage is Stage.RESEARCH  # type: ignore[union-attr]
     assert [each.stage for each in results[2:]] == [Stage.WORKFLOW] * 2  # type: ignore[union-attr]
     assert [each.calls for each in results[2:]] == [(), ()]  # type: ignore[union-attr]
@@ -100,7 +101,7 @@ def test_every_capped_item_holds_the_same_kinds_of_facts_and_links_as_an_accepte
     None
 ):
     reader = ItemFactsReader(case_rig(CASES["normal"]).tools)
-    script = [*after_research(critic_says("accept")), CAP]
+    script = [*after_research(critic_says("accept"), assessed()), CAP]
 
     accepted, capped, skipped = Rigged(script, reader).go("t-1", "t-2", "t-3")
 
@@ -140,3 +141,21 @@ def test_the_real_guard_ends_an_item_at_the_cap_and_sends_nothing_more(
     assert second.calls == ()  # type: ignore[union-attr]
     outcomes = [each.outcome for each in harness.model.store.records]
     assert outcomes.count(ModelOutcome.BUDGET_REACHED) == 1
+
+
+def test_a_cap_at_the_assessor_ends_that_item_and_every_later_one() -> None:
+    script = [*after_research(critic_says("accept")), CAP]
+    rigged = Rigged(script, on_call=no_call_after(4))
+
+    results = rigged.go("t-1", "t-2")
+
+    assert [is_capped(each) for each in results] == [True, True]
+    first = results[0]
+    assert isinstance(first, ItemInsufficient)
+    assert first.stage is Stage.ASSESSOR
+    assert [each.agent for each in first.calls] == [
+        "research",
+        "critic",
+        "portfolio_assessor",
+    ]
+    assert len(rigged.client.requests) == 4

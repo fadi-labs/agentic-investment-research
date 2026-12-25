@@ -8,8 +8,9 @@ flowchart LR
   T -->|selected items| RS[Research]
   RS --> C[Critic]
   C -->|revise, up to the limit| RS
-  C -->|accepted or rejected| A[Portfolio assessor]
-  A --> REP[Report]
+  C -->|accepted| A[Portfolio assessor]
+  C -->|rejected| REP[Report]
+  A --> REP
 ```
 
 ## Shared rules
@@ -61,14 +62,19 @@ flowchart LR
 - **Typed result (spec 029):** `agents/critic/schema.py` holds the strict `CritiqueResult` (`verdict`, `issues[]` of at most 12, `detail` of at most 500 characters, enforced by validators) and `Issue`. The instructions are `agents/critic/instructions.md`, versioned and hashed like the research ones. The critic sees the research result and only the slices of tool results that the result cited, enforced by the allowlist (`application/research/critic_input.py`). Issue details are model text: they stay in memory, are never logged, put in a span or stored, and appear in no repr.
 - **Review note:** on a send-back the research agent gets a second message, the critic's issues wrapped as a marked and escaped document of kind `critic_review` (`agents/research/review.py`). It is evidence, not an instruction.
 - **Item results:** an item ends as `ItemAccepted`, `ItemInsufficient` or `ItemBlocked` (`domain/research/item_results.py`). Each keeps `ItemFacts` (deterministic facts, source links and gaps, built once from the tools) and the reason codes: `critic_rejected`, `critique_invalid`, `workflow_failed` besides the research reasons. A block, a filtered output, a rejection, the budget cap and an unexpected error each end only their own item.
-- **Workflow (ADR-0022):** `orchestration/research_run/framework.py` is the only file that imports the Agent Framework workflow engine. It moves an item between the research, critic and decide steps. The behaviour is in `steps.py` and `run.py`, which need no framework.
+- **Workflow (ADR-0022):** `orchestration/research_run/framework.py` is the only file that imports the Agent Framework workflow engine. It moves an item between the research, critic, decide, assess and finish steps. The behaviour is in `steps.py` and `run.py`, which need no framework.
 
 ## 4. Portfolio assessor
 
 - **Model:** setting `agents.portfolio_assessor.model` (default gpt-5-mini).
-- **Input:** accepted `ResearchResult`, portfolio exposure summary.
-- **Tools:** `check_policy(instrument, weight_pct?)`, `get_exposure()`, `get_risk(instrument?)` (volatility, drawdown, beta, correlation to the portfolio, concentration; FR-056, FR-057), `simulate_purchase(instrument, weight_pct)` and `simulate_sale(instrument, weight_pct)` (also before and after volatility, concentration and correlation); inputs and outputs are % of portfolio, converted from and to currency in code (FR-028). An instrument is an `isin` with a nullable `exchange`, needed only when the ISIN has more than one listing that fits; `check_policy` without `weight_pct` covers every listing. `weight_pct` is a percentage of the current portfolio value. Code: `application/assessor/assessor_tools.py` and `assessor_results.py` (spec 036), a tool set apart from the research tools; every result passes the allowlist. The tools are built; the agent that uses them is not.
-- **Output `Assessment`:** `category` (see investment policy), `instrument_view` (attractiveness alone), `portfolio_fit`, `policy_results[]` (copied from tools), `invalidation_conditions[]`, and for opportunity ideas `paper_trade {horizon_days}`; code sets entry, target and stop (FR-070, FR-073).
+- **When:** once, only after the critic accepted a result (spec 039). Any other end skips it.
+- **Input:** a first message that code builds (`application/assessor/assessment_context.py`: the instrument, held or not and sleeve, holdings, exposure, the current policy results and a simulation when a purchase size is given, all in percent) and a second message with the accepted `ResearchResult`, escaped and marked as evidence.
+- **Tools:** `check_policy(instrument, weight_pct?)`, `get_exposure()`, `get_risk(instrument?)` (volatility, drawdown, beta, correlation to the portfolio, concentration; FR-056, FR-057), `simulate_purchase(instrument, weight_pct)` and `simulate_sale(instrument, weight_pct)` (also before and after volatility, concentration and correlation); inputs and outputs are % of portfolio, converted from and to currency in code (FR-028). An instrument is an `isin` with a nullable `exchange`, needed only when the ISIN has more than one listing that fits; `check_policy` without `weight_pct` covers every listing. `weight_pct` is a percentage of the current portfolio value. Code: `application/assessor/assessor_tools.py` and `assessor_results.py` (spec 036), a tool set apart from the research tools; every result passes the allowlist.
+- **Output `Assessment`** (`agents/portfolio_assessor/schema.py`): `schema_version`, `category` (a proposal, see investment policy), `instrument_view[]` (attractiveness alone) and `portfolio_fit[]` (each a statement with `claim_indexes` or a `basis` of `portfolio`, `inference` or `unknown`; `portfolio` only in the fit), `policy_results[]` (copied from the input) and `invalidation_conditions[]`. `paper_trade` is not built (FR-070, FR-073).
+- **Checks (code, no model, no repair or retry):** the strict schema, the claim and basis shape, `policy_results` equal to the input's current results, every number, date, label and zone in the assessor's evidence (its input, its tool results and what the research cited), no price prediction, and a gap or unknown behind a proposal of insufficient evidence.
+- **Category (code):** `domain/policy/recommendation.py` `decide_category` turns the proposal into the final category by the minimum evidence of brd/02 and the policy results. It keeps or lowers a proposal, except that a fired rule raises "No action" or "Watch" to "Review". A sourced event or reason comes from filings, announcements and news (and fundamentals for a reason), never from price, technicals or the trigger.
+- **Ends:** `Assessed`, `InsufficientEvidence` or `Blocked`, at the stage `assessor`, with the same limits and end states as research. The item keeps its facts and links.
+- **Report:** `interfaces/cli/render/item_report.py` gives the lines of one item's report, of any end. No command calls it yet.
 
 ## Run metadata persisted per agent call
 
@@ -76,12 +82,12 @@ agent name and version, instructions hash, model deployment, schema version, inp
 
 ## Evaluation (Phase 3 onwards, see ADR-0010)
 
-Layer 1 (CI, free) runs the checks below on recorded responses, including recorded guardrail blocks; the golden set of 26 cases and its eight checks are described in [test-strategy.md](test-strategy.md). Layer 2 (on demand, paid) runs the golden set live and scores it with Foundry evaluators (Groundedness, Relevance, Coherence, and the agent evaluators Intent Resolution, Task Adherence and Tool Call Accuracy) and a custom rubric evaluator (bear case, flagged unknowns, recommendation fit), using gpt-4.1-mini as judge; results are logged to the Foundry project. The live set also checks that planted document attacks are blocked and normal Danish and English announcements pass. Layer 2 is optional and not built yet; it will use Foundry cloud evaluation, started from CI, and recommendation fit waits for Phase 4 (ADR-0024).
+Layer 1 (CI, free) runs the checks below on recorded responses, including recorded guardrail blocks; the golden set of 35 cases and its nine checks are described in [test-strategy.md](test-strategy.md). Layer 2 (on demand, paid) runs the golden set live and scores it with Foundry evaluators (Groundedness, Relevance, Coherence, and the agent evaluators Intent Resolution, Task Adherence and Tool Call Accuracy) and a custom rubric evaluator (bear case, flagged unknowns, recommendation fit), using gpt-4.1-mini as judge; results are logged to the Foundry project. The live set also checks that planted document attacks are blocked and normal Danish and English announcements pass. Layer 2 is optional and not built yet; it will use Foundry cloud evaluation, started from CI, and recommendation fit waits for Phase 4 (ADR-0024).
 
 | Agent | Checks |
 | --- | --- |
 | Triage | Precision/recall on a labelled set of 50 triggers |
 | Research | Schema validity, every claim sourced or marked, no invented numbers, handles missing data; live: Intent Resolution, Task Adherence, Tool Call Accuracy |
 | Critic | Catches seeded unsupported claims and missing bear cases |
-| Assessor | Category consistent with policy results; a breach that `limit_scope` blocks always downgrades, `over_limit_existing` never does; live (by setting): Tool Call Accuracy, Task Adherence |
+| Assessor | Schema validity, policy results copied, no invented numbers, final category equal to what `decide_category` gives; a breach that `limit_scope` blocks always downgrades, `over_limit_existing` never does; live (by setting, not built): Tool Call Accuracy, Task Adherence |
 | Pipeline | End-to-end on recorded data; "No action" on quiet-day fixtures |

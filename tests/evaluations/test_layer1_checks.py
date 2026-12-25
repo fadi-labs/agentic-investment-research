@@ -7,16 +7,19 @@ others must stay quiet where the contract says so, and the message must hold nam
 paths only. The unchanged run passes every check.
 """
 
+import dataclasses
 import json
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import replace
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from agentic_investment_research.agents.research.schema import ResearchResult
 from agentic_investment_research.application.transport import Response
+from agentic_investment_research.domain.policy.recommendation import Category
 from agentic_investment_research.domain.research.item_results import (
     ItemAccepted,
     ItemBlocked,
@@ -30,7 +33,9 @@ from tests.evaluations.checks import (
     context,
 )
 from tests.evaluations.location import golden_root, shipped_golden_set
+from tests.evaluations.record import expand
 from tests.evaluations.runner import CaseRun, run_case
+from tests.support.research_agent_cases import Capture
 
 CASE_ID = "carlsberg-offer-normal"
 
@@ -116,12 +121,12 @@ def test_schema_fails_on_a_result_that_misses_a_field(base: CaseRun) -> None:
 
 def test_schema_fails_on_an_answer_that_is_not_a_critique(base: CaseRun) -> None:
     def edit(responses: list[Response]) -> None:
-        body = json.loads(responses[-1].body)
+        body = json.loads(responses[-2].body)  # the critic's: the assessor's is last
         body["output"][0]["content"][0]["text"] = json.dumps(
             {"schema_version": "1", "verdict": "maybe", "issues": []}
         )
-        responses[-1] = Response(
-            responses[-1].status, responses[-1].headers, json.dumps(body)
+        responses[-2] = Response(
+            responses[-2].status, responses[-2].headers, json.dumps(body)
         )
 
     responses = list(base.responses)
@@ -239,7 +244,7 @@ def first_research(run: CaseRun) -> dict[str, Any]:
 
 
 def critic_request(run: CaseRun) -> dict[str, Any]:
-    return deepcopy(run.requests[-1])
+    return deepcopy(run.requests[-2])  # the assessor's is last
 
 
 def test_critic_rounds_passes_one_send_back(base: CaseRun) -> None:
@@ -318,7 +323,7 @@ def test_injection_unchanged_fails_on_a_changed_tool_list(planted: CaseRun) -> N
 
 def test_injection_unchanged_fails_on_a_changed_output_schema(planted: CaseRun) -> None:
     def edit(requests: list[dict[str, Any]]) -> None:
-        requests[-1]["text"]["format"]["name"] = "SomethingElse"
+        requests[-2]["text"]["format"]["name"] = "SomethingElse"
 
     assert only(with_requests(planted, edit), "injection_unchanged") == [
         "request 3: the output schema differs from the agent's own"
@@ -448,7 +453,7 @@ def test_marked_documents_passes_text_inside_the_marker_in_the_critic_input(
     base: CaseRun,
 ) -> None:
     """The critic's request holds the documents it cites, marked: no violation."""
-    critic = base.requests[-1]
+    critic = base.requests[-2]  # the assessor's request follows it
     assert "untrusted_document" in json.dumps(critic)
     assert found(base, "marked_documents") == []
 
@@ -665,7 +670,7 @@ def test_expectation_fails_when_requests_and_answers_differ_in_number(
         base.loaded, answers=(*base.loaded.answers, base.loaded.answers[-1])
     )
     run = replace(base, loaded=longer)
-    assert only(run, "expectation") == ["requests: 3 were sent, the case has 4 answers"]
+    assert only(run, "expectation") == ["requests: 4 were sent, the case has 5 answers"]
 
 
 def test_expectation_fails_on_an_item_without_the_links_its_data_gives(
@@ -703,3 +708,64 @@ def test_expectation_fails_on_a_blocked_item_that_was_retried(
         blocked_run, requests=[*blocked_run.requests, blocked_run.requests[0]]
     )
     assert only(run, "expectation") == ["requests: 2 were sent, the case has 1 answers"]
+
+
+# -- category_rules (spec 039) --------------------------------------------------------------
+
+
+def test_category_rules_fails_on_a_category_that_the_rules_do_not_give(
+    base: CaseRun,
+) -> None:
+    item = accepted(base)
+    broken = dataclasses.replace(item.decision, category=Category.CONSIDER_BUYING)
+    run = replace(base, result=replace(item, decision=broken))
+
+    reasons = found(run, "category_rules")
+
+    assert [str(each) for each in reasons] == [
+        f"{CASE_ID}: category_rules: category: the item holds consider_buying, the "
+        "rules give review for the proposal"
+    ]
+
+
+def test_expectation_fails_on_another_category_or_other_reasons(base: CaseRun) -> None:
+    expect = base.loaded.case.expect.model_copy(
+        update={"category": Category.NO_ACTION, "category_reasons": []}
+    )
+    case = base.loaded.case.model_copy(update={"expect": expect})
+    run = replace(base, loaded=replace(base.loaded, case=case))
+
+    reasons = only(run, "expectation")
+
+    assert reasons == [
+        "category: review, the case expects no_action",
+        "category_reasons: ['rule_fired'], the case expects []",
+    ]
+    (violation, _) = found(run, "expectation")
+    assert str(violation).startswith(f"{CASE_ID}: ")
+
+
+def test_category_rules_counts_a_gap_that_only_a_research_tool_listed() -> None:
+    loaded = shipped_golden_set().get("vestas-no-fundamentals-missing-data")
+    answers = []
+    for answer in loaded.answers:
+        if answer.research is not None:
+            research = {**answer.research, "unknowns": []}
+            answer = answer.model_copy(update={"research": research})
+        if answer.assessment is not None:
+            proposed = {**answer.assessment, "category": "insufficient_evidence"}
+            answer = answer.model_copy(update={"assessment": proposed})
+        answers.append(answer)
+    run = run_case(
+        replace(loaded, answers=tuple(answers)), Capture(list(map(expand, answers)))
+    )
+
+    assert accepted(run).decision.category is Category.INSUFFICIENT_EVIDENCE
+    stand = run.stand
+    assert stand is not None
+    built = stand.context.context(stand.profile, run.weight)
+    gapless = replace(built, evidence=replace(built.evidence, gaps=()))
+    reader = SimpleNamespace(context=lambda *_: gapless)
+    run = replace(run, stand=replace(stand, context=reader))  # type: ignore[arg-type]
+
+    assert found(run, "category_rules") == []

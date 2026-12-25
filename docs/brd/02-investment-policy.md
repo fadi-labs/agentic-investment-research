@@ -51,6 +51,8 @@ Blended for diversification: quality, value, growth, momentum and event perspect
 
 "Consider buying" that the caps block under `limit_scope` (above) is downgraded to "Watch" with the reason shown.
 
+Code decides the category (`domain/policy/recommendation.py`): the assessor only proposes one. A proposal that misses its minimum evidence is lowered, and when a rule fired (the review drop, or a cap breach under `all_positions`) a result of "No action" or "Watch" is raised to "Review" (spec 039). Stale data or a missing price gives "Insufficient evidence" whatever was proposed.
+
 ## How recommendations are scored (track record)
 
 Each recommendation is scored at every horizon in `track_record.horizons` (default 5, 20 and 60 trading days) on its excess return: the instrument's return minus the market benchmark's return over the same days (FR-075). Both are measured from the instrument's first market close after the recommendation was made, so a move that had already happened never counts. A large move is an absolute excess return above `track_record.large_move_pct` (default 5%).

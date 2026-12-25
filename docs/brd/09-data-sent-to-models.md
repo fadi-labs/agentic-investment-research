@@ -20,6 +20,8 @@ A result may also say when and how far its figures hold. This result metadata sa
 
 The assessor tools (spec 036) are narrower than the table: they return no price per share and no days held.
 
+The portfolio assessor (spec 039) is also given the research result that the critic accepted, as escaped, marked evidence. It was written from public data and the trigger only. The assessor's other input is built by code from the percent-only fields above and passes the same allowlist.
+
 ## Never sent
 
 | Category | Examples |

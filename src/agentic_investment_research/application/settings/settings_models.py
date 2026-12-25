@@ -1330,6 +1330,7 @@ LogFieldName = Literal[
     "round",
     "verdict",
     "item_result",
+    "category",
     "items",
     "model_calls",
     "tool_calls",

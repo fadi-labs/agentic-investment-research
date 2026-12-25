@@ -46,6 +46,8 @@ class Reason(StrEnum):
     CRITIC_REJECTED = "critic_rejected"
     CRITIQUE_INVALID = "critique_invalid"
     WORKFLOW_FAILED = "workflow_failed"
+    # Spec 039: the assessor's policy results differ from the application's
+    POLICY_MISMATCH = "policy_mismatch"
 
 
 @dataclass(frozen=True)

@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "starbucks-guidance-conflicting-sources",
-  "version": 1,
+  "version": 3,
   "category": "conflicting_sources",
   "smoke": false,
   "description": "A filing and a news item disagree about the dividend after a withdrawn outlook",
@@ -95,6 +95,8 @@
     ]
   },
   "expect": {
+    "category": "review",
+    "category_reasons": ["rule_fired"],
     "result": "accepted",
     "stage": null,
     "reasons": [],

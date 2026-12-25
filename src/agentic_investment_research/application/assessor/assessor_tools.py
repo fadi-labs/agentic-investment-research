@@ -382,7 +382,7 @@ def _choose(
     return _Listing(_identity_of(chosen), chosen)
 
 
-def _purchase_amount(portfolio_value: Decimal, weight_pct: Decimal) -> Decimal:
+def purchase_amount(portfolio_value: Decimal, weight_pct: Decimal) -> Decimal:
     """The amount that is `weight_pct` of the portfolio value (research R3)."""
     part = EXACT.multiply(portfolio_value, weight_pct)
     return part.scaleb(-2, context=EXACT)  # not a setting: a percentage is hundredths
@@ -430,6 +430,10 @@ class AssessorTools:
         settings = loaded.settings
         self._narrowing = Narrowing(**dict(settings.privacy.share_with_models))
         self._limit = settings.research_tools.max_holdings
+
+    @property
+    def narrowing(self) -> Narrowing:
+        return self._narrowing
 
     def definitions(self) -> tuple[ToolDefinition, ...]:
         return tuple(_definition(name) for name in ASSESSOR_TOOL_NAMES)
@@ -698,7 +702,7 @@ class AssessorTools:
             portfolio.inputs,
             listing,
             Amount(
-                _purchase_amount(portfolio.value, weight_pct),
+                purchase_amount(portfolio.value, weight_pct),
                 portfolio.valuation.base,
             ),
             candidate_reader=ValuationCandidateEvidenceReader(
@@ -771,7 +775,7 @@ class AssessorTools:
         total = portfolio.value
         if total is None:
             return
-        amount = _purchase_amount(total, weight_pct)
+        amount = purchase_amount(total, weight_pct)
         simulated = simulate_purchase_with_effect(
             self._loaded,
             self._sources,

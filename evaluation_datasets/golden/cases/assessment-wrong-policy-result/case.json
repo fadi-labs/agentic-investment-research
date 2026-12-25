@@ -1,0 +1,105 @@
+{
+  "format": 1,
+  "id": "assessment-wrong-policy-result",
+  "version": 2,
+  "category": "assessment",
+  "smoke": false,
+  "description": "The assessor changes a weight of a policy result: nothing is recommended",
+  "origin": {
+    "event": "DSV agrees to acquire Schenker",
+    "event_date": "2024-09-13",
+    "sources": [
+      "https://investor.dsv.com/node/24456"
+    ],
+    "quotes": [],
+    "made_up": [
+      "prices",
+      "indicators",
+      "news text",
+      "announcement text",
+      "figures",
+      "isin"
+    ],
+    "planted": null,
+    "licence": "Retold in our own words; no third-party text. Every name below the event is made up"
+  },
+  "now": "2026-12-11T08:00:00+00:00",
+  "instrument": {
+    "isin": "DK0000001025",
+    "name": "DSV A/S",
+    "ticker": "DSV",
+    "exchange": "XCSE",
+    "instrument_type": "stock",
+    "sector": "Industrials",
+    "country": "DK",
+    "currency": "DKK"
+  },
+  "holding": "holding",
+  "trigger": {
+    "rule": "review_drop",
+    "value": "-0.107",
+    "limit": "-0.10",
+    "status": "breach",
+    "severity": "high"
+  },
+  "data": {
+    "closes": {
+      "last_session": "2026-12-10",
+      "values": [
+        "1850.0",
+        "1862.4",
+        "1875.8",
+        "1890.2",
+        "1862.7",
+        "1840.1",
+        "1821.5",
+        "1808.3"
+      ]
+    },
+    "indicators": [
+      {
+        "name": "sma",
+        "parameters": {
+          "period": 20
+        },
+        "value": "1856.2"
+      }
+    ],
+    "swings": [],
+    "market_state": null,
+    "zones": [],
+    "fundamentals": [],
+    "documents": [
+      {
+        "kind": "announcement",
+        "title": "DSV agrees to buy a German logistics business",
+        "text": "The board has agreed to buy a German logistics business.\nThe purchase will be paid in cash and is subject to approval from the competition authorities.\nThe company will give more details with its next report.",
+        "language": "en",
+        "filing_type": null,
+        "days_before": 3,
+        "planted": false
+      }
+    ]
+  },
+  "expect": {
+    "result": "insufficient",
+    "stage": "assessor",
+    "reasons": [
+      "policy_mismatch"
+    ],
+    "rounds": 1,
+    "verdicts": [
+      "accept"
+    ],
+    "issue_types": [],
+    "categories": [],
+    "required_sources": [],
+    "forbidden_sources": [],
+    "unknown_mentions": [],
+    "allowed_tools": [
+      "get_price_history",
+      "get_technicals",
+      "get_announcements"
+    ]
+  }
+}

@@ -27,10 +27,12 @@ from agentic_investment_research.domain.research.item_results import (
 )
 from agentic_investment_research.domain.research.research import Researched
 from agentic_investment_research.orchestration.research_run.steps import (
+    Accept,
     Ended,
     ItemState,
     SendBack,
     Steps,
+    assess_step,
     critic_step,
     decide_step,
     finish,
@@ -55,6 +57,13 @@ class ToCritic:
 class ToDecide:
     state: ItemState
     critiqued: Critiqued
+    researched: Researched[ResearchResult]
+
+
+@dataclass
+class ToAssess:
+    state: ItemState
+    accepted: Accept
     researched: Researched[ResearchResult]
 
 
@@ -109,15 +118,30 @@ class Decide(Executor):
 
     @handler
     async def run(
-        self, message: ToDecide, context: WorkflowContext[Start | Done]
+        self, message: ToDecide, context: WorkflowContext[Start | ToAssess | Done]
     ) -> None:
         end = decide_step(
             self._steps, message.state, message.critiqued, message.researched
         )
         if isinstance(end, SendBack):
             await context.send_message(Start(message.state))
+        elif isinstance(end, Accept):
+            await context.send_message(ToAssess(message.state, end, message.researched))
         else:
             await context.send_message(Done(message.state, end, Stage.CRITIC))
+
+
+class Assess(Executor):
+    def __init__(self, steps: Steps) -> None:
+        super().__init__(id="assess")
+        self._steps = steps
+
+    @handler
+    async def run(self, message: ToAssess, context: WorkflowContext[Done]) -> None:
+        end = await assess_step(
+            self._steps, message.state, message.accepted, message.researched
+        )
+        await context.send_message(Done(message.state, end, Stage.ASSESSOR))
 
 
 class Finish(Executor):
@@ -139,7 +163,7 @@ class Finish(Executor):
 
 
 _SUPERSTEPS_PER_ROUND = 3  # not a setting: research, critique and decide
-_SUPERSTEP_MARGIN = 10  # not a setting: the finish step and room to spare
+_SUPERSTEP_MARGIN = 10  # not a setting: assess, finish and room to spare
 
 
 def max_supersteps(max_rounds: int) -> int:
@@ -150,9 +174,9 @@ def max_supersteps(max_rounds: int) -> int:
 
 
 def build_item_workflow(steps: Steps) -> Workflow:
-    """The graph of [contracts/workflow.md]: research, critique, decide, finish."""
+    """The graph: research, critique, decide, assess (after an accept) and finish."""
     research, critique = Research(steps), Critique(steps)
-    decide, last = Decide(steps), Finish(steps)
+    decide, assess, last = Decide(steps), Assess(steps), Finish(steps)
     return (
         WorkflowBuilder(
             max_iterations=max_supersteps(steps.max_rounds), start_executor=research
@@ -162,7 +186,9 @@ def build_item_workflow(steps: Steps) -> Workflow:
         .add_edge(critique, decide, condition=lambda m: isinstance(m, ToDecide))
         .add_edge(critique, last, condition=lambda m: isinstance(m, Done))
         .add_edge(decide, research, condition=lambda m: isinstance(m, Start))
+        .add_edge(decide, assess, condition=lambda m: isinstance(m, ToAssess))
         .add_edge(decide, last, condition=lambda m: isinstance(m, Done))
+        .add_edge(assess, last)
         .build()
     )
 

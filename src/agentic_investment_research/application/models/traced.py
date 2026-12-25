@@ -14,6 +14,9 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
+from agentic_investment_research.application.assessor_tool_names import (
+    ASSESSOR_TOOL_NAMES,
+)
 from agentic_investment_research.application.log_fields import AGENT_NAMES, Outcome
 from agentic_investment_research.application.models.model_calls import (
     CallContext,
@@ -190,7 +193,7 @@ class TracedTools:
 
     def call(self, name: object, arguments: object) -> ToolResult | ToolError:
         fields: dict[str, str | int] = {}
-        if isinstance(name, str) and name in TOOL_NAMES:
+        if isinstance(name, str) and name in (*TOOL_NAMES, *ASSESSOR_TOOL_NAMES):
             fields["tool"] = name
         with self._spans.span("tool_call", **fields) as span:
             self._accumulator.tool_calls += 1

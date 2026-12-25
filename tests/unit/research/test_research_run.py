@@ -1,16 +1,28 @@
 """The research run (spec 029, T008 and following). Recordings over the replay client."""
 
+import asyncio
 import dataclasses
 import inspect
 import json
 import logging
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 import agentic_investment_research.agents.critic.agent as critic_module
+import agentic_investment_research.orchestration.research_run.steps as steps_module
 from agentic_investment_research.application.settings.settings_models import Settings
+from agentic_investment_research.domain.model_calls import ModelOutcome
+from agentic_investment_research.domain.policy.recommendation import (
+    Category,
+    CategoryDecision,
+    CategoryInputs,
+    CategoryNote,
+    decide_category,
+)
 from agentic_investment_research.domain.research.critic_loop import IssueType
 from agentic_investment_research.domain.research.item_results import (
     ItemAccepted,
@@ -24,8 +36,10 @@ from agentic_investment_research.domain.research.research import Reason
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.interfaces.composition import make_research_run
 from tests.network_guard import attempts
+from tests.support.assessment_fakes import assessment_json, assessment_parts
 from tests.support.market_data_harness import NOW
 from tests.support.research_agent_cases import (
+    PROFILE,
     SIX,
     Answer,
     Capture,
@@ -36,12 +50,19 @@ from tests.support.research_agent_cases import (
     refusal,
     says_result,
 )
-from tests.support.research_agent_fakes import FakeTools, ScriptedClient, text_result
+from tests.support.research_agent_fakes import (
+    FakeTools,
+    ScriptedClient,
+    blocked,
+    ended,
+    text_result,
+)
 from tests.support.research_fakes import shipped_settings
 from tests.support.research_run_cases import (
     CRITIC_RECORDINGS,
     RUN_RECORDINGS,
     RunHarness,
+    assessed_answer,
     critic_answer,
     item,
     replay_run,
@@ -49,7 +70,14 @@ from tests.support.research_run_cases import (
     run_rig,
     write_all,
 )
-from tests.support.research_run_fakes import ISSUE_DETAIL, issue
+from tests.support.research_run_fakes import (
+    ISSUE_DETAIL,
+    Rigged,
+    after_research,
+    assessed,
+    critic_says,
+    issue,
+)
 
 
 def test_research_then_critic_end_accepted_with_both_agents_call_metadata_and_facts() -> (
@@ -64,6 +92,7 @@ def test_research_then_critic_end_accepted_with_both_agents_call_metadata_and_fa
     assert [(each.agent, each.model_calls) for each in only.calls] == [
         ("research", 2),
         ("critic", 1),
+        ("portfolio_assessor", 2),
     ]
     assert only.rounds == 1
     assert [each.verdict.value for each in only.critiques] == ["accept"]
@@ -131,12 +160,13 @@ def test_the_critics_model_and_limits_come_from_the_settings() -> None:
         ask(*SIX),
         says_result(normal_result(refs_of(rig))),
         critic_answer("accept"),
+        assessed_answer(),
     ]
     capture = Capture(answers)
 
     run_harness(capture, rig, settings).go()
 
-    body = capture.bodies[-1]
+    body = capture.bodies[2]  # the critic's: the assessor's request follows it
     assert body["max_output_tokens"] == 777
     assert body["reasoning"] == {"effort": "low"}
     assert body["model"] == settings.models.agents.critic.model
@@ -161,14 +191,19 @@ def test_max_rounds_is_the_setting_and_run_cannot_raise_it() -> None:
             "policy": settings.policy.model_copy(update={"max_critic_rounds": 3}),
         }
     )
-    clock = FrozenClock(NOW)
+    parts = assessment_parts()
 
-    shipped = make_research_run(
-        settings, ScriptedClient([text_result("{}")]), FakeTools(), clock
-    )
-    raised = make_research_run(
-        changed, ScriptedClient([text_result("{}")]), FakeTools(), clock
-    )
+    def built(used: Settings) -> Any:
+        return make_research_run(
+            used,
+            ScriptedClient([text_result("{}")]),
+            FakeTools(),
+            parts.tools,
+            parts.reader,
+            FrozenClock(NOW),
+        )
+
+    shipped, raised = built(settings), built(changed)
 
     assert shipped.max_rounds == int(settings.policy.max_critic_rounds) == 1
     assert raised.max_rounds == 3
@@ -207,7 +242,9 @@ def scripted(*answers: Answer) -> RunHarness:
 
 
 def test_an_accept_that_lists_issues_ends_accepted_with_the_issues_kept() -> None:
-    harness = scripted(critic_answer("accept", issue("other", "Loose wording.")))
+    harness = scripted(
+        critic_answer("accept", issue("other", "Loose wording.")), assessed_answer()
+    )
 
     (only,) = harness.go().results
 
@@ -276,6 +313,7 @@ def rounds(limit: int, verdicts: list[str]) -> tuple[RunHarness, Capture]:
             critic_answer(
                 verdict, *([issue("overconfidence")] if verdict != "accept" else [])
             ),
+            *([assessed_answer()] if verdict == "accept" else []),
         ]
     capture = Capture(answers)
     return run_harness(capture, rig, max_rounds=limit), capture
@@ -361,6 +399,7 @@ def test_a_revise_then_an_accept_ends_accepted_with_the_revised_result() -> None
         "critic",
         "research",
         "critic",
+        "portfolio_assessor",
     ]
 
 
@@ -371,7 +410,7 @@ def test_the_second_research_run_gets_the_note_and_the_second_review_sees_the_re
 
     harness.go()
 
-    first_research, _, critic_one, second_research, _, critic_two = capture.bodies
+    first_research, _, critic_one, second_research, _, critic_two = capture.bodies[:6]
     assert len(first_research["input"]) == 1
     note = second_research["input"][1]["content"][0]["text"]
     assert note.startswith("<untrusted_document ") and "overconfidence" in note
@@ -473,3 +512,109 @@ def test_the_recorded_ends_are_typed_with_their_stage_and_reason(
     assert only.facts.facts and only.facts.links
     if reason is not None:
         assert [each.reason for each in only.reasons] == [reason]  # type: ignore[union-attr]
+
+
+# -- Spec 039: the assessor step (US3-AS1, AS2) -------------------------------------------
+
+
+def test_an_accepted_item_holds_the_assessment_the_category_and_the_policy() -> None:
+    (only,) = replay_run("normal").go().results
+
+    assert isinstance(only, ItemAccepted)
+    assert only.assessment.category == "watch"  # type: ignore[attr-defined]
+    # A sourced event and no fired rule: the proposal of "Watch" stands
+    assert only.decision.category is Category.WATCH
+    assert only.decision.proposed is Category.WATCH
+    assert {
+        each.instrument.isin for each in only.policy_results if each.instrument
+    } == {PROFILE.isin}
+    assert only.assessed_on == date(2026, 12, 11)
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        [ended(ModelOutcome.REFUSED)],
+        [blocked("jailbreak")],
+        after_research(critic_says("reject", issue())),
+        after_research(blocked("jailbreak")),
+        after_research(ended(ModelOutcome.REFUSED)),
+    ],
+)
+def test_the_assessor_is_not_called_after_any_end_but_an_accept(
+    script: list[Any],
+) -> None:
+    rigged = Rigged(script)
+
+    rigged.go()
+
+    assert not [
+        each for each in rigged.client.requests if each.agent == "portfolio_assessor"
+    ]
+
+
+def test_the_assessor_runs_once_after_a_send_back_and_an_accept() -> None:
+    script = [
+        *after_research(critic_says("revise", issue("overconfidence"))),
+        *after_research(critic_says("accept"), assessed()),
+    ]
+    rigged = Rigged(script)
+
+    (only,) = rigged.go()
+
+    assert isinstance(only, ItemAccepted) and only.rounds == 2
+    agents = [each.agent for each in rigged.client.requests]
+    assert agents.count("portfolio_assessor") == 1
+    assert agents[-1] == "portfolio_assessor"
+
+
+@pytest.mark.parametrize("size", ["0", "-1", "100.01", "NaN", "Infinity"])
+def test_a_size_outside_its_range_ends_the_item_before_any_model_call(
+    size: str,
+) -> None:
+    rigged = Rigged([])
+    refused = dataclasses.replace(item(), proposed_weight_pct=Decimal(size))
+
+    (only,) = asyncio.run(rigged.run.run([refused], 1)).results
+
+    assert isinstance(only, ItemInsufficient)
+    assert [(each.reason, each.path) for each in only.reasons] == [
+        (Reason.INVALID_TRIGGER, "proposed_weight_pct")
+    ]
+    assert rigged.client.requests == [] and only.facts.facts
+
+
+def test_a_size_of_one_hundred_is_allowed_and_reaches_the_rules() -> None:
+    parts = assessment_parts()
+    answer = assessment_json(
+        parts.reader.context(PROFILE, Decimal(100)).payload, "consider_buying"
+    )
+    rigged = Rigged(after_research(critic_says("accept"), text_result(answer)))
+    sized = dataclasses.replace(item(), proposed_weight_pct=Decimal(100))
+
+    (only,) = asyncio.run(rigged.run.run([sized], 1)).results
+
+    assert isinstance(only, ItemAccepted)
+    # A top-up above the cap is allowed under `new_positions`, with a note
+    assert only.decision.category is Category.CONSIDER_BUYING
+    assert only.decision.notes == (CategoryNote.ABOVE_CAP,)
+
+
+def test_the_category_is_decided_by_the_one_domain_function(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[CategoryInputs] = []
+
+    def spy(data: CategoryInputs) -> CategoryDecision:
+        seen.append(data)
+        return decide_category(data)
+
+    monkeypatch.setattr(steps_module, "decide_category", spy)
+    rigged = Rigged(after_research(critic_says("accept"), assessed("no_action")))
+
+    (only,) = rigged.go()
+
+    assert isinstance(only, ItemAccepted)
+    (inputs,) = seen
+    assert inputs.proposed is Category.NO_ACTION
+    assert only.decision == decide_category(inputs)

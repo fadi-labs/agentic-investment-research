@@ -44,14 +44,14 @@ type Json = Mapping[str, Any]
 type Path = tuple[str | int, ...]
 
 
-def _escaped(value: Any) -> Any:
+def escaped_result(value: Any) -> Any:
     """The result with every string escaped, so no text can look like a marker."""
     if isinstance(value, str):
         return escape_text(value)
     if isinstance(value, Mapping):
-        return {key: _escaped(each) for key, each in value.items()}
+        return {key: escaped_result(each) for key, each in value.items()}
     if isinstance(value, list | tuple):
-        return [_escaped(each) for each in value]
+        return [escaped_result(each) for each in value]
     return value
 
 
@@ -178,6 +178,6 @@ def critic_payload(
     """The one user message of the critic, as a mapping. Raises `DisallowedField` with a
     path when a slice of the evidence holds a field that the allowlist does not."""
     return {
-        "research_result": _escaped(result),
+        "research_result": escaped_result(result),
         "evidence": _evidence(result, evidence_items, narrowing),
     }

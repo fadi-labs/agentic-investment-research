@@ -206,6 +206,7 @@ def build_rig(
     held: Mapping[Identity, tuple[int, int]] | None = None,
     candidate_days: int = len(DAYS),
     broken: bool = False,
+    facts: Mapping[Identity, tuple[str, str | None, str | None, str]] = FACTS,
     **edits: Any,
 ) -> Rig:
     held = HELD if held is None else held
@@ -226,10 +227,10 @@ def build_rig(
         profile="dev",
         broker_mappings=(loaded_mapping("nordnet"),),
     )
-    store = Store(facts=dict(FACTS), broken=broken)
+    store = Store(facts=dict(facts), broken=broken)
     history = FakePriceHistoryStore()
     for identity in dict.fromkeys([S, D, B, N, O1, O2, *held]):
-        _add(store, history, identity, MOVES, FACTS[identity][3])
+        _add(store, history, identity, MOVES, facts[identity][3])
     _add(store, history, C, WIDE[len(WIDE) - candidate_days :], FACTS[C][3])
     _add(store, history, U, (), FACTS[U][3])
     _add(store, history, MARK, MARKET, FACTS[MARK][3])

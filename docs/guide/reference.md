@@ -4,7 +4,7 @@ Status, commands, limits, configuration, data sources, paid providers and securi
 
 ## Status
 
-The project is built in phases ([roadmap](../roadmap.md)). The foundation and the data layer work today, and `import` also fetches filings, announcements and news. The research and critic agents are built and tested on recorded responses, but no command runs them yet.
+The project is built in phases ([roadmap](../roadmap.md)). The foundation and the data layer work today, and `import` also fetches filings, announcements and news. The research, critic and portfolio assessor agents are built and tested on recorded responses, but no command runs them yet.
 
 | Area | Status |
 | --- | --- |
@@ -14,11 +14,11 @@ The project is built in phases ([roadmap](../roadmap.md)). The foundation and th
 | Policy checks and purchase simulation (Phase 2, slice 9) | Works |
 | Foundry setup as code, model client with cost records, research tools and allowlist, research agent, critic loop and research workflow, price provider fallback (Phase 3, slices 1 to 7 and 11) | Built; reached by tests, not by a command |
 | SEC, announcement and news adapters (Phase 3), run by `import` in the shared update step (Phase 4, slice 4) | Works; announcements and news are off until enabled |
-| Golden set of 26 cases and recorded-response evaluations (Phase 3, slice 8) | Built; run by the tests in CI, not by a command |
+| Golden set of 35 cases and recorded-response evaluations (Phase 3, slice 8) | Built; run by the tests in CI, not by a command |
 | Live evaluations (Phase 3, slice 9) | Planned |
 | Exchange-rate history and time-weighted and money-weighted returns (Phase 4, slice 1) | Works |
 | Risk measures in `status`, and sale simulation with risk and concentration before and after (Phase 4, slice 2) | Works; the simulations have no command |
-| Percent-only portfolio tools for the assessor (Phase 4, slice 3) | Built; reached by tests, not by a command |
+| Percent-only portfolio tools, portfolio assessor, recommendation categories and the report of one item (Phase 4, slices 3 and 5) | Built; reached by tests, not by a command |
 | Portfolio-aware assessment, `run` workflow, reports, track record (Phases 4 and 5) | Planned |
 
 Instrument exposure, top-N concentration, effective holdings, and single-stock/ETF
@@ -70,7 +70,7 @@ Run each one as `uv run agentic-investment-research <command>`. `run`, `allocate
 - Risk measures ([how they are worked out](how-it-works.md)) describe how today's holdings at today's weights have moved: they are not what you earned, and not a forecast. They are price returns without dividends, and markets that close at different times look less correlated than they are. A holding with fewer than `analytics.min_history_days` (default 60) daily returns, a missing session or rate, or no stored split list is `unavailable` with the reason and is left out of the portfolio figures, which show the weight left out. This includes markets priced only from your broker export, such as Xetra.
 - Returns ([how they are worked out](how-it-works.md)) cover the securities only, cash excluded, and compare with the benchmarks' price returns, without dividends. A figure with a missing price, rate or split list reads `unavailable` with the reason, as does every period that contains or follows a row which may have changed your shares and was not applied. A holding with no stored split list has no return, and neither has the portfolio then: this includes markets priced only from your broker export, such as Xetra, and providers without split lists (Twelve Data). A split or other share change that the split list does not show holds the figure back until a price of its booked date or later is stored. Known limits: a split that your broker books before the date it takes effect, and that no stored list contains, can show as a gain until the list has it; an unlisted split booked on a day with no closing price (weekend, holiday) can value that day at the old price once newer prices are stored; and if you sell the whole holding after such a change before a newer price is stored, the periods that contain it stay `unavailable`. Massive cannot signal a split, so the returns of what it prices need a list retrieved less than `providers.prices.split_list_max_age_days` (default 1) days before the newest price used. A day without an `import` hides nothing; keeping the lists current costs up to one more request a day for each instrument. Price history reaches back about 1 to 2 years on the free plans, so long periods, `since_start` above all, are often unavailable.
 - The indicators are computed and stored, but `status` does not show them: the research tools read them.
-- The research and critic agents exist, but no command runs them, and there are no recommendations (Phases 4 and 5).
+- The research, critic and assessor agents exist, but no command runs them, so you see no recommendation yet (Phases 4 and 5).
 - Filings and news are asked for by ticker, which comes from your broker export or, for a name you only watch, from the `ticker` of its watchlist entry. Without one, a US instrument gets neither, and the output counts it as not fetched (no ticker).
 - A fund (`type: etf`) has no company filings, so none are asked for it; its announcements and news are fetched as for any instrument.
 - Models run only through Azure AI Foundry ([Paid providers and other models](#paid-providers-and-other-models)).
@@ -110,7 +110,7 @@ API keys and passwords go only in `.env`. Any mistake stops every command with a
 | `rules` | Events that make a holding worth a look, and the filing types fetched | 5% daily move; 8-K, 10-Q, 10-K | Filing types; event triggers planned |
 | `evidence` | Limits for fetched filings, announcements and news, and which feed adapters may send requests | 200,000 characters per filing; announcement and news adapters off | Yes |
 | `research_tools` | Size limits of the six research tools and the five assessor tools | 120 price bars, 10 documents, 50 holdings | Yes |
-| `models` | Azure AI Foundry models per agent, limits, sign-in, prices | `gpt-5-mini` for research | Model client, research and critic, `health`, Foundry setup |
+| `models` | Azure AI Foundry models per agent, limits, sign-in, prices | `gpt-5-mini` for research | Model client, research, critic and assessor, `health`, Foundry setup |
 | `privacy` | Which relative position data models may see (can only be narrowed) | all allowed fields | Yes, in the allowlist |
 | `guardrails` | Content filters and prompt-attack protection | medium severity; attacks blocked | Foundry setup and model client |
 | `evaluation` | Quality checks of the AI output | groundedness, relevance, coherence | Foundry setup (judge model); the golden set path and smoke size for the recorded-response evaluations; live evaluations planned |

@@ -9,7 +9,11 @@ from collections.abc import Sequence
 from datetime import datetime
 
 from agentic_investment_research.agents.critic.agent import CriticAgent
+from agentic_investment_research.agents.portfolio_assessor.agent import AssessorAgent
 from agentic_investment_research.agents.research.agent import ResearchAgent
+from agentic_investment_research.application.assessor.assessment_context import (
+    AssessmentContextSource,
+)
 from agentic_investment_research.application.clock import Clock
 from agentic_investment_research.application.log_fields import Event, Outcome
 from agentic_investment_research.application.models.model_calls import (
@@ -43,6 +47,7 @@ from agentic_investment_research.orchestration.research_run.steps import (
     failed,
     item_result_name,
     reached_budget,
+    refused,
     result_reasons,
     skipped,
     unavailable,
@@ -57,7 +62,8 @@ _MS_PER_SECOND = 1000  # not a setting: a unit
 
 
 class ResearchRun:
-    """Runs research and the critic for each item, in the order given.
+    """Runs research, the critic and, after an accept, the assessor for each item, in
+    the order given.
 
     `max_rounds` is `policy.max_critic_rounds`, read by the composition; no caller can
     pass another value to `run`. It raises only for a programming error or when slice 2
@@ -71,6 +77,8 @@ class ResearchRun:
         self,
         research: ResearchAgent,
         critic: CriticAgent,
+        assessor: AssessorAgent,
+        context: AssessmentContextSource,
         facts: ItemFactsSource,
         max_rounds: int,
         clock: Clock,
@@ -82,6 +90,8 @@ class ResearchRun:
         self._steps = Steps(
             research,
             critic,
+            assessor,
+            context,
             facts,
             max_rounds,
             self._spans,
@@ -135,7 +145,9 @@ class ResearchRun:
         started = self._now()
         with self._spans.span("item") as span:
             try:
-                result = await run_item_workflow(self._steps, state)
+                result = refused(self._steps, state) or await run_item_workflow(
+                    self._steps, state
+                )
             except ModelCallError:
                 raise
             except ModelUnavailable as error:

@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from agentic_investment_research.agents.critic.agent import CriticAgent, CritiqueOutcome
+from agentic_investment_research.agents.portfolio_assessor.agent import AssessorAgent
 from agentic_investment_research.agents.research.agent import ResearchAgent
 from agentic_investment_research.agents.research.schema import ResearchResult
 from agentic_investment_research.application.research.item_facts import ItemFactsReader
@@ -39,6 +40,7 @@ from agentic_investment_research.interfaces.composition import make_research_run
 from agentic_investment_research.orchestration.research_run.run import ResearchRun
 from agentic_investment_research.orchestration.research_run.steps import ResearchItem
 from tests.paths import TESTS
+from tests.support.assessment_fakes import assessment_json, assessment_parts
 from tests.support.model_fakes import FakeCallStore, make_rig
 from tests.support.model_fakes import Rig as ModelRig
 from tests.support.research_agent_cases import (
@@ -60,6 +62,7 @@ from tests.support.research_agent_cases import (
     refusal,
     says,
     says_result,
+    tool_calls,
 )
 from tests.support.research_agent_fakes import tool_payload
 from tests.support.research_fakes import Rig, shipped_settings
@@ -72,6 +75,12 @@ CRITIC_RECORDINGS = AGENTS / "critic"
 
 def critic_answer(verdict: str, *issues: Mapping[str, str]) -> Answer:
     return says(critique_json(verdict, *issues))
+
+
+def assessed_answer(category: str = "watch") -> Answer:
+    """A sound answer of the assessor for the researched instrument."""
+    payload = assessment_parts().context(PROFILE).payload
+    return says(assessment_json(payload, category))
 
 
 def trigger_with(identifier: str) -> Trigger:
@@ -118,12 +127,22 @@ def _researched(r: Refs) -> list[Answer]:
 
 
 def _normal(r: Refs) -> list[Answer]:
-    return [*_researched(r), critic_answer("accept")]
+    return [*_researched(r), critic_answer("accept"), assessed_answer()]
+
+
+def _with_a_tool(r: Refs) -> list[Answer]:
+    """As `_normal`, with one tool call of the assessor before its answer."""
+    return [
+        *_researched(r),
+        critic_answer("accept"),
+        tool_calls(("get_exposure", {})),
+        assessed_answer(),
+    ]
 
 
 def _two_items(r: Refs) -> list[Answer]:
     second = refs_for(r, "t-2")
-    return [*_normal(r), *_researched(second), critic_answer("accept")]
+    return [*_normal(r), *_normal(second)]
 
 
 def _revised(r: Refs) -> Answer:
@@ -141,8 +160,8 @@ def _revise(r: Refs) -> list[Answer]:
 RUN_CASES: dict[str, RunCase] = {
     "normal": RunCase(
         "normal",
-        "Research gives a valid result and the critic accepts it",
-        _normal,
+        "Research gives a valid result, the critic accepts it, the assessor answers",
+        _with_a_tool,
     ),
     "two_items": RunCase(
         "two_items",
@@ -153,7 +172,13 @@ RUN_CASES: dict[str, RunCase] = {
     "revise_then_accept": RunCase(
         "revise_then_accept",
         "The critic asks for a revision, research confirms less confidently, accepted",
-        lambda r: [*_revise(r), ask(*SIX), _revised(r), critic_answer("accept")],
+        lambda r: [
+            *_revise(r),
+            ask(*SIX),
+            _revised(r),
+            critic_answer("accept"),
+            assessed_answer(),
+        ],
     ),
     "revise_twice": RunCase(
         "revise_twice",
@@ -307,10 +332,22 @@ def run_harness(
         client, rig.tools, settings.models.agents.research, model.clock
     )
     critic = CriticAgent(client, rig.tools.narrowing)
+    parts = assessment_parts()
+    assessor = AssessorAgent(
+        client, parts.tools, settings.models.agents.portfolio_assessor, model.clock
+    )
     facts = ItemFactsReader(rig.tools)
     limit = settings.policy.max_critic_rounds if max_rounds is None else max_rounds
     return RunHarness(
-        ResearchRun(research, critic, facts, int(limit), clock=model.clock),
+        ResearchRun(
+            research,
+            critic,
+            assessor,
+            parts.reader,
+            facts,
+            int(limit),
+            clock=model.clock,
+        ),
         model,
         rig,
         facts,
@@ -455,8 +492,15 @@ def traced_replay(
     model = make_rig(settings, ReplayModelTransport(RUN_RECORDINGS / name), store=store)
     client = FrameworkModelClient(settings, model.guard, ENDPOINT)
     command = command_span(sink)
+    parts = assessment_parts()
     run = make_research_run(
-        settings, client, run_rig(case).tools, model.clock, command.spans
+        settings,
+        client,
+        run_rig(case).tools,
+        parts.tools,
+        parts.reader,
+        model.clock,
+        command.spans,
     )
     chosen = [item(each) for each in (items or case.item_ids)]
     with command.activate():

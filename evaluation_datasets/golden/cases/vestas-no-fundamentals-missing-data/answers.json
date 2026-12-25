@@ -124,5 +124,59 @@
       "verdict": "accept",
       "issues": []
     }
+  },
+  {
+    "assessment": {
+      "schema_version": "1",
+      "category": "watch",
+      "instrument_view": [
+        {
+          "text": "The research gives a sourced event that is worth following.",
+          "claim_indexes": [
+            0
+          ],
+          "basis": null
+        }
+      ],
+      "portfolio_fit": [
+        {
+          "text": "The position is read against the policy results.",
+          "claim_indexes": [],
+          "basis": "portfolio"
+        }
+      ],
+      "policy_results": [
+        {
+          "rule": "single_stock_cap",
+          "isin": "DK0000001041",
+          "exchange": "XCSE",
+          "status": "over_limit_existing",
+          "weight_pct": "16.83",
+          "drop_pct": null,
+          "limit_pct": "7.00"
+        },
+        {
+          "rule": "review_drop",
+          "isin": "DK0000001041",
+          "exchange": "XCSE",
+          "status": "ok",
+          "weight_pct": null,
+          "drop_pct": "9.40",
+          "limit_pct": "10.00"
+        },
+        {
+          "rule": "opportunity_sleeve_cap",
+          "isin": null,
+          "exchange": null,
+          "status": "ok",
+          "weight_pct": "0.00",
+          "drop_pct": null,
+          "limit_pct": "15.00"
+        }
+      ],
+      "invalidation_conditions": [
+        "New information that removes the reason for following the event."
+      ]
+    }
   }
 ]

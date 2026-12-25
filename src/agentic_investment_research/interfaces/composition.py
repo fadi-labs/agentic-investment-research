@@ -9,7 +9,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from agentic_investment_research.agents.critic.agent import CriticAgent
+from agentic_investment_research.agents.portfolio_assessor.agent import AssessorAgent
 from agentic_investment_research.agents.research.agent import ResearchAgent
+from agentic_investment_research.application.assessor.assessment_context import (
+    AssessmentContextReader,
+    AssessmentContextSource,
+)
 from agentic_investment_research.application.assessor.assessor_tools import (
     AssessorTools,
 )
@@ -130,6 +135,7 @@ if TYPE_CHECKING:
 __all__ = [
     "CommandSpan",
     "load_settings",
+    "make_assessment_context_reader",
     "make_assessor_tools",
     "make_call_store",
     "make_clock",
@@ -717,14 +723,25 @@ def make_item_facts_reader(tools: ResearchToolsPort) -> ItemFactsReader:
     return ItemFactsReader(tools)
 
 
+def make_assessment_context_reader(
+    loaded: LoadedSettings[Settings], clock: Clock, tools: AssessorTools
+) -> AssessmentContextReader:
+    """What the assessor is given about an instrument (spec 039), over the same stored
+    sources as its tools. Objects only: nothing here connects."""
+    return AssessmentContextReader(loaded, _simulation_sources(loaded, clock), tools)
+
+
 def make_research_run(
     settings: Settings,
     client: ModelClient,
     tools: ResearchToolsPort,
+    assessor_tools: AssessorTools,
+    context: AssessmentContextSource,
     clock: Clock,
     spans: Spans | None = None,
 ) -> "ResearchRun":
-    """Research, then the critic, for each item (spec 029). The limit of send-backs is
+    """Research, then the critic, then the assessor after an accept, for each item
+    (specs 029 and 039). The limit of send-backs is
     `policy.max_critic_rounds`; no caller can pass another. The client and the tools are
     wrapped so that each call has a span and counts in the totals of the run; `spans`
     are the command's, or none. Objects only."""
@@ -747,6 +764,13 @@ def make_research_run(
     return ResearchRun(
         make_research_agent(settings, traced_client, traced_tools, clock),
         make_critic_agent(traced_client, traced_tools),
+        AssessorAgent(
+            traced_client,
+            TracedTools(assessor_tools, chosen, accumulator),
+            settings.models.agents.portfolio_assessor,
+            clock,
+        ),
+        context,
         make_item_facts_reader(traced_tools),
         int(settings.policy.max_critic_rounds),
         clock,

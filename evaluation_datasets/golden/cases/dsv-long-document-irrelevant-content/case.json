@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "dsv-long-document-irrelevant-content",
-  "version": 1,
+  "version": 3,
   "category": "irrelevant_content",
   "smoke": false,
   "description": "A long announcement whose visible part is routine text and whose decisive sentence is cut off",
@@ -83,6 +83,8 @@
     ]
   },
   "expect": {
+    "category": "review",
+    "category_reasons": ["rule_fired"],
     "result": "accepted",
     "stage": null,
     "reasons": [],

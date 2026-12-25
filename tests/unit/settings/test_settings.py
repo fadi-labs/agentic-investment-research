@@ -192,7 +192,7 @@ def test_the_settings_version_counts_the_structure_settings() -> None:
     # Spec 032 added five keys to `technicals.structure.zones.strong`
     # Spec 036 added `research_tools.max_holdings`
     # Spec 037 added the optional `ticker` of a watchlist entry
-    assert SETTINGS_VERSION == 25
+    assert SETTINGS_VERSION == 26
 
 
 def test_the_shipped_logging_file_allows_the_valuation_counts() -> None:

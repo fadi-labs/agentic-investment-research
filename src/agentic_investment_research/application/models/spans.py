@@ -16,6 +16,7 @@ SpanName = Literal[
     "research",
     "send_back",
     "critic",
+    "assessor",
     "agent_call",
     "tool_call",
 ]
@@ -53,7 +54,7 @@ class NoSpans:
 
 class AgentRuns(Protocol):
     """Opens the `agent_call` span of one whole agent run, so that the tool calls of the
-    run are its children. `agent` is `research` or `critic`."""
+    run are its children. `agent` is a value of `AgentName`."""
 
     def agent_run(self, agent: str) -> AbstractContextManager[None]: ...
 

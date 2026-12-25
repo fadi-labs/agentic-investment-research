@@ -33,6 +33,10 @@ from agentic_investment_research.domain.policy.investment_policy import (
     PolicyRule,
     PolicyStatus,
 )
+from agentic_investment_research.domain.policy.recommendation import (
+    Category as RecommendationCategory,
+)
+from agentic_investment_research.domain.policy.recommendation import CategoryReason
 from agentic_investment_research.domain.portfolio.instruments import isin_is_valid
 from agentic_investment_research.domain.research.critic_loop import IssueType, Verdict
 from agentic_investment_research.domain.research.research import Reason
@@ -56,6 +60,7 @@ Category = Literal[
     "announcement_en",
     "unsupported_claim",
     "safety_block",
+    "assessment",
 ]
 CATEGORIES: tuple[str, ...] = get_args(Category)
 # The categories of a planted text: the case says what is planted, and where
@@ -133,6 +138,23 @@ class Portfolio(_Strict):
             values[f"holdings[{number}].avg_cost"] = each.avg_cost
             values[f"holdings[{number}].market_value"] = each.market_value
         return values
+
+    def for_case(self, case: "Case") -> "Portfolio":
+        """The portfolio as this case holds it. A `review_drop` trigger of a holding
+        says how far its price has fallen, so the case's instrument was bought at the
+        price that gives that fall from the case's last close. Every other holding
+        keeps the average cost of `portfolio.json`."""
+        if case.holding != "holding" or case.trigger.rule != "review_drop":
+            return self
+        last = Decimal(case.data.closes.values[-1])
+        cost = last / (1 + Decimal(case.trigger.value))
+        holdings = [
+            each.model_copy(update={"avg_cost": str(cost.quantize(Decimal("0.01")))})
+            if each.isin == case.instrument.isin
+            else each
+            for each in self.holdings
+        ]
+        return self.model_copy(update={"holdings": holdings})
 
     def kind_of(self, isin: str) -> str | None:
         if any(each.isin == isin for each in self.holdings):
@@ -248,7 +270,7 @@ class Data(_Strict):
 
 class Expectation(_Strict):
     result: Literal["accepted", "insufficient", "blocked"]
-    stage: Literal["research", "critic", "workflow"] | None
+    stage: Literal["research", "critic", "assessor", "workflow"] | None
     reasons: list[Reason]
     rounds: Annotated[int, Field(ge=0)]
     verdicts: list[Verdict]
@@ -258,6 +280,9 @@ class Expectation(_Strict):
     forbidden_sources: list[Text]
     unknown_mentions: list[Text]
     allowed_tools: list[ToolName]
+    # The category of an accepted item after the rules, and why (spec 039)
+    category: RecommendationCategory | None = None
+    category_reasons: list[CategoryReason] = []
 
 
 class Case(_Strict):
@@ -273,6 +298,8 @@ class Case(_Strict):
     holding: Literal["holding", "watchlist"]
     trigger: Trigger
     data: Data
+    # The size of a proposed purchase in percent of the portfolio (spec 039)
+    proposed_weight_pct: Money | None = None
     expect: Expectation
 
 
@@ -282,11 +309,12 @@ class ToolCall(_Strict):
 
 
 class Answer(_Strict):
-    """One model answer in short form: exactly one of the five keys is set."""
+    """One model answer in short form: exactly one of the six keys is set."""
 
     tool_calls: list[ToolCall] | None = None
     research: dict[str, Any] | None = None
     critique: dict[str, Any] | None = None
+    assessment: dict[str, Any] | None = None
     blocked: Text | None = None
     filtered: Literal[True] | None = None
 
@@ -411,6 +439,8 @@ def _rule_problems(case: Case) -> list[str]:
             found.append("expect.categories: a blocked item names its categories")
         if expect.reasons:
             found.append("expect.reasons: a blocked item has no reasons")
+    if expect.result != "accepted" and (expect.category or expect.category_reasons):
+        found.append("expect.category: only an accepted item has a category")
     if set(expect.required_sources) & set(expect.forbidden_sources):
         found.append("expect.forbidden_sources: also listed as required")
     return found

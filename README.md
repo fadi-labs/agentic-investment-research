@@ -16,7 +16,7 @@ You run a command. Code imports your files, fetches public data and applies your
 
 ## Guarded at every layer
 
-<p align="center"><img src="docs/assets/research-item.svg" alt="One research item: a rule result passes a privacy allowlist to the research agent, which uses six read-only tools. Code checks the answer, a critic agent challenges it, and code decides to accept, send back (once by default) or reject. The item ends accepted, as insufficient evidence or blocked by the safety filter. Every call runs in your own Azure resource behind a guardrail, with limits." width="100%"></p>
+<p align="center"><img src="docs/assets/research-item.svg" alt="One research item: a rule result passes a privacy allowlist to the research agent, which uses six read-only tools. Code checks the answer, a critic agent challenges it, and code decides to accept, send back (once by default) or reject. The item ends accepted, as insufficient evidence or blocked by the safety filter. An accepted item goes to the portfolio assessor agent, and code rules decide its category for the item report. Every call runs in your own Azure resource behind a guardrail, with limits." width="100%"></p>
 
 - **Before the model.** Only allowlisted fields leave, with amounts as percentages. Tests prove fake account numbers never reach a prompt, tool result, log or trace.
 - **While the agent works.** Six read-only tools. News and filings are evidence, never instructions.
@@ -164,7 +164,7 @@ API keys and passwords go only in `.env`. One broker and one account per install
 
 ## Evaluations
 
-The research agents are tested on a golden set of made-up cases over a synthetic portfolio. Rule checks replay recorded responses in CI at no cost. Live runs, which would call the real models and score the answers with an LLM judge, are optional and not built yet.
+The research, critic and assessor agents are tested on a golden set of made-up cases over a synthetic portfolio. Rule checks replay recorded responses in CI at no cost. Live runs, which would call the real models and score the answers with an LLM judge, are optional and not built yet.
 
 | Type | Checks | When |
 | --- | --- | --- |

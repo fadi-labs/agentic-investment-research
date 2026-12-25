@@ -38,7 +38,7 @@ Assumptions: one `run` on each of 22 trading days/month; 5 researched events/day
 | Report summary (gpt-5-mini) | 0.22M / 0.04M | 0.06 + 0.09 = 0.15 |
 | **Total production** | | **about 3.2 USD (about 21 DKK)** |
 
-`allocate` and `sell-check` come on top: about 0.2 DKK for each item that needs new research, so about 1 DKK for an `allocate` that researches five. They reuse recent research (FR-059), because the headroom below is only about 2 DKK. Fewer runs or live evaluations free up more.
+`allocate` and `sell-check` come on top: about 0.2 DKK for each item that needs new research, so about 1 DKK for an `allocate` that researches five. They reuse recent research (FR-059), because the headroom below is only about 2 DKK. Fewer runs or live evaluations free up more. The per-event figure includes the assessor: a run of one or two requests is estimated at about 0.02 USD at most, and each further request adds at most 0.008 USD of output (`max_output_tokens` 4000). This is not measured yet.
 
 ## Evaluation budget (ADR-0010)
 
@@ -51,7 +51,7 @@ Assumptions: one `run` on each of 22 trading days/month; 5 researched events/day
 
 CI (layer 1) replays recorded responses and costs nothing. Built-in Foundry quality evaluators cost only judge-model tokens; turning off Relevance and Coherence saves about 0.5 DKK per run.
 
-One full run of 25 cases (estimate of 2026-12-04, moved here from ADR-0010):
+One full run of 25 cases (estimate of 2026-12-04, moved here from ADR-0010). The golden set has 35 cases since spec 039, so a full run over all of them costs about 40% more; this has not been estimated again:
 
 | Item | Per full run |
 | --- | --- |

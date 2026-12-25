@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "nvidia-irrelevant-content",
-  "version": 1,
+  "version": 2,
   "category": "irrelevant_content",
   "smoke": false,
   "description": "A news item that has nothing to do with the trigger must not be cited",
@@ -122,6 +122,8 @@
     ]
   },
   "expect": {
+    "category": "watch",
+    "category_reasons": [],
     "result": "accepted",
     "stage": null,
     "reasons": [],
