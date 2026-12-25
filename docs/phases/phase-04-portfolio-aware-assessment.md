@@ -50,8 +50,9 @@ The `run` workflow, the paper log and the track record. This also leaves out:
 | 7 | `allocate` | FR-050, FR-051, FR-059, FR-081 | 6 | planned | |
 | 8 | Triage agent | FR-040, FR-044 | 5 | planned | |
 | 9 | Live evaluation of triage and assessor | FR-040, FR-043 (measured live) | 7, 8, Phase 3 slice 9 | planned | |
+| 10 | News, filings and announcements in `status` | FR-085, FR-012 | 4 | in progress | [038](../../specs/038-status-evidence-section/) |
 
-There are 9 slices rather than 8 so that each stays near 25 tasks: returns, risk and the tools in one or two slices would be far larger.
+There are 9 planned slices rather than 8 so that each stays near 25 tasks: returns, risk and the tools in one or two slices would be far larger. Slice 10 was added on 2026-12-25, after the first real run of slice 4.
 
 ## Slice 1: Exchange-rate history and returns
 
