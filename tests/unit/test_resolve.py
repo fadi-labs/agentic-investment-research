@@ -1052,10 +1052,14 @@ def test_a_conflict_in_the_reasons_comes_before_any_other() -> None:
 
 
 def listed(
-    name: str = "Synthetic Watch Inc", wanted: Identity | None = None, **fields: Any
+    name: str = "Synthetic Watch Inc",
+    wanted: Identity | None = None,
+    ticker: str | None = None,
+    **fields: Any,
 ) -> ListedInstrument:
     return ListedInstrument(
         name=name,
+        ticker=ticker,
         identity=wanted or identity(TECH, "XNAS", "USD"),
         reference=ReferenceFields(**fields),
     )
@@ -2082,3 +2086,42 @@ def test_a_listing_named_by_an_override_for_one_transaction_counts_for_the_other
     assert link_of_tx(result, 1).identity == full
     assert link_of_tx(result, 2).identity == full
     assert [(i.id, i.identity) for i in result.instruments] == [(2, full)]
+
+
+# Spec 037, research R10: the ticker comes from holdings, then transactions, then the
+# watchlist entry, then the stored instrument
+
+LISTED = identity("US0000000010", "XNYS", "USD")
+
+
+@pytest.mark.parametrize(
+    ("broker", "entry", "kept", "expected"),
+    [
+        ("BROKERT", "WATCHT", "STOREDT", "BROKERT"),
+        (None, "WATCHT", "STOREDT", "WATCHT"),  # a changed watchlist ticker
+        (None, "WATCHT", None, "WATCHT"),
+        (None, None, "STOREDT", "STOREDT"),
+        (None, None, None, None),
+    ],
+)
+def test_a_ticker_comes_from_the_broker_then_the_watchlist_then_the_store(
+    broker: str | None, entry: str | None, kept: str | None, expected: str | None
+) -> None:
+    holding = row(
+        isin=LISTED.isin,
+        currency="USD",
+        ticker=broker,
+        market_text="Synthetic New York",
+    )
+
+    result = resolve(
+        inputs(
+            holding,
+            watchlist=(listed(wanted=LISTED, ticker=entry),),
+            stored=(stored(LISTED, 7, ticker=kept),),
+            markets={"nordnet": {"synthetic new york": "XNYS"}},
+        )
+    )
+
+    assert link_of(result).identity == LISTED
+    assert instrument_of(result, LISTED).ticker == expected

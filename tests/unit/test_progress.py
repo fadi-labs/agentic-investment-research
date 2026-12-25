@@ -105,3 +105,25 @@ def test_a_wait_without_a_terminal_is_one_sleep() -> None:
     waits.sleep(60.0)
 
     assert sleeper.slept == [60.0]
+
+
+@pytest.mark.parametrize(
+    ("step", "count", "text"),
+    [
+        (Step.FILINGS, (2, 5), "Updating filings 2/5..."),
+        (Step.ANNOUNCEMENTS, (0, 0), "Updating announcements..."),
+        (Step.NEWS, (1, 3), "Updating news 1/3..."),
+    ],
+)
+def test_the_evidence_steps_read_as_the_contract_says(
+    step: Step,
+    count: tuple[int, int],
+    text: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    terminal = _Terminal()
+    monkeypatch.setattr(sys, "stderr", terminal)
+
+    ProgressLine()(step, *count)
+
+    assert terminal.getvalue() == f"\r{text}\r"

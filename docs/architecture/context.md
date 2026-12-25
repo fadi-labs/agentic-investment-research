@@ -30,7 +30,7 @@ flowchart LR
 
 ## The `run` workflow (sequential)
 
-The user starts every run; nothing runs in the background (ADR-0018). Steps 1 to 3 are the update step that `allocate` and `sell-check` also start with (FR-085).
+The user starts every run; nothing runs in the background (ADR-0018). Steps 1 to 3 are the update step that `allocate` and `sell-check` also start with (FR-085). It is built as `application/update_step.py`, which `import` runs today (spec 037), without the backup, the snapshot warning and the triggers: files, instruments, market data, then filings, announcements and news (`evidence_update.py`), each kind with its own failure boundary. The period of each source and the order (holdings first) are rules in `domain/update.py`.
 
 1. **Load**: effective settings; back up the database if this is the first update of the day; import new broker files; warn if the portfolio snapshot is older than the configured age.
 2. **Gather**: EOD prices, FX, filings, announcements and news for holdings + watchlist since the last update.

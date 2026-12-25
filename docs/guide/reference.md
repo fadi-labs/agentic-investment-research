@@ -4,7 +4,7 @@ Status, commands, limits, configuration, data sources, paid providers and securi
 
 ## Status
 
-The project is built in phases ([roadmap](../roadmap.md)). The foundation and the data layer work today. The research and critic agents are built and tested on recorded responses, but no command runs them yet.
+The project is built in phases ([roadmap](../roadmap.md)). The foundation and the data layer work today, and `import` also fetches filings, announcements and news. The research and critic agents are built and tested on recorded responses, but no command runs them yet.
 
 | Area | Status |
 | --- | --- |
@@ -12,7 +12,8 @@ The project is built in phases ([roadmap](../roadmap.md)). The foundation and th
 | Broker import, instruments, end-of-day prices and FX rates, price history and technical indicators (Phase 2, slices 1 to 5) | Works |
 | Cost basis, reconciliation, valuation, exposure and concentration (Phase 2, slices 6 and 7) | Works |
 | Policy checks and purchase simulation (Phase 2, slice 9) | Works |
-| Foundry setup as code, model client with cost records, SEC, announcement and news adapters, research tools and allowlist, research agent, critic loop and research workflow, price provider fallback (Phase 3, slices 1 to 7 and 11) | Built; reached by tests, not by a command |
+| Foundry setup as code, model client with cost records, research tools and allowlist, research agent, critic loop and research workflow, price provider fallback (Phase 3, slices 1 to 7 and 11) | Built; reached by tests, not by a command |
+| SEC, announcement and news adapters (Phase 3), run by `import` in the shared update step (Phase 4, slice 4) | Works; announcements and news are off until enabled |
 | Golden set of 26 cases and recorded-response evaluations (Phase 3, slice 8) | Built; run by the tests in CI, not by a command |
 | Live evaluations (Phase 3, slice 9) | Planned |
 | Exchange-rate history and time-weighted and money-weighted returns (Phase 4, slice 1) | Works |
@@ -32,14 +33,14 @@ missing listing values mark the ISIN group incomplete.
 | --- | --- | --- |
 | `health` | Checks the settings, the database and which API keys are set | Works |
 | `config show` | Prints the settings in use, with secrets masked | Works |
-| `import` | Reads new broker exports, resolves instruments, fetches prices, price history and FX rates, and computes the indicators | Works |
+| `import` | Reads new broker exports, resolves instruments, fetches prices, price history and FX rates, computes the indicators, and fetches filings, announcements and news | Works |
 | `status` | Shows imports, instruments to fix, market data freshness, price history, reconciliation, valuation, current policy results, returns and risk; `--report` saves the existing Markdown report | Works |
 | `run` | What changed since my last run, and does it matter to me? | Planned |
 | `allocate 10000` | I have cash. Where should it go? | Planned |
 | `sell-check <holding>` | Should I sell some or all of this holding? | Planned |
 | `report`, `scorecard` | Reports and the track record of past recommendations | Planned |
 
-Run each one as `uv run agentic-investment-research <command>`. `run`, `allocate` and `sell-check` will first import new broker files and fetch the latest prices and news. Nothing runs in the background: data is fetched only when you run a command. A planned command says that it is not implemented yet and exits with code 1.
+Run each one as `uv run agentic-investment-research <command>`. `run`, `allocate` and `sell-check` will start with the same update step as `import` ([what it fetches](importing.md#filings-announcements-and-news)). Nothing runs in the background: data is fetched only when you run a command. A planned command says that it is not implemented yet and exits with code 1.
 
 ## Current limitations
 
@@ -69,7 +70,8 @@ Run each one as `uv run agentic-investment-research <command>`. `run`, `allocate
 - Risk measures ([how they are worked out](how-it-works.md)) describe how today's holdings at today's weights have moved: they are not what you earned, and not a forecast. They are price returns without dividends, and markets that close at different times look less correlated than they are. A holding with fewer than `analytics.min_history_days` (default 60) daily returns, a missing session or rate, or no stored split list is `unavailable` with the reason and is left out of the portfolio figures, which show the weight left out. This includes markets priced only from your broker export, such as Xetra.
 - Returns ([how they are worked out](how-it-works.md)) cover the securities only, cash excluded, and compare with the benchmarks' price returns, without dividends. A figure with a missing price, rate or split list reads `unavailable` with the reason, as does every period that contains or follows a row which may have changed your shares and was not applied. A holding with no stored split list has no return, and neither has the portfolio then: this includes markets priced only from your broker export, such as Xetra, and providers without split lists (Twelve Data). A split or other share change that the split list does not show holds the figure back until a price of its booked date or later is stored. Known limits: a split that your broker books before the date it takes effect, and that no stored list contains, can show as a gain until the list has it; an unlisted split booked on a day with no closing price (weekend, holiday) can value that day at the old price once newer prices are stored; and if you sell the whole holding after such a change before a newer price is stored, the periods that contain it stay `unavailable`. Massive cannot signal a split, so the returns of what it prices need a list retrieved less than `providers.prices.split_list_max_age_days` (default 1) days before the newest price used. A day without an `import` hides nothing; keeping the lists current costs up to one more request a day for each instrument. Price history reaches back about 1 to 2 years on the free plans, so long periods, `since_start` above all, are often unavailable.
 - The indicators are computed and stored, but `status` does not show them: the research tools read them.
-- The research and critic agents exist, but no command runs them. `import` does not fetch filings, announcements or news yet, and there are no recommendations (Phases 4 and 5).
+- The research and critic agents exist, but no command runs them, and there are no recommendations (Phases 4 and 5).
+- Filings and news are asked for by ticker, which comes from your broker export or, for a name you only watch, from the `ticker` of its watchlist entry. Without one, a US instrument gets neither, and the output counts it as not fetched (no ticker).
 - Models run only through Azure AI Foundry ([Paid providers and other models](#paid-providers-and-other-models)).
 
 **By design**
@@ -127,9 +129,9 @@ API keys and passwords go only in `.env`. Any mistake stops every command with a
 | [EODHD](https://eodhd.com/) | End-of-day prices and price history for Copenhagen (and the US markets if you route them to it), split lists, symbol search | Yes | 20 requests a day, 1 year of history | Works |
 | [Frankfurter](https://frankfurter.dev/) | Daily ECB FX rates | No | No published quota | Works |
 | [Twelve Data](https://twelvedata.com/) | End-of-day prices for a market you route to it | Yes | Free plan forbids display, so nothing is routed to it by default | Optional |
-| SEC EDGAR | US filings and reported fundamentals | A contact address (`AIR_PROVIDERS__SEC_EDGAR_CONTACT`) | 5 requests a second | Adapter built; no command fetches it yet |
-| Nasdaq Nordic RSS | Copenhagen exchange announcements | No | 1 request a minute | Adapter built, off until listed in `evidence.enabled_providers` |
-| [Finnhub](https://finnhub.io/) | Company news, US companies only on the free plan | Yes | 30 requests a minute; about 250 newest items | Adapter built, off until listed in `evidence.enabled_providers` |
+| SEC EDGAR | US filings and reported fundamentals | A contact address (`AIR_PROVIDERS__SEC_EDGAR_CONTACT`) | 5 requests a second | Works once the contact is set |
+| Nasdaq Nordic RSS | Copenhagen exchange notices, not the companies' own reports | No | 1 request a minute | Works, off until listed in `evidence.enabled_providers` |
+| [Finnhub](https://finnhub.io/) | Company news, US companies only on the free plan | Yes | 30 requests a minute; about 250 newest items | Works, off until listed in `evidence.enabled_providers` |
 | Danish annual reports | Reported figures for Copenhagen companies | | | Planned, optional (Phase 3, slice 10) |
 
 Market data is for your personal use only: don't share, publish or show others the prices or anything derived from them. [Market data](market-data.md) has each provider's terms, how many instruments fit the free plans, and how to fix symbols. The research behind the choices is in [data sources](../brd/05-data-sources.md).

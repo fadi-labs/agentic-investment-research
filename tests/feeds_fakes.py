@@ -74,6 +74,19 @@ class FakeFeedStore:
     def save_attempt(self, attempt: FeedAttempt) -> None:
         self.attempts.append(attempt)
 
+    def last_success(self, kind: str, source: str) -> Mapping[int, datetime]:
+        found: dict[int, datetime] = {}
+        for attempt in self.attempts:
+            subject_kind, _, number = attempt.subject.partition(":")
+            if (
+                subject_kind == kind
+                and number.isdigit()
+                and attempt.source == source
+                and attempt.retrieved_at is not None
+            ):
+                found[int(number)] = attempt.retrieved_at
+        return found
+
     def latest_attempt(self, subject: str) -> FeedAttempt | None:
         found = [a for a in self.attempts if a.subject == subject]
         return found[-1] if found else None

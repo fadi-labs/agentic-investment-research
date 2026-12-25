@@ -15,12 +15,12 @@ from agentic_investment_research.application.announcements_update import (
 )
 from agentic_investment_research.application.assessor_tools import AssessorTools
 from agentic_investment_research.application.clock import Clock
+from agentic_investment_research.application.evidence_update import (
+    update_evidence,
+)
 from agentic_investment_research.application.feeds import FeedConfig
 from agentic_investment_research.application.filings import FilingsConfig
 from agentic_investment_research.application.filings_update import FilingsUpdate
-from agentic_investment_research.application.import_run import (
-    run_import as import_and_update,
-)
 from agentic_investment_research.application.importing import ConfirmAsOf, ImportSummary
 from agentic_investment_research.application.instruments import StatusFiles
 from agentic_investment_research.application.item_facts import ItemFactsReader
@@ -84,6 +84,9 @@ from agentic_investment_research.application.transport import (
     ModelTransport,
     ProviderTransport,
 )
+from agentic_investment_research.application.update_step import (
+    run_update as import_and_update,
+)
 from agentic_investment_research.domain.allowlist import Narrowing
 from agentic_investment_research.domain.broker_export import Amount
 from agentic_investment_research.domain.instruments import Identity
@@ -125,7 +128,7 @@ __all__ = [
     "prepare_database",
     "prepare_telemetry",
     "read_status",
-    "run_import",
+    "run_update",
     "start_command_log",
     "start_command_span",
     "simulate_purchase_with_effect",
@@ -287,7 +290,7 @@ def write_status_report(loaded: LoadedSettings[Settings], text: str) -> str:
     return f"{folder.rstrip('/')}/{_STATUS_REPORT}"
 
 
-def run_import(
+def run_update(
     loaded: LoadedSettings[Settings],
     confirm_as_of: ConfirmAsOf,
     clock: Clock,
@@ -298,11 +301,12 @@ def run_import(
     retry_failed: bool = False,
     on_progress: Progress = no_progress,
 ) -> ImportSummary:
-    """Import the files in the import folder, resolve instruments and update market data.
-    Call `prepare_database` first.
+    """Import the files in the import folder, resolve instruments, update market data
+    and fetch filings, announcements and news. Call `prepare_database` first.
 
-    Stops before touching any file with `HashKeyMissing`, or with `ImportRunning`
-    while another import holds the lock. The transport and the sleeper default to the
+    Stops before touching any file with `SettingsError` for a provider that has no
+    adapter, with `HashKeyMissing`, or with `ImportRunning` while another import holds
+    the lock. The transport and the sleeper default to the
     providers' real services and a real wait, and tests give replays and fakes.
     `on_wait` is told of a wait for a per-minute limit, `on_progress` of each step. `retry_failed` ignores the waits
     of failed price attempts for this run only.
@@ -313,9 +317,18 @@ def run_import(
     from agentic_investment_research.infrastructure.database.ledger import (
         PostgresLedger,
     )
+    from agentic_investment_research.infrastructure.database.market_data import (
+        PostgresMarketDataStore,
+    )
 
     settings = loaded.settings
     brokers = settings.brokers
+    # Built first, so that a setting that names no adapter stops the run with its name
+    built = (settings, clock, transport, sleeper, on_wait, on_progress)
+    filings = make_filings_update(*built)
+    announcements = make_announcements_update(*built)
+    news = make_news_update(*built)
+    market = PostgresMarketDataStore(settings.database)
     return import_and_update(
         loaded,
         confirm_as_of,
@@ -338,6 +351,12 @@ def run_import(
             on_wait,
             retry_failed,
             on_progress,
+        ),
+        update_evidence=lambda: update_evidence(
+            market.target_inputs,
+            filings=filings,
+            announcements=announcements,
+            news=news,
         ),
         on_progress=on_progress,
     )
@@ -436,6 +455,7 @@ def make_filings_update(
     transport: ProviderTransport | None = None,
     sleeper: Sleeper | None = None,
     on_wait: Callable[[str, int], None] | None = None,
+    on_progress: Progress = no_progress,
 ) -> FilingsUpdate:
     """The filings and fundamentals update (spec 024). A region whose setting names no
     adapter is refused with the setting's name, before anything is built."""
@@ -478,6 +498,7 @@ def make_filings_update(
         },
         observer=LoggingRequestObserver(),
         on_wait=on_wait,
+        on_progress=on_progress,
     )
 
 
@@ -511,6 +532,7 @@ def make_announcements_update(
     transport: ProviderTransport | None = None,
     sleeper: Sleeper | None = None,
     on_wait: Callable[[str, int], None] | None = None,
+    on_progress: Progress = no_progress,
 ) -> AnnouncementsUpdate:
     """The announcements update (spec 025). A region or an enabled name with no adapter
     is refused with the setting's name, before anything is built."""
@@ -548,6 +570,7 @@ def make_announcements_update(
         },
         observer=LoggingRequestObserver(),
         on_wait=on_wait,
+        on_progress=on_progress,
     )
 
 
@@ -557,6 +580,7 @@ def make_news_update(
     transport: ProviderTransport | None = None,
     sleeper: Sleeper | None = None,
     on_wait: Callable[[str, int], None] | None = None,
+    on_progress: Progress = no_progress,
 ) -> NewsUpdate:
     """The news update (spec 025). A news provider or an enabled name with no adapter is
     refused with the setting's name, before anything is built."""
@@ -593,6 +617,7 @@ def make_news_update(
         },
         observer=LoggingRequestObserver(),
         on_wait=on_wait,
+        on_progress=on_progress,
     )
 
 

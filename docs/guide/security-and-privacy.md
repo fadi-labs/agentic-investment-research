@@ -7,7 +7,8 @@ What the app protects, and how. The threats and mitigations behind it are in the
 - The app, its PostgreSQL database and your broker exports all live on your own machine. The database accepts connections only from it.
 - `data/` (exports and reports), `config/local/` (your own settings) and `.env` (secrets) are git-ignored.
 - The app image never contains `.env`, `data/`, `config/local/`, certificates, keys, the tests or the git history, and is never published. The container runs without root rights and cannot write files ([The stack](getting-started.md#the-stack)).
-- Data is fetched only when you run a command. Requests to price and FX providers carry only symbols, ISINs and currencies, never quantities, amounts or account details.
+- Data is fetched only when you run a command. Requests to price and FX providers carry only symbols, ISINs, CUSIPs, currencies and dates, never quantities, amounts or account details.
+- `import` also asks for filings and news on your holdings and watchlist, which tells those providers which companies you follow. SEC EDGAR gets the company number of each US company (the ticker is matched to it on your machine) and, in every request, your contact address (`AIR_PROVIDERS__SEC_EDGAR_CONTACT`). Finnhub gets the ticker and the first and last day asked for, with your API key. The Nasdaq Nordic feeds are the same for everyone and carry nothing about you. None of them gets quantities, amounts or account details.
 
 ## Account numbers are never kept
 

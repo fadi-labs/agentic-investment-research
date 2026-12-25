@@ -12,6 +12,7 @@ import pytest
 
 from agentic_investment_research.application.filings import (
     DirectoryEntry,
+    DirectoryResult,
     FactsResult,
     FilingListResult,
     FilingsFetchResult,
@@ -19,7 +20,9 @@ from agentic_investment_research.application.filings import (
     MatchResult,
     ParsedFundamental,
     Section,
+    SectionAttempt,
 )
+from agentic_investment_research.application.progress import Step
 from agentic_investment_research.application.settings_models import RateLimit
 from agentic_investment_research.application.transport import (
     ProviderRequest,
@@ -27,6 +30,7 @@ from agentic_investment_research.application.transport import (
     TransportFailed,
     TransportTimeout,
 )
+from agentic_investment_research.domain.feeds import FeedGap
 from agentic_investment_research.domain.filings import (
     CompanyMatch,
     Concept,
@@ -50,7 +54,7 @@ from tests.filings_fakes import (
     build,
 )
 from tests.market_data_contract import PROVIDERS
-from tests.market_data_fakes import FakeBudget, ok, status
+from tests.market_data_fakes import FakeBudget, FakeTransport, ok, status
 
 SOURCE = "sec_edgar"
 US = FilingsInstrument(id=1, isin="US0000000010", market="XNAS", ticker="NWND")
@@ -1305,3 +1309,124 @@ def test_a_full_day_window_is_not_waited_out_and_ends_as_a_rate_limit() -> None:
         Reason.RATE_LIMIT,
     )
     assert built.sleeper.waits == []
+
+
+# The period per instrument and section (spec 037, REQ-006)
+
+TODAY = NOW.date()
+FIRST_FETCH = TODAY - timedelta(days=400)
+
+
+class Asked(FakeFilingsProvider):
+    """A matching provider that keeps the first day of each list request."""
+
+    def __init__(self) -> None:
+        super().__init__(name=SOURCE)
+        self.directory_result = DirectoryResult(())
+        self.match_result = MatchResult(
+            "0001234567", "Northwind Synthetic Corp", MatchBasis.TICKER
+        )
+        self.firsts: list[date] = []
+
+    def filings(self, company_id: str, first: object, last: object) -> ProviderRequest:
+        self.firsts.append(first)  # type: ignore[arg-type]
+        return super().filings(company_id, first, last)
+
+
+def asking(store: FakeFilingsStore | None = None) -> tuple[Built, Asked]:
+    provider = Asked()
+    return build(
+        FakeTransport((ok("{}"),)), store=store, providers={SOURCE: provider}
+    ), provider
+
+
+def fetched(
+    store: FakeFilingsStore, which: Section, days_ago: int, state: FetchState
+) -> None:
+    at = NOW - timedelta(days=days_ago)
+    answered = state in (FetchState.FETCHED, FetchState.UNCHANGED)
+    store.save_attempt(
+        SectionAttempt(1, which, SOURCE, at, state, None, at if answered else None)
+    )
+
+
+def periods(results: tuple[FilingsFetchResult, ...]) -> dict[Section, date | None]:
+    return {
+        each.section: None if each.period is None else each.period.first
+        for each in results
+    }
+
+
+def test_the_first_fetch_goes_the_evidence_lookback_days_back() -> None:
+    built, provider = asking()
+
+    results = built.update.run([US])
+
+    assert provider.firsts == [FIRST_FETCH]
+    assert periods(results) == {
+        Section.MATCH: None,
+        Section.FILINGS: FIRST_FETCH,
+        Section.FUNDAMENTALS: FIRST_FETCH,
+    }
+    assert {each.source for each in results} == {SOURCE}
+
+
+def test_a_later_fetch_starts_at_the_last_success() -> None:
+    store = FakeFilingsStore()
+    fetched(store, Section.FILINGS, 3, FetchState.FETCHED)
+    fetched(store, Section.FUNDAMENTALS, 20, FetchState.UNCHANGED)
+    built, provider = asking(store)
+
+    results = built.update.run([US])
+
+    # Filings and fundamentals have their own periods
+    assert provider.firsts == [TODAY - timedelta(days=3)]
+    found = section(results, 1, Section.FILINGS).period
+    assert found is not None and found.unchecked is None
+    figures = section(results, 1, Section.FUNDAMENTALS).period
+    assert figures is not None
+    assert figures.first == TODAY - timedelta(days=14)
+    assert figures.unchecked == FeedGap(
+        TODAY - timedelta(days=20), TODAY - timedelta(days=15)
+    )
+
+
+@pytest.mark.parametrize("state", [FetchState.FAILED, FetchState.NOT_FETCHED])
+def test_a_failed_or_skipped_first_fetch_is_still_a_first_fetch(
+    state: FetchState,
+) -> None:
+    store = FakeFilingsStore()
+    fetched(store, Section.FILINGS, 3, state)
+    built, provider = asking(store)
+
+    built.update.run([US])
+
+    assert provider.firsts == [FIRST_FETCH]
+
+
+def test_a_given_first_day_still_wins() -> None:
+    store = FakeFilingsStore()
+    fetched(store, Section.FILINGS, 3, FetchState.FETCHED)
+    built, provider = asking(store)
+
+    built.update.run([US], date(2026, 9, 1))
+
+    assert provider.firsts == [date(2026, 9, 1)]
+
+
+def test_an_instrument_that_is_not_asked_has_no_period() -> None:
+    built = build(has_contact=False)
+
+    results = built.update.run([US, instrument(2, market="XCSE")])
+
+    assert {each.period for each in results} == {None}
+
+
+def test_progress_is_reported_per_instrument() -> None:
+    seen: list[tuple[Step, int, int]] = []
+    built, _ = asking()
+    built.update._on_progress = lambda *step: seen.append(step)
+
+    built.update.run([US, instrument(2)])
+
+    assert seen == [(Step.FILINGS, 1, 2), (Step.FILINGS, 2, 2)]

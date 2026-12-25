@@ -301,6 +301,7 @@ class ListedInstrument:
     name: str
     identity: Identity
     reference: ReferenceFields = field(default_factory=ReferenceFields)
+    ticker: str | None = None  # a watchlist entry may give one; a benchmark has none
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1342,6 +1343,7 @@ def resolve(inputs: ResolutionInputs) -> Resolution:
         ticker = (
             _newest(holdings, lambda r: r.ticker)
             or _newest_transaction(transactions, lambda t: t.ticker)
+            or (watch.ticker if watch is not None else None)
             or (known.ticker if known is not None else None)
         )
         if identity.mic is not None and identity.mic not in listed_markets:

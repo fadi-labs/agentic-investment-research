@@ -204,7 +204,7 @@ def test_a_failure_in_resolution_keeps_the_import_and_says_so(
         raise RuntimeError("Synthetic Bank A/S DK0000000019")
 
     monkeypatch.setattr(
-        "agentic_investment_research.application.import_run.resolve_instruments",
+        "agentic_investment_research.application.update_step.resolve_instruments",
         broken,
     )
 

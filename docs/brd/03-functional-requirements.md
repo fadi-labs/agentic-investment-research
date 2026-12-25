@@ -108,7 +108,7 @@ Withdrawn by ADR-0018, numbers not reused: FR-034, FR-060, FR-061, FR-062, FR-06
 | ID | Requirement |
 | --- | --- |
 | FR-059 | `allocate` and `sell-check` reuse stored research on an instrument, up to `rules.max_lookback_days` old, as long as no new event on it has been found since. |
-| FR-085 | `run`, `allocate` and `sell-check` start with the same update step: import new broker files, then fetch prices up to each market's last close, FX rates, filings, announcements and news since each source was last fetched successfully, at most `rules.max_lookback_days` back. Nothing is stored twice, and a cached price is not reused once a newer close is available. Holdings come first when a rate limit binds, then buy candidates. Reports name the period checked and any gap. |
+| FR-085 | `run`, `allocate` and `sell-check` start with the same update step: import new broker files, then fetch prices up to each market's last close, FX rates, filings, announcements and news since each source was last fetched successfully, at most `rules.max_lookback_days` back. The first fetch of an instrument's filings and fundamentals covers `evidence.lookback_days`. Nothing is stored twice, and a cached price is not reused once a newer close is available. Holdings come first when a rate limit binds, then buy candidates. Reports name the period checked and any gap. |
 
 ## Portfolio analytics from transactions (Phases 2 and 4)
 

@@ -1,8 +1,9 @@
-"""The `import` command: store the files, resolve instruments, update market data (spec 009,
-spec 010, spec 012).
+"""The update step that `import` runs and later commands start with: store the files,
+resolve instruments, update market data, then fetch filings, announcements and news
+(spec 009, spec 010, spec 012, spec 037).
 
-A later step that fails does not undo an earlier one. Only the type and place of its
-error are logged.
+A later step that fails does not undo an earlier one, and a failed market data update
+does not stop the evidence. Only the type and place of an error are logged.
 """
 
 import logging
@@ -11,6 +12,7 @@ from dataclasses import replace
 from zoneinfo import ZoneInfo
 
 from agentic_investment_research.application.clock import Clock
+from agentic_investment_research.application.evidence_update import EvidenceSummary
 from agentic_investment_research.application.importing import (
     ConfirmAsOf,
     ExportReader,
@@ -37,7 +39,7 @@ _logger = logging.getLogger(__name__)
 _UNEXPECTED_ERROR: Event = "unexpected_error"
 
 
-def run_import(
+def run_update(
     loaded: LoadedSettings[Settings],
     confirm_as_of: ConfirmAsOf,
     clock: Clock,
@@ -47,12 +49,15 @@ def run_import(
     ledger: LedgerStore,
     instruments: InstrumentStore,
     update_market: Callable[[], MarketDataSummary],
+    update_evidence: Callable[[], EvidenceSummary],
     on_progress: Progress = no_progress,
 ) -> ImportSummary:
-    """Import the files in the import folder, resolve instruments and update market data.
+    """Import the files in the import folder, resolve instruments, update market data
+    and fetch the evidence. Returns what happened and prints nothing.
 
     Stops before touching any file with `HashKeyMissing`, or with `ImportRunning`
-    while another import holds the lock, which is held until the update ends.
+    while another import holds the lock, which is held until the update ends. A failed
+    instrument resolution ends the run: the evidence needs resolved instruments.
     """
     settings = loaded.settings
     brokers = settings.brokers
@@ -88,9 +93,10 @@ def run_import(
         summary = replace(summary, instruments=resolved)
         # Also when no file was imported: the prices and rates may be due
         try:
-            updated = update_market()
+            summary = replace(summary, market_data=update_market())
         except Exception as error:
             # The exit code stays as it was
             _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))
-            return replace(summary, market_data_failed=True)
-        return replace(summary, market_data=updated)
+            summary = replace(summary, market_data_failed=True)
+        # Each kind of evidence has its own failure boundary
+        return replace(summary, evidence=update_evidence())

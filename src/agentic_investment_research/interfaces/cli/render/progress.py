@@ -18,6 +18,9 @@ _TEXT: dict[Step, str] = {
     Step.PRICES: "Updating prices",
     Step.HISTORIES: "Updating price histories",
     Step.INDICATORS: "Computing indicators and structure",
+    Step.FILINGS: "Updating filings",
+    Step.ANNOUNCEMENTS: "Updating announcements",
+    Step.NEWS: "Updating news",
 }
 
 

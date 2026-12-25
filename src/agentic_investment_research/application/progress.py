@@ -15,6 +15,9 @@ class Step(StrEnum):
     PRICES = "prices"
     HISTORIES = "histories"
     INDICATORS = "indicators"
+    FILINGS = "filings"
+    ANNOUNCEMENTS = "announcements"
+    NEWS = "news"
 
 
 # The step, the item being worked on and how many there are; 0 and 0 for no count

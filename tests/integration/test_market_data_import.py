@@ -71,7 +71,7 @@ def import_demo(
     sleeper: RecordingSleeper | None = None,
     waits: list[tuple[str, int]] | None = None,
 ) -> ImportSummary:
-    return composition.run_import(
+    return composition.run_update(
         loaded_settings,
         confirm,
         FrozenClock(NOW),

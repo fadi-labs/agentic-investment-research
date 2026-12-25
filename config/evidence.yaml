@@ -1,6 +1,6 @@
 # Defaults. Put your own values in config/local/evidence.yaml.
 text_limit_chars: 200000 # characters of plain text kept per filing
-lookback_days: 400 # calendar days a filings update covers when the caller gives no period
+lookback_days: 400 # calendar days the first filings and fundamentals fetch of an instrument covers
 # Announcement and news adapters that may send requests: nasdaq_nordic_rss, finnhub.
 # Empty until their terms are checked (docs/brd/05-data-sources.md)
 enabled_providers: []

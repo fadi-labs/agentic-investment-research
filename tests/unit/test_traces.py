@@ -596,7 +596,7 @@ def test_the_import_command_span_holds_only_known_fields(
         )
 
     monkeypatch.setattr(f"{APP}.prepare_database", lambda loaded: None)
-    monkeypatch.setattr(f"{APP}.run_import", run_import)
+    monkeypatch.setattr(f"{APP}.run_update", run_import)
     monkeypatch.setattr("sys.argv", ["agentic-investment-research", "import"])
 
     assert main() == 1
