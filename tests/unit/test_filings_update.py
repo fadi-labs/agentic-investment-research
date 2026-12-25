@@ -30,6 +30,10 @@ from agentic_investment_research.application.transport import (
     TransportFailed,
     TransportTimeout,
 )
+from agentic_investment_research.domain.evidence_status import (
+    EvidenceState,
+    Standing,
+)
 from agentic_investment_research.domain.feeds import FeedGap
 from agentic_investment_research.domain.filings import (
     CompanyMatch,
@@ -1430,3 +1434,93 @@ def test_progress_is_reported_per_instrument() -> None:
     built.update.run([US, instrument(2)])
 
     assert seen == [(Step.FILINGS, 1, 2), (Step.FILINGS, 2, 2)]
+
+
+# What today's settings allow (spec 038), without a request
+
+
+@pytest.mark.parametrize(
+    ("instrument_", "options", "source", "blocked"),
+    [
+        (US, {}, SOURCE, None),
+        (
+            instrument(market="XCSE", isin="DK0000000010"),
+            {},
+            None,
+            (EvidenceState.NOT_COVERED, FilingsReason.NO_FILINGS_SOURCE),
+        ),
+        (
+            instrument(isin="IE0000000010"),
+            {},
+            None,
+            (EvidenceState.NOT_COVERED, FilingsReason.NO_FILINGS_SOURCE),
+        ),
+        (
+            instrument(ticker=None),
+            {"has_contact": False},
+            SOURCE,
+            (EvidenceState.OFF, FilingsReason.NO_CONTACT),
+        ),
+        (
+            instrument(ticker=None),
+            {},
+            SOURCE,
+            (EvidenceState.NOT_FETCHED, FilingsReason.NO_TICKER),
+        ),
+    ],
+)
+def test_the_standing_of_an_instrument(
+    instrument_: FilingsInstrument,
+    options: dict[str, bool],
+    source: str | None,
+    blocked: tuple[EvidenceState, str] | None,
+) -> None:
+    built = build(**options)
+
+    assert built.update.standing(instrument_) == Standing(source, blocked)
+    assert not built.transport.received
+    assert not built.store.attempts
+
+
+# Funds have no company filings (spec 038, REQ-009)
+
+
+def fund(market: str = "XNAS", isin: str = "US0000000010") -> FilingsInstrument:
+    return FilingsInstrument(1, isin, market, "NWND", type="etf")
+
+
+@pytest.mark.parametrize(
+    ("case", "has_contact"),
+    [
+        (fund(), True),
+        (fund(), False),  # before the contact
+        (fund("XCSE", "DK0000000010"), True),  # before the source
+        (FilingsInstrument(1, "US0000000010", "XNAS", None, type="etf"), True),
+    ],
+)
+def test_nothing_is_asked_for_a_fund(
+    case: FilingsInstrument, has_contact: bool
+) -> None:
+    built = build(matching(), has_contact=has_contact)
+
+    standing = built.update.standing(case)
+    results = built.update.run([case])
+
+    assert standing == Standing(None, (EvidenceState.NOT_COVERED, "fund"))
+    assert [(r.section, r.state, r.reason, r.source) for r in results] == [
+        (each, FetchState.NOT_FETCHED, "fund", None) for each in Section
+    ]
+    assert not built.transport.received
+    assert not built.store.attempts
+
+
+@pytest.mark.parametrize("kind", [None, "stock"])
+def test_an_instrument_that_is_not_a_fund_is_asked_as_before(kind: str | None) -> None:
+    case = FilingsInstrument(1, "US0000000010", "XNAS", "NWND", type=kind)
+    built = build(matching())
+
+    results = built.update.run([case])
+
+    assert built.update.standing(case) == Standing(SOURCE)
+    assert match_of(results).state is FetchState.FETCHED
+    assert built.transport.received

@@ -47,6 +47,10 @@ from agentic_investment_research.application.transport import (
     ProviderRequest,
     ProviderTransport,
 )
+from agentic_investment_research.domain.evidence_status import (
+    EvidenceState,
+    Standing,
+)
 from agentic_investment_research.domain.filings import (
     CompanyMatch,
     EvidenceItem,
@@ -55,6 +59,7 @@ from agentic_investment_research.domain.filings import (
     Fundamental,
     clock_anomaly,
 )
+from agentic_investment_research.domain.instruments import ETF
 from agentic_investment_research.domain.market_data import FetchState, Reason
 from agentic_investment_research.domain.update import UpdatePeriod, update_period
 
@@ -129,6 +134,26 @@ class FilingsUpdate:
                 found[key] = min(filings[key], figures[key])
         return found
 
+    def standing(self, instrument: FilingsInstrument) -> Standing:
+        """What today's settings allow for the instrument. Never sends."""
+        # A fund files nothing as a company, so no source is asked (spec 038)
+        if instrument.type == ETF:
+            return Standing(None, (EvidenceState.NOT_COVERED, FilingsReason.FUND))
+        provider = self._provider_of(instrument)
+        if provider is None:
+            return Standing(
+                None, (EvidenceState.NOT_COVERED, FilingsReason.NO_FILINGS_SOURCE)
+            )
+        source = provider.descriptor.name
+        if provider.descriptor.needs_contact and source not in self._config.contacts:
+            return Standing(source, (EvidenceState.OFF, FilingsReason.NO_CONTACT))
+        # The adapter's own rule, over an empty list: it needs no request
+        if provider.match(instrument, ()).reason is FilingsReason.NO_TICKER:
+            return Standing(
+                source, (EvidenceState.NOT_FETCHED, FilingsReason.NO_TICKER)
+            )
+        return Standing(source)
+
     def run(
         self,
         instruments: Sequence[FilingsInstrument],
@@ -198,12 +223,20 @@ class FilingsUpdate:
     # One instrument
 
     def _instrument(self, run: _Run, instrument: FilingsInstrument) -> None:
-        provider = self._provider_of(instrument)
-        if provider is None:
-            self._skip(run, instrument, FilingsReason.NO_FILINGS_SOURCE)
+        standing = self.standing(instrument)
+        if standing.source is None:  # a fund, or no source for the market
+            assert standing.blocked is not None
+            self._skip(run, instrument, FilingsReason(standing.blocked[1]))
             return
+        provider = self._provider_of(instrument)
+        assert provider is not None
         start = len(run.results)
-        self._covered(run, provider, instrument)
+        if standing.blocked == (EvidenceState.OFF, FilingsReason.NO_CONTACT):
+            # Nothing is requested or stored without it (threat T11)
+            self._skip(run, instrument, FilingsReason.NO_CONTACT)
+        else:
+            # An instrument without a ticker goes on: its match records why
+            self._covered(run, provider, instrument)
         name = provider.descriptor.name
         run.results[start:] = [
             replace(each, source=name) for each in run.results[start:]
@@ -213,10 +246,6 @@ class FilingsUpdate:
         self, run: _Run, provider: FilingsProvider, instrument: FilingsInstrument
     ) -> None:
         source = provider.descriptor.name
-        if provider.descriptor.needs_contact and source not in self._config.contacts:
-            # Nothing is requested or stored without it (threat T11)
-            self._skip(run, instrument, FilingsReason.NO_CONTACT)
-            return
         periods = {
             section: self._period(run, instrument.id, source, section)
             for section in _SECTIONS[1:]

@@ -34,7 +34,7 @@ missing listing values mark the ISIN group incomplete.
 | `health` | Checks the settings, the database and which API keys are set | Works |
 | `config show` | Prints the settings in use, with secrets masked | Works |
 | `import` | Reads new broker exports, resolves instruments, fetches prices, price history and FX rates, computes the indicators, and fetches filings, announcements and news | Works |
-| `status` | Shows imports, instruments to fix, market data freshness, price history, reconciliation, valuation, current policy results, returns and risk; `--report` saves the existing Markdown report | Works |
+| `status` | Shows imports, instruments to fix, market data freshness, price history, reconciliation, valuation, current policy results, returns, risk and the state of filings, announcements and news per instrument; `--report` saves the existing Markdown report | Works |
 | `run` | What changed since my last run, and does it matter to me? | Planned |
 | `allocate 10000` | I have cash. Where should it go? | Planned |
 | `sell-check <holding>` | Should I sell some or all of this holding? | Planned |
@@ -72,6 +72,7 @@ Run each one as `uv run agentic-investment-research <command>`. `run`, `allocate
 - The indicators are computed and stored, but `status` does not show them: the research tools read them.
 - The research and critic agents exist, but no command runs them, and there are no recommendations (Phases 4 and 5).
 - Filings and news are asked for by ticker, which comes from your broker export or, for a name you only watch, from the `ticker` of its watchlist entry. Without one, a US instrument gets neither, and the output counts it as not fetched (no ticker).
+- A fund (`type: etf`) has no company filings, so none are asked for it; its announcements and news are fetched as for any instrument.
 - Models run only through Azure AI Foundry ([Paid providers and other models](#paid-providers-and-other-models)).
 
 **By design**

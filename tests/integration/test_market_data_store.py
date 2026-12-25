@@ -828,7 +828,11 @@ def test_the_targets_are_held_benchmark_and_watchlist_instruments_with_an_exchan
                 connection,
                 "instruments",
                 **instrument(
-                    isin="IE0000000012", mic="XETR", currency="EUR", on_watchlist=True
+                    isin="IE0000000012",
+                    mic="XETR",
+                    currency="EUR",
+                    on_watchlist=True,
+                    type="etf",
                 ),
             )
         )
@@ -883,6 +887,8 @@ def test_the_targets_are_held_benchmark_and_watchlist_instruments_with_an_exchan
     assert found[bench].benchmark_markets == ("XCSE", "XNYS")
     assert not found[bench].held
     assert found[watched].on_watchlist
+    # The stored type, for the filings rule of spec 038
+    assert (found[watched].type, found[held].type) == ("etf", None)
     assert found[watched].current_as_of is None
     assert found[watched].as_of_by_source == {}
 

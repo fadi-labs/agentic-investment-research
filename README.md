@@ -105,6 +105,7 @@ Every provider is a setting behind an adapter, and the free plans are enough to 
 - **Risk.** Volatility, maximum drawdown, beta and correlations for each holding and the portfolio, from daily returns.
 - **Your rules, checked.** Position caps and review drops from your own policy, shown in `status`.
 - **Market context.** End-of-day prices, daily ECB rates, technical indicators, trend state and support and resistance zones for US and Copenhagen instruments.
+- **What the evidence covers.** `status` shows, for filings, announcements and news, what each instrument has, how far back it goes and why something is missing.
 - **A status report.** `status --report` saves everything above as Markdown in `data/reports/`, which git ignores.
 
 ## Quick start

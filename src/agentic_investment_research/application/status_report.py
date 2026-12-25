@@ -9,6 +9,11 @@ from typing import Protocol
 from zoneinfo import ZoneInfo
 
 from agentic_investment_research.application.clock import Clock
+from agentic_investment_research.application.evidence_status import (
+    EvidenceSources,
+    EvidenceStatus,
+    evidence_status,
+)
 from agentic_investment_research.application.importing import ImportRunning
 from agentic_investment_research.application.instruments import (
     InstrumentStore,
@@ -25,6 +30,7 @@ from agentic_investment_research.application.market_data import (
     MarketDataConfig,
     MarketDataStore,
     ProviderDescriptor,
+    TargetInput,
 )
 from agentic_investment_research.application.market_status import market_data_status
 from agentic_investment_research.application.policy import (
@@ -110,6 +116,8 @@ class StatusSources:
     structure: StructureStore
     calendars: MarketCalendars
     price_providers: Mapping[str, ProviderDescriptor]
+    # Built when the section is read, inside its own failure boundary
+    evidence: Callable[[], EvidenceSources]
 
 
 def read_status(
@@ -178,6 +186,9 @@ def read_status(
         reconciliation=reconciliation,
         valuation=valuation,
         returns=returns,
+        evidence=evidence_section(
+            loaded, sources.evidence, sources.market.target_inputs, clock
+        ),
         risk=risk_section(
             loaded,
             rebuilt[0] if rebuilt else None,
@@ -371,6 +382,24 @@ def risk_section(
                 extra={"reason": reason.value, "unavailable": count},
             )
     return found
+
+
+def evidence_section(
+    loaded: LoadedSettings[Settings],
+    sources: Callable[[], EvidenceSources],
+    targets: Callable[[], Sequence[TargetInput]],
+    clock: Clock,
+) -> EvidenceStatus:
+    """The filings, announcements and news section of `status` (spec 038). A failure,
+    also of building what it reads, gives a section that says so: only its type and
+    place are logged."""
+    try:
+        return evidence_status(
+            sources(), targets(), clock, loaded.settings.rules.max_lookback_days
+        )
+    except Exception as error:
+        _logger.error(_UNEXPECTED_ERROR, exc_info=error.with_traceback(None))
+        return EvidenceStatus((), failed=True)
 
 
 def valuation_section(

@@ -44,6 +44,10 @@ from agentic_investment_research.application.transport import (
     ProviderRequest,
     ProviderTransport,
 )
+from agentic_investment_research.domain.evidence_status import (
+    EvidenceState,
+    Standing,
+)
 from agentic_investment_research.domain.feeds import (
     Coverage,
     CoverageStatus,
@@ -128,6 +132,18 @@ class AnnouncementsUpdate:
             on_wait=on_wait,
         )
 
+    def standing(self, instrument: FeedInstrument) -> Standing:
+        """What today's settings allow for the instrument. Never sends."""
+        name = self._provider_of(instrument)
+        if name is None:
+            return Standing(
+                None,
+                (EvidenceState.NOT_COVERED, FeedReason.NO_ANNOUNCEMENTS_SOURCE),
+            )
+        if name not in self._config.enabled:
+            return Standing(name, (EvidenceState.OFF, FeedReason.DISABLED))
+        return Standing(name)
+
     def run(
         self,
         instruments: Sequence[FeedInstrument],
@@ -148,8 +164,10 @@ class AnnouncementsUpdate:
         self._on_progress(Step.ANNOUNCEMENTS, 0, 0)
         skipped: list[SkippedInstrument] = []
         by_provider: dict[str, list[FeedInstrument]] = {}
+        off: set[str] = set()
         for instrument in instruments:
-            name = self._provider_of(instrument)
+            standing = self.standing(instrument)
+            name = standing.source
             if name is None:
                 skipped.append(
                     SkippedInstrument(
@@ -160,8 +178,10 @@ class AnnouncementsUpdate:
                 )
             else:
                 by_provider.setdefault(name, []).append(instrument)
+                if standing.blocked is not None:
+                    off.add(name)
         results = tuple(
-            self._provider(now, first, last, name, candidates)
+            self._provider(now, first, last, name, candidates, off=name in off)
             for name, candidates in by_provider.items()
         )
         _report(results, skipped)
@@ -212,9 +232,11 @@ class AnnouncementsUpdate:
         last: date,
         name: str,
         candidates: Sequence[FeedInstrument],
+        *,
+        off: bool,
     ) -> AnnouncementsProviderResult:
         subject = f"announcements:{name}:feed"
-        if name not in self._config.enabled:
+        if off:
             # Nothing is requested or stored for a provider that is off
             record_attempt(
                 self._store,

@@ -87,7 +87,7 @@ Accepted values and the rules between settings are in `specs/002-typed-settings/
 
 | Setting | Default |
 | --- | --- |
-| `instruments` | [] (list of {name, isin, exchange, currency, tags} and optionally `type` (stock or etf), `etf_kind` (broad or narrow, for an etf), `sector`, `country` and `ticker`, which are never guessed; `ticker` is used for filings and news when no broker file names the instrument, and a broker file's ticker wins; the ISIN has a check digit; tags are free-form but not `stock`, `broad_etf` or `narrow_etf`, for example sector or theme; example list for demo to follow; user list in `config/local/`) |
+| `instruments` | [] (list of {name, isin, exchange, currency, tags} and optionally `type` (stock or etf), `etf_kind` (broad or narrow, for an etf), `sector`, `country` and `ticker`, which are never guessed; `type: etf` stops company filings for the instrument; `ticker` is used for filings and news when no broker file names the instrument, and a broker file's ticker wins; the ISIN has a check digit; tags are free-form but not `stock`, `broad_etf` or `narrow_etf`, for example sector or theme; example list for demo to follow; user list in `config/local/`) |
 | `max_size` | 40 |
 
 ### `instrument_overrides.yaml`

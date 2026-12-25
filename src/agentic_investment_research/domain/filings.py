@@ -18,6 +18,7 @@ class FilingsReason(StrEnum):
     NO_CONTACT = "no_contact"
     NO_FILINGS_SOURCE = "no_filings_source"
     NO_TICKER = "no_ticker"
+    FUND = "fund"  # funds have no company filings
     COMPANY_NOT_FOUND = "company_not_found"
     AMBIGUOUS_COMPANY = "ambiguous_company"
     TEXT_UNAVAILABLE = "text_unavailable"

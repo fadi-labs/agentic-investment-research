@@ -36,6 +36,10 @@ from agentic_investment_research.application.market_data import RequestBudget, S
 from agentic_investment_research.application.market_requests import RequestObserver
 from agentic_investment_research.application.progress import Progress, Step, no_progress
 from agentic_investment_research.application.transport import ProviderTransport
+from agentic_investment_research.domain.evidence_status import (
+    EvidenceState,
+    Standing,
+)
 from agentic_investment_research.domain.feeds import (
     Coverage,
     CoverageStatus,
@@ -97,6 +101,35 @@ class NewsUpdate:
         """When the news of each instrument was last fetched successfully."""
         return self._store.last_success(_NEWS, self._config.news)
 
+    def standing(self, instrument: FeedInstrument) -> Standing:
+        """What today's settings allow for the instrument. Never sends."""
+        name = self._config.news
+        refused = self._refusal(instrument)
+        if refused is None:
+            return Standing(name)
+        reason = refused.reason
+        assert reason is not None
+        if reason is FeedReason.NO_NEWS_SOURCE:
+            return Standing(None, (EvidenceState.NOT_COVERED, reason))
+        if reason in (FeedReason.DISABLED, Reason.NO_API_KEY):
+            return Standing(name, (EvidenceState.OFF, reason))
+        if refused.status is CoverageStatus.NOT_COVERED:
+            return Standing(name, (EvidenceState.NOT_COVERED, reason))
+        return Standing(name, (EvidenceState.NOT_FETCHED, reason))
+
+    def _refusal(self, instrument: FeedInstrument) -> Coverage | None:
+        """Why nothing would be sent for the instrument, or none."""
+        name = self._config.news
+        provider = self._providers.get(name)
+        if name not in self._config.enabled:
+            return Coverage(CoverageStatus.DISABLED, FeedReason.DISABLED)
+        if provider is None:
+            return Coverage(CoverageStatus.NOT_FETCHED, FeedReason.NO_NEWS_SOURCE)
+        if provider.descriptor.needs_key and not self._config.rules[name].has_key:
+            # Nothing is requested or stored without it (threat T11)
+            return Coverage(CoverageStatus.NOT_FETCHED, Reason.NO_API_KEY)
+        return provider.covers(instrument)
+
     def run(
         self,
         instruments: Sequence[FeedInstrument],
@@ -136,32 +169,10 @@ class NewsUpdate:
         self, run: _Run, state: SendState, instrument: FeedInstrument
     ) -> NewsResult:
         name = self._config.news
-        provider = self._providers.get(name)
-        if name not in self._config.enabled:
-            return self._skipped(
-                run,
-                instrument,
-                name,
-                Coverage(CoverageStatus.DISABLED, FeedReason.DISABLED),
-            )
-        if provider is None:
-            return self._skipped(
-                run,
-                instrument,
-                name,
-                Coverage(CoverageStatus.NOT_FETCHED, FeedReason.NO_NEWS_SOURCE),
-            )
-        if provider.descriptor.needs_key and not self._config.rules[name].has_key:
-            # Nothing is requested or stored without it (threat T11)
-            return self._skipped(
-                run,
-                instrument,
-                name,
-                Coverage(CoverageStatus.NOT_FETCHED, Reason.NO_API_KEY),
-            )
-        coverage = provider.covers(instrument)
-        if coverage is not None:
-            return self._skipped(run, instrument, name, coverage)
+        refused = self._refusal(instrument)
+        if refused is not None:
+            return self._skipped(run, instrument, name, refused)
+        provider = self._providers[name]
         period = self._period(run, instrument.id)
         request = provider.news(instrument, period.first, period.last)
         sent = self._sender.send(state, request, name)

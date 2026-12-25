@@ -2,6 +2,7 @@
 failing kind leaves standing (spec 037). Instruments and names are made up."""
 
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -10,6 +11,7 @@ import pytest
 from agentic_investment_research.application.evidence_update import (
     EvidenceKind,
     EvidenceSummary,
+    evidence_instruments,
     update_evidence,
 )
 from agentic_investment_research.application.feeds import AnnouncementsResult
@@ -162,3 +164,30 @@ def test_a_failing_instrument_read_marks_every_kind_and_raises_nothing() -> None
 
     assert summary.failed == set(EvidenceKind)
     assert not any(each.ran for each in found.values())
+
+
+def test_the_instruments_of_evidence_are_held_or_watched_each_once() -> None:
+    both = target(6, held=True, watched=True)
+
+    found = evidence_instruments((*TARGETS, both))
+
+    # 3 is a benchmark only; a sold instrument is not among the targets at all
+    assert sorted(found) == [1, 2, 4, 5, 6]
+    assert found[6].held
+    assert not evidence_instruments((target(3, benchmark=True), target(7)))
+
+
+def test_filings_are_told_the_type_of_the_instrument() -> None:
+    # spec 038, REQ-009
+    found = kinds()
+    seen: list[str | None] = []
+
+    def run(instruments: Sequence[Any]) -> tuple[()]:
+        seen.extend(each.type for each in instruments)
+        return ()
+
+    found["filings"].run = run  # type: ignore[assignment,method-assign]
+
+    update(found, (replace(target(1, held=True), type="etf"), target(2, held=True)))
+
+    assert sorted(seen, key=str) == [None, "etf"]

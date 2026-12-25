@@ -15,6 +15,7 @@ from agentic_investment_research.application.announcements_update import (
 )
 from agentic_investment_research.application.assessor_tools import AssessorTools
 from agentic_investment_research.application.clock import Clock
+from agentic_investment_research.application.evidence_status import EvidenceSources
 from agentic_investment_research.application.evidence_update import (
     update_evidence,
 )
@@ -782,8 +783,24 @@ def read_status(loaded: LoadedSettings[Settings], clock: Clock) -> StatusReport:
         structure=PostgresStructureStore(database),
         calendars=ExchangeCalendars(),
         price_providers=_price_descriptors(loaded.settings),
+        evidence=lambda: _evidence_sources(loaded.settings, clock),
     )
     return assemble_status(loaded, sources, status_files(loaded), clock)
+
+
+def _evidence_sources(settings: Settings, clock: Clock) -> EvidenceSources:
+    """The stored reads of the evidence section and the standings of the three updates,
+    which send nothing (spec 038)."""
+    from agentic_investment_research.infrastructure.database.evidence import (
+        PostgresEvidenceStatusReader,
+    )
+
+    return EvidenceSources(
+        reader=PostgresEvidenceStatusReader(settings.database),
+        filings=make_filings_update(settings, clock).standing,
+        announcements=make_announcements_update(settings, clock).standing,
+        news=make_news_update(settings, clock).standing,
+    )
 
 
 def start_command_log(
