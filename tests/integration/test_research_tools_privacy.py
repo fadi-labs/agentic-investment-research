@@ -27,8 +27,8 @@ from tests.integration.research_support import (
     result_of,
     text_of,
 )
-from tests.research_fakes import ISIN, SENSITIVE
-from tests.research_seed import add_all_public, seed_sensitive
+from tests.support.research_fakes import ISIN, SENSITIVE
+from tests.support.research_seed import add_all_public, seed_sensitive
 
 # The names that brd/09 never allows, as keys of a result
 NEVER_KEYS = {
@@ -60,7 +60,7 @@ def assert_clean(text: str, payload: object) -> None:
 
 @pytest.fixture
 def tools_and_values(migrated: DatabaseSettings) -> Any:  # noqa: F811
-    from tests.research_fakes import shipped_settings
+    from tests.support.research_fakes import shipped_settings
 
     add_all_public(migrated, shipped_settings())
     values = seed_sensitive(migrated)

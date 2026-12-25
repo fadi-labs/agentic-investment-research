@@ -47,8 +47,8 @@ from tests.integration.test_market_data_update import (
     world,
 )
 from tests.integration.test_structure_store import OLD_KEY, OLD_PARAMETERS, OLD_ZONE
-from tests.market_data_fakes import ok
-from tests.market_data_harness import NOW, World, good_answers
+from tests.support.market_data_fakes import ok
+from tests.support.market_data_harness import NOW, World, good_answers
 
 THURSDAY = date(2026, 12, 10)
 UP = "100 105 110 105 100 110 120 113 106 112 118".split()

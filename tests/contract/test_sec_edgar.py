@@ -32,13 +32,13 @@ from agentic_investment_research.domain.evidence.filings import (
 )
 from agentic_investment_research.domain.market.market_data import Reason
 from agentic_investment_research.infrastructure.filings.sec_edgar import SecEdgar
-from tests.market_data_contract import (
+from tests.support.market_data_contract import (
     assert_requests_are_clean,
     fetch,
     replay,
     settings,
 )
-from tests.market_data_fakes import RecordingSleeper
+from tests.support.market_data_fakes import RecordingSleeper
 
 ADAPTER = "sec_edgar"
 sec = SecEdgar(settings())
@@ -1413,8 +1413,8 @@ def test_a_429_fills_the_window_so_the_next_request_is_not_sent() -> None:
         RateLimit,
     )
     from agentic_investment_research.infrastructure.clock import FrozenClock
-    from tests.market_data_contract import TODAY
-    from tests.market_data_fakes import FakeBudget
+    from tests.support.market_data_contract import TODAY
+    from tests.support.market_data_fakes import FakeBudget
 
     budget = FakeBudget()
     limit = RateLimit(requests=5, per="day")

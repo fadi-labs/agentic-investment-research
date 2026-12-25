@@ -67,9 +67,9 @@ from agentic_investment_research.infrastructure.market_data.calendars import (
 )
 from agentic_investment_research.infrastructure.replay import ReplayProviderTransport
 from agentic_investment_research.interfaces import composition
-from tests.brokers import SAMPLES
-from tests.market_data_contract import PROVIDERS
-from tests.market_data_fakes import RecordingSleeper
+from tests.support.brokers import SAMPLES
+from tests.support.market_data_contract import PROVIDERS
+from tests.support.market_data_fakes import RecordingSleeper
 
 if TYPE_CHECKING:
     from tests.integration.conftest import Query

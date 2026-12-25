@@ -28,7 +28,7 @@ from agentic_investment_research.infrastructure.market_data.massive import (
 from agentic_investment_research.infrastructure.market_data.registry import (
     PRICE_ADAPTERS,
 )
-from tests.market_data_contract import (
+from tests.support.market_data_contract import (
     PROVIDERS,
     assert_requests_are_clean,
     fetch,
@@ -408,7 +408,11 @@ def send_status(code: int, body: str = "") -> SendResult:
         send_with_retries,
     )
     from agentic_investment_research.infrastructure.clock import FrozenClock
-    from tests.market_data_fakes import FakeBudget, FakeTransport, RecordingSleeper
+    from tests.support.market_data_fakes import (
+        FakeBudget,
+        FakeTransport,
+        RecordingSleeper,
+    )
 
     return send_with_retries(
         transport=FakeTransport([Response(code, {}, body)]),

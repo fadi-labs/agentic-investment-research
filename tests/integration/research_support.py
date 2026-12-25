@@ -20,8 +20,8 @@ from agentic_investment_research.application.settings.settings_models import (
 )
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.interfaces.composition import make_research_tools
-from tests.market_data_harness import NOW
-from tests.research_fakes import ISIN, shipped_settings
+from tests.support.market_data_harness import NOW
+from tests.support.research_fakes import ISIN, shipped_settings
 
 NO_PERIOD = ("get_technicals", "get_fundamentals_summary")
 

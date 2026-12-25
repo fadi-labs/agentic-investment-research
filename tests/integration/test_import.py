@@ -69,8 +69,8 @@ from agentic_investment_research.infrastructure.database.ledger import (
 from agentic_investment_research.interfaces import composition
 from agentic_investment_research.interfaces.cli import main as main_module
 from agentic_investment_research.interfaces.cli.main import main
-from tests.brokers import HASH_KEY, SAMPLES, loaded_mapping, write_overrides
 from tests.integration.conftest import Query
+from tests.support.brokers import HASH_KEY, SAMPLES, loaded_mapping, write_overrides
 
 NOW = datetime(2026, 12, 9, 20, 15, tzinfo=UTC)
 FILE_DATE = date(2026, 12, 8)

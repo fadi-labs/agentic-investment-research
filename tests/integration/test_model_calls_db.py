@@ -42,8 +42,8 @@ from agentic_investment_research.infrastructure.models.framework import (
 )
 from agentic_investment_research.infrastructure.settings.loader import load
 from tests.integration.test_ledger import NOW, Query, connected
-from tests.unit.model_fakes import Scripted, make_rig
-from tests.unit.model_privacy_cases import (
+from tests.support.model_fakes import Scripted, make_rig
+from tests.support.model_privacy_cases import (
     CASES,
     MARKERS,
     Case,

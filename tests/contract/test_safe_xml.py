@@ -16,7 +16,7 @@ from agentic_investment_research.infrastructure.feeds.safe_xml import (
     InvalidFeed,
     parse,
 )
-from tests.market_data_contract import fetch, replay
+from tests.support.market_data_contract import fetch, replay
 
 ADAPTER = "nasdaq_nordic_rss"
 MAIN = ProviderRequest(ADAPTER, "GET", "/news/rss/mainMarketNotices")

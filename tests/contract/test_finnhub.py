@@ -25,15 +25,15 @@ from agentic_investment_research.domain.evidence.feeds import (
 )
 from agentic_investment_research.domain.market.market_data import Reason
 from agentic_investment_research.infrastructure.feeds.finnhub import FinnhubNews
-from tests.feeds_fakes import FeedsOverTheWire
-from tests.market_data_contract import (
+from tests.support.feeds_fakes import FeedsOverTheWire
+from tests.support.market_data_contract import (
     PROVIDERS,
     assert_requests_are_clean,
     fetch,
     replay,
     settings,
 )
-from tests.secrets import FAKE_SECRETS
+from tests.support.secrets import FAKE_SECRETS
 
 ADAPTER = "finnhub"
 finnhub = FinnhubNews(settings())

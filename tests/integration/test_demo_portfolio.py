@@ -24,8 +24,8 @@ from agentic_investment_research.domain.portfolio.broker_export import (
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.interfaces import composition
 from agentic_investment_research.interfaces.cli import main as main_module
-from tests.brokers import SAMPLES
 from tests.integration.demo_support import DEMO, NOW, give, ledger, positions, run
+from tests.support.brokers import SAMPLES
 
 
 def test_the_nordnet_demo_imports_without_errors_and_adds_up(

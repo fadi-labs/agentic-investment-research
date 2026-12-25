@@ -22,7 +22,6 @@ from agentic_investment_research.domain.portfolio.broker_export import (
     TransactionType,
 )
 from agentic_investment_research.interfaces.cli.main import main
-from tests.brokers import SAMPLES
 from tests.integration.conftest import Query
 from tests.integration.test_import import (
     EXAMPLE,
@@ -36,6 +35,7 @@ from tests.integration.test_import import (
     use,
     with_examplebroker,
 )
+from tests.support.brokers import SAMPLES
 
 # The ISINs of the shipped samples' instruments (spec 010, SC-001)
 ISINS = {"Synthetic Tech Inc": "US0000000010", "SYNSP": "US0000000036"}

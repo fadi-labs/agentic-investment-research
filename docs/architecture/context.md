@@ -93,7 +93,7 @@ agentic-investment-research/
 │   │   ├── models/                # Foundry Responses client, Entra credential chain, cost tracking
 │   │   └── telemetry/             # JSON logs and OpenTelemetry traces, known fields only
 │   └── interfaces/cli/
-├── tests/{unit,contract,integration,evaluations,fixtures}/
+├── tests/{unit,contract,integration,evaluations,fixtures,support}/   # unit/ is grouped by the same feature areas as domain and application, plus interfaces, platform and tooling; support/ holds shared fakes and helpers
 ├── evaluation_datasets/
 ├── config/                        # settings with defaults (brd/08-configuration.md), brokers/ (mapping files, nordnet.yaml first), profiles/, local/ (git-ignored)
 ├── data/                          # git-ignored: imports (with processed/ and failed/), reports, backups

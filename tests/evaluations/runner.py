@@ -30,9 +30,9 @@ from agentic_investment_research.interfaces.composition import make_research_run
 from agentic_investment_research.orchestration.research_run.steps import ResearchItem
 from tests.evaluations.case_format import LoadedCase
 from tests.evaluations.stand_ins import StandIns, build_stand_ins
-from tests.research_agent_cases import ENDPOINT
-from tests.research_fakes import shipped_settings
-from tests.unit.model_fakes import FakeCallStore, make_rig
+from tests.support.model_fakes import FakeCallStore, make_rig
+from tests.support.research_agent_cases import ENDPOINT
+from tests.support.research_fakes import shipped_settings
 
 RECORD_COMMAND = "uv run python -m tests.evaluations.record"
 

@@ -23,7 +23,6 @@ from agentic_investment_research.application.status.status import StatusReport
 from agentic_investment_research.domain.allowlist import Narrowing
 from agentic_investment_research.infrastructure.clock import FrozenClock
 from agentic_investment_research.interfaces import composition
-from tests.assessor_cases import D, N
 from tests.integration.assessor_support import (
     every_call,
     loaded_for,
@@ -32,7 +31,8 @@ from tests.integration.assessor_support import (
 )
 from tests.integration.test_research_tools_readonly import row_counts
 from tests.network_guard import attempts
-from tests.returns_app import NOW
+from tests.support.assessor_cases import D, N
+from tests.support.returns_app import NOW
 
 
 @pytest.fixture

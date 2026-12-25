@@ -22,13 +22,13 @@ from agentic_investment_research.application.transport import Response
 from agentic_investment_research.domain.market.market_data import Note, Reason
 from agentic_investment_research.domain.market.technicals import SplitEvent
 from agentic_investment_research.infrastructure.market_data.eodhd import EodhdPrices
-from tests.market_data_contract import (
+from tests.support.market_data_contract import (
     assert_requests_are_clean,
     fetch,
     replay,
     settings,
 )
-from tests.market_data_fakes import RecordingSleeper
+from tests.support.market_data_fakes import RecordingSleeper
 
 ADAPTER = "eodhd"
 INSTRUMENT = InstrumentRef(isin="DK0000000019", market="XCSE", currency="DKK")

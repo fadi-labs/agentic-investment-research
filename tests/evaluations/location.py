@@ -6,7 +6,7 @@ The tests never read `config/local/`, so CI and a local run find the same set.
 from pathlib import Path
 
 from tests.evaluations.case_format import GoldenSet, load_golden_set
-from tests.research_fakes import shipped_settings
+from tests.support.research_fakes import shipped_settings
 
 REPOSITORY = Path(__file__).parents[2]
 

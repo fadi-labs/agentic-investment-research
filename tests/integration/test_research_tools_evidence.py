@@ -26,9 +26,9 @@ from tests.integration.research_support import (
 )
 from tests.integration.test_instrument_store import add
 from tests.integration.test_ledger import connected
-from tests.market_data_harness import NOW
-from tests.research_fakes import OTHER_ISIN, evidence_item
-from tests.research_seed import (
+from tests.support.market_data_harness import NOW
+from tests.support.research_fakes import OTHER_ISIN, evidence_item
+from tests.support.research_seed import (
     DAY,
     HOSTILE,
     add_evidence,

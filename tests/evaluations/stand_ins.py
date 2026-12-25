@@ -3,8 +3,8 @@
 Only the stored data and the clock are stand-ins. The tools, the allowlist, the document
 marking, the exchange calendars and the trigger builder are the application's own, so the
 requests that a case produces are the ones the application would send. The stores are the
-fakes of `tests/research_fakes.py`, `tests/market_data_fakes.py` and
-`tests/filings_fakes.py`.
+fakes of `tests/support/research_fakes.py`, `tests/support/market_data_fakes.py` and
+`tests/support/filings_fakes.py`.
 
 Documents get `evidence:1`, `evidence:2`... in the order of the case; that is what
 `record.py --refs` prints, so answers can be written as literal JSON.
@@ -62,14 +62,14 @@ from agentic_investment_research.infrastructure.market_data.calendars import (
     ExchangeCalendars,
 )
 from tests.evaluations.case_format import Case, Swing
-from tests.filings_fakes import FakeFilingsStore
-from tests.market_data_fakes import (
+from tests.support.filings_fakes import FakeFilingsStore
+from tests.support.market_data_fakes import (
     FakePriceHistoryStore,
     FakeStore,
     FakeStructureStore,
 )
-from tests.research_agent_fakes import SERIES_KEY
-from tests.research_fakes import (
+from tests.support.research_agent_fakes import SERIES_KEY
+from tests.support.research_fakes import (
     FakeResearchReader,
     bar,
     evidence_item,

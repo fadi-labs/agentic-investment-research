@@ -26,14 +26,14 @@ from agentic_investment_research.domain.market.market_data import Reason
 from agentic_investment_research.infrastructure.feeds.nasdaq_nordic_rss import (
     NasdaqNordicRss,
 )
-from tests.feeds_fakes import FeedsOverTheWire
-from tests.market_data_contract import (
+from tests.support.feeds_fakes import FeedsOverTheWire
+from tests.support.market_data_contract import (
     assert_requests_are_clean,
     fetch,
     replay,
     settings,
 )
-from tests.market_data_fakes import RecordingSleeper
+from tests.support.market_data_fakes import RecordingSleeper
 
 ADAPTER = "nasdaq_nordic_rss"
 rss = NasdaqNordicRss(settings())
