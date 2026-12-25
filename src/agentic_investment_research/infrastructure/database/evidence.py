@@ -10,9 +10,14 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime
 from typing import Any
 
-from sqlalchemy import Connection, case, delete, select
+from sqlalchemy import Connection, case, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
+from agentic_investment_research.application.evidence_status import (
+    ItemSummary,
+    StoredAttempt,
+)
+from agentic_investment_research.application.evidence_update import EvidenceKind
 from agentic_investment_research.application.feeds import FeedAttempt
 from agentic_investment_research.application.filings import (
     CompanyDirectory,
@@ -46,6 +51,12 @@ from agentic_investment_research.infrastructure.database.tables import (
 
 _FILING = "filing"  # not a setting: the kind of evidence this store holds here
 _FEED_KINDS = ("announcement", "news")  # not a setting: the kinds of the feed store
+# The stored kind of evidence of each kind that `status` shows
+_EVIDENCE_KINDS = {
+    _FILING: EvidenceKind.FILINGS,
+    "announcement": EvidenceKind.ANNOUNCEMENTS,
+    "news": EvidenceKind.NEWS,
+}
 
 
 def _utc(value: datetime | None) -> datetime | None:
@@ -381,6 +392,56 @@ class PostgresFeedStore(Connected):
             )
 
 
+class PostgresEvidenceStatusReader(Connected):
+    """An `EvidenceStatusReader` (spec 038): one query for each of its two reads."""
+
+    def attempts(self) -> tuple[StoredAttempt, ...]:
+        query = select(fetch_attempts).where(
+            or_(
+                *(
+                    fetch_attempts.c.subject.like(f"{kind.value}:%")
+                    for kind in EvidenceKind
+                )
+            )
+        )
+        with self._connect() as connection:
+            return tuple(
+                StoredAttempt(
+                    subject=row.subject,
+                    source=row.source,
+                    attempted_at=_aware(row.attempted_at),
+                    state=FetchState(row.state),
+                    reason=row.reason,
+                    retrieved_at=_utc(row.retrieved_at),
+                )
+                for row in connection.execute(query)
+            )
+
+    def item_summaries(self) -> dict[tuple[int, EvidenceKind], ItemSummary]:
+        published = evidence_items.c.published_at
+        query = (
+            select(
+                evidence_items.c.instrument_id,
+                evidence_items.c.kind,
+                func.count().label("items"),
+                func.min(published).label("oldest"),
+                func.max(published).label("newest"),
+            )
+            .where(
+                evidence_items.c.instrument_id.is_not(None),
+                evidence_items.c.kind.in_(_EVIDENCE_KINDS),
+            )
+            .group_by(evidence_items.c.instrument_id, evidence_items.c.kind)
+        )
+        with self._connect() as connection:
+            return {
+                (row.instrument_id, _EVIDENCE_KINDS[row.kind]): ItemSummary(
+                    row.items, _day(row.oldest), _day(row.newest)
+                )
+                for row in connection.execute(query)
+            }
+
+
 def _last_success(
     connection: Connection, kind: str, source: str, suffix: str
 ) -> dict[int, datetime]:
@@ -440,6 +501,11 @@ def _save_attempt(
 
 def _aware(value: datetime) -> datetime:
     return value.astimezone(UTC)
+
+
+def _day(value: datetime | None) -> date | None:
+    """The UTC day of a stored time."""
+    return None if value is None else _aware(value).date()
 
 
 def _value(reason: Any) -> str | None:

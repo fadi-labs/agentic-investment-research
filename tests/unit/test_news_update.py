@@ -11,6 +11,10 @@ from agentic_investment_research.application.feeds import (
 )
 from agentic_investment_research.application.progress import Step
 from agentic_investment_research.application.transport import Response, TransportTimeout
+from agentic_investment_research.domain.evidence_status import (
+    EvidenceState,
+    Standing,
+)
 from agentic_investment_research.domain.feeds import (
     Coverage,
     CoverageStatus,
@@ -574,3 +578,47 @@ def test_news_progress_is_reported_per_instrument() -> None:
     built.update.run([ONE, TWO])
 
     assert seen == [(Step.NEWS, 1, 2), (Step.NEWS, 2, 2)]
+
+
+# What today's settings allow (spec 038), without a request
+
+NO_TICKER = Coverage(CoverageStatus.NOT_FETCHED, FeedReason.NO_TICKER)
+NOT_SERVED = Coverage(CoverageStatus.NOT_COVERED, FeedReason.MARKET_NOT_SERVED)
+
+
+@pytest.mark.parametrize(
+    ("options", "coverage", "source", "blocked"),
+    [
+        ({}, None, SOURCE, None),
+        ({"enabled": ()}, None, SOURCE, (EvidenceState.OFF, FeedReason.DISABLED)),
+        ({"has_key": False}, None, SOURCE, (EvidenceState.OFF, Reason.NO_API_KEY)),
+        (
+            {},
+            NOT_SERVED,
+            SOURCE,
+            (EvidenceState.NOT_COVERED, FeedReason.MARKET_NOT_SERVED),
+        ),
+        ({}, NO_TICKER, SOURCE, (EvidenceState.NOT_FETCHED, FeedReason.NO_TICKER)),
+    ],
+)
+def test_the_standing_of_an_instrument(
+    options: dict[str, object],
+    coverage: Coverage | None,
+    source: str | None,
+    blocked: tuple[EvidenceState, str] | None,
+) -> None:
+    provider = FakeNewsProvider()
+    provider.coverage = coverage
+    built = build_news(providers={SOURCE: provider}, **options)
+
+    assert built.update.standing(ONE) == Standing(source, blocked)
+    assert not built.transport.sent
+    assert not built.store.attempts
+
+
+def test_a_news_provider_with_no_adapter_is_no_source() -> None:
+    built = build_news(providers={})
+
+    assert built.update.standing(ONE) == Standing(
+        None, (EvidenceState.NOT_COVERED, FeedReason.NO_NEWS_SOURCE)
+    )

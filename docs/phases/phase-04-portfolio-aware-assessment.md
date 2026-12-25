@@ -50,7 +50,7 @@ The `run` workflow, the paper log and the track record. This also leaves out:
 | 7 | `allocate` | FR-050, FR-051, FR-059, FR-081 | 6 | planned | |
 | 8 | Triage agent | FR-040, FR-044 | 5 | planned | |
 | 9 | Live evaluation of triage and assessor | FR-040, FR-043 (measured live) | 7, 8, Phase 3 slice 9 | planned | |
-| 10 | News, filings and announcements in `status` | FR-085, FR-012 | 4 | in progress | [038](../../specs/038-status-evidence-section/) |
+| 10 | News, filings and announcements in `status` | FR-087, FR-085, FR-012 | 4 | done | [038](../../specs/038-status-evidence-section/) |
 
 There are 9 planned slices rather than 8 so that each stays near 25 tasks: returns, risk and the tools in one or two slices would be far larger. Slice 10 was added on 2026-12-25, after the first real run of slice 4.
 
@@ -246,6 +246,16 @@ There are 9 planned slices rather than 8 so that each stays near 25 tasks: retur
 /speckit-specify Phase 4, slice 9 "Live evaluation of triage and assessor" from docs/phases/phase-04-portfolio-aware-assessment.md. Extend evals live and its rubric to the triage and assessor cases, report triage precision and recall, check the run stays within cost, and have the maintainer refresh the baseline. Depends on Phase 3 slice 9. Cover the slice's acceptance criteria and respect its non-goals. Refs: FR-040, FR-043, NFR-006, NFR-017, NFR-052, NFR-053, ADR-0010.
 ```
 
+## Slice 10: News, filings and announcements in `status`
+
+**Delivers:** `status` and `status --report` show, per instrument, what is stored for filings, announcements and news, and why something is missing. Added after the first real run of slice 4.
+
+**Refs:** FR-087, FR-085, FR-012, ADR-0013
+
+**Acceptance criteria:** in [spec 038](../../specs/038-status-evidence-section/spec.md).
+
+**Non-goals:** fetching from `status`, the "Not checked" date ranges, item titles or text.
+
 ## Coverage
 
 | FR | Slice |
@@ -266,6 +276,7 @@ There are 9 planned slices rather than 8 so that each stays near 25 tasks: retur
 | FR-059 | 6 (store and reuse), 7 (reuse) |
 | FR-081 (`sell-check`, `allocate`) | 6, 7 |
 | FR-085 | 4 |
+| FR-087 | 10 |
 
 | Acceptance criterion in the brief | Slice |
 | --- | --- |
@@ -320,3 +331,11 @@ The phase is not done yet.
 - Danish instruments get exchange notices only: no news and no filings.
 - Periods are whole days, so the day of the last success can be listed as not checked when it was.
 - Not shown by these runs: no live provider was called, and the Docker tests run in CI only.
+
+### Slice 10: news, filings and announcements in status (2026-12-25)
+
+- `status` and `status --report` show one table each for filings, announcements and news: source, state, last fetch, stored history and reason. They use stored data only.
+- Changed during the build: one table per kind instead of one table with a kind column, and no company filings for an instrument marked as an ETF.
+- The research tools still report an ETF's filings as never fetched, and documents stored before an instrument was marked as an ETF stay available to them.
+- A new `type: etf` shows in `status` after the next `import`. An instrument without an exchange has no row.
+- Not shown by these runs: the Docker tests run in CI only.

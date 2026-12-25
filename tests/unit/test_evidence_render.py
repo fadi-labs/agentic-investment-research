@@ -195,6 +195,22 @@ def test_off_skipped_and_failed_are_said_by_reason() -> None:
     ]
 
 
+def test_a_fund_is_counted_as_not_fetched_with_its_reason() -> None:
+    # US1-AS9
+    summary = EvidenceSummary(
+        filings=tuple(
+            FilingsFetchResult(
+                1, section, FetchState.NOT_FETCHED, FilingsReason("fund")
+            )
+            for section in Section
+        )
+    )
+
+    assert evidence_lines(summary) == [
+        "Filings: 1 not fetched (funds have no company filings)."
+    ]
+
+
 def test_a_failed_request_and_a_kind_that_stopped_are_said() -> None:
     failed = FeedOutcome("main", FetchState.FAILED, Reason.TIMEOUT)
     summary = EvidenceSummary(

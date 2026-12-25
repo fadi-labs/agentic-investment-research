@@ -16,6 +16,10 @@ from agentic_investment_research.application.transport import (
     Response,
     TransportTimeout,
 )
+from agentic_investment_research.domain.evidence_status import (
+    EvidenceState,
+    Standing,
+)
 from agentic_investment_research.domain.feeds import (
     Coverage,
     CoverageStatus,
@@ -790,3 +794,33 @@ def test_a_disabled_provider_has_no_period_and_saves_no_success() -> None:
 
     assert result.period is None
     assert built.store.last_success("announcements", SOURCE) == {}
+
+
+# What today's settings allow (spec 038), without a request
+
+
+@pytest.mark.parametrize(
+    ("instrument", "options", "source", "blocked"),
+    [
+        (DAIRY, {}, SOURCE, None),
+        (BANK, {}, SOURCE, None),  # a notice is matched by name, so no ticker is fine
+        (
+            STOCKHOLM,
+            {},
+            None,
+            (EvidenceState.NOT_COVERED, FeedReason.NO_ANNOUNCEMENTS_SOURCE),
+        ),
+        (DAIRY, {"enabled": ()}, SOURCE, (EvidenceState.OFF, FeedReason.DISABLED)),
+    ],
+)
+def test_the_standing_of_an_instrument(
+    instrument: FeedInstrument,
+    options: dict[str, object],
+    source: str | None,
+    blocked: tuple[EvidenceState, str] | None,
+) -> None:
+    built = build_announcements(**options)
+
+    assert built.update.standing(instrument) == Standing(source, blocked)
+    assert not built.transport.sent
+    assert not built.store.attempts

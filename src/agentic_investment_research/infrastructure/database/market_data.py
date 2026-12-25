@@ -508,6 +508,7 @@ def _target_input(
         on_watchlist=row.on_watchlist,
         current_as_of=max(dates.values()) if dates else None,
         as_of_by_source=dict(dates),
+        type=row.type,
     )
 
 

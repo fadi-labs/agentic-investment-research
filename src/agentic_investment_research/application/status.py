@@ -11,6 +11,7 @@ from typing import Protocol
 from zoneinfo import ZoneInfo
 
 from agentic_investment_research.application.clock import Clock, local_date
+from agentic_investment_research.application.evidence_status import EvidenceStatus
 from agentic_investment_research.application.instruments import InstrumentStatus
 from agentic_investment_research.application.market_status import (
     MarketDataStatus,
@@ -96,6 +97,8 @@ class StatusReport:
     returns: ReturnsStatus | None = None
     # Spec 035: the risk of the portfolio and of each holding, shown after the returns
     risk: RiskStatus | None = None
+    # Spec 038: filings, announcements and news, shown after the price sections
+    evidence: EvidenceStatus | None = None
 
     @property
     def policy(self) -> PolicyStatus | None:

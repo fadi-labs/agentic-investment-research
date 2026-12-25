@@ -70,7 +70,7 @@ Withdrawn by ADR-0018, numbers not reused: FR-034, FR-060, FR-061, FR-062, FR-06
 | ID | Requirement |
 | --- | --- |
 | FR-030 | Detect price moves above configured thresholds (default 5% in a day, 10% from basis), checking every trading day since the last `run`. |
-| FR-031 | Detect new SEC filings of the configured types (default 8-K, 10-Q, 10-K) for US holdings and watchlist. |
+| FR-031 | Detect new SEC filings of the configured types (default 8-K, 10-Q, 10-K) for US holdings and watchlist. An instrument marked as an ETF has no company filings. |
 | FR-032 | Detect new company announcements for Copenhagen holdings and watchlist. |
 | FR-033 | Collect recent company news headlines for flagged instruments. |
 | FR-035 | Optional technical triggers from configured rules (defaults: a holding closes below its 200-day SMA; RSI above 70 or below 30 on watchlist names, feeding opportunity triage). |
@@ -108,7 +108,7 @@ Withdrawn by ADR-0018, numbers not reused: FR-034, FR-060, FR-061, FR-062, FR-06
 | ID | Requirement |
 | --- | --- |
 | FR-059 | `allocate` and `sell-check` reuse stored research on an instrument, up to `rules.max_lookback_days` old, as long as no new event on it has been found since. |
-| FR-085 | `run`, `allocate` and `sell-check` start with the same update step: import new broker files, then fetch prices up to each market's last close, FX rates, filings, announcements and news since each source was last fetched successfully, at most `rules.max_lookback_days` back. The first fetch of an instrument's filings and fundamentals covers `evidence.lookback_days`. Nothing is stored twice, and a cached price is not reused once a newer close is available. Holdings come first when a rate limit binds, then buy candidates. Reports name the period checked and any gap. |
+| FR-085 | `run`, `allocate` and `sell-check` start with the same update step: import new broker files, then fetch prices up to each market's last close, FX rates, filings, announcements and news since each source was last fetched successfully, at most `rules.max_lookback_days` back. The first fetch of an instrument's filings and fundamentals covers `evidence.lookback_days`. No company filings or fundamentals are asked for an instrument marked as an ETF. Nothing is stored twice, and a cached price is not reused once a newer close is available. Holdings come first when a rate limit binds, then buy candidates. Reports name the period checked and any gap. |
 
 ## Portfolio analytics from transactions (Phases 2 and 4)
 
@@ -158,6 +158,7 @@ Scoring is deterministic code (ADR-0005, ADR-0013); agents never see or change s
 | FR-082 | Demo mode with a synthetic portfolio and recorded provider and model responses. |
 | FR-083 | Queryable run status: last runs, durations, costs, failures. |
 | FR-086 | `run` can be used at any time and any number of times a day. It handles each event once, including events that another command fetched; an interrupted run continues where it stopped. With nothing new, it says so and makes no model calls. |
+| FR-087 | `status`, also in its report, shows for each held and watchlist instrument and each of filings, announcements and news: the source, the state, the date of the last successful fetch, the oldest and newest stored publication date with the number of items, and a reason when the state is not `fetched`. It is built from stored data and today's settings and sends no request. |
 
 ## Extension E1: parallel specialist agents (outline)
 

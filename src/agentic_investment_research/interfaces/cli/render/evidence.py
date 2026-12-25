@@ -28,6 +28,7 @@ from agentic_investment_research.domain.feeds import (
     FeedGap,
     FeedReason,
 )
+from agentic_investment_research.domain.filings import FilingsReason
 from agentic_investment_research.domain.market_data import FetchState, Reason
 from agentic_investment_research.domain.update import UpdatePeriod
 from agentic_investment_research.interfaces.cli import formatting as fmt
@@ -103,12 +104,19 @@ def _stored(stored: int, unchanged: int) -> list[str]:
     return [", ".join(parts)] if parts else []
 
 
+def reason_words(reason: str) -> str:
+    """A stored reason as `import` and `status` say it."""
+    if reason == FilingsReason.FUND:
+        return "funds have no company filings"
+    return reason.replace("_", " ")
+
+
 def _skips(found: Iterable[_Skip]) -> list[str]:
     """`1 not fetched (rate limit), 2 failed (timeout)`."""
     parts = []
     for (state, reason), count in Counter(found).items():
         word = "failed" if state is FetchState.FAILED else "not fetched"
-        why = "" if reason is None else f" ({reason.value.replace('_', ' ')})"
+        why = "" if reason is None else f" ({reason_words(reason.value)})"
         parts.append(f"{count} {word}{why}")
     return [", ".join(parts)] if parts else []
 

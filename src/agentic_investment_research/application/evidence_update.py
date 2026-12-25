@@ -48,6 +48,24 @@ class EvidenceSummary:
     nothing_to_fetch: bool = False  # no held or watchlist instrument
 
 
+def evidence_instruments(targets: Sequence[TargetInput]) -> dict[int, TargetInput]:
+    """The instruments whose evidence is fetched and shown: held or on the watchlist,
+    each once, by id."""
+    return {
+        each.instrument_id: each for each in targets if each.held or each.on_watchlist
+    }
+
+
+def filing_instrument(each: TargetInput) -> FilingsInstrument:
+    return FilingsInstrument(
+        each.instrument_id, each.isin, each.mic, each.ticker, each.type
+    )
+
+
+def feed_instrument(each: TargetInput) -> FeedInstrument:
+    return FeedInstrument(each.instrument_id, each.mic, each.ticker, each.name)
+
+
 def update_evidence(
     targets: Callable[[], Sequence[TargetInput]],
     *,
@@ -60,11 +78,7 @@ def update_evidence(
     stops unexpectedly is marked failed, and the others still run."""
     failed: set[EvidenceKind] = set()
     try:
-        selected = {
-            each.instrument_id: each
-            for each in targets()
-            if each.held or each.on_watchlist
-        }
+        selected = evidence_instruments(targets())
     except Exception as error:
         _log(error)
         return EvidenceSummary(failed=frozenset(EvidenceKind))
@@ -75,17 +89,12 @@ def update_evidence(
 
     def filing_instruments() -> list[FilingsInstrument]:
         return [
-            FilingsInstrument(key, each.isin, each.mic, each.ticker)
+            filing_instrument(selected[key])
             for key in update_order(holdings, watchlist, filings.last_success())
-            for each in (selected[key],)
         ]
 
     def feed_instruments(order: Sequence[int]) -> list[FeedInstrument]:
-        return [
-            FeedInstrument(key, each.mic, each.ticker, each.name)
-            for key in order
-            for each in (selected[key],)
-        ]
+        return [feed_instrument(selected[key]) for key in order]
 
     def guarded[T](kind: EvidenceKind, run: Callable[[], T]) -> T | None:
         try:

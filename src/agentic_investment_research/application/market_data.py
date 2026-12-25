@@ -289,6 +289,7 @@ class TargetInput:
     current_as_of: date | None  # of the latest stored price, whatever its source
     # The latest stored as-of date per source, for the cache rule (REQ-019)
     as_of_by_source: Mapping[str, date] = field(default_factory=dict)
+    type: str | None = None  # `stock` or `etf`, where known
     # The trade date of the last transaction, given by `past_inputs` only
     last_moved: date | None = None
 

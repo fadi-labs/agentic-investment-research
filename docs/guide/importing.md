@@ -35,7 +35,7 @@ The exit code is 0 when every file was imported or was a duplicate, and 1 when a
 uv run agentic-investment-research status
 ```
 
-`status` shows, for each account, when each kind of export was last imported, how many rows were new, the date of the current holdings and any failures since. Its `Market data` section is described in [market data](market-data.md), and its `Positions and reconciliation` section [below](#positions-and-reconciliation). It never shows an account number. Apart from the `Positions and reconciliation` section, which prints your quantities and amounts to the terminal only (never to logs or traces), it shows no amount or quantity.
+`status` shows, for each account, when each kind of export was last imported, how many rows were new, the date of the current holdings and any failures since. Its `Market data` section is described in [market data](market-data.md), its `News, filings and announcements` section [below](#what-status-shows-for-them), and its `Positions and reconciliation` section [further down](#positions-and-reconciliation). It never shows an account number. Apart from the `Positions and reconciliation` section, which prints your quantities and amounts to the terminal only (never to logs or traces), it shows no amount or quantity.
 
 `status --report` prints the same and also writes it as Markdown to `status.md` in `reports.folder` (default `data/reports/`), replacing the previous one. The file starts with what needs your attention and the valuation, followed by current investment policy results when a valuation is available and then the returns ([how they are worked out](how-it-works.md)). It also lists each transaction that was not applied, with its effect, and each market's benchmark with the instruments compared with it. It holds your real holdings and amounts, so do not share it; `data/` is git-ignored. Run it on your machine with `uv run`: the Compose container cannot write files.
 
@@ -56,9 +56,42 @@ Not checked:
 
 - **Period.** Each source is asked from the day of its last successful fetch, and at most `rules.max_lookback_days` (14) back. The first filings fetch of an instrument goes `evidence.lookback_days` (400) back, so the first run can take long.
 - **Not checked** names the days that were not looked at: those beyond the look-back after a long break, and the part that a feed or news answer did not reach. An empty announcement feed cannot show how far back it goes, so its whole period is named.
+- **Funds** have no company filings, so none are asked for an instrument marked `type: etf`. It is counted as `not fetched (funds have no company filings)`. An instrument without a type is asked as a company; its announcements and news are not affected by the type.
 - **Nothing is stored twice**, so you can run `import` as often as you like.
 - **Failures** do not stop the other sources or change the exit code. The next run asks again from the last success. A kind that stopped unexpectedly reads, for example, `Filings could not be updated.`
 - **Settings.** SEC EDGAR needs a contact address and Finnhub a key. Announcements and news send nothing until listed in `evidence.enabled_providers` ([data sources](reference.md#data-sources)).
+
+### What `status` shows for them
+
+`status` and `status --report` have a `News, filings and announcements` section, after the price sections of the terminal output: one table each for filings, announcements and news, with one line for each holding and watchlist instrument, holdings first. It reads stored data and today's settings and sends no request. For example, with made-up names:
+
+```text
+News, filings and announcements
+  Filings
+    Instrument    Source     State        Last fetched  History                       Reason
+    Example Corp  sec_edgar  fetched      2026-12-25    12, 2025-11-20 to 2026-11-30
+    Demo A/S      none       not covered  never         none                          no filings source
+  Announcements
+    Instrument    Source             State        Last fetched  History  Reason
+    Example Corp  none               not covered  never         none     no announcements source
+    Demo A/S      nasdaq_nordic_rss  old          2026-12-01    none     last fetched 24 days ago
+  News
+    Instrument    Source   State        Last fetched  History                        Reason
+    Example Corp  finnhub  failed       2026-12-20    150, 2026-12-11 to 2026-12-20  timeout
+    Demo A/S      finnhub  not covered  never         none                           market not served
+```
+
+| State | Meaning |
+| --- | --- |
+| `fetched` | The last fetch succeeded |
+| `old` | The last success is more than `rules.max_lookback_days` days ago, with no newer problem |
+| `not fetched` | The last run could not fetch it, for example `company not found`, `rate limit` or `no ticker` |
+| `failed` | The last request failed; the date of the earlier success is kept |
+| `never fetched` | Nothing stands in the way, but no `import` has fetched it yet |
+| `off` | The provider is off or lacks its key or contact; the reason names the setting |
+| `not covered` | No source serves the market, the plan does not serve the symbol, or the filings are a fund's |
+
+**History** is the number of stored items with the oldest and newest publication date, or `none`. It is shown whatever the state, and does not mean that every day between was checked. A filings line counts filing documents, and a problem with the reported figures appears as its reason.
 
 ## When to run it
 

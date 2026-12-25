@@ -13,6 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
+from agentic_investment_research.application.evidence_status import EvidenceStatus
 from agentic_investment_research.application.market_status import (
     MarketDataStatus,
 )
@@ -48,6 +49,9 @@ from agentic_investment_research.domain.technicals import HistoryState
 from agentic_investment_research.domain.valuation import Valuation, display_weights
 from agentic_investment_research.interfaces.cli import formatting as fmt
 from agentic_investment_research.interfaces.cli.policy_tables import policy_tables
+from agentic_investment_research.interfaces.cli.render import (
+    evidence_status as evidence_text,
+)
 from agentic_investment_research.interfaces.cli.render import returns as returns_text
 from agentic_investment_research.interfaces.cli.render import risk as risk_text
 
@@ -991,6 +995,18 @@ def _zone(zone: PriceZone) -> str:
     return f"{fmt.zone_band(zone)} ({len(zone.touches)} touches{verdict})"
 
 
+def _evidence(status: EvidenceStatus) -> list[str]:
+    """The tables of the terminal, each under its own subheading (spec 038)."""
+    lines = [f"## {evidence_text.HEADING}", ""]
+    if status.failed:
+        return [*lines, evidence_text.FAILED, ""]
+    if not status.rows:
+        return [*lines, evidence_text.EMPTY, ""]
+    for title, rows in evidence_text.tables(status):
+        lines += [f"### {title}", "", *_table(evidence_text.HEADERS, rows)]
+    return lines
+
+
 def _imports(report: StatusReport) -> list[str]:
     lines = ["## Imports", ""]
     if report.no_accounts:
@@ -1067,6 +1083,8 @@ def render(
         lines += _price_history(report.price_history)
     if report.structure is not None:
         lines += _structure(report.structure)
+    if report.evidence is not None:
+        lines += _evidence(report.evidence)
     if report.instruments is not None:
         lines += ["## Instruments", ""]
         if report.instruments.empty:

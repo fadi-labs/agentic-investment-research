@@ -64,6 +64,7 @@ class FilingsInstrument:
     isin: str
     market: str
     ticker: str | None
+    type: str | None = None  # `stock` or `etf`, where known
 
 
 @dataclass(frozen=True)

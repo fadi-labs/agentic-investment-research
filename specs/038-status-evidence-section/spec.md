@@ -26,13 +26,15 @@ The investor runs `status` and sees, for each holding and watchlist instrument a
 
 **Acceptance Scenarios**:
 
-1. **Given** a holding and a watchlist instrument, **When** the user runs `status`, **Then** the section has one row per instrument for filings, announcements and news, holdings first.
+1. **Given** a holding and a watchlist instrument, **When** the user runs `status`, **Then** the section has one table each for filings, announcements and news, with one row per instrument, holdings first.
 2. **Given** an instrument whose last fetch succeeded, **When** the user runs `status`, **Then** its row names the source, the state `fetched` and the date.
 3. **Given** a US instrument whose company was not found, **When** the user runs `status`, **Then** its filings row names that instrument with `not fetched` and the reason.
 4. **Given** a market with no source for a kind, or one the source does not serve, **When** the user runs `status`, **Then** the row says `not covered` with the reason.
 5. **Given** a fetch that failed after an earlier success, **When** the user runs `status`, **Then** the row says `failed` with the reason and keeps the date of the earlier success.
 6. **Given** a last success older than `rules.max_lookback_days`, **When** the user runs `status`, **Then** the row says `old`.
 7. **Given** a provider that is off, or lacks its key or contact, **When** the user runs `status`, **Then** the row says `off` with the setting to change.
+8. **Given** an instrument marked as an ETF, **When** the user runs `status`, **Then** its filings row says `not covered` with the reason that funds have no company filings.
+9. **Given** the same instrument, **When** the user runs `import`, **Then** no filings request is made for it and it is counted as not fetched with that reason.
 
 ---
 
@@ -79,14 +81,15 @@ Each row shows the oldest and newest stored item and how many there are.
 
 ### Functional Requirements
 
-- **REQ-001**: `status` and `status --report` MUST show one section with a row per instrument and kind (filings, announcements, news), for the instruments `import` fetches these for.
-- **REQ-002**: Holdings MUST come before watchlist instruments, and the rows of one instrument MUST stay together.
-- **REQ-003**: Each row MUST show the instrument, the kind, the source (or none), the state, the date of the last successful fetch (or never), the history and, unless the state is `fetched`, a short reason.
+- **REQ-001**: `status` and `status --report` MUST show one section with a table for each kind (filings, announcements, news) and a row per instrument in each, for the instruments `import` fetches these for.
+- **REQ-002**: In each table, holdings MUST come before watchlist instruments.
+- **REQ-003**: Each row MUST show the instrument, the source (or none), the state, the date of the last successful fetch (or never), the history and, unless the state is `fetched`, a short reason.
 - **REQ-004**: The state MUST be one of `fetched`, `old`, `not fetched`, `failed`, `never fetched`, `off`, `not covered`. `old` means a last success more than `rules.max_lookback_days` ago with no newer problem.
 - **REQ-005**: The history MUST give the oldest and newest publication date and the number of stored items of that instrument and kind.
 - **REQ-006**: The section MUST be built from stored data and settings only. `status` sends no request and changes nothing.
 - **REQ-007**: The section MUST have its own failure boundary.
 - **REQ-008**: Logs MUST NOT hold a name, ticker, title or text from this section.
+- **REQ-009**: Company filings and fundamentals MUST NOT be asked for an instrument marked as an ETF. `import` and `status` MUST give the same reason. An instrument without a type is treated as today. Announcements and news are unchanged.
 
 ### Key Entities
 
@@ -99,6 +102,7 @@ Each row shows the oldest and newest stored item and how many there are.
 - Titles, links or text of the items, and lists of fundamentals figures.
 - New providers or kinds, and benchmarks or sold instruments.
 - A database change.
+- Fund documents, and guessing that an instrument is an ETF.
 
 ## Data, Privacy and Cost *(mandatory)*
 

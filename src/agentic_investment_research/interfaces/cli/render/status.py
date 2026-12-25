@@ -6,6 +6,9 @@ from dataclasses import replace
 
 from agentic_investment_research.application.status import KindStatus, StatusReport
 from agentic_investment_research.interfaces.cli import formatting as fmt
+from agentic_investment_research.interfaces.cli.render.evidence_status import (
+    print_evidence_status,
+)
 from agentic_investment_research.interfaces.cli.render.instruments import (
     instrument_lines,
     print_instruments,
@@ -75,6 +78,8 @@ def print_status(report: StatusReport) -> None:
         print_price_history(report.price_history)
     if report.structure is not None:
         print_structure(report.structure)
+    if report.evidence is not None:
+        print_evidence_status(report.evidence)
     if report.reconciliation is not None:
         print_reconciliation(report.reconciliation)
     if report.valuation is not None:
